@@ -116,7 +116,8 @@ class Elevator:
             return
         if self.floor in self.stops:           # arrived: open doors
             self.stops.discard(self.floor)
-            self._go(State.DOORS_OPEN)
+            if self.state is not State.DOORS_OPEN:   # pressed again while open: stay open
+                self._go(State.DOORS_OPEN)
             return
         if not self.stops:
             if self.state is not State.IDLE:
@@ -201,6 +202,11 @@ window.INFRA.lessons.push({
     en: "LLD interviews grade whether you can turn a fuzzy prompt into a small set of classes with clear responsibilities, clean interfaces and working core code in 45 minutes: clarify use cases, find the nouns, assign responsibilities, define interfaces, code the two hottest paths, then show how the design absorbs a change. Patterns are tools you reach for when a requirement varies, not decorations.",
     he: "ראיון LLD בודק אם אתה יודע להפוך שאלה עמומה לכמה מחלקות עם אחריות ברורה, interfaces נקיים וקוד ליבה שעובד, תוך 45 דקות: מבררים use cases, מוצאים את שמות העצם, מחלקים אחריות, מגדירים interfaces, כותבים קוד לשני המסלולים החשובים, ואז מראים איך העיצוב סופג שינוי. Patterns הם כלים שמוציאים כשדרישה משתנה, לא קישוט."
   },
+  intro: {
+    en: `<p>You have 45 minutes, an empty editor and one sentence: "Design a parking lot." You know Python, you know what a parking lot is, and still the first ten minutes can disappear into a class diagram with a <code>Car</code>, a <code>Truck</code> and an <code>AbstractVehicleFactory</code>. Then the interviewer asks what happens when two cars arrive at two gates at the same moment, and there is no code to point at.</p>
+<p>This round is called low-level design (LLD), or object-oriented design. In this lesson we'll take a fixed way to spend the 45 minutes and use it on three classic prompts: a parking lot, an elevator and a rate limiter. By the end you'll be able to go from a vague sentence to a few classes with working code, and to explain which pattern you used and why.</p>`,
+    he: `<p>יש לך 45 דקות, editor ריק ומשפט אחד: "תתכנן חניון". אתה יודע Python, אתה יודע מה זה חניון, ובכל זאת עשר הדקות הראשונות יכולות להיעלם לתוך דיאגרמת מחלקות עם <code>Car</code>, עם <code>Truck</code> ועם <code>AbstractVehicleFactory</code>. ואז המראיין שואל מה קורה כששתי מכוניות מגיעות לשני שערים באותו רגע, ואין לך קוד להצביע עליו.</p>`
+  },
   analogy: {
     en: "HLD is the city plan: where the roads, power plant and hospitals go. LLD is the floor plan of one building: which room does what, where the doors are, which walls carry load and which you can knock down later. A good architect shows you the floor plan and then says: 'if you add a baby next year, this office becomes a bedroom without moving a wall'. That last sentence is the extensibility signal the interviewer is waiting for.",
     he: "HLD זה תוכנית העיר: איפה הכבישים, תחנת הכוח ובתי החולים. LLD זה תוכנית הקומה של בניין אחד: איזה חדר עושה מה, איפה הדלתות, אילו קירות נושאים ואילו אפשר להפיל אחר כך. אדריכל טוב מראה לך את התוכנית ואז אומר: 'אם יהיה לכם תינוק בשנה הבאה, המשרד הזה הופך לחדר שינה בלי להזיז קיר'. המשפט האחרון הזה הוא סימן ההרחבה שהמראיין מחכה לו."
@@ -209,7 +215,8 @@ window.INFRA.lessons.push({
     {
       h: { en: "LLD vs HLD: what is actually graded", he: "LLD מול HLD: מה באמת נבדק" },
       body: {
-        en: `<table>
+        en: `<p>Most people prepare for system design by drawing services and databases. That is high-level design (HLD), and the habits it teaches don't all help here. Compare the two rounds row by row, and notice how the scale question changes:</p>
+<table>
 <tr><th></th><th>High-level design (HLD)</th><th>Low-level design (LLD / OOD)</th></tr>
 <tr><td>Scope</td><td>Services, data stores, queues, regions</td><td>Classes, interfaces, state, methods inside one service or library</td></tr>
 <tr><td>Output</td><td>Box diagram, API, data model, numbers</td><td>Class list with responsibilities, method signatures, real code for core paths</td></tr>
@@ -217,9 +224,19 @@ window.INFRA.lessons.push({
 <tr><td>Typical prompts</td><td>Design a feed, chat, URL shortener</td><td>Parking lot, elevator, vending machine, library, chess, split-the-bill, LRU cache, rate limiter, logger, in-memory file system, movie-seat booking</td></tr>
 <tr><td>Failing signal</td><td>No numbers, no failure story</td><td>One god class, inheritance trees 4 deep, no code, or 15 patterns for a 3-class problem</td></tr>
 </table>
-<p>What the interviewer scores, in order: <strong>(1)</strong> did you scope it (what's in, what's out), <strong>(2)</strong> are responsibilities in the right place (the <code>Spot</code> doesn't compute prices; the <code>ParkingLot</code> doesn't format receipts), <strong>(3)</strong> is the code correct and readable for the core paths, <strong>(4)</strong> can the design absorb the follow-up ("add EV charging spots", "add a weekend pricing rule") by adding a class rather than editing five, <strong>(5)</strong> did you notice concurrency and edge cases (unknown ticket, lot full, double exit).</p>
-<blockquote>💡 Real world: in many loops the LLD round is in the language you choose, and the interviewer expects runnable-looking code, not UML. Python with <code>dataclass</code>, <code>Enum</code> and <code>abc.ABC</code> is compact enough to finish in time.</blockquote>`,
-        he: `<table>
+<p>In an HLD round, scale means traffic. In an LLD round it means two threads inside one method. The answer is also a different thing: not a diagram, but a short list of classes and real code.</p>
+<p>What the interviewer scores follows from that, roughly in this order:</p>
+<ol>
+<li><strong>Scope.</strong> Did you say what's in and what's out?</li>
+<li><strong>Responsibilities in the right place.</strong> The <code>Spot</code> doesn't compute prices, and the <code>ParkingLot</code> doesn't format receipts.</li>
+<li><strong>Code</strong> that is correct and readable on the core paths.</li>
+<li><strong>Room for the follow-up.</strong> "Add EV charging spots" or "add a weekend pricing rule" should mean adding a class, not editing five.</li>
+<li><strong>Concurrency and edge cases</strong>: an unknown ticket, a full lot, a double exit.</li>
+</ol>
+<blockquote>💡 Real world: in many loops you choose the language, and the interviewer expects code that looks like it could run, not UML. Python with <code>dataclass</code>, <code>Enum</code> and <code>abc.ABC</code> is compact enough to finish in time.</blockquote>
+<p>Five things to show in 45 minutes is a lot. How do you divide the time?</p>`,
+        he: `<p>רוב האנשים מתכוננים ל-system design ע"י ציור של שירותים ומסדי נתונים. זה high-level design (בקיצור HLD), ולא כל ההרגלים שלו עוזרים כאן. השווה בין שני הסבבים שורה אחרי שורה, ושים לב איך שאלת הסקייל משתנה:</p>
+<table>
 <tr><th></th><th>High-level design (HLD)</th><th>Low-level design (LLD / OOD)</th></tr>
 <tr><td>היקף</td><td>שירותים, data stores, תורים, regions</td><td>מחלקות, interfaces, state ומתודות בתוך שירות או ספרייה אחת</td></tr>
 <tr><td>תוצר</td><td>דיאגרמת קופסאות, API, מודל נתונים, מספרים</td><td>רשימת מחלקות עם אחריות, חתימות מתודות, קוד אמיתי למסלולי הליבה</td></tr>
@@ -227,14 +244,24 @@ window.INFRA.lessons.push({
 <tr><td>שאלות טיפוסיות</td><td>תתכנן feed, צ'אט, מקצר URL-ים</td><td>חניון, מעלית, מכונת ממכר, ספרייה, שחמט, חלוקת חשבון, LRU cache, rate limiter, logger, מערכת קבצים בזיכרון, הזמנת כיסאות בקולנוע</td></tr>
 <tr><td>סימן לכישלון</td><td>אין מספרים, אין סיפור כשל</td><td>מחלקת-על אחת שעושה הכול, היררכיית ירושה בעומק 4, אין קוד, או 15 patterns לבעיה של 3 מחלקות</td></tr>
 </table>
-<p>מה המראיין מנקד, לפי הסדר: <strong>(1)</strong> האם הגדרת היקף (מה בפנים ומה בחוץ), <strong>(2)</strong> האם האחריות נמצאת במקום הנכון (ה-<code>Spot</code> לא מחשב מחירים; ה-<code>ParkingLot</code> לא מעצב קבלות), <strong>(3)</strong> האם הקוד נכון וקריא במסלולי הליבה, <strong>(4)</strong> האם העיצוב סופג את שאלת ההמשך ("תוסיף חניות טעינה לרכב חשמלי", "תוסיף תעריף סוף שבוע") ע"י הוספת מחלקה ולא עריכה של חמש, <strong>(5)</strong> האם שמת לב ל-concurrency ולמקרי קצה (כרטיס לא מוכר, חניון מלא, יציאה כפולה).</p>
-<blockquote>💡 מהשטח: בהרבה תהליכי גיוס סבב ה-LLD הוא בשפה שאתה בוחר, והמראיין מצפה לקוד שנראה כמו משהו שרץ, לא ל-UML. Python עם <code>dataclass</code>, <code>Enum</code> ו-<code>abc.ABC</code> מספיק קומפקטי כדי לסיים בזמן.</blockquote>`
+<p>בסבב HLD, סקייל הוא תעבורה. בסבב LLD הוא שני threads בתוך מתודה אחת. גם התשובה היא משהו אחר: לא דיאגרמה, אלא רשימה קצרה של מחלקות וקוד אמיתי.</p>
+<p>מכאן נגזר מה המראיין מנקד, בערך לפי הסדר הזה:</p>
+<ol>
+<li><strong>היקף.</strong> האם אמרת מה בפנים ומה בחוץ?</li>
+<li><strong>אחריות במקום הנכון.</strong> ה-<code>Spot</code> לא מחשב מחירים, וה-<code>ParkingLot</code> לא מעצב קבלות.</li>
+<li><strong>קוד</strong> נכון וקריא במסלולי הליבה.</li>
+<li><strong>מקום לשאלת ההמשך.</strong> "תוסיף חניות טעינה לרכב חשמלי" או "תוסיף תעריף סוף שבוע" צריכים להסתיים בהוספת מחלקה, לא בעריכה של חמש.</li>
+<li><strong>Concurrency ומקרי קצה</strong>: כרטיס לא מוכר, חניון מלא, יציאה כפולה.</li>
+</ol>
+<blockquote>💡 מהשטח: בהרבה תהליכי גיוס אתה בוחר את השפה, והמראיין מצפה לקוד שנראה כמו משהו שרץ, לא ל-UML. השפה Python עם <code>dataclass</code>, <code>Enum</code> ו-<code>abc.ABC</code> קומפקטית מספיק כדי לסיים בזמן.</blockquote>
+<p>להראות חמישה דברים ב-45 דקות זה הרבה. איך מחלקים את הזמן?</p>`
       }
     },
     {
       h: { en: "The 45-minute method", he: "השיטה ל-45 דקות" },
       body: {
-        en: `<table>
+        en: `<p>Use the same seven steps for every prompt, so that you never have to think about what to do next. In the table, look at when the code starts: minute 22, not minute 40.</p>
+<table>
 <tr><th>Minutes</th><th>Step</th><th>What you say / write</th></tr>
 <tr><td>0-5</td><td><strong>Clarify use cases</strong></td><td>Actors and verbs: "a driver enters, gets a ticket, exits, pays". Out of scope: reservations, payments provider, UI. Constraints: one lot or many? vehicle sizes? multiple gates (yes ⇒ concurrency)?</td></tr>
 <tr><td>5-10</td><td><strong>Entities (nouns)</strong></td><td>Underline nouns: lot, level, spot, vehicle, ticket, gate, payment, rate. Drop the ones that are just attributes (color, plate ⇒ fields).</td></tr>
@@ -244,8 +271,11 @@ window.INFRA.lessons.push({
 <tr><td>22-38</td><td><strong>Code the core paths</strong></td><td>The two flows that carry the design (park + leave; request + tick). Skip getters, printing, persistence.</td></tr>
 <tr><td>38-45</td><td><strong>Extend and harden</strong></td><td>Walk through a change request, concurrency, edge cases, and how you would test (inject the clock).</td></tr>
 </table>
-<p>Two habits that separate strong candidates: <strong>say the trade-off out loud</strong> ("free lists per size give O(1) park at the cost of not choosing the spot nearest the elevator; if that matters I'd use a heap per level keyed by distance"), and <strong>write the test you would run</strong> as 3 lines at the end.</p>`,
-        he: `<table>
+<p>The first 22 minutes decide what the classes are, and each step feeds the next one. Nouns become entities, one sentence per entity becomes its responsibility, and the responsibilities become method signatures. By the time you write code, most of the decisions are behind you.</p>
+<p>Two habits separate strong candidates. The first is to <strong>say the trade-off out loud</strong>: "Free lists per size give O(1) park, at the cost of not choosing the spot nearest the elevator. If that matters, I'd use a heap per level keyed by distance." The second is to <strong>write the test you would run</strong>, three lines at the end.</p>
+<p>Let's run the method on the sentence we opened with.</p>`,
+        he: `<p>השתמש באותם שבעה שלבים בכל שאלה, וכך לא תצטרך לחשוב מה עושים עכשיו. הסתכל בטבלה מתי מתחיל הקוד: בדקה 22, לא בדקה 40.</p>
+<table>
 <tr><th>דקות</th><th>שלב</th><th>מה אומרים / כותבים</th></tr>
 <tr><td>0-5</td><td><strong>בירור use cases</strong></td><td>שחקנים ופעלים: "נהג נכנס, מקבל כרטיס, יוצא, משלם". מחוץ להיקף: הזמנות מראש, ספק תשלומים, UI. אילוצים: חניון אחד או כמה? גדלי רכב? כמה שערים (כן ⇐ concurrency)?</td></tr>
 <tr><td>5-10</td><td><strong>ישויות (שמות עצם)</strong></td><td>מסמנים שמות עצם: חניון, קומה, חניה, רכב, כרטיס, שער, תשלום, תעריף. מורידים את מה שהוא רק תכונה (צבע, מספר רישוי ⇐ שדות).</td></tr>
@@ -255,56 +285,84 @@ window.INFRA.lessons.push({
 <tr><td>22-38</td><td><strong>קוד למסלולי הליבה</strong></td><td>שני ה-flows שנושאים את העיצוב (park ו-leave; request ו-tick). מדלגים על getters, הדפסות ו-persistence.</td></tr>
 <tr><td>38-45</td><td><strong>הרחבה וחיזוק</strong></td><td>עוברים על בקשת שינוי, concurrency, מקרי קצה, ואיך היית בודק (מזריקים שעון).</td></tr>
 </table>
-<p>שני הרגלים שמבדילים מועמדים חזקים: <strong>להגיד את ה-trade-off בקול</strong> ("רשימות פנויות לפי גודל נותנות park ב-O(1), במחיר זה שלא בוחרים את החניה הכי קרובה למעלית; אם זה חשוב, הייתי משתמש ב-heap לכל קומה לפי מרחק"), ו<strong>לכתוב את הבדיקה שהיית מריץ</strong> בשלוש שורות בסוף.</p>`
+<p>22 הדקות הראשונות קובעות מהן המחלקות, וכל שלב מזין את הבא. שמות העצם הופכים לישויות, משפט אחד לכל ישות הופך לאחריות שלה, והאחריות הופכת לחתימות של מתודות. כשאתה מגיע לקוד, רוב ההחלטות כבר מאחוריך.</p>
+<p>שני הרגלים מבדילים מועמדים חזקים. הראשון הוא <strong>להגיד את ה-trade-off בקול</strong>: "רשימות פנויות לפי גודל נותנות park ב-O(1), במחיר זה שלא בוחרים את החניה הכי קרובה למעלית. אם זה חשוב, הייתי משתמש ב-heap לכל קומה לפי מרחק". השני הוא <strong>לכתוב את הבדיקה שהיית מריץ</strong>, שלוש שורות בסוף.</p>
+<p>בוא נפעיל את השיטה על המשפט שפתחנו בו.</p>`
       }
     },
     {
       h: { en: "Worked example 1: parking lot", he: "דוגמה 1: חניון" },
       body: {
-        en: `<p>Use cases agreed: multiple gates, three vehicle sizes, a small vehicle may take a bigger spot, pay on exit by hours with a daily cap. Entities: <code>Vehicle</code>, <code>Spot</code>, <code>Ticket</code>, <code>ParkingLot</code>, <code>PricingStrategy</code>. Levels are just a field on the spot until a requirement needs per-level behavior (display boards, per-level full signs).</p>
+        en: `<p>Suppose the clarifying questions gave us this: several gates, three vehicle sizes, a small vehicle may take a bigger spot, and the driver pays on exit by the hour, with a daily cap. The nouns that survive are <code>Vehicle</code>, <code>Spot</code>, <code>Ticket</code>, <code>ParkingLot</code> and <code>PricingStrategy</code>. A level is only a field on the spot, until some requirement needs behavior per level, such as display boards or "level full" signs.</p>
+<p>As you read the code, look for three things: where the price is computed, where the time comes from, and what is inside the <code>with self._lock</code> blocks.</p>
 ${LLD_PARKING}
-<p>Why this shape works in the interview: <strong>pricing is a Strategy</strong> because the follow-up is almost always "weekends are flat 50 NIS" or "first 30 minutes free"; that becomes a new class, and <code>ParkingLot</code> doesn't change (Open/Closed). <strong>The clock is injected</strong>, so a test can freeze time. <strong>One lock</strong> guards the free lists and the active-ticket map together, because they must change atomically. Pricing runs outside the lock: it's pure and may be slow later (a call to a promotions service).</p>
-<blockquote>💡 Extension answer: "EV spots" ⇒ add a <code>features</code> set to <code>Spot</code> and a free list keyed by <code>(size, feature)</code>; "per-level full sign" ⇒ an Observer: the lot publishes <code>spot_taken</code>/<code>spot_freed</code> events and each level's display subscribes. No existing method changes signature.</blockquote>`,
-        he: `<p>ה-use cases שסיכמנו: כמה שערים, שלושה גדלי רכב, רכב קטן יכול לתפוס חניה גדולה, תשלום ביציאה לפי שעות עם תקרה יומית. ישויות: <code>Vehicle</code>, <code>Spot</code>, <code>Ticket</code>, <code>ParkingLot</code>, <code>PricingStrategy</code>. קומה היא רק שדה על החניה, עד שדרישה תצטרך התנהגות לכל קומה (שלטים, "קומה מלאה").</p>
+<p>The price is computed in a separate class behind an interface. This is the <strong>Strategy</strong> pattern, and it's here for a reason: the follow-up is almost always "weekends are flat 50 NIS" or "the first 30 minutes are free". Such a rule becomes a new class, and <code>ParkingLot</code> doesn't change. That's the Open/Closed principle: open to extension, closed to modification.</p>
+<p>The time comes from a <strong>clock that is passed in</strong>, so a test can freeze it instead of waiting for an hour. And <strong>one lock</strong> guards both the free lists and the map of active tickets, because the two must change together. This is the answer to the two cars at the two gates. Pricing runs outside the lock: it touches no shared state, and one day it may be slow, for example when it calls a promotions service.</p>
+<blockquote>💡 Extension answers: for "EV spots", add a <code>features</code> set to <code>Spot</code> and key the free list by <code>(size, feature)</code>. For a "level full" sign, use an Observer: the lot publishes <code>spot_taken</code> and <code>spot_freed</code> events, and each level's display subscribes to them. No existing method changes its signature.</blockquote>
+<p>A parking spot is either free or taken. What do you do with an object whose behavior depends on what it's doing right now?</p>`,
+        he: `<p>נניח ששאלות הבירור נתנו לנו את זה: כמה שערים, שלושה גדלי רכב, רכב קטן יכול לתפוס חניה גדולה, והנהג משלם ביציאה לפי שעות, עם תקרה יומית. שמות העצם ששרדו הם <code>Vehicle</code>, <code>Spot</code>, <code>Ticket</code>, <code>ParkingLot</code> ו-<code>PricingStrategy</code>. קומה היא רק שדה על החניה, עד שתגיע דרישה להתנהגות לכל קומה, כמו שלטים או "קומה מלאה".</p>
+<p>כשאתה קורא את הקוד, חפש שלושה דברים: איפה מחושב המחיר, מאיפה מגיע הזמן, ומה נמצא בתוך הבלוקים של <code>with self._lock</code>.</p>
 ${LLD_PARKING}
-<p>למה המבנה הזה עובד בראיון: <strong>התמחור הוא Strategy</strong>, כי שאלת ההמשך היא כמעט תמיד "בסופ"ש מחיר קבוע של 50 ש"ח" או "חצי שעה ראשונה חינם"; זו הופכת למחלקה חדשה, ו-<code>ParkingLot</code> לא משתנה (Open/Closed). <strong>השעון מוזרק</strong>, כך שבדיקה יכולה להקפיא את הזמן. <strong>lock אחד</strong> שומר על הרשימות הפנויות ועל מפת הכרטיסים הפעילים יחד, כי הן חייבות להשתנות באופן אטומי. התמחור רץ מחוץ ל-lock: הוא טהור ועלול להיות איטי בעתיד (קריאה לשירות מבצעים).</p>
-<blockquote>💡 תשובת הרחבה: "חניות לרכב חשמלי" ⇐ מוסיפים set של <code>features</code> ל-<code>Spot</code> ורשימה פנויה לפי <code>(size, feature)</code>; "שלט קומה מלאה" ⇐ Observer: החניון מפרסם אירועי <code>spot_taken</code> ו-<code>spot_freed</code>, והשלט של כל קומה נרשם אליהם. אף מתודה קיימת לא משנה חתימה.</blockquote>`
+<p>המחיר מחושב במחלקה נפרדת מאחורי interface. זה ה-pattern שנקרא <strong>Strategy</strong>, והוא כאן מסיבה טובה: שאלת ההמשך היא כמעט תמיד "בסופ"ש מחיר קבוע של 50 ש"ח" או "חצי שעה ראשונה חינם". כלל כזה הופך למחלקה חדשה, ו-<code>ParkingLot</code> לא משתנה. זה עקרון ה-Open/Closed: פתוח להרחבה, סגור לשינוי.</p>
+<p>הזמן מגיע מ<strong>שעון שמועבר מבחוץ</strong>, ולכן בדיקה יכולה להקפיא אותו במקום לחכות שעה. ו-<strong>lock אחד</strong> שומר גם על הרשימות הפנויות וגם על מפת הכרטיסים הפעילים, כי שתיהן חייבות להשתנות יחד. זו התשובה לשתי המכוניות בשני השערים. התמחור רץ מחוץ ל-lock: הוא לא נוגע ב-state משותף, ויום אחד הוא עלול להיות איטי, למשל אם יקרא לשירות מבצעים.</p>
+<blockquote>💡 תשובות הרחבה: בשביל "חניות לרכב חשמלי" מוסיפים set של <code>features</code> ל-<code>Spot</code>, והרשימה הפנויה נשמרת לפי <code>(size, feature)</code>. בשביל שלט "קומה מלאה" משתמשים ב-Observer: החניון מפרסם אירועי <code>spot_taken</code> ו-<code>spot_freed</code>, והשלט של כל קומה נרשם אליהם. אף מתודה קיימת לא משנה חתימה.</blockquote>
+<p>חניה היא או פנויה או תפוסה. מה עושים עם אובייקט שההתנהגות שלו תלויה במה שהוא עושה ברגע זה?</p>`
       }
     },
     {
       h: { en: "Worked example 2: elevator controller as a state machine", he: "דוגמה 2: בקר מעליות כ-state machine" },
       body: {
-        en: `<p>The elevator prompt is really a <strong>state machine</strong> question plus a <strong>scheduling</strong> question. Model the legal transitions as data, so an illegal one (moving with doors open) raises instead of silently happening. Scheduling uses LOOK (the disk-arm algorithm): keep going in the current direction while there are stops ahead, then reverse. Picking which car answers a hall call is a separate Strategy.</p>
+        en: `<p>The elevator prompt is really two questions. The first is a <strong>state machine</strong>: an elevator is idle, moving, standing with open doors or out of service, and only some moves between those states are legal. The second is <strong>scheduling</strong>: which floor comes next, and which car answers a call from the hallway.</p>
+<p>In the code, start with the <code>ALLOWED</code> table. It holds the legal transitions as data, so an illegal one, such as going idle between floors, raises an error instead of happening silently. Then read <code>tick()</code>, which is the scheduling:</p>
 ${LLD_ELEVATOR}
-<p>Design choices to say out loud: <strong>tick-driven</strong> (a simulated clock) makes the logic deterministic and testable; in a real controller the same transitions are driven by sensor events. <strong>Enum + transition table</strong> is enough for 4 states; switch to the <strong>State pattern</strong> (one class per state with <code>on_tick</code>, <code>on_request</code>) when each state has substantially different behavior, e.g. adding fire-service mode, door-obstruction retries, and VIP express mode. The dispatcher penalizes cars moving away from the caller and busy cars; real systems add destination dispatch (riders enter the floor in the lobby and are grouped by destination).</p>`,
-        he: `<p>שאלת המעלית היא בעצם שאלה על <strong>state machine</strong> ועוד שאלה על <strong>תזמון</strong>. ממדלים את המעברים החוקיים כנתונים, כך שמעבר לא חוקי (נסיעה עם דלתות פתוחות) זורק שגיאה במקום לקרות בשקט. התזמון משתמש ב-LOOK (האלגוריתם של זרוע הדיסק): ממשיכים באותו כיוון כל עוד יש עצירות לפנים, ואז מתהפכים. הבחירה איזו מעלית עונה לקריאה מהקומה היא Strategy נפרד.</p>
+<p><code>tick()</code> uses an algorithm called LOOK, borrowed from disk arms: keep going in the current direction while there are stops ahead, and only then reverse. Which car answers a call is a separate Strategy, the <code>Dispatcher</code>. It penalizes busy cars and cars that are moving away from the caller.</p>
+<p>Two choices are worth saying out loud. The controller is <strong>driven by ticks</strong>, a simulated clock, so the logic is deterministic and easy to test. In a real controller, sensor events drive the same transitions.</p>
+<p>The other choice is an <strong>Enum with a transition table</strong>, which is enough for 4 states. Move to the <strong>State pattern</strong>, with one class per state that has <code>on_tick</code> and <code>on_request</code>, when the states really behave differently: fire-service mode, retries when something blocks the door, a VIP express mode. If the interviewer asks what real systems add, mention destination dispatch: riders enter their floor in the lobby and are grouped by destination.</p>
+<p>In both examples so far the data was small. The third prompt adds a new danger: input that can grow without a limit.</p>`,
+        he: `<p>שאלת המעלית היא בעצם שתי שאלות. הראשונה היא <strong>state machine</strong>: מעלית היא במנוחה, בתנועה, עומדת עם דלתות פתוחות או מושבתת, ורק חלק מהמעברים בין המצבים חוקיים. השנייה היא <strong>תזמון</strong>: לאיזו קומה נוסעים עכשיו, ואיזו מעלית עונה לקריאה מהמסדרון.</p>
+<p>התחל בקוד מהטבלה <code>ALLOWED</code>. היא שומרת את המעברים החוקיים כנתונים, ולכן מעבר לא חוקי, כמו לעבור למנוחה בין קומות, זורק שגיאה במקום לקרות בשקט. אחר כך קרא את <code>tick()</code>, שם נמצא התזמון:</p>
 ${LLD_ELEVATOR}
-<p>החלטות עיצוב שכדאי להגיד בקול: <strong>מונע tick</strong> (שעון מדומה) הופך את הלוגיקה לדטרמיניסטית ובדיקה; בבקר אמיתי אותם מעברים מונעים מאירועי חיישנים. <strong>Enum וטבלת מעברים</strong> מספיקים ל-4 מצבים; עוברים ל-<strong>State pattern</strong> (מחלקה לכל מצב עם <code>on_tick</code> ו-<code>on_request</code>) כשלכל מצב יש התנהגות שונה מהותית, למשל מצב כבאים, ניסיונות חוזרים כשמשהו חוסם את הדלת, ומצב אקספרס. ה-dispatcher מעניש מעליות שמתרחקות מהקורא ומעליות עמוסות; מערכות אמיתיות מוסיפות destination dispatch (הנוסעים מקישים קומת יעד בלובי ומקובצים לפי יעד).</p>`
+<p>המתודה <code>tick()</code> משתמשת באלגוריתם שנקרא LOOK, שהושאל מזרוע של דיסק: ממשיכים באותו כיוון כל עוד יש עצירות לפנים, ורק אז מתהפכים. הבחירה איזו מעלית עונה לקריאה היא Strategy נפרד, ה-<code>Dispatcher</code>. הוא נותן קנס למעליות עמוסות ולמעליות שמתרחקות ממי שקרא.</p>
+<p>שתי החלטות כדאי להגיד בקול. הבקר <strong>מונע ע"י ticks</strong>, כלומר שעון מדומה, ולכן הלוגיקה דטרמיניסטית וקל לבדוק אותה. בבקר אמיתי, אירועים מחיישנים מניעים את אותם מעברים.</p>
+<p>ההחלטה השנייה היא <strong>Enum עם טבלת מעברים</strong>, וזה מספיק ל-4 מצבים. עוברים ל-<strong>State pattern</strong>, עם מחלקה לכל מצב שיש לה <code>on_tick</code> ו-<code>on_request</code>, כשהמצבים באמת מתנהגים אחרת: מצב כבאים, ניסיונות חוזרים כשמשהו חוסם את הדלת, מצב אקספרס. אם המראיין שואל מה מוסיפות מערכות אמיתיות, ספר על destination dispatch: הנוסעים מקישים את קומת היעד כבר בלובי, ומקובצים לפי יעד.</p>
+<p>בשתי הדוגמאות עד עכשיו הנתונים היו קטנים. השאלה השלישית מוסיפה סכנה חדשה: קלט שיכול לגדול בלי גבול.</p>`
       }
     },
     {
       h: { en: "Worked example 3: rate limiter and LRU as API design", he: "דוגמה 3: Rate limiter ו-LRU כעיצוב API" },
       body: {
-        en: `<p>"Design an in-memory rate limiter class" tests API design more than algorithms: a tiny public surface (<code>allow(key) -&gt; bool</code>), bounded memory, thread safety, and testability without <code>sleep</code>. The LRU piece shows up naturally: without eviction, a limiter keyed by IP is a memory leak under a scan or DDoS.</p>
+        en: `<p>"Design an in-memory rate limiter class" tests API design more than algorithms. The public surface should be tiny, just <code>allow(key) -&gt; bool</code>. Inside, it must be thread safe, testable without <code>sleep</code>, and bounded in memory.</p>
+<p>That last demand is the one people miss. A limiter that keeps an entry per IP address and never deletes one is a memory leak the moment somebody scans you or starts a DDoS. So the class also needs an LRU, which evicts the key that was used least recently. Look for the place where that happens:</p>
 ${LLD_LIMITER}
-<p>Points the interviewer looks for: <strong>lazy refill</strong> (compute tokens on access, no background thread per key); <strong><code>time.monotonic</code></strong> not <code>time.time</code>; <strong>O(1)</strong> per call (the <code>OrderedDict</code> is a hash map + doubly linked list, exactly the LRU structure); <strong>one lock</strong> is fine up to ~1M calls/s in CPython, beyond that stripe locks by <code>hash(key) % 64</code>. Then name the limit of the design: it's per process. Across 20 Pods you need a shared store (Redis + Lua) or accept per-Pod limits of <code>global / N</code> (see pr-rate-limiters).</p>`,
-        he: `<p>"תתכנן מחלקת rate limiter בזיכרון" בודקת עיצוב API יותר מאלגוריתמים: משטח ציבורי קטן (<code>allow(key) -&gt; bool</code>), זיכרון חסום, thread safety, ויכולת לבדוק בלי <code>sleep</code>. ה-LRU מופיע באופן טבעי: בלי eviction, limiter לפי IP הוא דליפת זיכרון בזמן סריקה או DDoS.</p>
+<p>Eviction is the <code>popitem(last=False)</code> line. An <code>OrderedDict</code> is a hash map plus a doubly linked list, which is exactly the LRU structure, so every call stays <strong>O(1)</strong>.</p>
+<p>The refill is <strong>lazy</strong>: tokens are computed when a key is accessed, so there is no background thread per key. The clock is <strong><code>time.monotonic</code></strong> and not <code>time.time</code>, because a jump of the wall clock must not refill the buckets. And as in the parking lot, the clock is passed in, so the test at the bottom moves time forward by hand.</p>
+<p><strong>One lock</strong> is fine up to ~1M calls/s in CPython. Beyond that you stripe the locks by <code>hash(key) % 64</code>, but only where threads really run in parallel: with the GIL on, CPython runs one thread at a time and stripes don't add speed.</p>
+<p>Finish by naming the limit of the design yourself: it works per process. Across 20 Pods you need a shared store, such as Redis with a Lua script, or you accept a limit of <code>global / N</code> in each Pod. The lesson on <a href="#/lesson/pr-rate-limiters">rate limiters</a> continues from there.</p>
+<p>We've used Strategy, a state machine and an Observer. How do you know when a pattern helps and when it only adds classes?</p>`,
+        he: `<p>"תתכנן מחלקת rate limiter בזיכרון" בודקת עיצוב API יותר מאלגוריתמים. המשטח הציבורי צריך להיות קטן, רק <code>allow(key) -&gt; bool</code>. בפנים, המחלקה צריכה להיות thread safe, לאפשר בדיקה בלי <code>sleep</code>, ולהשתמש בזיכרון חסום.</p>
+<p>את הדרישה האחרונה אנשים מפספסים. limiter ששומר רשומה לכל כתובת IP ואף פעם לא מוחק הוא דליפת זיכרון ברגע שמישהו סורק אותך או מתחיל DDoS. לכן המחלקה צריכה גם LRU, שמפנה את ה-key שלא השתמשו בו הכי הרבה זמן. חפש איפה זה קורה:</p>
 ${LLD_LIMITER}
-<p>מה המראיין מחפש: <strong>מילוי עצל</strong> (מחשבים tokens בזמן הגישה, בלי thread רקע לכל key); <strong><code>time.monotonic</code></strong> ולא <code>time.time</code>; <strong>O(1)</strong> לכל קריאה (ה-<code>OrderedDict</code> הוא hash map ועוד רשימה מקושרת דו-כיוונית, בדיוק המבנה של LRU); <strong>lock אחד</strong> מספיק עד בערך מיליון קריאות בשנייה ב-CPython, ומעבר לזה מפצלים locks לפי <code>hash(key) % 64</code>. ואז מציינים את הגבול של העיצוב: הוא לכל תהליך. על פני 20 Pod-ים צריך store משותף (Redis עם Lua), או לקבל מגבלה לכל Pod של <code>global / N</code> (ראה pr-rate-limiters).</p>`
+<p>הפינוי הוא השורה עם <code>popitem(last=False)</code>. המבנה <code>OrderedDict</code> הוא hash map ועוד רשימה מקושרת דו-כיוונית, בדיוק מה ש-LRU צריך, ולכן כל קריאה נשארת <strong>O(1)</strong>.</p>
+<p>המילוי הוא <strong>עצל</strong>: ה-tokens מחושבים כשניגשים ל-key, בלי thread רקע לכל key. השעון הוא <strong><code>time.monotonic</code></strong> ולא <code>time.time</code>, כי קפיצה של שעון המערכת לא צריכה למלא את ה-buckets. וכמו בחניון, השעון מועבר מבחוץ, ולכן הבדיקה בתחתית מקדמת את הזמן ביד.</p>
+<p><strong>lock אחד</strong> מספיק עד בערך מיליון קריאות בשנייה ב-CPython. מעבר לזה מפצלים את ה-locks לפי <code>hash(key) % 64</code>, אבל רק במקום שבו threads באמת רצים במקביל: כשה-GIL פעיל, רק thread אחד רץ בכל רגע, והפיצול לא מוסיף מהירות.</p>
+<p>בסוף, ציין בעצמך את הגבול של העיצוב: הוא עובד לכל תהליך בנפרד. על פני 20 Pod-ים צריך store משותף, כמו Redis עם סקריפט Lua, או לקבל מגבלה של <code>global / N</code> בכל Pod. השיעור על <a href="#/lesson/pr-rate-limiters">rate limiters</a> ממשיך משם.</p>
+<p>השתמשנו ב-Strategy, ב-state machine וב-Observer. איך יודעים מתי pattern עוזר, ומתי הוא רק מוסיף מחלקות?</p>`
       }
     },
     {
       h: { en: "SOLID, patterns and concurrency without overengineering", he: "SOLID, patterns ו-concurrency בלי overengineering" },
       body: {
-        en: `<table>
+        en: `<p>A pattern needs a reason, and the reason has to be in the prompt. In the table, the middle column holds the words to listen for:</p>
+<table>
 <tr><th>Pattern</th><th>Reach for it when the prompt says...</th><th>LLD example</th></tr>
 <tr><td><strong>Strategy</strong></td><td>"pricing / scheduling / eviction may change"</td><td>PricingStrategy, Dispatcher, eviction policy in a cache</td></tr>
 <tr><td><strong>State</strong></td><td>"behaves differently depending on mode"</td><td>Elevator, vending machine (idle, has-money, dispensing), order lifecycle</td></tr>
 <tr><td><strong>Observer</strong></td><td>"notify displays / users when X happens"</td><td>Level display boards, seat-availability updates, stock alerts</td></tr>
 <tr><td><strong>Factory</strong></td><td>"create the right subtype from config or input"</td><td><code>Spot.from_config(row)</code>, piece creation in chess, notification channel by type</td></tr>
 </table>
-<p><strong>Overengineering signals</strong> interviewers mark down: an interface with one implementation and no stated reason; a <code>ParkingLot</code> singleton (it kills testing; just pass the instance, see pr-singletons); abstract factories for two classes; inheritance like <code>Car(Vehicle)</code>, <code>Truck(Vehicle)</code> when the only difference is a size field. YAGNI is a valid answer: "I'd keep this a plain function until a second pricing rule appears."</p>
-<p><strong>Concurrency in LLD</strong> is where many candidates lose the "senior" signal. In memory: guard check-then-act with one lock (the parking <code>park()</code> above), or per-level locks for throughput; never hold a lock while doing I/O. In a real system the "lock" moves to the store:</p>
+<p>If you didn't hear one of these, you probably don't need the pattern. Interviewers mark down <strong>overengineering</strong>: an interface with one implementation and no stated reason, abstract factories for two classes, or inheritance like <code>Car(Vehicle)</code> and <code>Truck(Vehicle)</code> when the only difference is a size field. A <code>ParkingLot</code> singleton is on the list too, because it makes testing hard; just pass the instance around (see <a href="#/lesson/pr-singletons">singletons</a>). YAGNI, "you aren't gonna need it", is a valid answer: "I'd keep this a plain function until a second pricing rule appears."</p>
+<p><strong>Concurrency</strong> is where many candidates lose the "senior" signal. In memory, one lock has to cover the check and the action together, as in <code>park()</code> above. If you need more throughput, use a lock per level. Never hold a lock while doing I/O.</p>
+<p>In a real system there are many processes, so the lock moves into the data store. Here are three ways to do it. In each one, ask what the second caller gets:</p>
 <pre>-- claim a spot or seat atomically: exactly one caller gets rowcount = 1
 UPDATE seats SET held_by = $user, held_until = now() + interval '10 minutes'
  WHERE show_id = $show AND seat_no = $seat
@@ -316,16 +374,20 @@ SELECT id FROM spots WHERE lot_id = $1 AND size &gt;= $2 AND vehicle IS NULL
 
 # Redis seat hold with expiry (confirm later in the DB with a UNIQUE constraint)
 SET hold:show42:seat17 user:913 NX EX 600</pre>
-<blockquote>⚠️ Production tip: a hold needs an expiry and the final booking needs a database constraint (<code>UNIQUE(show_id, seat_no)</code> on bookings). The Redis hold is a UX optimization; the constraint is the correctness guarantee. See pr-race-deadlock for lost updates and write skew.</blockquote>`,
-        he: `<table>
+<p>In the first, the second caller updates zero rows and knows that the seat is gone. In the second, <code>SKIP LOCKED</code> makes the other gate skip the locked row and take a different spot. In the third, <code>NX</code> means "only if the key doesn't exist", so the second <code>SET</code> fails, and <code>EX 600</code> removes the hold after ten minutes.</p>
+<blockquote>⚠️ Production tip: a hold needs an expiry, and the final booking needs a database constraint (<code>UNIQUE(show_id, seat_no)</code> on bookings). The Redis hold only improves the user's experience. The constraint is what guarantees correctness.</blockquote>
+<p>Back to the empty editor and "design a parking lot". You now know what to do with the first five minutes, which classes to write, and what to say about the two gates. What to remember: nouns become classes, each class gets one job, every pattern needs a reason from the prompt, and there is working code by minute 38. For the races themselves, continue with <a href="#/lesson/pr-race-deadlock">race conditions and deadlocks</a>; for the other kind of design round, with <a href="#/lesson/sd-interview-deep-dives">deep dives in the system design interview</a>.</p>`,
+        he: `<p>לכל pattern צריכה להיות סיבה, והסיבה צריכה להופיע בשאלה. בעמודה האמצעית של הטבלה נמצאות המילים שכדאי להקשיב להן:</p>
+<table>
 <tr><th>Pattern</th><th>מוציאים אותו כשהשאלה אומרת...</th><th>דוגמה ב-LLD</th></tr>
 <tr><td><strong>Strategy</strong></td><td>"התמחור / התזמון / ה-eviction עשויים להשתנות"</td><td>PricingStrategy, Dispatcher, מדיניות eviction ב-cache</td></tr>
 <tr><td><strong>State</strong></td><td>"מתנהג אחרת לפי מצב"</td><td>מעלית, מכונת ממכר (ממתינה, יש כסף, מוציאה מוצר), מחזור חיים של הזמנה</td></tr>
 <tr><td><strong>Observer</strong></td><td>"להודיע לשלטים / למשתמשים כש-X קורה"</td><td>שלטי קומה, עדכוני זמינות כיסאות, התראות מלאי</td></tr>
 <tr><td><strong>Factory</strong></td><td>"ליצור את תת-הסוג הנכון מקונפיגורציה או קלט"</td><td><code>Spot.from_config(row)</code>, יצירת כלים בשחמט, ערוץ התראה לפי סוג</td></tr>
 </table>
-<p><strong>סימני overengineering</strong> שמורידים עליהם ניקוד: interface עם מימוש אחד בלי סיבה מוצהרת; <code>ParkingLot</code> כ-singleton (זה הורג בדיקות; פשוט מעבירים את המופע, ראה pr-singletons); abstract factories לשתי מחלקות; ירושה כמו <code>Car(Vehicle)</code> ו-<code>Truck(Vehicle)</code> כשההבדל היחיד הוא שדה גודל. YAGNI היא תשובה לגיטימית: "הייתי משאיר את זה פונקציה פשוטה עד שיופיע כלל תמחור שני."</p>
-<p><strong>Concurrency ב-LLD</strong> זה המקום שבו הרבה מועמדים מאבדים את סימן ה-senior. בזיכרון: שומרים על check-then-act עם lock אחד (ה-<code>park()</code> של החניון למעלה), או lock לכל קומה בשביל throughput; אף פעם לא מחזיקים lock בזמן I/O. במערכת אמיתית ה-lock עובר ל-store:</p>
+<p>אם לא שמעת אחת מהן, כנראה שאתה לא צריך את ה-pattern. מראיינים מורידים ניקוד על <strong>overengineering</strong>: interface עם מימוש אחד בלי סיבה מוצהרת, abstract factories לשתי מחלקות, או ירושה כמו <code>Car(Vehicle)</code> ו-<code>Truck(Vehicle)</code> כשההבדל היחיד הוא שדה גודל. גם <code>ParkingLot</code> כ-singleton ברשימה, כי הוא מקשה על בדיקות; פשוט מעבירים את המופע (ראה <a href="#/lesson/pr-singletons">singletons</a>). העיקרון YAGNI, "לא תצטרך את זה", הוא תשובה לגיטימית: "הייתי משאיר את זה פונקציה פשוטה עד שיופיע כלל תמחור שני".</p>
+<p>ב-<strong>concurrency</strong> הרבה מועמדים מאבדים את סימן ה-senior. בזיכרון, lock אחד צריך לכסות את הבדיקה ואת הפעולה יחד, כמו ב-<code>park()</code> למעלה. אם צריך יותר throughput, משתמשים ב-lock לכל קומה. אף פעם לא מחזיקים lock בזמן I/O.</p>
+<p>במערכת אמיתית יש הרבה תהליכים, ולכן ה-lock עובר אל ה-store. הנה שלוש דרכים לעשות את זה. בכל אחת שאל את עצמך מה מקבל מי שהגיע שני:</p>
 <pre>-- claim a spot or seat atomically: exactly one caller gets rowcount = 1
 UPDATE seats SET held_by = $user, held_until = now() + interval '10 minutes'
  WHERE show_id = $show AND seat_no = $seat
@@ -337,7 +399,9 @@ SELECT id FROM spots WHERE lot_id = $1 AND size &gt;= $2 AND vehicle IS NULL
 
 # Redis seat hold with expiry (confirm later in the DB with a UNIQUE constraint)
 SET hold:show42:seat17 user:913 NX EX 600</pre>
-<blockquote>⚠️ טיפ לפרודקשן: hold צריך תפוגה, וההזמנה הסופית צריכה constraint ב-DB (<code>UNIQUE(show_id, seat_no)</code> על טבלת ההזמנות). ה-hold ב-Redis הוא שיפור UX; ה-constraint הוא ערובת הנכונות. ראה pr-race-deadlock על lost updates ו-write skew.</blockquote>`
+<p>בראשונה, השני מעדכן אפס שורות, ויודע שהכיסא כבר תפוס. בשנייה, <code>SKIP LOCKED</code> גורם לשער השני לדלג על השורה הנעולה ולקחת חניה אחרת. בשלישית, <code>NX</code> אומר "רק אם ה-key לא קיים", ולכן ה-<code>SET</code> השני נכשל, ו-<code>EX 600</code> מסיר את ה-hold אחרי עשר דקות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: hold צריך תפוגה, וההזמנה הסופית צריכה constraint ב-DB (<code>UNIQUE(show_id, seat_no)</code> על טבלת ההזמנות). ה-hold ב-Redis רק משפר את חוויית המשתמש. ה-constraint הוא מה שמבטיח נכונות.</blockquote>
+<p>בחזרה ל-editor הריק ול"תתכנן חניון". עכשיו אתה יודע מה לעשות בחמש הדקות הראשונות, אילו מחלקות לכתוב ומה לומר על שני השערים. מה לזכור: שמות עצם הופכים למחלקות, לכל מחלקה תפקיד אחד, לכל pattern סיבה מתוך השאלה, ועד דקה 38 יש קוד שעובד. על ה-races עצמם המשך אל <a href="#/lesson/pr-race-deadlock">race conditions ו-deadlocks</a>, ועל הסוג השני של סבב התכנון אל <a href="#/lesson/sd-interview-deep-dives">deep dives בראיון system design</a>.</p>`
       }
     }
   ],
@@ -487,6 +551,12 @@ window.INFRA.lessons.push({
     en: "Who may accept a write decides everything else: one leader gives a single order and easy reasoning but a failover story; many leaders give local writes and availability but conflicts you must resolve; no leader (Dynamo-style) gives tunable quorums and no failover at all, paid for with hinted handoff, read repair and Merkle-tree anti-entropy. Real systems mix them: Raft gives every range its own single leader.",
     he: "מי מורשה לקבל write קובע את כל השאר: leader אחד נותן סדר יחיד וחשיבה פשוטה, אבל צריך סיפור failover; כמה leaders נותנים writes מקומיים וזמינות, אבל קונפליקטים שצריך לפתור; בלי leader בכלל (בסגנון Dynamo) מקבלים quorums מתכווננים ואפס failover, ומשלמים ב-hinted handoff, ב-read repair וב-anti-entropy עם Merkle trees. מערכות אמיתיות מערבבות: Raft נותן לכל range את ה-leader היחיד שלו."
   },
+  intro: {
+    en: `<p>A customer edits their profile, presses Save, and the page comes back with the old name. They press Save again. In the logs both writes succeeded, and the database is healthy. The page was simply read from a replica that hadn't received the change yet.</p>
+<p>The same week somebody asks whether the shop could accept orders in Europe and in the US at once, and a third person suggests Cassandra, because "it has no leader, so nothing can fail". All three conversations are about one decision: which copy of the data is allowed to accept a write.</p>
+<p>In this lesson we'll look at the three possible answers and at the price of each one. By the end you'll be able to say what happens in each design when a node dies, when two people change the same row, and when a replica falls behind. You'll also be able to fix the profile page.</p>`,
+    he: `<p>לקוח עורך את הפרופיל שלו, לוחץ על שמירה, והדף חוזר עם השם הישן. הוא לוחץ שוב. בלוגים שתי הכתיבות הצליחו, וה-DB בריא. הדף פשוט נקרא מ-replica שעוד לא קיבלה את השינוי.</p>`
+  },
   analogy: {
     en: "A newsroom. Single-leader: one editor-in-chief approves every change and faxes copies to the branches; if she's out sick, someone must be promoted. Multi-leader: each city desk edits its own copy and they sync at night, so two desks may rewrite the same headline differently. Leaderless: any three of five editors can approve; when you read, you ask three and take the newest version, and whoever was on vacation gets a pile of notes (hints) on their desk when they return.",
     he: "חדר חדשות. Single-leader: עורכת ראשית אחת מאשרת כל שינוי ושולחת עותקים לסניפים; אם היא חולה, מישהו צריך לקבל קידום. Multi-leader: כל דסק עירוני עורך עותק משלו והם מסתנכרנים בלילה, אז שני דסקים יכולים לשכתב את אותה כותרת אחרת. Leaderless: כל שלושה מתוך חמישה עורכים יכולים לאשר; כשקוראים, שואלים שלושה ולוקחים את הגרסה החדשה ביותר, ומי שהיה בחופש מוצא ערימת פתקים (hints) על השולחן כשהוא חוזר."
@@ -495,7 +565,8 @@ window.INFRA.lessons.push({
     {
       h: { en: "Three topologies, one table", he: "שלוש טופולוגיות, טבלה אחת" },
       body: {
-        en: `<p>db-replication covers how a primary ships its log and why replicas lag. This lesson is the step up: the three ways to decide <em>who accepts writes</em>, and the machinery each one needs.</p>
+        en: `<p>The lesson on <a href="#/lesson/db-replication">database replication</a> shows how a primary ships its log and why replicas lag. This one goes a step up, to the question of <em>who accepts writes</em>. It can be one node, several nodes, or any node.</p>
+<p>Read the table by columns. In each one, look at how the row about write order leads to the row about conflicts:</p>
 <table>
 <tr><th></th><th>Single-leader</th><th>Multi-leader</th><th>Leaderless (Dynamo-style)</th></tr>
 <tr><td>Who accepts writes</td><td>One node (per shard / per range)</td><td>Several nodes, usually one per region or DC</td><td>Any replica; client or coordinator writes to W of N</td></tr>
@@ -505,8 +576,11 @@ window.INFRA.lessons.push({
 <tr><td>Typical write latency</td><td>Local to leader (+ sync replica RTT)</td><td>Local region</td><td>Slowest of the W fastest replicas</td></tr>
 <tr><td>Examples</td><td>Postgres, MySQL, MongoDB replica set, Kafka partition, Redis</td><td>MySQL Group Replication multi-primary, Galera, DynamoDB global tables (MREC), CouchDB, EDB Postgres Distributed</td><td>Cassandra, ScyllaDB, Riak, Voldemort, the 2007 Dynamo paper</td></tr>
 </table>
-<blockquote>💡 Precision point interviewers like: <strong>DynamoDB the service is not leaderless</strong>. Each partition is a Multi-Paxos group of 3 replicas across AZs with an elected leader that takes writes and serves strongly consistent reads (USENIX ATC 2022 paper). "Dynamo-style" refers to the 2007 Dynamo paper, whose ideas live on in Cassandra and Riak. Likewise CockroachDB, Spanner, TiDB and YugabyteDB are <strong>single-leader per range</strong> (Raft/Paxos), with thousands of leaders spread across the cluster.</blockquote>`,
-        he: `<p>db-replication מכסה איך primary שולח את הלוג שלו ולמה replicas מפגרות. השיעור הזה הוא המדרגה הבאה: שלוש הדרכים להחליט <em>מי מקבל writes</em>, והמנגנונים שכל אחת צריכה.</p>
+<p>With one leader there is one order, so conflicts can't happen, but somebody has to replace the leader when it dies. With several leaders or none, a dead node is a small event, but two writes can meet and you must decide what to do with them. No column is free of problems; you choose which problem you prefer to handle.</p>
+<blockquote>💡 A precise point that interviewers like: <strong>DynamoDB the service is not leaderless</strong>. Each partition is a Multi-Paxos group of 3 replicas across AZs, with an elected leader that takes the writes and serves strongly consistent reads (USENIX ATC 2022 paper). "Dynamo-style" refers to the 2007 Dynamo paper, whose ideas live on in Cassandra and Riak. In the same way CockroachDB, Spanner, TiDB and YugabyteDB are <strong>single-leader per range</strong> (Raft or Paxos), with thousands of leaders spread across the cluster.</blockquote>
+<p>Most systems you'll meet have a single leader, so let's start there. When the leader tells the client "saved", what exactly was saved, and where?</p>`,
+        he: `<p>השיעור על <a href="#/lesson/db-replication">replication ב-DB</a> מראה איך primary שולח את הלוג שלו ולמה replicas מפגרות. כאן אנחנו עולים מדרגה, לשאלה <em>מי מקבל writes</em>. זה יכול להיות node אחד, כמה nodes, או כל node.</p>
+<p>קרא את הטבלה לפי עמודות. בכל אחת, ראה איך השורה על סדר ה-writes מובילה לשורה על קונפליקטים:</p>
 <table>
 <tr><th></th><th>Single-leader</th><th>Multi-leader</th><th>Leaderless (בסגנון Dynamo)</th></tr>
 <tr><td>מי מקבל writes</td><td>Node אחד (לכל shard או range)</td><td>כמה nodes, בדרך כלל אחד לכל region או DC</td><td>כל replica; הלקוח או ה-coordinator כותב ל-W מתוך N</td></tr>
@@ -516,44 +590,41 @@ window.INFRA.lessons.push({
 <tr><td>Latency טיפוסי ל-write</td><td>מקומי ל-leader (ועוד RTT ל-replica סינכרונית)</td><td>ה-region המקומי</td><td>האיטית מבין W ה-replicas המהירות</td></tr>
 <tr><td>דוגמאות</td><td>Postgres, MySQL, MongoDB replica set, partition של Kafka, Redis</td><td>MySQL Group Replication במצב multi-primary, Galera, DynamoDB global tables (MREC), CouchDB, EDB Postgres Distributed</td><td>Cassandra, ScyllaDB, Riak, Voldemort, מאמר Dynamo מ-2007</td></tr>
 </table>
-<blockquote>💡 נקודת דיוק שמראיינים אוהבים: <strong>DynamoDB השירות הוא לא leaderless</strong>. כל partition הוא קבוצת Multi-Paxos של 3 replicas על פני AZs, עם leader נבחר שמקבל writes ומגיש strongly consistent reads (מאמר USENIX ATC 2022). "בסגנון Dynamo" מתייחס למאמר Dynamo מ-2007, שהרעיונות שלו חיים ב-Cassandra וב-Riak. באותו אופן CockroachDB, Spanner, TiDB ו-YugabyteDB הם <strong>single-leader לכל range</strong> (Raft/Paxos), עם אלפי leaders שמפוזרים על ה-cluster.</blockquote>`
+<p>עם leader אחד יש סדר אחד, ולכן אין קונפליקטים, אבל מישהו צריך להחליף את ה-leader כשהוא נופל. עם כמה leaders, או בלי אף אחד, נפילה של node היא אירוע קטן, אבל שני writes יכולים להיפגש ואתה צריך להחליט מה עושים איתם. אין עמודה בלי בעיות; אתה בוחר באיזו בעיה אתה מעדיף לטפל.</p>
+<blockquote>💡 נקודת דיוק שמראיינים אוהבים: <strong>השירות DynamoDB הוא לא leaderless</strong>. כל partition הוא קבוצת Multi-Paxos של 3 replicas על פני AZs, עם leader נבחר שמקבל את ה-writes ומגיש strongly consistent reads (מאמר USENIX ATC 2022). הביטוי "בסגנון Dynamo" מתייחס למאמר מ-2007, שהרעיונות שלו חיים ב-Cassandra וב-Riak. באותו אופן CockroachDB, Spanner, TiDB ו-YugabyteDB הם <strong>single-leader לכל range</strong> (עם Raft או Paxos), ואלפי leaders מפוזרים על ה-cluster.</blockquote>
+<p>ברוב המערכות שתפגוש יש leader יחיד, אז נתחיל שם. כשה-leader אומר ללקוח "נשמר", מה בדיוק נשמר, ואיפה?</p>`
       }
     },
     {
-      h: { en: "Single-leader done right: sync, async, semi-sync, quorum commit", he: "Single-leader כמו שצריך: sync, async, semi-sync, quorum commit" },
+      h: { en: "Single leader: what does \"committed\" promise?", he: "Single-leader: מה מבטיחה המילה \"committed\"?" },
       body: {
-        en: `<p>The knob is <em>when the leader says "committed"</em>. Postgres makes it explicit, per transaction:</p>
+        en: `<p>The knob is <em>when the leader says "committed"</em>. It can answer right away and copy to the replicas later (async), or wait for them (sync). Postgres lets you choose for every transaction. In this sample, compare the two <code>SET LOCAL</code> lines, and then the lag of the two replicas at the end:</p>
 ${REPL_PG}
-<ul>
-<li><strong>remote_write</strong>: replica received it into OS memory (survives a primary crash, not a simultaneous replica OS crash). <strong>on</strong>: replica flushed WAL to disk. <strong>remote_apply</strong>: replica replayed it, so a read on that replica sees it (read-your-writes on replicas, at a latency cost).</li>
-<li><strong>Quorum commit</strong> (<code>ANY 1 (a, b)</code>) is the sweet spot: zero RPO for any single failure, and one slow replica (b's 212 ms above) doesn't slow commits. With a single named sync standby, if it dies, <strong>commits hang</strong> until you change the config (Patroni's <code>synchronous_mode</code> automates this).</li>
-</ul>
-<p>MySQL's equivalents:</p>
+<p>A like waits only for the local disk, and a payment waits until a replica has applied it. Between those two there are more levels. With <strong>remote_write</strong> the replica has handed the data to its operating system, so it survives a crash of the primary, but not a crash of the replica's OS at the same time. With <strong>on</strong> the replica has flushed the WAL to disk. With <strong>remote_apply</strong> it has replayed the change, so a read on that replica already sees it, at a cost in latency.</p>
+<p>The setting <code>ANY 1 (a, b)</code> is called a <strong>quorum commit</strong>, and it's usually the best balance. You lose nothing in any single failure (RPO of zero), and one slow replica, like b with its 212 ms, doesn't slow the commits. Compare that with a single named sync standby: when it dies, <strong>commits hang</strong> until somebody changes the configuration. Patroni's <code>synchronous_mode</code> does that change for you.</p>
+<p>MySQL has the same idea with other names. Look for the line that has a timeout:</p>
 ${REPL_MYSQL}
-<p><strong>Semi-sync</strong> waits until at least one replica has the transaction in its relay log (received, not applied). <code>AFTER_SYNC</code> makes it lossless: the source waits for the ack <em>before</em> committing to its storage engine, so no client ever saw a commit the replica doesn't have. The trap is the timeout: after 10 s without an ack it degrades to async, and your "zero RPO" quietly isn't. Alert on <code>Rpl_semi_sync_source_status = OFF</code>.</p>
-<p><strong>MySQL Group Replication</strong> (InnoDB Cluster) uses a Paxos-based group protocol: a transaction commits only after a majority of members agree on its order, up to 9 members. Single-primary mode is the default; multi-primary mode uses <em>certification</em>: if two members change the same row concurrently, the first one ordered by the group wins and the other's transaction is rolled back at commit time.</p>`,
-        he: `<p>הכפתור הוא <em>מתי ה-leader אומר "committed"</em>. Postgres הופך את זה למפורש, לכל טרנזקציה:</p>
+<p><strong>Semi-sync</strong> waits until at least one replica has the transaction in its relay log: received, not yet applied. With <code>AFTER_SYNC</code> the source waits for that ack <em>before</em> it commits to its own storage engine, so no client ever sees a commit that the replica doesn't have. That's why it is called lossless.</p>
+<p>The trap is the timeout. After 10 seconds without an ack, MySQL goes back to async and doesn't tell anyone, and your "zero RPO" is gone. Put an alert on <code>Rpl_semi_sync_source_status = OFF</code>.</p>
+<p><strong>MySQL Group Replication</strong> (InnoDB Cluster) goes further, with a group protocol based on Paxos. A transaction commits only after a majority of the members, 9 at most, agree on its order. By default one member takes the writes. In multi-primary mode all of them do, and a step called <em>certification</em> handles collisions: if two members change the same row at once, the first in the group's order wins, and the other transaction is rolled back at commit time.</p>
+<p>That last sentence already describes a conflict between two leaders. What happens when the leaders are too far apart to agree before every commit?</p>`,
+        he: `<p>הכפתור הוא <em>מתי ה-leader אומר "committed"</em>. הוא יכול לענות מיד ולהעתיק ל-replicas אחר כך (async), או לחכות להן (sync). ב-Postgres אפשר לבחור לכל טרנזקציה. בדוגמה הזאת השווה בין שתי השורות של <code>SET LOCAL</code>, ואז בין ה-lag של שתי ה-replicas בסוף:</p>
 ${REPL_PG}
-<ul>
-<li><strong>remote_write</strong>: ה-replica קיבלה את זה לזיכרון של מערכת ההפעלה (שורד קריסת primary, לא קריסת OS בו-זמנית של ה-replica). <strong>on</strong>: ה-replica כתבה את ה-WAL לדיסק. <strong>remote_apply</strong>: ה-replica החילה את זה, כך ש-read על ה-replica הזו רואה אותו (read-your-writes על replicas, במחיר latency).</li>
-<li><strong>Quorum commit</strong> (<code>ANY 1 (a, b)</code>) הוא נקודת האיזון: RPO אפס לכל כשל בודד, ו-replica איטית אחת (ה-212 ms של b למעלה) לא מאטה commits. עם standby סינכרוני יחיד בשם, אם הוא נופל, <strong>ה-commits נתקעים</strong> עד שמשנים קונפיגורציה (ה-<code>synchronous_mode</code> של Patroni עושה את זה אוטומטית).</li>
-</ul>
-<p>המקבילות ב-MySQL:</p>
+<p>לייק מחכה רק לדיסק המקומי, ותשלום מחכה עד ש-replica החילה אותו. בין השניים יש עוד רמות. ב-<strong>remote_write</strong> ה-replica מסרה את הנתונים למערכת ההפעלה שלה, ולכן הם שורדים קריסה של ה-primary, אבל לא קריסה בו-זמנית של ה-OS של ה-replica. ב-<strong>on</strong> ה-replica כתבה את ה-WAL לדיסק. ב-<strong>remote_apply</strong> היא כבר החילה את השינוי, ולכן read על אותה replica רואה אותו, במחיר של latency.</p>
+<p>ההגדרה <code>ANY 1 (a, b)</code> נקראת <strong>quorum commit</strong>, ובדרך כלל היא האיזון הטוב ביותר. בכל כשל בודד לא מאבדים כלום (RPO אפס), ו-replica איטית אחת, כמו b עם ה-212 ms שלה, לא מאטה את ה-commits. השווה את זה ל-standby סינכרוני יחיד שמוגדר בשם: כשהוא נופל, <strong>ה-commits נתקעים</strong> עד שמישהו משנה את הקונפיגורציה. ה-<code>synchronous_mode</code> של Patroni עושה את השינוי הזה בשבילך.</p>
+<p>ב-MySQL יש אותו רעיון בשמות אחרים. חפש את השורה שיש בה timeout:</p>
 ${REPL_MYSQL}
-<p><strong>Semi-sync</strong> מחכה עד שלפחות replica אחת מחזיקה את הטרנזקציה ב-relay log שלה (התקבלה, לא הוחלה). <code>AFTER_SYNC</code> הופך את זה ל-lossless: ה-source מחכה ל-ack <em>לפני</em> ה-commit ל-storage engine, כך שאף לקוח לא ראה commit שאין ל-replica. המלכודת היא ה-timeout: אחרי 10 שניות בלי ack זה יורד ל-async, וה"RPO אפס" שלך כבר לא קיים, בשקט. תגדיר התראה על <code>Rpl_semi_sync_source_status = OFF</code>.</p>
-<p>ב-<strong>MySQL Group Replication</strong> (InnoDB Cluster) יש פרוטוקול קבוצתי מבוסס Paxos: טרנזקציה עושה commit רק אחרי שרוב החברים הסכימו על הסדר שלה, עד 9 חברים. מצב single-primary הוא ברירת המחדל; מצב multi-primary משתמש ב-<em>certification</em>: אם שני חברים משנים את אותה שורה במקביל, הראשון בסדר של הקבוצה מנצח, והטרנזקציה של השני מתבטלת בזמן ה-commit.</p>`
+<p><strong>Semi-sync</strong> מחכה עד שלפחות replica אחת מחזיקה את הטרנזקציה ב-relay log שלה: התקבלה, עוד לא הוחלה. עם <code>AFTER_SYNC</code> ה-source מחכה ל-ack הזה <em>לפני</em> שהוא עושה commit ל-storage engine שלו, ולכן אף לקוח לא רואה commit שאין ל-replica. בגלל זה קוראים לזה lossless.</p>
+<p>המלכודת היא ה-timeout. אחרי 10 שניות בלי ack, MySQL חוזר ל-async ולא מספר לאף אחד, וה"RPO אפס" שלך כבר לא קיים. הגדר התראה על <code>Rpl_semi_sync_source_status = OFF</code>.</p>
+<p>ב-<strong>MySQL Group Replication</strong> (InnoDB Cluster) הולכים רחוק יותר, עם פרוטוקול קבוצתי שמבוסס על Paxos. טרנזקציה עושה commit רק אחרי שרוב החברים, לכל היותר 9, הסכימו על הסדר שלה. כברירת מחדל חבר אחד מקבל את ה-writes. במצב multi-primary כולם מקבלים, ושלב שנקרא <em>certification</em> מטפל בהתנגשויות: אם שני חברים משנים את אותה שורה במקביל, הראשון בסדר של הקבוצה מנצח, והטרנזקציה השנייה מתבטלת בזמן ה-commit.</p>
+<p>המשפט האחרון כבר מתאר קונפליקט בין שני leaders. מה קורה כשה-leaders רחוקים מכדי להסכים לפני כל commit?</p>`
       }
     },
     {
       h: { en: "Multi-leader: where conflicts come from and how they're detected", he: "Multi-leader: מאיפה קונפליקטים באים ואיך מזהים אותם" },
       body: {
-        en: `<p>staff-multi-region-data covers the resolution menu (LWW, CRDTs, home region). The parts people miss are <strong>detection</strong> and <strong>topology</strong>:</p>
-<ul>
-<li><strong>Detecting concurrency needs causality, not clocks.</strong> A <em>version vector</em> keeps one counter per replica: <code>{eu:3, us:5}</code>. If one vector is ≥ the other in every entry, it's a newer version; otherwise the writes are <strong>concurrent</strong> and you have a real conflict. Riak keeps both as <em>siblings</em> and returns them to the app on read (dotted version vectors avoid sibling explosion). Cassandra skips detection entirely: every cell carries a write timestamp and the highest wins.</li>
-<li><strong>Replication topology matters.</strong> Circular and star topologies forward through intermediate nodes (one failure breaks the chain). All-to-all is robust but messages can overtake each other: an UPDATE can arrive before the INSERT it modifies. Systems tag writes with an origin and a causal dependency, or the apply fails.</li>
-<li><strong>Resolve on write or on read.</strong> On write: the replication apply path runs the resolver immediately (MySQL GR certification, Cosmos DB conflict policy). On read: keep all versions and let the reader merge (Riak siblings, CouchDB revisions, a shopping cart that unions items).</li>
-<li><strong>Postgres</strong> core has no multi-master conflict resolution. Since PG 16, logical replication with <code>origin = none</code> makes bidirectional setups possible without infinite loops, but a conflicting change (duplicate key, missing row) <strong>stops the subscription with an error</strong> until a human fixes it. Products like EDB Postgres Distributed add real conflict handling.</li>
-</ul>
+        en: `<p>Then each leader commits on its own and tells the others later, and two of them can accept different values for the same row. The lesson on <a href="#/lesson/staff-multi-region-data">multi-region data</a> covers the ways to resolve such a conflict: last write wins (LWW), CRDTs, a home region. Here we look at what comes before that, which is noticing that there is a conflict at all.</p>
+<p><strong>You can't do it with clocks.</strong> What you need to know is whether one writer had seen the other's change. A <em>version vector</em> records this with one counter per replica, for example <code>{eu:3, us:5}</code>. If one vector is greater than or equal to the other in every entry, it is simply newer. Otherwise the writes were <strong>concurrent</strong>, and the conflict is real. The sample shows both cases, and then what happens if you trust the clocks:</p>
 <pre>Version vectors
   v1 = {eu:3, us:5}   v2 = {eu:4, us:5}   -&gt; v2 dominates v1: just take v2
   v1 = {eu:4, us:5}   v2 = {eu:3, us:6}   -&gt; concurrent: CONFLICT (siblings / merge / LWW)
@@ -561,14 +632,14 @@ ${REPL_MYSQL}
 LWW with skewed clocks
   eu writes price=90 at 12:00:00.150 (eu clock 300 ms fast)
   us writes price=95 at 12:00:00.000 (really happened 150 ms LATER)
-  result: price=90. The later write silently lost.</pre>`,
-        he: `<p>staff-multi-region-data מכסה את תפריט הפתרונות (LWW, CRDTs, home region). החלקים שאנשים מפספסים הם <strong>זיהוי</strong> ו-<strong>טופולוגיה</strong>:</p>
-<ul>
-<li><strong>זיהוי מקביליות צריך סיבתיות, לא שעונים.</strong> <em>Version vector</em> שומר counter לכל replica: <code>{eu:3, us:5}</code>. אם וקטור אחד גדול או שווה לשני בכל רכיב, זו גרסה חדשה יותר; אחרת ה-writes <strong>מקבילים</strong> ויש קונפליקט אמיתי. Riak שומר את שניהם כ-<em>siblings</em> ומחזיר אותם לאפליקציה בקריאה (dotted version vectors מונעים התפוצצות של siblings). Cassandra מוותר על זיהוי לגמרי: כל תא נושא timestamp של כתיבה, והגבוה מנצח.</li>
-<li><strong>טופולוגיית ה-replication חשובה.</strong> טופולוגיות מעגל וכוכב מעבירות דרך nodes באמצע (כשל אחד שובר את השרשרת). All-to-all עמיד, אבל הודעות יכולות לעקוף זו את זו: UPDATE יכול להגיע לפני ה-INSERT שהוא משנה. מערכות מתייגות writes עם מקור ותלות סיבתית, אחרת ה-apply נכשל.</li>
-<li><strong>פותרים בכתיבה או בקריאה.</strong> בכתיבה: מסלול ה-apply של ה-replication מריץ את ה-resolver מיד (certification ב-MySQL GR, מדיניות קונפליקטים ב-Cosmos DB). בקריאה: שומרים את כל הגרסאות ונותנים לקורא למזג (siblings ב-Riak, revisions ב-CouchDB, עגלת קניות שמאחדת פריטים).</li>
-<li><strong>Postgres</strong> בליבה אין פתרון קונפליקטים ל-multi-master. מאז PG 16, logical replication עם <code>origin = none</code> מאפשר הגדרה דו-כיוונית בלי לולאה אינסופית, אבל שינוי מתנגש (מפתח כפול, שורה חסרה) <strong>עוצר את ה-subscription עם שגיאה</strong> עד שבן אדם מתקן. מוצרים כמו EDB Postgres Distributed מוסיפים טיפול אמיתי בקונפליקטים.</li>
-</ul>
+  result: price=90. The later write silently lost.</pre>
+<p>In the last block, the price that was written later lost, because the other machine's clock was 300 ms fast, and nobody got an error. Cassandra accepts this risk: every cell carries a write timestamp, and the highest wins. Riak doesn't: it keeps both versions as <em>siblings</em> and returns them to the application on read (a refinement called dotted version vectors keeps the siblings from multiplying).</p>
+<p>So you can <strong>resolve on write or on read</strong>. On write, the replication process runs a rule at once, as in MySQL's certification or a conflict policy in Cosmos DB. On read, the system keeps all versions and the reader merges them: siblings in Riak, revisions in CouchDB, or a shopping cart that takes the union of the items.</p>
+<p>The <strong>shape of the connections</strong> matters too. In a ring or a star, changes pass through intermediate nodes, and one failure breaks the chain. When every leader talks to every other, that problem disappears, but messages can overtake each other, and an UPDATE can arrive before the INSERT it modifies. Systems therefore tag each write with its origin and with what it depends on.</p>
+<p>What about <strong>Postgres</strong>? The core has no conflict resolution for several primaries. Since PG 16, logical replication with <code>origin = none</code> makes a two-way setup possible without an endless loop. But a duplicate key <strong>stops the subscription with an error</strong> until a person fixes it, and a change to a row that is missing on the other side is skipped, so the copies drift apart. Products like EDB Postgres Distributed add real conflict handling.</p>
+<p>If several nodes may accept a write, why not let all of them?</p>`,
+        he: `<p>אז כל leader עושה commit לבד ומספר לאחרים אחר כך, ושניים מהם יכולים לקבל ערכים שונים לאותה שורה. השיעור על <a href="#/lesson/staff-multi-region-data">דאטה ב-multi-region</a> מכסה את הדרכים לפתור קונפליקט כזה: last write wins (בקיצור LWW), CRDTs או home region. כאן נסתכל על מה שבא לפני כן: לשים לב שבכלל יש קונפליקט.</p>
+<p><strong>אי אפשר לעשות את זה עם שעונים.</strong> מה שצריך לדעת הוא אם כותב אחד ראה את השינוי של השני. <em>Version vector</em> רושם את זה עם counter לכל replica, למשל <code>{eu:3, us:5}</code>. אם וקטור אחד גדול או שווה לשני בכל רכיב, הוא פשוט חדש יותר. אחרת ה-writes היו <strong>מקבילים</strong>, והקונפליקט אמיתי. הדוגמה מראה את שני המקרים, ואז מה קורה כשסומכים על השעונים:</p>
 <pre>Version vectors
   v1 = {eu:3, us:5}   v2 = {eu:4, us:5}   -&gt; v2 dominates v1: just take v2
   v1 = {eu:4, us:5}   v2 = {eu:3, us:6}   -&gt; concurrent: CONFLICT (siblings / merge / LWW)
@@ -576,73 +647,77 @@ LWW with skewed clocks
 LWW with skewed clocks
   eu writes price=90 at 12:00:00.150 (eu clock 300 ms fast)
   us writes price=95 at 12:00:00.000 (really happened 150 ms LATER)
-  result: price=90. The later write silently lost.</pre>`
+  result: price=90. The later write silently lost.</pre>
+<p>בבלוק האחרון, המחיר שנכתב מאוחר יותר הפסיד, כי השעון של המכונה השנייה הקדים ב-300 ms, ואף אחד לא קיבל שגיאה. Cassandra מקבל את הסיכון הזה: כל תא נושא timestamp של הכתיבה, והגבוה מנצח. Riak לא: הוא שומר את שתי הגרסאות בתור <em>siblings</em> ומחזיר אותן לאפליקציה בזמן הקריאה (שיפור שנקרא dotted version vectors מונע מה-siblings להתרבות).</p>
+<p>אפשר אם כן <strong>לפתור בכתיבה או בקריאה</strong>. בכתיבה, תהליך ה-replication מפעיל כלל מיד, כמו ה-certification של MySQL או מדיניות קונפליקטים ב-Cosmos DB. בקריאה, המערכת שומרת את כל הגרסאות והקורא ממזג: siblings ב-Riak, revisions ב-CouchDB, או עגלת קניות שלוקחת את האיחוד של הפריטים.</p>
+<p>גם <strong>צורת החיבורים</strong> חשובה. במעגל או בכוכב, שינויים עוברים דרך nodes באמצע, וכשל אחד שובר את השרשרת. כשכל leader מדבר עם כל האחרים הבעיה הזאת נעלמת, אבל הודעות יכולות לעקוף זו את זו, ו-UPDATE יכול להגיע לפני ה-INSERT שהוא משנה. לכן מערכות מסמנות כל write עם המקור שלו ועם מה שהוא תלוי בו.</p>
+<p>ומה עם <strong>Postgres</strong>? בליבה אין פתרון קונפליקטים לכמה primaries. מאז PG 16, אפשר להגדיר logical replication דו-כיווני עם <code>origin = none</code> בלי לולאה אינסופית. אבל מפתח כפול <strong>עוצר את ה-subscription עם שגיאה</strong> עד שבן אדם מתקן, ושינוי לשורה שחסרה בצד השני פשוט מדולג, כך שהעותקים מתרחקים זה מזה. מוצרים כמו EDB Postgres Distributed מוסיפים טיפול אמיתי בקונפליקטים.</p>
+<p>אם לכמה nodes מותר לקבל write, למה לא לתת לכולם?</p>`
       }
     },
     {
       h: { en: "Leaderless: quorums, sloppy quorums and hinted handoff", he: "Leaderless: quorums, sloppy quorums ו-hinted handoff" },
       body: {
-        en: `<p>With N=3, a coordinator sends every write to all 3 replicas of the key and acks the client after W respond; a read asks R replicas (in Cassandra: one full read plus digest reads) and returns the newest. <code>R + W &gt; N</code> makes read and write sets overlap (db-cap and staff-consensus-consistency explain why that alone isn't linearizable). What makes it work under failure:</p>
-<ul>
-<li><strong>Hinted handoff</strong>: if replica C is down, the coordinator stores a <em>hint</em> ("this write belongs to C") and replays it when gossip reports C is back. Cassandra keeps hints for <code>max_hint_window</code> (default 3 hours); a node down longer gets no hints and must be repaired.</li>
-<li><strong>Sloppy quorum</strong> (Dynamo, Riak): if the key's home replicas are unreachable, write to the <em>next healthy nodes on the ring</em> and count them toward W. Writes stay available during a partition, but <code>R + W &gt; N</code> no longer guarantees overlap: the read may hit the home replicas that never saw the write. Riak exposes <code>PW</code>/<code>PR</code> to demand <em>primary</em> replicas.</li>
-<li><strong>Cassandra is not sloppy</strong> for consistency levels: hints don't count toward QUORUM (only <code>CONSISTENCY ANY</code> accepts a hint as the ack). So QUORUM with 2 of 3 replicas down fails with <code>UnavailableException</code> instead of pretending.</li>
-<li><strong>Multi-DC</strong>: <code>LOCAL_QUORUM</code> (quorum in the local DC, remote DCs async) is the production default; <code>EACH_QUORUM</code> pays cross-region latency on every write.</li>
-</ul>
+        en: `<p>That's the leaderless design. Every key has N replicas, let's say N=3. The node that got the request, called the coordinator, sends each write to all 3 and answers the client after W of them respond. A read asks R replicas and returns the newest value. In Cassandra that means one full read and digest reads, which return only a hash, from the others.</p>
+<p>If <code>R + W &gt; N</code>, the group that was written and the group that is read must share at least one replica. That sounds like full safety, but it isn't linearizable by itself; <a href="#/lesson/db-cap">CAP</a> and <a href="#/lesson/staff-consensus-consistency">consensus and consistency</a> explain why. Here we care about another question: what happens when one of the 3 is down?</p>
+<p><strong>Hinted handoff</strong> is the first answer. The coordinator stores a <em>hint</em>, "this write belongs to C", and replays it when C comes back. Cassandra collects hints for <code>max_hint_window</code>, 3 hours by default. A node that was down longer has a hole in its data and must be repaired.</p>
+<p><strong>Sloppy quorum</strong>, in Dynamo and Riak, goes further. If the key's own replicas can't be reached, the write goes to the <em>next healthy nodes on the ring</em>, and they count toward W. Writes keep working during a partition, but <code>R + W &gt; N</code> no longer guarantees an overlap, because a read may ask the original replicas, which never saw the write. In Riak you can demand <em>primary</em> replicas with <code>PW</code> and <code>PR</code>.</p>
+<p><strong>Cassandra isn't sloppy</strong> in this sense. A hint doesn't count toward QUORUM; only <code>CONSISTENCY ANY</code> accepts a hint as an ack. So with 2 of 3 replicas down, a QUORUM request fails with <code>UnavailableException</code> instead of pretending. With several data centers, the usual production choice is <code>LOCAL_QUORUM</code>: a quorum in the local DC, while the remote ones receive the data asynchronously. <code>EACH_QUORUM</code> pays the latency between regions on every write.</p>
+<p>You can watch all of this in a trace. In the output, count the messages, and see what happens when the answers differ:</p>
 <pre>cqlsh&gt; CONSISTENCY LOCAL_QUORUM;
 cqlsh&gt; TRACING ON;
 cqlsh&gt; SELECT * FROM shop.carts WHERE user_id = 42;
  ... Sending READ message to /10.0.2.14   (full data)
  ... Sending READ message to /10.0.2.31   (digest)
- ... Digest mismatch: Mismatch for key ... -&gt; read repair to /10.0.2.31</pre>`,
-        he: `<p>עם N=3, ה-coordinator שולח כל write לכל 3 ה-replicas של ה-key ומחזיר ack ללקוח אחרי ש-W ענו; read שואל R replicas (ב-Cassandra: קריאה מלאה אחת ועוד קריאות digest) ומחזיר את החדש ביותר. <code>R + W &gt; N</code> גורם לקבוצות הקריאה והכתיבה לחפוף (db-cap ו-staff-consensus-consistency מסבירים למה זה לבד לא linearizable). מה גורם לזה לעבוד בזמן כשל:</p>
-<ul>
-<li><strong>Hinted handoff</strong>: אם replica C למטה, ה-coordinator שומר <em>hint</em> ("ה-write הזה שייך ל-C") ומשדר אותו מחדש כשה-gossip מדווח ש-C חזר. Cassandra שומר hints למשך <code>max_hint_window</code> (ברירת מחדל 3 שעות); node שלמטה יותר זמן לא מקבל hints וחייב repair.</li>
-<li><strong>Sloppy quorum</strong> (Dynamo, Riak): אם ה-replicas הקבועות של ה-key לא זמינות, כותבים ל-<em>nodes הבריאים הבאים על הטבעת</em> וסופרים אותם ל-W. ה-writes נשארים זמינים בזמן partition, אבל <code>R + W &gt; N</code> כבר לא מבטיח חפיפה: ה-read עלול להגיע ל-replicas הקבועות שמעולם לא ראו את ה-write. Riak חושף <code>PW</code> ו-<code>PR</code> כדי לדרוש replicas <em>ראשיות</em>.</li>
-<li><strong>Cassandra לא sloppy</strong> מבחינת consistency levels: hints לא נספרים ל-QUORUM (רק <code>CONSISTENCY ANY</code> מקבל hint בתור ack). אז QUORUM כש-2 מתוך 3 replicas למטה נכשל עם <code>UnavailableException</code> במקום להעמיד פנים.</li>
-<li><strong>Multi-DC</strong>: <code>LOCAL_QUORUM</code> (quorum ב-DC המקומי, DCs מרוחקים אסינכרוניים) הוא ברירת המחדל בפרודקשן; <code>EACH_QUORUM</code> משלם latency בין regions על כל write.</li>
-</ul>
+ ... Digest mismatch: Mismatch for key ... -&gt; read repair to /10.0.2.31</pre>
+<p>One replica sent the data and the other a digest. The digests didn't match, so the coordinator sent the newer value to the replica that was behind. That is one of the ways leaderless replicas get back in sync, and it only helps rows that somebody reads. What about all the others?</p>`,
+        he: `<p>זה העיצוב שנקרא leaderless. לכל key יש N replicas, נניח N=3. ה-node שקיבל את הבקשה, שנקרא coordinator, שולח כל write לכל ה-3 ועונה ללקוח אחרי ש-W מהן ענו. read שואל R replicas ומחזיר את הערך החדש ביותר. ב-Cassandra זה אומר קריאה מלאה אחת, ומהאחרות קריאות digest, שמחזירות רק hash.</p>
+<p>אם <code>R + W &gt; N</code>, לקבוצה שנכתבה ולקבוצה שנקראת חייבת להיות לפחות replica משותפת אחת. זה נשמע כמו בטיחות מלאה, אבל זה לבד לא linearizable; השיעורים על <a href="#/lesson/db-cap">CAP</a> ועל <a href="#/lesson/staff-consensus-consistency">consensus ועקביות</a> מסבירים למה. כאן מעניינת אותנו שאלה אחרת: מה קורה כשאחת מה-3 למטה?</p>
+<p><strong>Hinted handoff</strong> הוא התשובה הראשונה. ה-coordinator שומר <em>hint</em>, כלומר פתק שאומר "ה-write הזה שייך ל-C", ומשדר אותו מחדש כש-C חוזר. Cassandra אוסף hints למשך <code>max_hint_window</code>, כברירת מחדל 3 שעות. ל-node שהיה למטה יותר זמן יש חור בנתונים, והוא חייב repair.</p>
+<p><strong>Sloppy quorum</strong>, ב-Dynamo וב-Riak, הולך רחוק יותר. אם אי אפשר להגיע ל-replicas של ה-key עצמו, ה-write הולך אל <em>ה-nodes הבריאים הבאים על הטבעת</em>, והם נספרים ל-W. ה-writes ממשיכים לעבוד בזמן partition, אבל <code>R + W &gt; N</code> כבר לא מבטיח חפיפה, כי read עלול לשאול את ה-replicas המקוריות, שמעולם לא ראו את ה-write. ב-Riak אפשר לדרוש replicas <em>ראשיות</em> עם <code>PW</code> ועם <code>PR</code>.</p>
+<p><strong>Cassandra לא sloppy</strong> במובן הזה. hint לא נספר ל-QUORUM; רק <code>CONSISTENCY ANY</code> מקבל hint בתור ack. לכן, כש-2 מתוך 3 replicas למטה, בקשה ב-QUORUM נכשלת עם <code>UnavailableException</code> במקום להעמיד פנים. כשיש כמה data centers, הבחירה הרגילה בפרודקשן היא <code>LOCAL_QUORUM</code>: quorum ב-DC המקומי, והמרוחקים מקבלים את הנתונים באופן אסינכרוני. <code>EACH_QUORUM</code> משלם את ה-latency בין regions על כל write.</p>
+<p>אפשר לראות את כל זה ב-trace. ספור בפלט את ההודעות, וראה מה קורה כשהתשובות שונות:</p>
 <pre>cqlsh&gt; CONSISTENCY LOCAL_QUORUM;
 cqlsh&gt; TRACING ON;
 cqlsh&gt; SELECT * FROM shop.carts WHERE user_id = 42;
  ... Sending READ message to /10.0.2.14   (full data)
  ... Sending READ message to /10.0.2.31   (digest)
- ... Digest mismatch: Mismatch for key ... -&gt; read repair to /10.0.2.31</pre>`
+ ... Digest mismatch: Mismatch for key ... -&gt; read repair to /10.0.2.31</pre>
+<p>replica אחת שלחה את הנתונים והשנייה שלחה digest. ה-digests לא תאמו, ולכן ה-coordinator שלח את הערך החדש ל-replica שפיגרה. זו אחת הדרכים שבהן replicas בלי leader חוזרות להסתנכרן, והיא עוזרת רק לשורות שמישהו קורא. מה עם כל השאר?</p>`
       }
     },
     {
-      h: { en: "Healing divergence: read repair, Merkle-tree anti-entropy, gossip and phi-accrual", he: "ריפוי פערים: read repair, anti-entropy עם Merkle trees, gossip ו-phi-accrual" },
+      h: { en: "Healing divergence: read repair, Merkle trees, gossip and phi-accrual", he: "ריפוי פערים: read repair, Merkle trees, gossip ו-phi-accrual" },
       body: {
-        en: `<p>Replicas in a leaderless store drift (dropped hints, a node down for 6 hours, a write that reached only 1 of 3). Three mechanisms bring them back:</p>
-<ol>
-<li><strong>Read repair</strong>: on a read at CL &gt; ONE, a digest mismatch triggers a <em>blocking</em> repair of the stale replicas before answering. It fixes only data that is read. (Cassandra 4.0 removed the old probabilistic <code>read_repair_chance</code> background repairs.)</li>
-<li><strong>Anti-entropy repair</strong>: replicas build a <strong>Merkle tree</strong> over a token range (hashes of hashes) and compare top-down, streaming only the leaf ranges that differ.
+        en: `<p>Without a leader, replicas drift apart: hints were dropped, a node was down for 6 hours, a write reached only 1 of 3. Three mechanisms bring them back, from the cheapest to the most complete.</p>
+<p><strong>Hinted handoff</strong>, from the previous section, covers short outages. <strong>Read repair</strong> is what we saw in the trace: on a read at a consistency level above ONE, a digest mismatch makes the coordinator fix the stale replicas <em>before</em> it answers. It fixes only data that is read. (Cassandra 4.0 removed the older <code>read_repair_chance</code>, which repaired in the background at random.)</p>
+<p><strong>Anti-entropy repair</strong> covers everything else. Comparing two replicas row by row would mean sending all the data, so each one builds a <strong>Merkle tree</strong> over a range of tokens: a tree of hashes, where each parent is the hash of its children. Follow the comparison from the top, and see how much of the tree is never visited:</p>
 ${REPL_MERKLE}
-Run <code>nodetool repair</code> on every node <strong>at least once per <code>gc_grace_seconds</code></strong> (default 864000 = 10 days). Otherwise a replica that missed a delete still has the old value after the tombstone is purged elsewhere, and repair <em>resurrects</em> the deleted row ("zombie data"). Tools like Cassandra Reaper schedule it.</li>
-<li><strong>Hinted handoff</strong> (previous section) covers short outages cheaply.</li>
-</ol>
-<p><strong>Membership and failure detection.</strong> Cassandra nodes <strong>gossip</strong> every second with a few random peers, exchanging versioned heartbeat state; news reaches all nodes in O(log n) rounds with no central registry. Whether a peer is "down" is decided by a <strong>phi-accrual failure detector</strong>: instead of a fixed timeout, it tracks the distribution of heartbeat inter-arrival times and outputs <code>φ = -log10(P(a heartbeat arrives later than now))</code>. φ = 1 means ~10% chance the peer is actually alive, φ = 8 (Cassandra's default <code>phi_convict_threshold</code>) means about 1 in 10^8 under the model. On noisy cloud networks people raise it to 10-12 to stop flapping.</p>`,
-        he: `<p>Replicas ב-store בלי leader נסחפות (hints שנזרקו, node שהיה למטה 6 שעות, write שהגיע רק ל-1 מתוך 3). שלושה מנגנונים מחזירים אותן:</p>
-<ol>
-<li><strong>Read repair</strong>: בקריאה ב-CL גבוה מ-ONE, אי-התאמה ב-digest מפעילה תיקון <em>חוסם</em> של ה-replicas הישנות לפני התשובה. זה מתקן רק דאטה שנקרא. (Cassandra 4.0 הסיר את תיקוני הרקע ההסתברותיים הישנים של <code>read_repair_chance</code>.)</li>
-<li><strong>Anti-entropy repair</strong>: ה-replicas בונות <strong>Merkle tree</strong> על טווח tokens (hashes של hashes) ומשוות מלמעלה למטה, ומשדרות רק את טווחי העלים ששונים.
+<p>The left halves have the same hash, so nothing below them has to be compared, and only one leaf range is streamed. You start this with <code>nodetool repair</code>, and it has a deadline. Run it on every node <strong>at least once per <code>gc_grace_seconds</code></strong> (default 864000, which is 10 days).</p>
+<p>The reason is deletes. A delete is stored as a marker called a tombstone, and after that period the tombstone is purged. A replica that missed the delete still has the old value, and now nothing says it's old, so repair <em>resurrects</em> the row. People call this "zombie data". Tools like Cassandra Reaper schedule the repairs for you.</p>
+<p>All of this assumes that the nodes know who is up and who is down. There is no central list. Every second each Cassandra node <strong>gossips</strong> with a few random peers and exchanges heartbeat state that has version numbers, so news reaches all nodes in O(log n) rounds.</p>
+<p>To decide that a peer is down, Cassandra uses a <strong>phi-accrual failure detector</strong> instead of a fixed timeout. It learns how far apart the heartbeats usually are, and calculates <code>φ = -log10(P(a heartbeat arrives later than now))</code>. φ = 1 means about a 10% chance that the peer is really alive. φ = 8, the default of <code>phi_convict_threshold</code>, means about 1 in 10^8 under the model. On noisy cloud networks people raise it to 10-12, so that nodes don't keep flapping between up and down.</p>
+<p>That's the price of having no leader. Most applications don't pay it, because they run one leader with async replicas. That brings us back to the profile page.</p>`,
+        he: `<p>בלי leader, ה-replicas מתרחקות זו מזו: hints נזרקו, node היה למטה 6 שעות, write הגיע רק ל-1 מתוך 3. שלושה מנגנונים מחזירים אותן, מהזול ביותר ועד השלם ביותר.</p>
+<p><strong>Hinted handoff</strong>, מהסעיף הקודם, מכסה השבתות קצרות. <strong>Read repair</strong> הוא מה שראינו ב-trace: ב-read עם consistency level גבוה מ-ONE, אי-התאמה ב-digest גורמת ל-coordinator לתקן את ה-replicas הישנות <em>לפני</em> שהוא עונה. זה מתקן רק נתונים שנקראים. (Cassandra 4.0 הסיר את <code>read_repair_chance</code> הישן, שתיקן ברקע באופן אקראי.)</p>
+<p><strong>Anti-entropy repair</strong> מכסה את כל השאר. להשוות שתי replicas שורה אחרי שורה אומר לשלוח את כל הנתונים, ולכן כל אחת בונה <strong>Merkle tree</strong> על טווח של tokens: עץ של hashes, שבו כל הורה הוא ה-hash של הילדים שלו. עקוב אחרי ההשוואה מלמעלה, וראה לאיזה חלק מהעץ בכלל לא מגיעים:</p>
 ${REPL_MERKLE}
-מריצים <code>nodetool repair</code> על כל node <strong>לפחות פעם ב-<code>gc_grace_seconds</code></strong> (ברירת מחדל 864000, כלומר 10 ימים). אחרת replica שפספסה מחיקה עדיין מחזיקה את הערך הישן אחרי שה-tombstone נוקה במקומות אחרים, וה-repair <em>מחייה</em> את השורה שנמחקה ("zombie data"). כלים כמו Cassandra Reaper מתזמנים את זה.</li>
-<li><strong>Hinted handoff</strong> (הסעיף הקודם) מכסה השבתות קצרות בזול.</li>
-</ol>
-<p><strong>חברות ב-cluster וזיהוי כשלים.</strong> ה-nodes של Cassandra עושים <strong>gossip</strong> כל שנייה עם כמה peers אקראיים ומחליפים מצב heartbeat עם גרסאות; חדשות מגיעות לכל ה-nodes ב-O(log n) סבבים בלי registry מרכזי. ההחלטה אם peer "למטה" מתקבלת בעזרת גלאי כשלים מסוג <strong>phi-accrual</strong>: במקום timeout קבוע, הוא עוקב אחרי התפלגות הזמנים בין heartbeats ומוציא <code>φ = -log10(P(a heartbeat arrives later than now))</code>. φ = 1 אומר בערך 10% סיכוי שה-peer בעצם חי, ו-φ = 8 (ברירת המחדל של <code>phi_convict_threshold</code> ב-Cassandra) אומר בערך 1 ל-10^8 לפי המודל. ברשתות ענן רועשות מעלים אותו ל-10-12 כדי לעצור flapping.</p>`
+<p>לחצאים השמאליים יש אותו hash, ולכן אין צורך להשוות שום דבר מתחתיהם, ורק טווח של עלה אחד משודר. מפעילים את זה עם <code>nodetool repair</code>, ויש לזה דדליין. מריצים על כל node <strong>לפחות פעם ב-<code>gc_grace_seconds</code></strong> (ברירת המחדל היא 864000, כלומר 10 ימים).</p>
+<p>הסיבה היא מחיקות. מחיקה נשמרת בתור סימון שנקרא tombstone, ואחרי התקופה הזאת הסימון מנוקה. replica שפספסה את המחיקה עדיין מחזיקה את הערך הישן, ועכשיו כבר אין מה שיגיד שהוא ישן, ולכן ה-repair <em>מחייה</em> את השורה. קוראים לזה "zombie data". כלים כמו Cassandra Reaper מתזמנים את ה-repairs בשבילך.</p>
+<p>כל זה מניח שה-nodes יודעים מי למעלה ומי למטה. אין רשימה מרכזית. בכל שנייה כל node של Cassandra עושה <strong>gossip</strong> עם כמה peers אקראיים ומחליף איתם מצב heartbeat עם מספרי גרסה, וכך חדשות מגיעות לכל ה-nodes ב-O(log n) סבבים.</p>
+<p>כדי להחליט ש-peer למטה, Cassandra משתמש בגלאי כשלים מסוג <strong>phi-accrual</strong> במקום timeout קבוע. הוא לומד כמה זמן עובר בדרך כלל בין heartbeats, ומחשב <code>φ = -log10(P(a heartbeat arrives later than now))</code>. φ = 1 אומר בערך 10% סיכוי שה-peer בעצם חי. φ = 8, ברירת המחדל של <code>phi_convict_threshold</code>, אומר בערך 1 ל-10^8 לפי המודל. ברשתות ענן רועשות מעלים אותו לערך בין 10 ל-12, כדי ש-nodes לא יקפצו כל הזמן בין למעלה ללמטה.</p>
+<p>זה המחיר של חיים בלי leader. רוב האפליקציות לא משלמות אותו, כי הן רצות עם leader אחד ו-replicas אסינכרוניות. וזה מחזיר אותנו לדף הפרופיל.</p>`
       }
     },
     {
-      h: { en: "Session guarantees on replicas, and who uses what", he: "הבטחות session על replicas, ומי משתמש במה" },
+      h: { en: "Fixing the profile page, and who uses what", he: "לתקן את דף הפרופיל, ומי משתמש במה" },
       body: {
-        en: `<p>Most apps run single-leader with async replicas and still need users not to see time go backwards. The tricks, cheapest first:</p>
-<ul>
-<li><strong>Read-your-writes, by time</strong>: after a user writes, route <em>their</em> reads to the leader for a window larger than p99 lag (store <code>last_write_at</code> in the session; e.g. 5 s).</li>
-<li><strong>Read-your-writes, by position</strong>: return the commit position to the client and make the replica prove it caught up. Postgres: <code>SELECT pg_current_wal_lsn()</code> after commit; on the replica, serve only if <code>pg_last_wal_replay_lsn() &gt;= :token</code>, else wait a few ms or go to the primary. MongoDB does this natively with causally consistent sessions (<code>afterClusterTime</code>); Cosmos DB's Session level passes a session token.</li>
-<li><strong>Monotonic reads</strong>: pin each user to one replica (<code>hash(user_id) % replicas</code>) so successive reads never hit a replica that's further behind. Keep the token fallback for when that replica dies.</li>
-<li><strong>Consistent prefix</strong>: put causally related writes (a question and its answers) in the same partition so they replicate in order.</li>
-</ul>
+        en: `<p>The customer wrote to the leader and read from a replica that was behind. You don't have to send all the reads to the leader. You only have to keep each user from seeing time go backwards, and there are four ways, from the cheapest up.</p>
+<p><strong>Read your own writes, by time.</strong> After a user writes, send <em>their</em> reads to the leader for a while, longer than the p99 of the lag, for example 5 seconds. Keep <code>last_write_at</code> in the session to know when.</p>
+<p><strong>Read your own writes, by position.</strong> This one is precise. After the commit, return its position in the log to the client: in Postgres, <code>SELECT pg_current_wal_lsn()</code>. A replica serves the read only if <code>pg_last_wal_replay_lsn() &gt;= :token</code>; otherwise you wait a few ms or go to the primary. MongoDB has this built in, as causally consistent sessions (<code>afterClusterTime</code>), and the Session level of Cosmos DB passes a session token.</p>
+<p><strong>Monotonic reads.</strong> Send each user always to the same replica (<code>hash(user_id) % replicas</code>), so that the second read never lands on a replica that is further behind than the first. Keep the token as a fallback for when that replica dies.</p>
+<p><strong>Consistent prefix.</strong> Put writes that depend on each other, such as a question and its answers, in the same partition, so that they are replicated in order.</p>
+<p>Finally, here is where the databases you know stand. Before you read the second column, try to guess it from the name:</p>
 <table>
 <tr><th>System</th><th>Topology</th><th>Notes</th></tr>
 <tr><td>PostgreSQL streaming</td><td>Single leader; async by default, sync/quorum per transaction</td><td>Failover is external (Patroni, cloud managed)</td></tr>
@@ -653,14 +728,15 @@ ${REPL_MERKLE}
 <tr><td>DynamoDB</td><td>Leader per partition (Multi-Paxos, 3 AZs)</td><td>Global tables: multi-leader LWW (MREC) or strongly consistent MRSC</td></tr>
 <tr><td>CockroachDB / Spanner / YugabyteDB / TiDB</td><td>Raft or Paxos group per range; leader/leaseholder per range</td><td>Serializable, RPO 0, writes pay a quorum RTT</td></tr>
 <tr><td>MongoDB</td><td>Single primary per replica set; Raft-like elections</td><td><code>w: "majority"</code> + <code>readConcern: "majority"</code> for durable reads</td></tr>
-</table>`,
-        he: `<p>רוב האפליקציות רצות single-leader עם replicas אסינכרוניות, ועדיין צריכות שמשתמשים לא יראו את הזמן הולך אחורה. הטריקים, מהזול ליקר:</p>
-<ul>
-<li><strong>Read-your-writes לפי זמן</strong>: אחרי שמשתמש כותב, מנתבים את ה-reads <em>שלו</em> ל-leader לחלון שגדול מ-p99 של ה-lag (שומרים <code>last_write_at</code> ב-session; למשל 5 שניות).</li>
-<li><strong>Read-your-writes לפי מיקום</strong>: מחזירים ללקוח את מיקום ה-commit ומחייבים את ה-replica להוכיח שהיא הדביקה. ב-Postgres: <code>SELECT pg_current_wal_lsn()</code> אחרי ה-commit; על ה-replica, מגישים רק אם <code>pg_last_wal_replay_lsn() &gt;= :token</code>, אחרת מחכים כמה ms או הולכים ל-primary. ב-MongoDB יש לזה תמיכה מובנית ב-sessions עם causal consistency (<code>afterClusterTime</code>); רמת Session ב-Cosmos DB מעבירה session token.</li>
-<li><strong>Monotonic reads</strong>: מצמידים כל משתמש ל-replica אחת (<code>hash(user_id) % replicas</code>), כך ש-reads עוקבים לא יגיעו ל-replica שמפגרת יותר. משאירים את ה-token כגיבוי למקרה שה-replica הזו נופלת.</li>
-<li><strong>Consistent prefix</strong>: שמים writes שקשורים סיבתית (שאלה והתשובות שלה) באותו partition, כדי שישוכפלו לפי הסדר.</li>
-</ul>
+</table>
+<p>So here are the answers to the three conversations. The profile page needs a position token or a few seconds on the leader. Orders in two regions mean multi-leader, and a decision about conflicts before the first line of code. And Cassandra really has nothing to fail over, but it needs a repair on schedule. What to remember: one leader gives you order, many leaders make you merge, and no leader makes you repair.</p>
+<p>To see how one leader is replaced safely, continue with <a href="#/lesson/db-postgres-ha-patroni">Postgres HA with Patroni</a>. For the ways to resolve conflicts between regions, go to <a href="#/lesson/staff-multi-region-data">multi-region data</a>.</p>`,
+        he: `<p>הלקוח כתב ל-leader וקרא מ-replica שפיגרה. לא צריך לשלוח את כל ה-reads ל-leader. צריך רק שאף משתמש לא יראה את הזמן הולך אחורה, ויש לזה ארבע דרכים, מהזולה ומעלה.</p>
+<p><strong>לקרוא את מה שכתבת, לפי זמן.</strong> אחרי שמשתמש כותב, שולחים את ה-reads <em>שלו</em> ל-leader למשך זמן שארוך מה-p99 של ה-lag, למשל 5 שניות. שומרים <code>last_write_at</code> ב-session כדי לדעת מתי.</p>
+<p><strong>לקרוא את מה שכתבת, לפי מיקום.</strong> זו הדרך המדויקת. אחרי ה-commit מחזירים ללקוח את המיקום שלו בלוג: ב-Postgres עם <code>SELECT pg_current_wal_lsn()</code>. replica מגישה את ה-read רק אם <code>pg_last_wal_replay_lsn() &gt;= :token</code>; אחרת מחכים כמה ms או הולכים ל-primary. ב-MongoDB זה מובנה, בתור sessions עם causal consistency (<code>afterClusterTime</code>), ורמת Session ב-Cosmos DB מעבירה session token.</p>
+<p><strong>Monotonic reads.</strong> שולחים כל משתמש תמיד לאותה replica (<code>hash(user_id) % replicas</code>), וכך ה-read השני אף פעם לא נוחת על replica שמפגרת יותר מהראשונה. משאירים את ה-token כגיבוי למקרה שאותה replica נופלת.</p>
+<p><strong>Consistent prefix.</strong> שמים writes שתלויים זה בזה, כמו שאלה והתשובות שלה, באותו partition, כדי שישוכפלו לפי הסדר.</p>
+<p>ולסיום, איפה עומדים ה-DBs שאתה מכיר. לפני שאתה קורא את העמודה השנייה, נסה לנחש אותה לפי השם:</p>
 <table>
 <tr><th>מערכת</th><th>טופולוגיה</th><th>הערות</th></tr>
 <tr><td>PostgreSQL streaming</td><td>Single leader; אסינכרוני כברירת מחדל, sync או quorum לכל טרנזקציה</td><td>ה-failover חיצוני (Patroni, שירות מנוהל)</td></tr>
@@ -671,7 +747,9 @@ ${REPL_MERKLE}
 <tr><td>DynamoDB</td><td>Leader לכל partition (Multi-Paxos, 3 AZs)</td><td>Global tables: multi-leader עם LWW (MREC) או MRSC עקבי</td></tr>
 <tr><td>CockroachDB / Spanner / YugabyteDB / TiDB</td><td>קבוצת Raft או Paxos לכל range; leader או leaseholder לכל range</td><td>Serializable, RPO 0, ה-writes משלמים RTT של quorum</td></tr>
 <tr><td>MongoDB</td><td>Primary יחיד לכל replica set; בחירות בסגנון Raft</td><td><code>w: "majority"</code> ועוד <code>readConcern: "majority"</code> בשביל reads עמידים</td></tr>
-</table>`
+</table>
+<p>אלה אם כן התשובות לשלוש השיחות. דף הפרופיל צריך token של מיקום, או כמה שניות על ה-leader. הזמנות בשני regions אומרות multi-leader, והחלטה על קונפליקטים לפני שורת הקוד הראשונה. ול-Cassandra באמת אין מה להעביר ב-failover, אבל הוא צריך repair לפי לוח זמנים. מה לזכור: leader אחד נותן סדר, הרבה leaders מחייבים מיזוג, ובלי leader חייבים תיקון.</p>
+<p>כדי לראות איך מחליפים leader יחיד בבטחה, המשך אל <a href="#/lesson/db-postgres-ha-patroni">Postgres HA עם Patroni</a>. על הדרכים לפתור קונפליקטים בין regions, המשך אל <a href="#/lesson/staff-multi-region-data">דאטה ב-multi-region</a>.</p>`
       }
     }
   ],
@@ -779,7 +857,7 @@ const GEO_PRECISION = `<table>
 <tr><th>Geohash length</th><th>Cell size (at the equator)</th><th>Typical use</th></tr>
 <tr><td>4</td><td>39.1 km × 19.5 km</td><td>City / region sharding key</td></tr>
 <tr><td>5</td><td>4.9 km × 4.9 km</td><td>"Restaurants in this area", coarse driver buckets</td></tr>
-<tr><td>6</td><td>1.2 km × 0.61 km</td><td>Nearby drivers / stores within ~1 km</td></tr>
+<tr><td>6</td><td>1.2 km × 0.61 km</td><td>Nearby drivers / stores within ~600 m</td></tr>
 <tr><td>7</td><td>153 m × 153 m</td><td>Street-level, pickup points</td></tr>
 <tr><td>8</td><td>38 m × 19 m</td><td>Building</td></tr>
 <tr><td>9</td><td>4.8 m × 4.8 m</td><td>Parking spot</td></tr>
@@ -844,59 +922,77 @@ window.INFRA.lessons.push({
     en: "A B-tree can't answer 'what's near me' on two columns, so every geo index turns 2-D space into cells with 1-D ids (geohash, S2, H3) or a spatial tree (quadtree, R-tree/GiST, BKD). The query is always the same shape: covering cells (your cell plus neighbors) give candidates, an exact distance filter gives the answer. At scale the hard parts are hot cells in dense cities and moving objects: 1M drivers every 4 s is 250k writes/s, which belongs in memory, not a B-tree.",
     he: "B-tree לא יודע לענות על 'מה קרוב אליי' על שתי עמודות, אז כל אינדקס גיאוגרפי הופך מרחב דו-ממדי לתאים עם מזהים חד-ממדיים (geohash, S2, H3) או לעץ מרחבי (quadtree, R-tree/GiST, BKD). צורת ה-query תמיד זהה: תאים מכסים (התא שלך ועוד השכנים) נותנים מועמדים, וסינון מרחק מדויק נותן את התשובה. בסקייל, החלקים הקשים הם תאים חמים במרכזי ערים ואובייקטים זזים: מיליון נהגים כל 4 שניות זה 250k writes בשנייה, וזה שייך לזיכרון, לא ל-B-tree."
   },
+  intro: {
+    en: `<p>Your first task on a delivery app sounds easy: show the ten nearest couriers. You have a table with <code>lat</code> and <code>lng</code>, so you add an index on both columns and write a query. In the test database it's fast. In production it reads a huge part of the table to return ten rows, and the index seems to do almost nothing.</p>
+<p>The index isn't broken. It sorts by one column first, and "near me" is a question about two at the same time. In this lesson we'll see how to turn a point on the map into a key that an ordinary index can handle, meet the grids that everyone uses (geohash, S2, H3), and write the query in PostGIS, Redis and Elasticsearch. At the end we'll do it for 1M drivers that move every few seconds, which is also a favorite interview question.</p>`,
+    he: `<p>המשימה הראשונה שלך באפליקציית משלוחים נשמעת קלה: להציג את עשרת השליחים הקרובים. יש לך טבלה עם <code>lat</code> ועם <code>lng</code>, אז אתה מוסיף אינדקס על שתי העמודות וכותב query. ב-DB של הבדיקות הוא מהיר. בפרודקשן הוא קורא חלק ענק מהטבלה כדי להחזיר עשר שורות, והאינדקס כאילו לא עושה כמעט כלום.</p>`
+  },
   analogy: {
     en: "Finding the nearest pharmacy with a phone book sorted by street name is hopeless. So the city is cut into numbered squares on a map grid, and the book is sorted by square number: you look up your square and the 8 around it, then measure. Geohash uses rectangles that halve again and again, H3 uses hexagons like a honeycomb so every neighbor is equally far, and a quadtree draws smaller squares only where shops are crowded.",
     he: "למצוא את בית המרקחת הכי קרוב עם ספר טלפונים שממוין לפי שם רחוב זה חסר סיכוי. אז מחלקים את העיר לריבועים ממוספרים על רשת במפה, וממיינים את הספר לפי מספר הריבוע: מחפשים את הריבוע שלך ואת 8 שמסביבו, ואז מודדים. Geohash משתמש במלבנים שמתחלקים לחצי שוב ושוב, H3 משתמש במשושים כמו כוורת כך שכל שכן נמצא באותו מרחק, ו-quadtree מצייר ריבועים קטנים יותר רק איפה שיש צפיפות של חנויות."
   },
   sections: [
     {
-      h: { en: "Why a normal index fails, and space-filling curves", he: "למה אינדקס רגיל נכשל, ו-space-filling curves" },
+      h: { en: "Why a normal index fails, and what replaces it", he: "למה אינדקס רגיל נכשל, ומה בא במקומו" },
       body: {
-        en: `<p>An index on <code>(lat, lng)</code> narrows by latitude only: "lat between 32.07 and 32.10" still returns a stripe around the whole planet, then filters by longitude row by row. Two separate indexes and a bitmap AND helps a bit, but the real fix is to map 2-D to 1-D so that <strong>points close in space get close keys</strong>:</p>
+        en: `<p>An index on <code>(lat, lng)</code> can narrow only by its first column. "Latitude between 32.07 and 32.10" is a stripe that goes around the whole planet, and the database then checks the longitude of every row in that stripe. Two separate indexes combined with a bitmap AND help a bit, but not enough.</p>
+<p>The real fix is to turn two dimensions into one, so that <strong>points close to each other in space get keys close to each other in the index</strong>. There are four common ways:</p>
 <ul>
-<li><strong>Z-order (Morton) curve</strong>: interleave the bits of longitude and latitude. Geohash is exactly this, printed in base32. Prefix = containing rectangle.</li>
-<li><strong>Hilbert curve</strong>: better locality (no long jumps between adjacent cells). Google S2 uses it on the six faces of a cube projected onto the sphere.</li>
-<li><strong>Hierarchical hexagons</strong> (H3): not a curve; each cell has 6 equidistant neighbors and a 64-bit id with the resolution encoded.</li>
-<li><strong>Trees</strong>: quadtree (split a square into 4 when it holds too many points), R-tree (bounding boxes; Postgres implements it on GiST), BKD tree (Lucene/Elasticsearch <code>geo_point</code>).</li>
+<li><strong>Z-order (Morton) curve</strong>: take the bits of the longitude and the latitude and interleave them. Geohash is exactly this, printed in base32. A prefix of the string is the rectangle that contains the point.</li>
+<li><strong>Hilbert curve</strong>: the same idea, but the curve makes no long jumps between adjacent cells, so neighbors stay closer in the index. Google S2 uses it on the six faces of a cube projected onto the sphere.</li>
+<li><strong>Hierarchical hexagons</strong> (H3): not a curve. Each cell has 6 neighbors at an equal distance, and a 64-bit id that includes its resolution.</li>
+<li><strong>Trees</strong>: a quadtree splits a square into 4 when it holds too many points. An R-tree keeps bounding boxes, and PostGIS implements it on GiST. A BKD tree is what Lucene and Elasticsearch use for <code>geo_point</code>.</li>
 </ul>
-<p>All of them share the rule: <strong>cells give candidates, geometry gives truth</strong>. After fetching cells you compute real distance (haversine or the database's spheroid distance) and drop the corners outside the radius.</p>`,
-        he: `<p>אינדקס על <code>(lat, lng)</code> מצמצם רק לפי קו רוחב: "lat בין 32.07 ל-32.10" עדיין מחזיר רצועה סביב כל כדור הארץ, ואז מסנן לפי קו אורך שורה אחרי שורה. שני אינדקסים נפרדים עם bitmap AND עוזרים קצת, אבל התיקון האמיתי הוא למפות דו-ממד לחד-ממד כך ש<strong>נקודות קרובות במרחב יקבלו מפתחות קרובים</strong>:</p>
+<p>They look different, but you use all of them with one rule: <strong>cells give candidates, geometry gives truth</strong>. The index quickly returns everything in a few cells. Then you compute the real distance (haversine, or the database's own function on a spheroid) and drop the points in the corners, outside the radius.</p>
+<p>Geohash is the simplest of them, so let's take it apart first.</p>`,
+        he: `<p>אינדקס על <code>(lat, lng)</code> יודע לצמצם רק לפי העמודה הראשונה. "קו רוחב בין 32.07 ל-32.10" הוא רצועה שמקיפה את כל כדור הארץ, ואז ה-DB בודק את קו האורך של כל שורה ברצועה. שני אינדקסים נפרדים עם bitmap AND עוזרים קצת, אבל לא מספיק.</p>
+<p>התיקון האמיתי הוא להפוך שני ממדים לאחד, כך ש<strong>נקודות קרובות במרחב יקבלו מפתחות קרובים באינדקס</strong>. יש ארבע דרכים נפוצות:</p>
 <ul>
-<li><strong>עקומת Z-order (Morton)</strong>: משלבים לסירוגין את הביטים של קו האורך וקו הרוחב. Geohash הוא בדיוק זה, מודפס ב-base32. ה-prefix הוא המלבן שמכיל את הנקודה.</li>
-<li><strong>עקומת Hilbert</strong>: מקומיות טובה יותר (בלי קפיצות ארוכות בין תאים סמוכים). S2 של Google משתמש בה על ששת הפאות של קובייה שמוטלת על הכדור.</li>
-<li><strong>משושים היררכיים</strong> (H3): לא עקומה; לכל תא יש 6 שכנים באותו מרחק ומזהה של 64 ביט שה-resolution מקודד בו.</li>
-<li><strong>עצים</strong>: quadtree (מפצלים ריבוע ל-4 כשיש בו יותר מדי נקודות), R-tree (מלבנים חוסמים; Postgres מממש אותו מעל GiST), BKD tree (<code>geo_point</code> ב-Lucene וב-Elasticsearch).</li>
+<li><strong>עקומת Z-order (או Morton)</strong>: לוקחים את הביטים של קו האורך ושל קו הרוחב ומשלבים אותם לסירוגין. Geohash הוא בדיוק זה, מודפס ב-base32. ה-prefix של המחרוזת הוא המלבן שמכיל את הנקודה.</li>
+<li><strong>עקומת Hilbert</strong>: אותו רעיון, אבל בלי קפיצות ארוכות בין תאים סמוכים, ולכן שכנים נשארים קרובים יותר באינדקס. S2 של Google משתמש בה על שש הפאות של קובייה שמוטלת על הכדור.</li>
+<li><strong>משושים היררכיים</strong> (H3): לא עקומה. לכל תא יש 6 שכנים במרחק שווה, ומזהה של 64 ביט שכולל את ה-resolution שלו.</li>
+<li><strong>עצים</strong>: quadtree מפצל ריבוע ל-4 כשיש בו יותר מדי נקודות. R-tree שומר מלבנים חוסמים, ו-PostGIS מממש אותו מעל GiST. BKD tree הוא מה ש-Lucene ו-Elasticsearch משתמשים בו בשביל <code>geo_point</code>.</li>
 </ul>
-<p>לכולם אותו כלל: <strong>התאים נותנים מועמדים, הגיאומטריה נותנת אמת</strong>. אחרי ששולפים את התאים מחשבים מרחק אמיתי (haversine או מרחק הספרואיד של ה-DB) וזורקים את הפינות שמחוץ לרדיוס.</p>`
+<p>הם נראים שונים, אבל משתמשים בכולם לפי כלל אחד: <strong>התאים נותנים מועמדים, הגיאומטריה נותנת אמת</strong>. האינדקס מחזיר מהר את כל מה שנמצא בכמה תאים. אחר כך מחשבים את המרחק האמיתי (haversine, או הפונקציה של ה-DB על ספרואיד) וזורקים את הנקודות שבפינות, מחוץ לרדיוס.</p>
+<p>Geohash הוא הפשוט מכולם, אז נפרק אותו ראשון.</p>`
       }
     },
     {
       h: { en: "Geohash: precision and the edge problem", he: "Geohash: רמת דיוק ובעיית הקצה" },
       body: {
-        en: `${GEO_PRECISION}
-<p>Longitude cells shrink with cos(latitude): at Tel Aviv (32°N) a 6-char cell is about 1.04 km × 0.61 km. Rule of thumb: <strong>pick the precision whose cell is at least the search radius</strong>, then query the center cell plus its 8 neighbors, so any point within the radius is guaranteed to be in one of the 9.</p>
-<p><strong>The edge problem</strong>, with real numbers: Tel Aviv center (32.0853, 34.7818) is <code>sv8wx2</code>; a point 590 m south (32.0800, 34.7818) is <code>sv8wrr</code>. They share only 4 characters, so "same 6-char prefix" would miss a neighbor 600 m away, while two points 1 km apart in the same cell match. That's why the query is always 9 cells, never "same prefix". Worse cases exist at the equator and the antimeridian, where neighbors share no prefix at all.</p>
+        en: `<p>A geohash is a short string, and every character you add makes the rectangle smaller. In the table, look at how fast it shrinks:</p>
+${GEO_PRECISION}
+<p>These are sizes at the equator. The width shrinks with cos(latitude), so in Tel Aviv, at 32°N, a cell of 6 characters is about 1.04 km × 0.61 km.</p>
+<p>How many characters do you need? <strong>Pick a cell whose shorter side is at least the search radius</strong>, and query that cell plus its 8 neighbors. Then every point within the radius is guaranteed to be in one of the 9. For a radius of 500 m that's 6 characters, and for a full kilometer it's 5.</p>
+<p>Why the neighbors? This is the <strong>edge problem</strong>. The script encodes the center of Tel Aviv and a point 590 m south of it. Guess how much of the string they share:</p>
 <pre>python3 - &lt;&lt;'EOF'
 import geohash2 as g                    # pip install geohash2
 print(g.encode(32.0853, 34.7818, 6))    # sv8wx2
 print(g.encode(32.0800, 34.7818, 6))    # sv8wrr   590 m away, different cell
 EOF</pre>
-<p>Geohash is attractive because it's just a string: a <code>LIKE 'sv8w%'</code> or a range scan works on any KV store or B-tree, and it makes a natural <strong>shard key prefix</strong> (4 chars ≈ a city district). Its weaknesses: rectangles distort with latitude, neighbors have unequal distances (diagonals are farther), and fixed precision is wrong for both Manhattan and the Negev at the same time.</p>`,
-        he: `${GEO_PRECISION}
-<p>תאים בציר קו האורך מתכווצים לפי cos(latitude): בתל אביב (קו רוחב 32 צפון) תא של 6 תווים הוא בערך 1.04 על 0.61 ק"מ. כלל אצבע: <strong>בוחרים את רמת הדיוק שהתא שלה לפחות בגודל רדיוס החיפוש</strong>, ואז שואלים על התא המרכזי ועוד 8 השכנים שלו, כך שכל נקודה בתוך הרדיוס מובטחת באחד מ-9 התאים.</p>
-<p><strong>בעיית הקצה</strong>, עם מספרים אמיתיים: מרכז תל אביב (32.0853, 34.7818) הוא <code>sv8wx2</code>; נקודה 590 מטר דרומה (32.0800, 34.7818) היא <code>sv8wrr</code>. הן חולקות רק 4 תווים, אז "אותו prefix של 6 תווים" יפספס שכן במרחק 600 מטר, בזמן ששתי נקודות במרחק קילומטר באותו תא כן יתאימו. בגלל זה ה-query הוא תמיד 9 תאים, אף פעם לא "אותו prefix". יש מקרים גרועים יותר בקו המשווה ובקו התאריך, שם שכנים לא חולקים prefix בכלל.</p>
+<p>Only 4 characters. A search for "the same 6-character prefix" would miss a neighbor 590 m away, and still match two points that are 1 km apart inside one cell. At the equator and at the antimeridian it's worse: neighbors there share no prefix at all. That's why the query is always 9 cells and never "same prefix".</p>
+<p>Geohash is popular because it's just a string. A <code>LIKE 'sv8w%'</code> or a range scan works in any KV store or B-tree, and the first characters make a natural <strong>shard key prefix</strong> (4 characters are roughly one large city). It has weaknesses too. The rectangles are distorted by latitude, the diagonal neighbors are farther than the others, and one fixed precision can't fit both Manhattan and the Negev.</p>
+<p>The other grids were built to fix exactly these three.</p>`,
+        he: `<p>geohash הוא מחרוזת קצרה, וכל תו שמוסיפים מקטין את המלבן. ראה בטבלה כמה מהר הוא מתכווץ:</p>
+${GEO_PRECISION}
+<p>אלה גדלים בקו המשווה. הרוחב מתכווץ לפי cos(latitude), ולכן בתל אביב, בקו רוחב 32 צפון, תא של 6 תווים הוא בערך 1.04 על 0.61 ק"מ.</p>
+<p>כמה תווים צריך? <strong>בוחרים תא שהצלע הקצרה שלו היא לפחות רדיוס החיפוש</strong>, ושואלים על התא הזה ועל 8 השכנים שלו. כך כל נקודה בתוך הרדיוס נמצאת בוודאות באחד מ-9 התאים. לרדיוס של 500 מטר אלה 6 תווים, ולקילומטר שלם 5.</p>
+<p>למה צריך את השכנים? זו <strong>בעיית הקצה</strong>. הסקריפט מקודד את מרכז תל אביב ונקודה 590 מטר דרומה ממנו. נחש איזה חלק מהמחרוזת משותף להן:</p>
 <pre>python3 - &lt;&lt;'EOF'
 import geohash2 as g                    # pip install geohash2
 print(g.encode(32.0853, 34.7818, 6))    # sv8wx2
 print(g.encode(32.0800, 34.7818, 6))    # sv8wrr   590 m away, different cell
 EOF</pre>
-<p>Geohash מושך כי הוא סתם מחרוזת: <code>LIKE 'sv8w%'</code> או range scan עובדים על כל KV store או B-tree, והוא <strong>prefix טבעי ל-shard key</strong> (4 תווים זה בערך רובע בעיר). החולשות: המלבנים מתעוותים לפי קו הרוחב, המרחקים לשכנים לא שווים (האלכסונים רחוקים יותר), ורמת דיוק קבועה לא מתאימה גם למנהטן וגם לנגב באותו זמן.</p>`
+<p>רק 4 תווים. חיפוש של "אותו prefix של 6 תווים" היה מפספס שכן במרחק 590 מטר, ועדיין מתאים שתי נקודות במרחק קילומטר בתוך תא אחד. בקו המשווה ובקו התאריך המצב גרוע יותר: שם לשכנים אין prefix משותף בכלל. לכן ה-query הוא תמיד 9 תאים, ואף פעם לא "אותו prefix".</p>
+<p>Geohash פופולרי כי הוא סתם מחרוזת. <code>LIKE 'sv8w%'</code> או range scan עובדים בכל KV store ובכל B-tree, והתווים הראשונים הם <strong>prefix טבעי ל-shard key</strong> (4 תווים הם בערך עיר גדולה אחת). יש לו גם חולשות. המלבנים מתעוותים לפי קו הרוחב, השכנים באלכסון רחוקים מהאחרים, ורמת דיוק קבועה אחת לא יכולה להתאים גם למנהטן וגם לנגב.</p>
+<p>הרשתות האחרות נבנו כדי לתקן בדיוק את שלוש אלה.</p>`
       }
     },
     {
       h: { en: "Quadtrees, S2 and H3", he: "Quadtrees, S2 ו-H3" },
       body: {
-        en: `<table>
+        en: `<p>Each of the next three fixes one weakness of geohash: a quadtree adapts to density, S2 handles the shape of the sphere, and H3 makes the neighbors equal. In the table, start from the "Strength" row:</p>
+<table>
 <tr><th></th><th>Quadtree</th><th>Google S2</th><th>Uber H3</th></tr>
 <tr><td>Cell shape</td><td>Squares, adaptive depth</td><td>Quadrilaterals on a cube projected to the sphere</td><td>Hexagons (+12 pentagons per resolution)</td></tr>
 <tr><td>Levels</td><td>Split when a node exceeds K points (e.g. 100)</td><td>31 levels (0-30); level 30 ≈ 1 cm²</td><td>16 resolutions (0-15); res 0 = 122 cells</td></tr>
@@ -905,13 +1001,17 @@ EOF</pre>
 <tr><td>Strength</td><td>Dense areas get small cells automatically</td><td>Region covering: a circle or polygon becomes a few id ranges to scan</td><td>Equidistant neighbors, k-rings, great for aggregation (supply, demand, surge)</td></tr>
 <tr><td>Used by</td><td>In-memory proximity services, game engines</td><td>Google Maps, MongoDB <code>2dsphere</code>, CockroachDB spatial indexes, BigQuery GIS</td><td>Uber (surge, dispatch), many mobility and delivery platforms, Databricks/Snowflake H3 functions</td></tr>
 </table>
+<p>H3 is the easiest to try. The code finds the hexagon of a point, the ring around it, and the larger cell that contains it:</p>
 <pre>import h3                                   # h3-py v4 API names
 cell = h3.latlng_to_cell(32.0853, 34.7818, 8)   # 15-hex-digit id, e.g. '88...' (res 8)
 ring = h3.grid_disk(cell, 1)                     # cell + 6 neighbors = 7 cells
 parent = h3.cell_to_parent(cell, 6)              # coarser cell, for sharding / rollups
 # supply/demand per hexagon -&gt; surge multiplier; drivers indexed by res-8 cell</pre>
-<p><strong>Quadtree in a proximity service</strong>: build it in memory from all businesses (200M points ≈ a few GB), each leaf holding ≤ 100 points, so central London is 15+ levels deep and the Atlantic is one node. Rebuild nightly or apply changes incrementally; replicate the read-only tree to many servers. It's ideal for static-ish points (restaurants), awkward for points that move every few seconds.</p>`,
-        he: `<table>
+<p>Asking for the neighbors is one call, and because all 6 are at the same distance, you can average supply and demand over a ring without treating diagonals differently. That's why hexagons fit surge pricing. The cost is in the parent: seven small hexagons don't fill a larger one exactly, so totals per parent cell are approximate.</p>
+<p>A <strong>quadtree</strong> is something you build yourself, usually in memory. For a "restaurants near me" service you load all the businesses (200M points are a few GB) and split until each leaf holds up to 100 points. Central London ends up 15 or more levels deep, while the Atlantic is one node. You rebuild it nightly or apply changes one by one, and copy the read-only tree to many servers. It's ideal for points that hardly change, and awkward for points that move every few seconds.</p>
+<p>Often you don't need to build any of this, because the database you already run has it inside.</p>`,
+        he: `<p>כל אחד משלושת הבאים מתקן חולשה אחת של geohash: quadtree מתאים את עצמו לצפיפות, S2 מטפל בצורה של הכדור, ו-H3 הופך את השכנים לשווים. התחל בטבלה מהשורה "חוזקה":</p>
+<table>
 <tr><th></th><th>Quadtree</th><th>Google S2</th><th>Uber H3</th></tr>
 <tr><td>צורת התא</td><td>ריבועים, עומק אדפטיבי</td><td>מרובעים על קובייה שמוטלת על הכדור</td><td>משושים (ועוד 12 מחומשים בכל resolution)</td></tr>
 <tr><td>רמות</td><td>מפצלים כש-node עובר K נקודות (למשל 100)</td><td>31 רמות (0-30); רמה 30 היא בערך 1 סמ"ר</td><td>16 רזולוציות (0-15); ב-res 0 יש 122 תאים</td></tr>
@@ -920,54 +1020,73 @@ parent = h3.cell_to_parent(cell, 6)              # coarser cell, for sharding / 
 <tr><td>חוזקה</td><td>אזורים צפופים מקבלים תאים קטנים אוטומטית</td><td>Region covering: עיגול או פוליגון הופכים לכמה טווחי מזהים לסריקה</td><td>שכנים במרחק שווה, k-rings, מעולה לאגרגציה (היצע, ביקוש, surge)</td></tr>
 <tr><td>בשימוש ב-</td><td>שירותי proximity בזיכרון, מנועי משחק</td><td>Google Maps, <code>2dsphere</code> ב-MongoDB, אינדקסים מרחביים ב-CockroachDB, BigQuery GIS</td><td>Uber (surge, dispatch), הרבה פלטפורמות תחבורה ומשלוחים, פונקציות H3 ב-Databricks וב-Snowflake</td></tr>
 </table>
+<p>הכי קל לנסות את H3. הקוד מוצא את המשושה של נקודה, את הטבעת שסביבו, ואת התא הגדול שמכיל אותו:</p>
 <pre>import h3                                   # h3-py v4 API names
 cell = h3.latlng_to_cell(32.0853, 34.7818, 8)   # 15-hex-digit id, e.g. '88...' (res 8)
 ring = h3.grid_disk(cell, 1)                     # cell + 6 neighbors = 7 cells
 parent = h3.cell_to_parent(cell, 6)              # coarser cell, for sharding / rollups
 # supply/demand per hexagon -&gt; surge multiplier; drivers indexed by res-8 cell</pre>
-<p><strong>Quadtree בשירות proximity</strong>: בונים אותו בזיכרון מכל העסקים (200 מיליון נקודות זה כמה GB), כל עלה מחזיק עד 100 נקודות, כך שמרכז לונדון בעומק של 15 רמות ומעלה, והאוקיינוס האטלנטי הוא node אחד. בונים מחדש כל לילה או מחילים שינויים בהדרגה; משכפלים את העץ (לקריאה בלבד) להרבה שרתים. זה אידיאלי לנקודות כמעט סטטיות (מסעדות), ומסורבל לנקודות שזזות כל כמה שניות.</p>`
+<p>לבקש את השכנים זו קריאה אחת, ומכיוון שכל ה-6 באותו מרחק, אפשר לחשב ממוצע של היצע וביקוש על טבעת בלי לטפל באלכסונים בנפרד. לכן משושים מתאימים לתמחור surge. המחיר הוא אצל ההורה: שבעה משושים קטנים לא ממלאים בדיוק אחד גדול, ולכן סיכומים לפי תא הורה הם בקירוב.</p>
+<p>את ה-<strong>quadtree</strong> בונים לבד, בדרך כלל בזיכרון. לשירות של "מסעדות לידי" טוענים את כל העסקים (200 מיליון נקודות הן כמה GB) ומפצלים עד שבכל עלה יש עד 100 נקודות. מרכז לונדון מגיע לעומק של 15 רמות ומעלה, והאוקיינוס האטלנטי הוא node אחד. בונים אותו מחדש כל לילה או מחילים שינויים אחד אחד, ומעתיקים את העץ, לקריאה בלבד, להרבה שרתים. הוא אידיאלי לנקודות שכמעט לא משתנות, ומסורבל לנקודות שזזות כל כמה שניות.</p>
+<p>הרבה פעמים לא צריך לבנות שום דבר מזה, כי זה כבר נמצא בתוך ה-DB שאתה מריץ.</p>`
       }
     },
     {
       h: { en: "The databases: PostGIS, Redis GEO, Elasticsearch", he: "ה-DBs: PostGIS, Redis GEO, Elasticsearch" },
       body: {
-        en: `<p><strong>PostGIS</strong> is the default when the points live in Postgres anyway: a <code>geography</code> column, a GiST index (an R-tree over bounding boxes), <code>ST_DWithin</code> for the radius filter and the <code>&lt;-&gt;</code> operator for index-assisted nearest-neighbor ordering.</p>
+        en: `<p>Which one to use depends mostly on where the points live and how often they move.</p>
+<p><strong>PostGIS</strong> is the default when the points are in Postgres anyway. You need a <code>geography</code> column and a GiST index, which is an R-tree over bounding boxes. In the query, notice that two different things use the index: <code>ST_DWithin</code> filters by radius, and the <code>&lt;-&gt;</code> operator orders by distance.</p>
 ${GEO_PG}
-<p><strong>Redis GEO</strong> is the default for <em>moving</em> objects: it's a sorted set, so an update is an O(log n) <code>GEOADD</code> that overwrites the member's position. Distances assume a perfect sphere, so expect up to ~0.5% error.</p>
+<p>The plan has no Sort step. The index itself returns the rows from near to far, so with <code>LIMIT 10</code> Postgres can stop early. Pay attention to the comment about <code>ST_MakePoint</code> as well: longitude comes first, and swapping the two is the most common mistake in this field.</p>
+<p><strong>Redis GEO</strong> is the default for objects that <em>move</em>. It is a sorted set, so an update is one <code>GEOADD</code> in O(log n) that overwrites the member's position. In the sample, look at the end too, where old members are removed:</p>
 ${GEO_REDIS}
-<p><strong>Elasticsearch / OpenSearch</strong> is the default when geo is one filter among text, facets and ranking ("vegan cafés open now within 1.5 km, ranked by rating"). <code>geo_point</code> is indexed in BKD trees; <code>geotile_grid</code>/<code>geohash_grid</code> aggregations power map heatmaps.</p>
-${GEO_ES}`,
-        he: `<p><strong>PostGIS</strong> הוא ברירת המחדל כשהנקודות ממילא יושבות ב-Postgres: עמודת <code>geography</code>, אינדקס GiST (R-tree על מלבנים חוסמים), <code>ST_DWithin</code> לסינון לפי רדיוס, והאופרטור <code>&lt;-&gt;</code> למיון שכנים קרובים בעזרת האינדקס.</p>
+<p>A member can't have its own TTL, so a driver who closed the app would stay on the map forever. The second sorted set stores when each driver was last seen, and a cleanup job removes the silent ones. Redis assumes that the Earth is a perfect sphere, so a distance can be wrong by up to ~0.5%.</p>
+<p><strong>Elasticsearch / OpenSearch</strong> is the default when location is one filter among several: "vegan cafés open now within 1.5 km, ranked by rating". Here the distance is just another clause in the query:</p>
+${GEO_ES}
+<p>The category filter and the distance filter run together, on a <code>geo_point</code> that is indexed in BKD trees. The <code>geotile_grid</code> and <code>geohash_grid</code> aggregations count points per cell, which is how you draw a heatmap on a map.</p>
+<p>Cafés stand still. What changes when the points are a million drivers?</p>`,
+        he: `<p>הבחירה תלויה בעיקר באיפה הנקודות נמצאות ובכמה פעמים הן זזות.</p>
+<p><strong>PostGIS</strong> הוא ברירת המחדל כשהנקודות ממילא ב-Postgres. צריך עמודת <code>geography</code> ואינדקס GiST, שהוא R-tree על מלבנים חוסמים. שים לב ששני דברים שונים ב-query משתמשים באינדקס: <code>ST_DWithin</code> מסנן לפי רדיוס, והאופרטור <code>&lt;-&gt;</code> ממיין לפי מרחק.</p>
 ${GEO_PG}
-<p><strong>Redis GEO</strong> הוא ברירת המחדל לאובייקטים <em>זזים</em>: זה sorted set, אז עדכון הוא <code>GEOADD</code> ב-O(log n) שדורס את המיקום של ה-member. המרחקים מניחים כדור מושלם, אז צפויה שגיאה של עד כ-0.5%.</p>
+<p>אין ב-plan שלב של Sort. האינדקס עצמו מחזיר את השורות מהקרוב לרחוק, ולכן עם <code>LIMIT 10</code> אפשר לעצור מוקדם. שים לב גם להערה על <code>ST_MakePoint</code>: קו האורך בא ראשון, והחלפה בין השניים היא הטעות הנפוצה ביותר בתחום הזה.</p>
+<p><strong>Redis GEO</strong> הוא ברירת המחדל לאובייקטים <em>שזזים</em>. זה sorted set, ולכן עדכון הוא <code>GEOADD</code> אחד ב-O(log n) שדורס את המיקום הקודם. הסתכל בדוגמה גם על הסוף, שם מסירים members ישנים:</p>
 ${GEO_REDIS}
-<p><strong>Elasticsearch / OpenSearch</strong> הוא ברירת המחדל כשהגיאוגרפיה היא פילטר אחד בין טקסט, facets ודירוג ("בתי קפה טבעוניים שפתוחים עכשיו ברדיוס 1.5 ק"מ, לפי דירוג"). <code>geo_point</code> מאונדקס ב-BKD trees; אגרגציות <code>geotile_grid</code> ו-<code>geohash_grid</code> מפעילות מפות חום.</p>
-${GEO_ES}`
+<p>ל-member לא יכול להיות TTL משלו, ולכן נהג שסגר את האפליקציה היה נשאר על המפה לנצח. ה-sorted set השני שומר מתי כל נהג נראה לאחרונה, ותהליך ניקוי מסיר את השותקים. Redis מניח שכדור הארץ הוא כדור מושלם, ולכן מרחק יכול להיות שגוי בעד כ-0.5%.</p>
+<p><strong>Elasticsearch / OpenSearch</strong> הוא ברירת המחדל כשהמיקום הוא פילטר אחד מכמה: "בתי קפה טבעוניים שפתוחים עכשיו ברדיוס 1.5 ק"מ, לפי דירוג". כאן המרחק הוא רק עוד סעיף ב-query:</p>
+${GEO_ES}
+<p>הסינון לפי קטגוריה והסינון לפי מרחק רצים יחד, על <code>geo_point</code> שמאונדקס ב-BKD trees. האגרגציות <code>geotile_grid</code> ו-<code>geohash_grid</code> סופרות נקודות בכל תא, וככה מציירים מפת חום.</p>
+<p>בתי קפה עומדים במקום. מה משתנה כשהנקודות הן מיליון נהגים?</p>`
       }
     },
     {
-      h: { en: "Nearest driver at scale: query shape, hot cells, update rate", he: "הנהג הקרוב בסקייל: צורת ה-query, תאים חמים, קצב עדכונים" },
+      h: { en: "Nearest driver at scale: query shape, update rate, hot cells", he: "הנהג הקרוב בסקייל: צורת ה-query, קצב עדכונים, תאים חמים" },
       body: {
-        en: `<p><strong>Query shape</strong> (the same one the sd-proximity-service design case uses): rider at P ⇒ cell of P at a resolution near the search radius ⇒ that cell + neighbors (9 geohash cells or an H3 k-ring) ⇒ candidates ⇒ filter by exact distance and freshness (seen &lt; 10 s ago) ⇒ rank by <strong>ETA from the routing engine</strong>, not straight-line distance (a driver 300 m away across a highway is 8 minutes away). If fewer than K candidates, widen: k-ring 2, then 3, with a cap.</p>
-<p><strong>Update rate</strong>: 1M online drivers × 1 ping / 4 s = <strong>250k writes/s</strong>, about 100 bytes each ≈ 25 MB/s. Only the latest position matters for matching, so:</p>
-<ul>
-<li>Keep the live index in memory (Redis GEO or a custom service) and overwrite; don't INSERT every ping into Postgres (250k inserts/s + GiST maintenance + vacuum is a cluster, not a table).</li>
-<li>Shard by city or a coarse cell (geohash 4 / H3 res 4-5) so a query touches 1 shard, rarely 2 at a border.</li>
-<li>Send pings to Kafka as well; trip history, ETA training and fraud go to cheap storage asynchronously.</li>
-<li>When a driver crosses a cell boundary in a cell-keyed layout, it's remove-from-old + add-to-new; keep <code>driver_id → current_cell</code> to know where to remove from.</li>
-</ul>
-<p><strong>Hot cells</strong>: at 18:00, a few central cells hold 20k drivers and receive most queries. Mitigations: finer cells where dense (quadtree split, or H3 res 9 in the center, res 7 in suburbs); replicate hot shards for reads; cap the candidate set (return the first 50 by distance, not all 3,000 in the ring); cache "drivers near cell X" for 1-2 s, since thousands of riders in the same cell ask the same question.</p>
-<blockquote>💡 Real world: dispatch systems usually don't pick "the nearest" greedily per request. They batch requests for 1-2 seconds per area and solve a matching (minimize total ETA), which is another reason the live index lives in memory next to the matcher.</blockquote>`,
-        he: `<p><strong>צורת ה-query</strong> (אותה צורה שבה משתמש תרגיל העיצוב sd-proximity-service): נוסע בנקודה P ⇐ התא של P ברזולוציה שקרובה לרדיוס החיפוש ⇐ התא הזה ועוד השכנים (9 תאי geohash או k-ring של H3) ⇐ מועמדים ⇐ סינון לפי מרחק מדויק ורעננות (נראה לפני פחות מ-10 שניות) ⇐ דירוג לפי <strong>ETA ממנוע הניווט</strong>, לא לפי מרחק אווירי (נהג במרחק 300 מטר מעבר לכביש מהיר נמצא 8 דקות ממך). אם יש פחות מ-K מועמדים, מרחיבים: k-ring של 2, אחר כך 3, עם תקרה.</p>
-<p><strong>קצב עדכונים</strong>: מיליון נהגים מחוברים כפול ping אחד כל 4 שניות זה <strong>250k writes בשנייה</strong>, בערך 100 בתים כל אחד, כלומר כ-25 MB/s. רק המיקום האחרון חשוב להתאמה, אז:</p>
-<ul>
-<li>מחזיקים את האינדקס החי בזיכרון (Redis GEO או שירות ייעודי) ודורסים; לא עושים INSERT לכל ping ב-Postgres (250k inserts בשנייה, ועוד תחזוקת GiST ו-vacuum, זה cluster ולא טבלה).</li>
-<li>עושים sharding לפי עיר או תא גס (geohash של 4 תווים או H3 ברזולוציה 4-5), כך ש-query נוגע ב-shard אחד, ולעיתים רחוקות בשניים כשנמצאים על הגבול.</li>
-<li>שולחים את ה-pings גם ל-Kafka; היסטוריית נסיעות, אימון ETA ו-fraud הולכים לאחסון זול באופן אסינכרוני.</li>
-<li>כשנהג חוצה גבול תא במבנה שממופתח לפי תא, זה הסרה מהישן והוספה לחדש; שומרים מיפוי של <code>driver_id → current_cell</code> כדי לדעת מאיפה להסיר.</li>
-</ul>
-<p><strong>תאים חמים</strong>: בשש בערב, כמה תאים במרכז מחזיקים 20 אלף נהגים ומקבלים את רוב ה-queries. פתרונות: תאים קטנים יותר איפה שצפוף (פיצול quadtree, או H3 ברזולוציה 9 במרכז ו-7 בפרברים); replicas לקריאה ל-shards חמים; תקרה על מספר המועמדים (מחזירים את 50 הראשונים לפי מרחק, לא את כל ה-3,000 בטבעת); cache של "נהגים ליד תא X" ל-1-2 שניות, כי אלפי נוסעים באותו תא שואלים את אותה שאלה.</p>
-<blockquote>💡 מהשטח: מערכות dispatch בדרך כלל לא בוחרות "את הקרוב ביותר" בחמדנות לכל בקשה. הן אוספות בקשות ל-1-2 שניות בכל אזור ופותרות בעיית התאמה (מינימום ETA כולל), וזו עוד סיבה שהאינדקס החי יושב בזיכרון ליד ה-matcher.</blockquote>`
+        en: `<p><strong>The query keeps its shape.</strong> It's the same one as in the "nearby places" design case, and it goes like this:</p>
+<ol>
+<li>Take the rider's point and find its cell, at a resolution close to the search radius.</li>
+<li>Add the neighbors: 9 geohash cells, or an H3 k-ring. These are the candidates.</li>
+<li>Filter by exact distance and by freshness, for example seen less than 10 s ago.</li>
+<li>Rank by <strong>ETA from the routing engine</strong>, not by straight-line distance. A driver 300 m away on the other side of a highway may be 8 minutes away.</li>
+<li>If there are fewer than K candidates, widen to k-ring 2, then 3, up to a cap.</li>
+</ol>
+<p><strong>What changes is the update rate.</strong> 1M online drivers with one ping every 4 seconds are <strong>250k writes/s</strong>. At about 100 bytes each that's around 25 MB/s, so bandwidth isn't the problem. The problem is what each write costs. As an INSERT into Postgres, every ping adds WAL, GiST maintenance and work for vacuum, and at this rate that's a cluster, not a table.</p>
+<p>Matching needs only the latest position, and this makes it cheap. Keep the live index in memory (Redis GEO or your own service) and overwrite. Send the pings to Kafka as well, so that trip history, ETA training and fraud detection get them later from cheap storage. Shard by city or by a coarse cell (geohash 4, H3 resolution 4-5), so that a query touches one shard, and rarely 2 at a border. If you key the data by cell, a driver who crosses a boundary has to be removed from the old cell and added to the new one, so keep a map of <code>driver_id → current_cell</code>.</p>
+<p><strong>Then come the hot cells.</strong> At 18:00 a few cells in the center hold 20k drivers and get most of the queries. Use finer cells where it's dense: a quadtree split, or H3 resolution 9 in the center and 7 in the suburbs. Add read replicas for the hot shards, and cap the candidates: return the first 50 by distance, not all 3,000 in the ring. And cache "drivers near cell X" for 1-2 s, because thousands of riders in that cell ask the same question.</p>
+<blockquote>💡 Real world: dispatch systems usually don't give each request its nearest driver on the spot. They collect the requests of an area for 1-2 seconds and solve them together, for the lowest total ETA. That's one more reason to keep the live index in memory, next to the matcher.</blockquote>
+<p>Back to your first task. For couriers in a small city, PostGIS with <code>ST_DWithin</code> and <code>&lt;-&gt;</code> is the whole answer. When they start to move by the thousands, the live positions go to memory and the query stays the same. What to remember: cells for candidates, geometry for truth, and always ask the neighbors too. More on busy cells in <a href="#/lesson/sd-counters-and-hot-keys">counters and hot keys</a>, and on choosing a shard key in <a href="#/lesson/db-sharding">sharding</a>.</p>`,
+        he: `<p><strong>ה-query שומר על הצורה שלו.</strong> זו אותה צורה כמו בתרגיל העיצוב של "מקומות קרובים", והיא נראית ככה:</p>
+<ol>
+<li>לוקחים את הנקודה של הנוסע ומוצאים את התא שלה, ברזולוציה שקרובה לרדיוס החיפוש.</li>
+<li>מוסיפים את השכנים: 9 תאי geohash, או k-ring של H3. אלה המועמדים.</li>
+<li>מסננים לפי מרחק מדויק ולפי רעננות, למשל נהג שנראה לפני פחות מ-10 שניות.</li>
+<li>מדרגים לפי <strong>ETA ממנוע הניווט</strong>, לא לפי מרחק אווירי. נהג במרחק 300 מטר, מעבר לכביש מהיר, יכול להיות במרחק 8 דקות.</li>
+<li>אם יש פחות מ-K מועמדים, מרחיבים ל-k-ring של 2, אחר כך 3, עד תקרה.</li>
+</ol>
+<p><strong>מה שמשתנה הוא קצב העדכונים.</strong> מיליון נהגים מחוברים, עם ping אחד כל 4 שניות, הם <strong>250k writes בשנייה</strong>. בערך 100 בתים לכל אחד זה כ-25 MB/s, אז רוחב הפס הוא לא הבעיה. הבעיה היא כמה עולה כל write. בתור INSERT ל-Postgres, כל ping מוסיף WAL, תחזוקת GiST ועבודה ל-vacuum, ובקצב הזה מדובר ב-cluster, לא בטבלה.</p>
+<p>בשביל ההתאמה צריך רק את המיקום האחרון, וזה מה שהופך את זה לזול. מחזיקים את האינדקס החי בזיכרון (Redis GEO או שירות משלך) ודורסים. שולחים את ה-pings גם ל-Kafka, כדי שהיסטוריית הנסיעות, אימון ה-ETA וזיהוי ה-fraud יקבלו אותם אחר כך מאחסון זול. עושים sharding לפי עיר או לפי תא גס (geohash של 4 תווים, או H3 ברזולוציה 4 או 5), וכך query נוגע ב-shard אחד, ולעיתים רחוקות בשניים, על הגבול. אם המפתח הוא התא, נהג שחוצה גבול צריך להיות מוסר מהתא הישן ומתווסף לחדש, ולכן שומרים מיפוי של <code>driver_id → current_cell</code>.</p>
+<p><strong>ואז מגיעים התאים החמים.</strong> בשעה 18:00 כמה תאים במרכז מחזיקים 20 אלף נהגים ומקבלים את רוב ה-queries. משתמשים בתאים קטנים יותר איפה שצפוף: פיצול של quadtree, או H3 ברזולוציה 9 במרכז ו-7 בפרברים. מוסיפים read replicas ל-shards החמים, ומגבילים את המועמדים: מחזירים את 50 הראשונים לפי מרחק, לא את כל ה-3,000 בטבעת. ושומרים ב-cache את "נהגים ליד תא X" לשנייה או שתיים, כי אלפי נוסעים באותו תא שואלים את אותה שאלה.</p>
+<blockquote>💡 מהשטח: מערכות dispatch בדרך כלל לא נותנות לכל בקשה מיד את הנהג הקרוב אליה. הן אוספות את הבקשות של אזור במשך שנייה או שתיים ופותרות אותן יחד, כדי להגיע ל-ETA הכולל הנמוך ביותר. זו עוד סיבה להחזיק את האינדקס החי בזיכרון, ליד ה-matcher.</blockquote>
+<p>בחזרה למשימה הראשונה שלך. לשליחים בעיר קטנה, PostGIS עם <code>ST_DWithin</code> ועם <code>&lt;-&gt;</code> הוא כל התשובה. כשאלפים מהם מתחילים לזוז, המיקומים החיים עוברים לזיכרון וה-query נשאר אותו דבר. מה לזכור: תאים למועמדים, גיאומטריה לאמת, ותמיד שואלים גם את השכנים. עוד על תאים עמוסים בשיעור על <a href="#/lesson/sd-counters-and-hot-keys">מונים ו-hot keys</a>, ועל בחירת shard key בשיעור על <a href="#/lesson/db-sharding">sharding</a>.</p>`
       }
     }
   ],
@@ -1012,7 +1131,7 @@ ${GEO_ES}`
   ],
   quiz: [
     {
-      q: { en: "You search a 1 km radius with geohash cells. Which approach is correct?", he: "מחפשים ברדיוס 1 ק\"מ עם תאי geohash. איזו גישה נכונה?" },
+      q: { en: "You search a 500 m radius with geohash cells. Which approach is correct?", he: "מחפשים ברדיוס 500 מטר עם תאי geohash. איזו גישה נכונה?" },
       options: [
         { en: "Precision 9 and only the rider's cell", he: "דיוק 9 ורק התא של הנוסע" },
         { en: "Precision 6 (≈1.2 × 0.6 km), the center cell plus its 8 neighbors, then filter by exact distance", he: "דיוק 6 (בערך 1.2 על 0.6 ק\"מ), התא המרכזי ועוד 8 שכנים, ואז סינון לפי מרחק מדויק" },
@@ -1020,7 +1139,7 @@ ${GEO_ES}`
         { en: "All points sharing the same 6-char prefix", he: "כל הנקודות שחולקות את אותו prefix של 6 תווים" }
       ],
       answer: 1,
-      explain: { en: "Pick a cell size near the radius, include neighbors to handle boundaries, and use geometry for the final answer. In practice at 32°N a 6-char cell is ~1.04 km wide; for a strict 1 km radius some designs go one level coarser to be safe.", he: "בוחרים גודל תא קרוב לרדיוס, כוללים שכנים כדי לטפל בגבולות, ומשתמשים בגיאומטריה לתשובה הסופית. בפועל בקו רוחב 32 תא של 6 תווים ברוחב של בערך 1.04 ק\"מ; לרדיוס קשיח של 1 ק\"מ יש עיצובים שיורדים רמה אחת לתא גס יותר ליתר ביטחון." }
+      explain: { en: "Pick a cell whose shorter side is at least the radius (0.61 km here), include the neighbors to handle boundaries, and use geometry for the final answer. For a 1 km radius you would go one level coarser, to precision 5.", he: "בוחרים תא שהצלע הקצרה שלו היא לפחות הרדיוס (כאן 0.61 ק\"מ), כוללים את השכנים כדי לטפל בגבולות, ומשתמשים בגיאומטריה לתשובה הסופית. לרדיוס של קילומטר עוברים לתא גס יותר ברמה אחת, כלומר דיוק 5." }
     },
     {
       q: { en: "1.5M drivers send a location every 5 seconds. Write rate?", he: "1.5 מיליון נהגים שולחים מיקום כל 5 שניות. מה קצב הכתיבה?" },
@@ -1084,7 +1203,7 @@ const DD_LATENCY = `<table>
 <tr><td>Round trip across AZs (same region)</td><td>~0.5-2 ms</td><td>Sync replication across AZs costs ~1 ms per commit</td></tr>
 <tr><td>Indexed point query in Postgres/MySQL</td><td>~0.5-2 ms end to end</td><td>Budget 5-10 DB calls per request, not 100</td></tr>
 <tr><td>HDD seek</td><td>~5-10 ms</td><td>Why HDDs are for sequential/cold data only</td></tr>
-<tr><td>S3 / object storage GET, first byte</td><td>~10-50 ms (Express One Zone: single-digit ms)</td><td>Never in a per-request hot path without a cache</td></tr>
+<tr><td>S3 / object storage GET, first byte</td><td>~100-200 ms (Express One Zone: single-digit ms)</td><td>Never in a per-request hot path without a cache</td></tr>
 <tr><td>Round trip US East ↔ US West / US ↔ EU</td><td>~60-70 ms / ~70-90 ms</td><td>Cross-region sync writes cost a full RTT</td></tr>
 <tr><td>Round trip EU ↔ Southeast Asia / Australia</td><td>~150-250 ms</td><td>Serve users from a nearby region or edge</td></tr>
 <tr><td>New TLS 1.3 connection on top of TCP</td><td>+1 RTT (TCP) +1 RTT (TLS)</td><td>Connection reuse and edge termination matter</td></tr>
@@ -1106,6 +1225,12 @@ window.INFRA.lessons.push({
     en: "The first half of a design interview proves you can draw a working system; the second half decides the level. Run a bottleneck checklist against your own numbers, propose two deep dives that matter for this problem, and for each one state the problem with numbers, compare 2-3 options, pick one with its cost, and tell the failure story.",
     he: "החצי הראשון של ראיון design מוכיח שאתה יודע לצייר מערכת שעובדת; החצי השני קובע את הרמה. מריצים checklist של צווארי בקבוק מול המספרים שלך, מציעים שני deep dives שחשובים לבעיה הזו, ובכל אחד מציגים את הבעיה עם מספרים, משווים 2-3 אפשרויות, בוחרים אחת עם המחיר שלה, ומספרים את סיפור הכשל."
   },
+  intro: {
+    en: `<p>Twenty-five minutes into the interview, the board looks good. There's an API, a cache, a database, and a request can travel from one end to the other. The interviewer nods and says nothing. You add one more service, because the silence is uncomfortable, and then another one.</p>
+<p>That silence is an invitation. The first half showed that you can draw a system that works. The second half, called the deep dives, decides which level you get, and you are expected to lead it.</p>
+<p>In this lesson you'll get a checklist that finds the weak points of your own design, a way to choose two of them, and a fixed structure for discussing each one. You'll also see how to use numbers so that they change a decision, and how to defend a choice when the interviewer pushes back.</p>`,
+    he: `<p>עברו עשרים וחמש דקות מהראיון, והלוח נראה טוב. יש API, יש cache, יש DB, ובקשה יכולה לעבור מקצה לקצה. המראיין מהנהן ולא אומר כלום. אתה מוסיף עוד שירות, כי השתיקה לא נעימה, ואז עוד אחד.</p>`
+  },
   analogy: {
     en: "A building inspector doesn't re-describe the house you just showed her. She walks straight to the places that fail: the load-bearing beam above the garage, the wiring behind the kitchen, the one staircase that's the only exit. The candidate who does that inspection himself, before being asked, is the one who gets the senior title.",
     he: "מפקחת בנייה לא מתארת מחדש את הבית שהראית לה. היא הולכת ישר למקומות שנשברים: הקורה הנושאת מעל החניה, החשמל מאחורי המטבח, חדר המדרגות שהוא היציאה היחידה. המועמד שעושה את הבדיקה הזו בעצמו, לפני שמבקשים, הוא זה שמקבל את התואר senior."
@@ -1114,126 +1239,149 @@ window.INFRA.lessons.push({
     {
       h: { en: "The shape of the hour, and who drives", he: "המבנה של השעה, ומי מוביל" },
       body: {
-        en: `<table>
+        en: `<p>To leave time for depth, you have to know when the drawing ends. The table divides the interview into phases. Look at which phase is the longest:</p>
+<table>
 <tr><th>Minutes (of ~45-50)</th><th>Phase</th><th>Done when</th></tr>
 <tr><td>0-8</td><td>Requirements and scope</td><td>Functional list, non-functionals with numbers, explicit out-of-scope</td></tr>
-<tr><td>8-13</td><td>Estimates</td><td>Peak QPS read/write, storage per year, the one number that will hurt (see pr-sizing)</td></tr>
+<tr><td>8-13</td><td>Estimates</td><td>Peak QPS read/write, storage per year, the one number that will hurt (see <a href="#/lesson/pr-sizing">sizing</a>)</td></tr>
 <tr><td>13-25</td><td>API, data model, high-level diagram</td><td>One request path traced end to end; every box justified</td></tr>
 <tr><td>25-42</td><td><strong>Deep dives (2, sometimes 3)</strong></td><td>Each: problem with numbers ⇒ options ⇒ choice + cost ⇒ failure mode ⇒ how you'd know (metric)</td></tr>
 <tr><td>42-48</td><td>Wrap-up</td><td>What you'd do next, what you'd monitor, what changes at 10x</td></tr>
 </table>
-<p>The common failure is running out of time in phase 3 because the diagram kept growing. Cap the high-level design at ~12 minutes and say: <em>"That's the skeleton. Let me check it against the usual bottlenecks and pick where to go deep."</em> That one sentence signals you know the second half exists. sd-patterns-catalog is your option menu for the deep dives; staff-interview-loop covers how the whole loop is scored.</p>`,
-        he: `<table>
+<p>The deep dives get 17 minutes, more than any other phase. The common way to lose them is a diagram that keeps growing. So limit the high-level design to ~12 minutes, and then say: <em>"That's the skeleton. Let me check it against the usual bottlenecks and pick where to go deep."</em></p>
+<p>That one sentence tells the interviewer that you know the second half exists, and that you are the one driving. But which bottlenecks are "the usual" ones?</p>`,
+        he: `<p>כדי שיישאר זמן לעומק, צריך לדעת מתי הציור נגמר. הטבלה מחלקת את הראיון לשלבים. ראה איזה שלב הוא הארוך ביותר:</p>
+<table>
 <tr><th>דקות (מתוך כ-45-50)</th><th>שלב</th><th>נגמר כש...</th></tr>
 <tr><td>0-8</td><td>דרישות והיקף</td><td>רשימה פונקציונלית, דרישות לא-פונקציונליות עם מספרים, מה מחוץ להיקף במפורש</td></tr>
-<tr><td>8-13</td><td>הערכות</td><td>QPS בשיא לקריאה ולכתיבה, אחסון לשנה, המספר האחד שיכאב (ראה pr-sizing)</td></tr>
+<tr><td>8-13</td><td>הערכות</td><td>QPS בשיא לקריאה ולכתיבה, אחסון לשנה, המספר האחד שיכאב (ראה <a href="#/lesson/pr-sizing">sizing</a>)</td></tr>
 <tr><td>13-25</td><td>API, מודל נתונים, דיאגרמה ברמה גבוהה</td><td>מסלול בקשה אחד עבר מקצה לקצה; לכל קופסה יש הצדקה</td></tr>
 <tr><td>25-42</td><td><strong>Deep dives (שניים, לפעמים שלושה)</strong></td><td>בכל אחד: בעיה עם מספרים ⇐ אפשרויות ⇐ בחירה ומחיר ⇐ אופן הכשל ⇐ איך תדע (מטריקה)</td></tr>
 <tr><td>42-48</td><td>סיכום</td><td>מה היית עושה הלאה, מה היית מנטר, מה משתנה ב-10x</td></tr>
 </table>
-<p>הכישלון הנפוץ הוא להיגמר מזמן בשלב 3 כי הדיאגרמה המשיכה לגדול. תגביל את ה-HLD לכ-12 דקות ותגיד: <em>"זה השלד. אני רוצה לבדוק אותו מול צווארי הבקבוק הרגילים ולבחור איפה לצלול."</em> המשפט הזה לבד מראה שאתה יודע שיש חצי שני. sd-patterns-catalog הוא תפריט האפשרויות שלך ל-deep dives; staff-interview-loop מכסה איך כל התהליך מנוקד.</p>`
+<p>ה-deep dives מקבלים 17 דקות, יותר מכל שלב אחר. הדרך הנפוצה לאבד אותן היא דיאגרמה שממשיכה לגדול. לכן הגבל את ה-high-level design לכ-12 דקות, ואז אמור: <em>"זה השלד. אני רוצה לבדוק אותו מול צווארי הבקבוק הרגילים ולבחור איפה לצלול"</em>.</p>
+<p>המשפט הזה לבד אומר למראיין שאתה יודע שיש חצי שני, ושאתה זה שמוביל. אבל מהם צווארי הבקבוק "הרגילים"?</p>`
       }
     },
     {
       h: { en: "The bottleneck checklist", he: "ה-checklist של צווארי בקבוק" },
       body: {
-        en: `<p>Run it silently against your diagram and numbers, then say out loud the 3-4 items that apply. Mnemonic: <strong>HOT FANS HERD SPOFs, CONSISTENTLY GROWING GLOBALLY</strong>.</p>
+        en: `<p>There are seven, plus a bonus. This sentence helps to remember them: <strong>HOT FANS HERD SPOFs, CONSISTENTLY GROWING GLOBALLY</strong>. Go over the list silently, against your own diagram and your own numbers. The middle column is the question to ask yourself:</p>
 <table>
 <tr><th>Check</th><th>Question to ask yourself</th><th>Typical fix</th></tr>
-<tr><td><strong>Hot keys / partitions</strong></td><td>What happens when one key gets 100x the average (a celebrity, a flash sale SKU, a viral post)?</td><td>Key splitting, sharded counters, local cache, request coalescing (sd-counters-and-hot-keys)</td></tr>
+<tr><td><strong>Hot keys / partitions</strong></td><td>What happens when one key gets 100x the average (a celebrity, a flash sale SKU, a viral post)?</td><td>Key splitting, sharded counters, local cache, request coalescing (<a href="#/lesson/sd-counters-and-hot-keys">hot keys</a>)</td></tr>
 <tr><td><strong>Fan-out</strong></td><td>Does one write turn into N writes (feed), or one read into N reads (scatter-gather)?</td><td>Hybrid push/pull, cap N, precompute, async workers</td></tr>
 <tr><td><strong>Thundering herd</strong></td><td>What happens when a cache key expires, a node restarts, or 1M clients reconnect at once?</td><td>Jittered TTLs, singleflight, backoff with jitter, admission control, warm-up</td></tr>
 <tr><td><strong>Single points of failure</strong></td><td>Which box, if it dies, stops everything? (primary DB, a coordinator, one region, the config service, DNS)</td><td>Replicas + automated failover, static stability, cells</td></tr>
-<tr><td><strong>Consistency per feature</strong></td><td>Which features need strong consistency (money, inventory, uniqueness) and which tolerate seconds of staleness (counts, feeds)?</td><td>Strong path for the few, eventual + idempotency for the many (pr-cap-pacelc)</td></tr>
+<tr><td><strong>Consistency per feature</strong></td><td>Which features need strong consistency (money, inventory, uniqueness) and which tolerate seconds of staleness (counts, feeds)?</td><td>Strong path for the few, eventual + idempotency for the many (<a href="#/lesson/pr-cap-pacelc">CAP and PACELC</a>)</td></tr>
 <tr><td><strong>Data growth</strong></td><td>Size after 3-5 years? Biggest table? Index fits in RAM?</td><td>Partitioning, TTL/retention, tiering to object storage, archival</td></tr>
 <tr><td><strong>Multi-region</strong></td><td>Region down: what's the RPO/RTO? Where do users far away get latency?</td><td>Active-passive with known RPO, home region per entity, edge caching</td></tr>
 <tr><td><em>Bonus: write path and abuse</em></td><td>Did I design the writes as carefully as the reads? What does a bot do to this?</td><td>Queue + backpressure, rate limits, idempotency keys</td></tr>
-</table>`,
-        he: `<p>מריצים אותה בשקט מול הדיאגרמה והמספרים, ואז אומרים בקול את 3-4 הסעיפים שרלוונטיים. Mnemonic באנגלית: <strong>HOT FANS HERD SPOFs, CONSISTENTLY GROWING GLOBALLY</strong>.</p>
+</table>
+<p>Don't read the whole list aloud. Say only the 3-4 items that apply to this system, each with its number or its box: "one viral post is a hot key, and this primary is a single point of failure". When you need options for a fix, the <a href="#/lesson/sd-patterns-catalog">patterns catalog</a> is the menu.</p>
+<p>You now have three or four candidates and time for two. Which ones?</p>`,
+        he: `<p>יש שבעה, ועוד אחד בונוס. המשפט הזה באנגלית עוזר לזכור אותם: <strong>HOT FANS HERD SPOFs, CONSISTENTLY GROWING GLOBALLY</strong>. עבור על הרשימה בשקט, מול הדיאגרמה והמספרים שלך. בעמודה האמצעית נמצאת השאלה שאתה שואל את עצמך:</p>
 <table>
 <tr><th>בדיקה</th><th>השאלה שאתה שואל את עצמך</th><th>תיקון טיפוסי</th></tr>
-<tr><td><strong>Hot keys / partitions</strong></td><td>מה קורה כש-key אחד מקבל פי 100 מהממוצע (סלב, SKU במבצע בזק, פוסט ויראלי)?</td><td>פיצול keys, sharded counters, cache מקומי, request coalescing (sd-counters-and-hot-keys)</td></tr>
+<tr><td><strong>Hot keys / partitions</strong></td><td>מה קורה כש-key אחד מקבל פי 100 מהממוצע (סלב, SKU במבצע בזק, פוסט ויראלי)?</td><td>פיצול keys, sharded counters, cache מקומי, request coalescing (<a href="#/lesson/sd-counters-and-hot-keys">hot keys</a>)</td></tr>
 <tr><td><strong>Fan-out</strong></td><td>האם write אחד הופך ל-N writes (feed), או read אחד ל-N reads (scatter-gather)?</td><td>Push/pull היברידי, תקרה על N, חישוב מראש, workers אסינכרוניים</td></tr>
 <tr><td><strong>Thundering herd</strong></td><td>מה קורה כש-key ב-cache פג, node עולה מחדש, או מיליון לקוחות מתחברים מחדש באותו רגע?</td><td>TTL עם jitter, singleflight, backoff עם jitter, admission control, חימום</td></tr>
 <tr><td><strong>Single points of failure</strong></td><td>איזו קופסה, אם היא נופלת, עוצרת הכול? (DB ראשי, coordinator, region אחד, שירות הקונפיגורציה, DNS)</td><td>Replicas עם failover אוטומטי, static stability, cells</td></tr>
-<tr><td><strong>עקביות לפי פיצ'ר</strong></td><td>אילו פיצ'רים צריכים עקביות חזקה (כסף, מלאי, ייחודיות), ואילו סובלים כמה שניות של נתונים ישנים (ספירות, feeds)?</td><td>מסלול עקבי למעטים, ו-eventual עם idempotency לרבים (pr-cap-pacelc)</td></tr>
+<tr><td><strong>עקביות לפי פיצ'ר</strong></td><td>אילו פיצ'רים צריכים עקביות חזקה (כסף, מלאי, ייחודיות), ואילו סובלים כמה שניות של נתונים ישנים (ספירות, feeds)?</td><td>מסלול עקבי למעטים, ו-eventual עם idempotency לרבים (<a href="#/lesson/pr-cap-pacelc">CAP ו-PACELC</a>)</td></tr>
 <tr><td><strong>גדילת דאטה</strong></td><td>מה הגודל אחרי 3-5 שנים? מה הטבלה הכי גדולה? האינדקס נכנס ל-RAM?</td><td>Partitioning, TTL ו-retention, tiering ל-object storage, ארכוב</td></tr>
 <tr><td><strong>Multi-region</strong></td><td>Region נופל: מה ה-RPO וה-RTO? איפה משתמשים רחוקים סובלים מ-latency?</td><td>Active-passive עם RPO ידוע, home region לכל entity, caching ב-edge</td></tr>
 <tr><td><em>בונוס: מסלול הכתיבה וניצול לרעה</em></td><td>האם תכננתי את ה-writes באותה הקפדה כמו את ה-reads? מה bot יעשה לזה?</td><td>תור ו-backpressure, rate limits, idempotency keys</td></tr>
-</table>`
+</table>
+<p>אל תקריא את כל הרשימה. אמור רק את 3 או 4 הסעיפים שמתאימים למערכת הזאת, וכל אחד עם המספר שלו או עם הקופסה שלו: "פוסט ויראלי אחד הוא hot key, וה-primary הזה הוא single point of failure". כשאתה צריך אפשרויות לתיקון, <a href="#/lesson/sd-patterns-catalog">קטלוג ה-patterns</a> הוא התפריט.</p>
+<p>יש לך עכשיו שלושה או ארבעה מועמדים, וזמן לשניים. אילו מהם?</p>`
       }
     },
     {
       h: { en: "Picking two deep dives and running one", he: "לבחור שני deep dives ולהריץ אחד" },
       body: {
-        en: `<p><strong>Pick by three filters</strong>: (1) the component <em>unique to this problem</em> (feed ⇒ fan-out; chat ⇒ delivery, ordering and presence; payments ⇒ idempotency and consistency; maps/ride-hailing ⇒ geo index and location updates; URL shortener ⇒ id generation and the read cache); (2) the thing that <em>breaks first in your own numbers</em> (250k writes/s, a 40 TB table, a 100x hot key); (3) anything the interviewer <em>hinted at</em> ("and what if a celebrity posts?" is not small talk).</p>
-<p><strong>Say it as a proposal:</strong> <em>"I see three candidates: fan-out for celebrities, the unread-count hot key, and multi-region. I'd go deep on fan-out first because it's the core of a feed and at 500M users it decides the storage design, then the counters. Do you want me to start elsewhere?"</em> You stay in control while giving the interviewer an easy redirect.</p>
-<p><strong>Structure of one deep dive (5-8 minutes):</strong></p>
+        en: `<p>Use three filters. The first is the component that is <em>unique to this problem</em>. In a feed that's the fan-out. In chat it's delivery, ordering and presence, and in payments it's idempotency and consistency. Maps and ride-hailing have the geo index and the location updates, and a URL shortener has the id generation and the read cache.</p>
+<p>The second filter is what <em>breaks first in your own numbers</em>: 250k writes/s, a 40 TB table, a key that is 100x hotter than the rest. The third is whatever the interviewer <em>hinted at</em>. "And what if a celebrity posts?" is not small talk.</p>
+<p>Then <strong>say it as a proposal</strong>: <em>"I see three candidates: fan-out for celebrities, the unread-count hot key, and multi-region. I'd go deep on fan-out first, because it's the core of a feed and at 500M users it decides the storage design. Then the counters. Do you want me to start elsewhere?"</em> You stay in control, and the interviewer has an easy way to redirect you.</p>
+<p>Each deep dive takes 5-8 minutes and has the same five parts. Here is the fan-out one, told in full:</p>
 <ol>
-<li><strong>Problem with a number</strong>: "A user with 50M followers posting means 50M timeline inserts; at 1 ms each on 100 workers that's ~8 minutes of lag."</li>
-<li><strong>2-3 options</strong>: push for everyone; pull for everyone; hybrid (push for normal users, pull and merge at read time for accounts above ~100k followers).</li>
-<li><strong>Choice + cost</strong>: "Hybrid. Cost: read path merges two sources and celebrity posts aren't cached in timelines, so the merge must be fast; I'd cache celebrity recent posts in Redis."</li>
-<li><strong>Failure mode</strong>: "If the fan-out queue backs up, timelines are stale, not broken; we shed by skipping inactive followers (not logged in for 30 days)."</li>
-<li><strong>How you'd know</strong>: "Alert on fan-out queue age p99 &gt; 60 s and on timeline read p99."</li>
-</ol>`,
-        he: `<p><strong>בוחרים לפי שלושה מסננים</strong>: (1) הרכיב <em>הייחודי לבעיה הזו</em> (feed ⇐ fan-out; צ'אט ⇐ מסירה, סדר ונוכחות; תשלומים ⇐ idempotency ועקביות; מפות והסעות ⇐ אינדקס גיאוגרפי ועדכוני מיקום; מקצר URL-ים ⇐ יצירת מזהים וה-cache של הקריאה); (2) הדבר ש<em>נשבר ראשון לפי המספרים שלך</em> (250k writes בשנייה, טבלה של 40 TB, hot key של פי 100); (3) כל דבר שהמראיין <em>רמז עליו</em> ("ומה אם סלב מפרסם?" זו לא שיחת חולין).</p>
-<p><strong>תגיד את זה כהצעה:</strong> <em>"אני רואה שלושה מועמדים: fan-out לסלבים, ה-hot key של מונה ההודעות שלא נקראו, ו-multi-region. הייתי צולל קודם ל-fan-out, כי זה הלב של feed, וב-500 מיליון משתמשים זה מה שקובע את עיצוב האחסון, ואחר כך למונים. אתה רוצה שאתחיל ממקום אחר?"</em> אתה נשאר בשליטה ונותן למראיין דרך קלה לכוון.</p>
-<p><strong>המבנה של deep dive אחד (5-8 דקות):</strong></p>
+<li><strong>The problem, with a number.</strong> "A user with 50M followers posts. That's 50M timeline inserts, and at 1 ms each on 100 workers it's ~8 minutes of lag."</li>
+<li><strong>2-3 options.</strong> Push for everyone, pull for everyone, or a hybrid: push for normal users, and pull with a merge at read time for accounts above ~100k followers.</li>
+<li><strong>A choice and its cost.</strong> "Hybrid. The read path now merges two sources, and celebrity posts aren't in the stored timelines, so the merge must be fast. I'd cache the recent posts of celebrities in Redis."</li>
+<li><strong>How it fails.</strong> "If the fan-out queue backs up, timelines are stale, not broken. To shed load we skip followers who haven't logged in for 30 days."</li>
+<li><strong>How you'd know.</strong> "An alert when the p99 age of the fan-out queue is above 60 s, and one on the p99 of timeline reads."</li>
+</ol>
+<p>Notice how much weight the first line carries. Without the 8 minutes, there is no reason to discuss anything else. So where do such numbers come from?</p>`,
+        he: `<p>השתמש בשלושה מסננים. הראשון הוא הרכיב <em>שמיוחד לבעיה הזאת</em>. ב-feed זה ה-fan-out. בצ'אט אלה מסירה, סדר ונוכחות, ובתשלומים idempotency ועקביות. במפות ובהסעות יש אינדקס גיאוגרפי ועדכוני מיקום, ובמקצר URL-ים יש יצירת מזהים ו-cache לקריאה.</p>
+<p>המסנן השני הוא מה ש<em>נשבר ראשון לפי המספרים שלך</em>: 250k writes בשנייה, טבלה של 40 TB, key שחם פי 100 מהשאר. השלישי הוא כל מה שהמראיין <em>רמז עליו</em>. "ומה אם סלב מפרסם?" זו לא שיחת חולין.</p>
+<p>אחר כך <strong>אמור את זה כהצעה</strong>: <em>"אני רואה שלושה מועמדים: fan-out לסלבים, ה-hot key של מונה ההודעות שלא נקראו, ו-multi-region. הייתי צולל קודם ל-fan-out, כי זה הלב של feed, וב-500 מיליון משתמשים הוא קובע את עיצוב האחסון. אחר כך למונים. אתה רוצה שאתחיל ממקום אחר?"</em>. אתה נשאר בשליטה, ולמראיין יש דרך קלה לכוון אותך.</p>
+<p>כל deep dive לוקח בין 5 ל-8 דקות ובנוי מאותם חמישה חלקים. הנה זה של ה-fan-out, מההתחלה ועד הסוף:</p>
 <ol>
-<li><strong>בעיה עם מספר</strong>: "משתמש עם 50 מיליון עוקבים שמפרסם זה 50 מיליון הכנסות ל-timelines; ב-1 ms לכל אחת על 100 workers, זה בערך 8 דקות של פיגור."</li>
-<li><strong>2-3 אפשרויות</strong>: push לכולם; pull לכולם; היברידי (push למשתמשים רגילים, ו-pull עם מיזוג בזמן הקריאה לחשבונות מעל כ-100 אלף עוקבים).</li>
-<li><strong>בחירה ומחיר</strong>: "היברידי. המחיר: מסלול הקריאה ממזג שני מקורות והפוסטים של סלבים לא נמצאים ב-timelines, אז המיזוג חייב להיות מהיר; הייתי שם ב-cache של Redis את הפוסטים האחרונים של סלבים."</li>
-<li><strong>אופן הכשל</strong>: "אם תור ה-fan-out מצטבר, ה-timelines ישנים, לא שבורים; מורידים עומס ע"י דילוג על עוקבים לא פעילים (לא התחברו 30 יום)."</li>
-<li><strong>איך תדע</strong>: "התראה על גיל התור של ה-fan-out ב-p99 מעל 60 שניות ועל p99 של קריאת timeline."</li>
-</ol>`
+<li><strong>הבעיה, עם מספר.</strong> "משתמש עם 50 מיליון עוקבים מפרסם. אלה 50 מיליון הכנסות ל-timelines, וב-1 ms לכל אחת על 100 workers זה בערך 8 דקות של פיגור".</li>
+<li><strong>2 או 3 אפשרויות.</strong> push לכולם, pull לכולם, או היברידי: push למשתמשים רגילים, ו-pull עם מיזוג בזמן הקריאה לחשבונות מעל כ-100 אלף עוקבים.</li>
+<li><strong>בחירה והמחיר שלה.</strong> "היברידי. מסלול הקריאה ממזג עכשיו שני מקורות, והפוסטים של סלבים לא נמצאים ב-timelines השמורים, אז המיזוג חייב להיות מהיר. הייתי שומר את הפוסטים האחרונים של סלבים ב-cache של Redis".</li>
+<li><strong>איך זה נכשל.</strong> "אם תור ה-fan-out מצטבר, ה-timelines ישנים, לא שבורים. כדי להוריד עומס מדלגים על עוקבים שלא התחברו 30 יום".</li>
+<li><strong>איך תדע.</strong> "התראה כשהגיל של תור ה-fan-out ב-p99 עובר 60 שניות, ועוד אחת על ה-p99 של קריאת timeline".</li>
+</ol>
+<p>שים לב כמה משקל יש לשורה הראשונה. בלי 8 הדקות, אין סיבה לדון בכל השאר. אז מאיפה מגיעים מספרים כאלה?</p>`
       }
     },
     {
       h: { en: "Talking numbers: the latency table and how to use it", he: "לדבר במספרים: טבלת ה-latency ואיך משתמשים בה" },
       body: {
-        en: `${DD_LATENCY}
-<p>The classic "latency numbers every programmer should know" list dates from ~2010 hardware; the 2026 picture differs mainly in storage (NVMe is ~100x faster than the old SSD numbers for random reads at depth) and in the cloud-specific rows (cross-AZ, network block storage, object storage, LLM calls), which are the ones that actually show up in designs. pr-sizing has the throughput anchors (QPS per core, per Postgres box, per Redis shard, per Kafka partition).</p>
-<p><strong>How to say a number so it scores:</strong> state the assumption, round aggressively, and immediately turn it into a decision.</p>
-<blockquote>"100k writes/s × 1 KB = 100 MB/s, about 8.6 TB/day. A single Postgres primary is comfortable at a few thousand writes/s, so this is either a sharded relational store with ~30-50 shards or an LSM-based store like Cassandra. Given the access pattern is by user_id with no cross-user transactions, I'd take Cassandra with user_id as partition key."</blockquote>
-<p>And use latency as a <strong>budget</strong>: "p99 target 200 ms; the client RTT eats 60-80 ms, TLS is reused, so the backend has ~100 ms: that's ~10 sequential DB calls at most, so the timeline must be precomputed, not assembled from 50 queries."</p>`,
-        he: `${DD_LATENCY}
-<p>הרשימה הקלאסית של "latency numbers every programmer should know" מבוססת על חומרה מבערך 2010; התמונה ב-2026 שונה בעיקר באחסון (NVMe מהיר בערך פי 100 מהמספרים הישנים של SSD בקריאות אקראיות בעומק תור), ובשורות שספציפיות לענן (בין AZs, אחסון בלוקים ברשת, object storage, קריאות ל-LLM), ואלה בדיוק השורות שמופיעות בעיצובים. ב-pr-sizing יש את עוגני ה-throughput (QPS לכל core, לכל מכונת Postgres, לכל shard של Redis, לכל partition של Kafka).</p>
-<p><strong>איך להגיד מספר כך שיקבל ניקוד:</strong> מציגים את ההנחה, מעגלים באגרסיביות, ומיד הופכים אותו להחלטה.</p>
-<blockquote>"100k writes בשנייה כפול 1 KB זה 100 MB/s, בערך 8.6 TB ביום. Primary יחיד של Postgres מרגיש בנוח בכמה אלפי writes בשנייה, אז זה או store רלציוני עם sharding של בערך 30-50 shards, או store מבוסס LSM כמו Cassandra. מכיוון שתבנית הגישה היא לפי user_id בלי טרנזקציות בין משתמשים, הייתי לוקח Cassandra עם user_id כ-partition key."</blockquote>
-<p>ומשתמשים ב-latency כ<strong>תקציב</strong>: "יעד p99 של 200 ms; ה-RTT של הלקוח אוכל 60-80 ms, ה-TLS ממוחזר, אז ל-backend נשארות בערך 100 ms: זה לכל היותר בערך 10 קריאות DB רצופות, אז ה-timeline חייב להיות מחושב מראש, לא מורכב מ-50 queries."</p>`
+        en: `<p>From a small set that you know by heart. You don't need them exact, only the order of magnitude. The right column matters most, because it says what each number means for a design:</p>
+${DD_LATENCY}
+<p>You may know the classic list, "latency numbers every programmer should know". It is based on hardware from ~2010. Two things changed since: storage (for random reads at depth, NVMe is ~100x faster than the old SSD numbers), and the cloud rows, such as cross-AZ traffic, network block storage, object storage and LLM calls. Those cloud rows are the ones that show up in real designs. For throughput, such as QPS per core, per Postgres machine or per Kafka partition, see <a href="#/lesson/pr-sizing">sizing</a>.</p>
+<p>A number earns points only when it leads somewhere. State the assumption, round it hard, and turn it into a decision at once:</p>
+<blockquote>"100k writes/s × 1 KB = 100 MB/s, about 8.6 TB/day. A single Postgres primary is comfortable at a few thousand writes/s, so this is either a sharded relational store with ~30-50 shards or an LSM-based store like Cassandra. The access pattern is by user_id, with no cross-user transactions, so I'd take Cassandra with user_id as the partition key."</blockquote>
+<p>Latency works the same way when you treat it as a <strong>budget</strong>: "The p99 target is 200 ms. The client's RTT takes 60-80 ms and TLS is reused, so the backend has ~100 ms. That's at most ~10 sequential DB calls, so the timeline must be precomputed, not assembled from 50 queries."</p>
+<p>In both examples the number removed an option. The interviewer may now question the option that's left.</p>`,
+        he: `<p>מקבוצה קטנה שאתה יודע בעל פה. לא צריך אותם מדויקים, רק את סדר הגודל. העמודה האחרונה היא החשובה ביותר, כי היא אומרת מה המשמעות של כל מספר בעיצוב:</p>
+${DD_LATENCY}
+<p>אולי אתה מכיר את הרשימה הקלאסית, "latency numbers every programmer should know". היא מבוססת על חומרה מבערך 2010. שני דברים השתנו מאז: האחסון (בקריאות אקראיות בעומק תור, NVMe מהיר בערך פי 100 מהמספרים הישנים של SSD), והשורות של הענן, כמו תעבורה בין AZs, אחסון בלוקים ברשת, object storage וקריאות ל-LLM. שורות הענן האלה הן אלה שמופיעות בעיצובים אמיתיים. על throughput, כמו QPS לכל core, לכל מכונת Postgres או לכל partition של Kafka, קרא בשיעור על <a href="#/lesson/pr-sizing">sizing</a>.</p>
+<p>מספר מקבל ניקוד רק כשהוא מוביל לאנשהו. הצג את ההנחה, עגל חזק, ומיד הפוך אותו להחלטה:</p>
+<blockquote>"100k writes בשנייה כפול 1 KB זה 100 MB/s, בערך 8.6 TB ביום. Primary יחיד של Postgres מרגיש בנוח בכמה אלפי writes בשנייה, אז זה או store רלציוני עם sharding של בערך 30 עד 50 shards, או store מבוסס LSM כמו Cassandra. הגישה היא לפי user_id, בלי טרנזקציות בין משתמשים, אז הייתי לוקח Cassandra עם user_id בתור partition key."</blockquote>
+<p>עם latency זה עובד באותה דרך, כשמתייחסים אליו כאל <strong>תקציב</strong>: "יעד ה-p99 הוא 200 ms. ה-RTT של הלקוח לוקח 60 עד 80 ms וה-TLS ממוחזר, אז ל-backend נשארות בערך 100 ms. אלה לכל היותר כ-10 קריאות DB רצופות, אז ה-timeline חייב להיות מחושב מראש, לא מורכב מ-50 queries".</p>
+<p>בשתי הדוגמאות המספר פסל אפשרות. עכשיו המראיין יכול לשאול על האפשרות שנשארה.</p>`
       }
     },
     {
       h: { en: "Defending trade-offs, and the patterns that fail", he: "להגן על trade-offs, והתבניות שנכשלות" },
       body: {
-        en: `<p><strong>The trade-off sentence</strong>: <em>"I chose X over Y because of requirement R. The cost is C. I'd revisit if metric M crosses T."</em> Example: "Async replication over sync because the write p99 target is 50 ms and the replica is in another AZ; the cost is up to ~1 s of acknowledged writes lost on primary failure, acceptable for likes, not for payments, which go to a separate synchronous path. I'd revisit if the business sets RPO 0 for this data." When the interviewer pushes back, don't flip immediately: restate the requirement, then either defend or say "that changes R, so I'd switch to Y because..." Changing your mind for a <em>reason</em> is a positive signal.</p>
-<p><strong>Failing patterns</strong> interviewers write down:</p>
+        en: `<p>For that, prepare one sentence and fill it in every time: <em>"I chose X over Y because of requirement R. The cost is C. I'd revisit if metric M crosses T."</em></p>
+<p>Here it is with real content: "I chose async replication over sync, because the write p99 target is 50 ms and the replica is in another AZ. The cost is up to ~1 s of acknowledged writes lost if the primary fails. That's acceptable for likes, but not for payments, which go through a separate synchronous path. I'd revisit if the business sets an RPO of 0 for this data."</p>
+<p>When the interviewer pushes back, don't change your mind immediately. Repeat the requirement. Then either defend the choice, or say "that changes R, so I'd switch to Y because...". Changing your mind for a <em>reason</em> is a good sign; changing it because of a raised eyebrow is not.</p>
+<p>These are the patterns that interviewers write down as failures. Check your last practice design against them:</p>
 <ul>
-<li><strong>Premature microservices</strong>: 12 services on the board before a single number. Start with a few components; split where scale, ownership or failure isolation demands it.</li>
-<li><strong>Ignoring writes</strong>: a beautiful read path with caches and CDNs, and "then it writes to the DB" for 50k writes/s.</li>
-<li><strong>Magic "add Kafka"</strong>: a queue with no partition key, no ordering requirement stated, no consumer failure story, no idempotency, no answer to "what happens when consumers fall 2 hours behind".</li>
-<li><strong>No failure story</strong>: never mentioning what happens when the cache, the primary, a region or a downstream dependency dies.</li>
-<li><strong>Database by brand</strong>: "MongoDB because it scales" without access patterns, or "Cassandra" with queries that need joins.</li>
-<li><strong>One consistency level for everything</strong>: either strong everywhere (slow, expensive) or eventual everywhere (oversold inventory).</li>
+<li><strong>Premature microservices</strong>: 12 services on the board before a single number. Start with a few components, and split where scale, ownership or failure isolation demands it.</li>
+<li><strong>Ignoring writes</strong>: a beautiful read path with caches and CDNs, and then "it writes to the DB" for 50k writes/s.</li>
+<li><strong>"Add Kafka" as magic</strong>: a queue with no partition key, no ordering requirement, no idempotency, and no answer to "what happens when consumers fall 2 hours behind?".</li>
+<li><strong>No failure story</strong>: nothing about what happens when the cache, the primary, a region or a downstream dependency dies.</li>
+<li><strong>A database by brand</strong>: "MongoDB because it scales", with no access patterns, or Cassandra with queries that need joins.</li>
+<li><strong>One consistency level for everything</strong>: strong everywhere is slow and expensive, and eventual everywhere sells the same item twice.</li>
 <li><strong>Numbers that never change the design</strong>: computing 8 TB/day and then drawing one Postgres box.</li>
-</ul>`,
-        he: `<p><strong>משפט ה-trade-off</strong>: <em>"בחרתי ב-X ולא ב-Y בגלל הדרישה R. המחיר הוא C. הייתי חוזר לזה אם המטריקה M עוברת את T."</em> דוגמה: "replication אסינכרוני ולא סינכרוני, כי יעד ה-p99 לכתיבה הוא 50 ms וה-replica ב-AZ אחר; המחיר הוא עד בערך שנייה של writes שקיבלו ack ואובדים בנפילת ה-primary, מקובל ללייקים, לא לתשלומים, שהולכים למסלול סינכרוני נפרד. הייתי חוזר לזה אם העסק קובע RPO אפס לדאטה הזה." כשהמראיין דוחף נגד, אל תתהפך מיד: תחזור על הדרישה, ואז או שתגן, או שתגיד "זה משנה את R, אז הייתי עובר ל-Y כי..." לשנות דעה <em>מסיבה</em> זה סימן חיובי.</p>
-<p><strong>תבניות כישלון</strong> שמראיינים רושמים:</p>
+</ul>
+<p>Avoiding these gets you a solid interview. What separates a solid one from a senior or a staff one?</p>`,
+        he: `<p>בשביל זה הכן משפט אחד, ומלא אותו בכל פעם: <em>"בחרתי ב-X ולא ב-Y בגלל הדרישה R. המחיר הוא C. הייתי חוזר לזה אם המטריקה M עוברת את T"</em>.</p>
+<p>הנה הוא עם תוכן אמיתי: "בחרתי ב-replication אסינכרוני ולא סינכרוני, כי יעד ה-p99 לכתיבה הוא 50 ms וה-replica ב-AZ אחר. המחיר הוא עד בערך שנייה של writes שקיבלו ack ויאבדו אם ה-primary ייפול. זה מקובל ללייקים, אבל לא לתשלומים, שעוברים במסלול סינכרוני נפרד. הייתי חוזר לזה אם העסק יקבע RPO אפס לנתונים האלה".</p>
+<p>כשהמראיין דוחף נגד, אל תשנה דעה מיד. חזור על הדרישה. אחר כך או שתגן על הבחירה, או שתגיד "זה משנה את R, אז הייתי עובר ל-Y כי...". לשנות דעה <em>מסיבה</em> זה סימן טוב; לשנות אותה בגלל גבה מורמת זה לא.</p>
+<p>אלה התבניות שמראיינים רושמים ככישלון. בדוק מולן את העיצוב האחרון שתרגלת:</p>
 <ul>
-<li><strong>Microservices מוקדמים מדי</strong>: 12 שירותים על הלוח לפני מספר אחד. מתחילים בכמה רכיבים; מפצלים איפה שסקייל, בעלות או בידוד כשלים דורשים.</li>
-<li><strong>להתעלם מ-writes</strong>: מסלול קריאה יפה עם caches ו-CDN, ו"אז זה כותב ל-DB" בשביל 50k writes בשנייה.</li>
-<li><strong>"נוסיף Kafka" כקסם</strong>: תור בלי partition key, בלי דרישת סדר מוצהרת, בלי סיפור כשל של ה-consumers, בלי idempotency, בלי תשובה ל"מה קורה כשה-consumers מפגרים שעתיים".</li>
-<li><strong>אין סיפור כשל</strong>: אף פעם לא להזכיר מה קורה כשה-cache, ה-primary, region או תלות downstream נופלים.</li>
-<li><strong>DB לפי מותג</strong>: "MongoDB כי הוא עושה סקייל" בלי תבניות גישה, או "Cassandra" עם queries שצריכות joins.</li>
-<li><strong>רמת עקביות אחת לכול</strong>: או חזקה בכל מקום (איטי ויקר) או eventual בכל מקום (מלאי שנמכר פעמיים).</li>
-<li><strong>מספרים שלא משנים את העיצוב</strong>: לחשב 8 TB ביום ואז לצייר קופסת Postgres אחת.</li>
-</ul>`
+<li><strong>Microservices מוקדמים מדי</strong>: 12 שירותים על הלוח לפני מספר אחד. מתחילים בכמה רכיבים, ומפצלים איפה שסקייל, בעלות או בידוד כשלים דורשים.</li>
+<li><strong>להתעלם מה-writes</strong>: מסלול קריאה יפה עם caches ו-CDN, ואז "זה כותב ל-DB" בשביל 50k writes בשנייה.</li>
+<li><strong>"נוסיף Kafka" כקסם</strong>: תור בלי partition key, בלי דרישת סדר, בלי idempotency, ובלי תשובה ל"מה קורה כשה-consumers מפגרים שעתיים?".</li>
+<li><strong>אין סיפור כשל</strong>: אף מילה על מה שקורה כשה-cache, ה-primary, region שלם או תלות downstream נופלים.</li>
+<li><strong>DB לפי מותג</strong>: "MongoDB כי הוא עושה סקייל", בלי תבניות גישה, או Cassandra עם queries שצריכות joins.</li>
+<li><strong>רמת עקביות אחת לכול</strong>: חזקה בכל מקום היא איטית ויקרה, ו-eventual בכל מקום מוכרת את אותו פריט פעמיים.</li>
+<li><strong>מספרים שלא משנים את העיצוב</strong>: לחשב 8 TB ביום, ואז לצייר קופסת Postgres אחת.</li>
+</ul>
+<p>אם נמנעת מכל אלה, יש לך ראיון טוב. מה מבדיל בין ראיון טוב לראיון של senior או של staff?</p>`
       }
     },
     {
-      h: { en: "Leveling signals in the deep-dive phase", he: "סימני רמה בשלב ה-deep dive" },
+      h: { en: "What each level sounds like", he: "איך נשמעת כל רמה" },
       body: {
-        en: `<table>
+        en: `<p>The same topics come up at every level, but the answers sound different. Read each row from left to right, and find the column that sounds like you today:</p>
+<table>
 <tr><th>Signal</th><th>Mid-level</th><th>Senior</th><th>Staff+</th></tr>
 <tr><td>Finding bottlenecks</td><td>Fixes them when the interviewer points</td><td>Finds them from the numbers before being asked</td><td>Ranks them by business impact and says which to ignore for now</td></tr>
 <tr><td>Options</td><td>One solution</td><td>2-3 options with trade-offs</td><td>Options plus the cost of being wrong and how to keep the choice reversible</td></tr>
@@ -1241,8 +1389,10 @@ window.INFRA.lessons.push({
 <tr><td>Numbers</td><td>Some estimates</td><td>Numbers drive choices</td><td>Numbers include cost ($/month) and operational load (team size, on-call)</td></tr>
 <tr><td>Scope</td><td>The system asked</td><td>The system + its operations</td><td>The system + migration path from today, org boundaries, what to build vs buy</td></tr>
 </table>
-<p>Staff candidates also <strong>simplify</strong>: removing a component ("we don't need the cache if we precompute this at write time") is a stronger signal than adding one. See staff-interview-loop for how these signals combine across the whole loop.</p>`,
-        he: `<table>
+<p>The step to senior is about initiative: you find the problem and bring the options before anyone asks. The step to staff is about judgment: you rank the problems, count the money and the people, and keep decisions reversible. Staff candidates also <strong>simplify</strong>. "We don't need the cache if we precompute this at write time" is a stronger signal than one more component. How these signals combine across all the interviews is covered in <a href="#/lesson/staff-interview-loop">the staff interview loop</a>.</p>
+<p>So the next time the board looks good and the room is quiet at minute 25, don't add a service. Say that this is the skeleton, go over the checklist, and propose two deep dives. What to remember, for each one: a problem with a number, options, a choice with its cost, a failure, and a metric. For material to practice on, continue with <a href="#/lesson/sd-counters-and-hot-keys">counters and hot keys</a>, a deep dive that fits many systems.</p>`,
+        he: `<p>אותם נושאים עולים בכל רמה, אבל התשובות נשמעות אחרת. קרא כל שורה מהעמודה הראשונה לאחרונה, ומצא את הרמה שנשמעת כמוך היום:</p>
+<table>
 <tr><th>סימן</th><th>Mid-level</th><th>Senior</th><th>Staff+</th></tr>
 <tr><td>מציאת צווארי בקבוק</td><td>מתקן כשהמראיין מצביע</td><td>מוצא אותם מהמספרים לפני שמבקשים</td><td>מדרג אותם לפי השפעה עסקית ואומר מה להזניח בינתיים</td></tr>
 <tr><td>אפשרויות</td><td>פתרון אחד</td><td>2-3 אפשרויות עם trade-offs</td><td>אפשרויות, ועוד המחיר של טעות ואיך לשמור על הבחירה הפיכה</td></tr>
@@ -1250,7 +1400,8 @@ window.INFRA.lessons.push({
 <tr><td>מספרים</td><td>כמה הערכות</td><td>המספרים מניעים את הבחירות</td><td>המספרים כוללים עלות (דולר לחודש) ועומס תפעולי (גודל צוות, on-call)</td></tr>
 <tr><td>היקף</td><td>המערכת שביקשו</td><td>המערכת והתפעול שלה</td><td>המערכת, מסלול ההגירה מהיום, גבולות ארגוניים, מה לבנות ומה לקנות</td></tr>
 </table>
-<p>מועמדי Staff גם <strong>מפשטים</strong>: להוריד רכיב ("לא צריך את ה-cache אם מחשבים את זה מראש בזמן הכתיבה") הוא סימן חזק יותר מלהוסיף אחד. ראה staff-interview-loop על איך הסימנים האלה מצטרפים לאורך כל התהליך.</p>`
+<p>המעבר ל-senior הוא עניין של יוזמה: אתה מוצא את הבעיה ומביא אפשרויות לפני שמישהו שואל. המעבר ל-staff הוא עניין של שיקול דעת: אתה מדרג את הבעיות, סופר את הכסף ואת האנשים, ושומר על החלטות הפיכות. מועמדי staff גם <strong>מפשטים</strong>. "לא צריך את ה-cache אם מחשבים את זה מראש בזמן הכתיבה" הוא סימן חזק יותר מעוד רכיב. איך הסימנים האלה מצטרפים לאורך כל הראיונות? על זה השיעור על <a href="#/lesson/staff-interview-loop">תהליך הראיונות ל-staff</a>.</p>
+<p>אז בפעם הבאה שהלוח נראה טוב והחדר שקט בדקה 25, אל תוסיף שירות. אמור שזה השלד, עבור על ה-checklist, והצע שני deep dives. מה לזכור בכל אחד: בעיה עם מספר, אפשרויות, בחירה עם המחיר שלה, כשל ומטריקה. לחומר לתרגול המשך אל <a href="#/lesson/sd-counters-and-hot-keys">מונים ו-hot keys</a>, deep dive שמתאים להרבה מערכות.</p>`
       }
     }
   ],
@@ -1421,15 +1572,22 @@ window.INFRA.lessons.push({
     en: "A counter is a single hot row, and a single row serializes every writer. Decide per use case whether the number must be exact (inventory, billing) or can be approximate or late (likes, views, uniques). Then spread the writes (sharded counters), batch them (coalescing, stream aggregation), or replace exact state with a sketch (HyperLogLog, Count-Min). Hot keys on the read side need the opposite tools: local caches, key replicas and request coalescing.",
     he: "מונה הוא שורה חמה אחת, ושורה אחת מכריחה את כל הכותבים לעמוד בתור. מחליטים לכל use case אם המספר חייב להיות מדויק (מלאי, חיוב) או יכול להיות מקורב או מאוחר (לייקים, צפיות, משתמשים ייחודיים). ואז מפזרים את ה-writes (sharded counters), מקבצים אותם (coalescing, אגרגציה ב-stream), או מחליפים state מדויק ב-sketch (HyperLogLog, Count-Min). ל-hot keys בצד הקריאה צריך את הכלים ההפוכים: caches מקומיים, העתקים של ה-key ו-request coalescing."
   },
+  intro: {
+    en: `<p>A post goes viral, and at 5,000 likes per second the whole site becomes slow. The database's CPU is not high, and there is enough memory. But hundreds of connections are waiting, and all of them are waiting for the same row: the one that holds the like count of that post.</p>
+<p>Adding one to a number is the simplest write there is, and it's hard precisely because everyone does it to the same number. In this lesson we'll first ask how exact the number has to be, because that decides everything else. Then we'll go through the ways to spread the writes, to batch them, or to estimate instead of counting, and we'll see what to do when a key is hot because of reads. At the end we'll put it together into a like button for 100M daily users.</p>`,
+    he: `<p>פוסט הופך לוויראלי, וב-5,000 לייקים בשנייה כל האתר נעשה איטי. ה-CPU של ה-DB לא גבוה, ויש מספיק זיכרון. אבל מאות connections ממתינים, וכולם מחכים לאותה שורה: זו ששומרת את מספר הלייקים של אותו פוסט.</p>`
+  },
   analogy: {
     en: "A stadium with one turnstile clicker at one gate: 60,000 fans queue behind it. Put a clicker on 16 gates and add them up at half-time (sharded counter). Or let each usher count on paper and radio in totals every minute (coalescing). For 'how many different people came', you don't keep every face; you estimate from a tiny sample statistic (HyperLogLog). But for 'how many seats are left for sale', you need one exact number, so you hand out numbered tickets from a few booths with a fixed share each.",
     he: "אצטדיון עם מונה כניסה אחד בשער אחד: 60 אלף אוהדים עומדים מאחוריו בתור. שמים מונה ב-16 שערים ומחברים במחצית (sharded counter). או נותנים לכל סדרן לספור על נייר ולדווח סיכום בקשר כל דקה (coalescing). בשביל 'כמה אנשים שונים הגיעו' לא שומרים כל פרצוף; מעריכים מסטטיסטיקה קטנה (HyperLogLog). אבל בשביל 'כמה מקומות נשארו למכירה' צריך מספר אחד מדויק, אז מחלקים כרטיסים ממוספרים מכמה קופות שלכל אחת יש מכסה קבועה."
   },
   sections: [
     {
-      h: { en: "Why counting is hard, and exact vs approximate per use case", he: "למה ספירה קשה, ומדויק מול מקורב לפי use case" },
+      h: { en: "Why counting is hard, and how exact it has to be", he: "למה ספירה קשה, וכמה מדויקת היא צריכה להיות" },
       body: {
-        en: `<p><code>UPDATE posts SET likes = likes + 1 WHERE id = 42</code> takes a row lock until commit. Every concurrent liker waits, so throughput on that row is bounded by commit latency: roughly 1-3k updates/s at best in Postgres, collapsing under contention, plus a dead tuple per update for vacuum. Managed stores state the limit outright: <strong>DynamoDB</strong> allows ~1,000 write units/s per partition, and <strong>Firestore</strong> documents sustain about <strong>1 write per second</strong>. The fix depends on what the number is for:</p>
+        en: `<p>Look at what the database does for one like. The statement <code>UPDATE posts SET likes = likes + 1 WHERE id = 42</code> locks the row until commit. Everybody else who likes the post at that moment waits in line, so the speed of the line is the speed of a commit: roughly 1-3k updates/s at best in Postgres, and less when many clients fight for the lock. Each update also leaves a dead tuple for vacuum to clean.</p>
+<p>Managed stores write the limit down. <strong>DynamoDB</strong> allows ~1,000 write units/s per partition, and a single <strong>Firestore</strong> document sustains about <strong>1 write per second</strong>. A bigger machine doesn't help much, because the writers wait for each other and not for the CPU.</p>
+<p>So the design has to change, and how depends on what the number is for. In the table, look for the rows where "exact" is in bold:</p>
 <table>
 <tr><th>Use case</th><th>Exact?</th><th>Staleness OK</th><th>Technique</th></tr>
 <tr><td>Likes / reactions shown on a post</td><td>Eventually exact</td><td>Seconds</td><td>Per-user like rows for idempotency + sharded or coalesced count</td></tr>
@@ -1440,8 +1598,12 @@ window.INFRA.lessons.push({
 <tr><td>Inventory / seats</td><td><strong>Exact, never oversell</strong></td><td>None for the decision</td><td>Conditional decrement, split stock buckets, reservations with expiry</td></tr>
 <tr><td>Billing / usage metering</td><td><strong>Exact, durable</strong></td><td>Hours OK</td><td>Append-only events with ids, idempotent aggregation, reconciliation</td></tr>
 </table>
-<blockquote>💡 Real world: public counts are usually rounded ("1.2M") and refreshed lazily. That display rule is a requirement you should ask for: it's what lets you trade exactness for scale.</blockquote>`,
-        he: `<p><code>UPDATE posts SET likes = likes + 1 WHERE id = 42</code> לוקח row lock עד ה-commit. כל מי שעושה like במקביל מחכה, אז ה-throughput על השורה הזו חסום ע"י ה-latency של ה-commit: בערך 1-3k עדכונים בשנייה במקרה הטוב ב-Postgres, וקריסה תחת תחרות, ועוד dead tuple על כל עדכון בשביל ה-vacuum. Stores מנוהלים כותבים את הגבול במפורש: <strong>DynamoDB</strong> מאפשר בערך 1,000 יחידות כתיבה בשנייה לכל partition, ומסמך ב-<strong>Firestore</strong> מחזיק בערך <strong>write אחד בשנייה</strong> לאורך זמן. התיקון תלוי בשביל מה המספר:</p>
+<p>Only two rows are strict, the ones about stock and money. Everything else allows a small error or a delay, and that's what lets you scale.</p>
+<blockquote>💡 Real world: public counts are usually rounded ("1.2M") and refreshed late. This display rule is a requirement that you should ask about, because it lets you trade exactness for scale.</blockquote>
+<p>Let's begin with likes. If one row is the problem, the first idea is to have more rows.</p>`,
+        he: `<p>ראה מה ה-DB עושה בשביל לייק אחד. הפקודה <code>UPDATE posts SET likes = likes + 1 WHERE id = 42</code> נועלת את השורה עד ה-commit. כל מי שעושה like לפוסט באותו רגע מחכה בתור, ולכן מהירות התור היא המהירות של commit: בערך 1-3k עדכונים בשנייה במקרה הטוב ב-Postgres, ופחות מזה כשהרבה לקוחות נלחמים על ה-lock. כל עדכון גם משאיר dead tuple שה-vacuum צריך לנקות.</p>
+<p>Stores מנוהלים כותבים את הגבול במפורש. <strong>DynamoDB</strong> מאפשר בערך 1,000 יחידות כתיבה בשנייה לכל partition, ומסמך בודד ב-<strong>Firestore</strong> עומד לאורך זמן בערך ב-<strong>write אחד בשנייה</strong>. מכונה גדולה יותר לא עוזרת הרבה, כי הכותבים מחכים זה לזה ולא ל-CPU.</p>
+<p>לכן צריך לשנות את העיצוב, והדרך תלויה בשביל מה המספר. חפש בטבלה את השורות שבהן "מדויק" מודגש:</p>
 <table>
 <tr><th>Use case</th><th>מדויק?</th><th>כמה ישן מותר</th><th>טכניקה</th></tr>
 <tr><td>לייקים ותגובות שמוצגים על פוסט</td><td>מדויק בסופו של דבר</td><td>שניות</td><td>שורת like לכל משתמש בשביל idempotency, ועוד ספירה מפוצלת או מקובצת</td></tr>
@@ -1452,49 +1614,56 @@ window.INFRA.lessons.push({
 <tr><td>מלאי וכיסאות</td><td><strong>מדויק, אף פעם לא למכור פעמיים</strong></td><td>אפס בזמן ההחלטה</td><td>הורדה מותנית, פיצול המלאי לדליים, הזמנות עם תפוגה</td></tr>
 <tr><td>חיוב ומדידת שימוש</td><td><strong>מדויק ועמיד</strong></td><td>שעות זה בסדר</td><td>Events שרק מתווספים עם מזהים, אגרגציה idempotent, התאמה (reconciliation)</td></tr>
 </table>
-<blockquote>💡 מהשטח: מספרים ציבוריים בדרך כלל מעוגלים ("1.2M") ומתרעננים בעצלות. כלל התצוגה הזה הוא דרישה שכדאי לשאול עליה: הוא מה שמאפשר להחליף דיוק בסקייל.</blockquote>`
+<p>רק שתי שורות מחמירות, אלה שעוסקות במלאי ובכסף. כל השאר מרשות טעות קטנה או עיכוב, וזה מה שמאפשר סקייל.</p>
+<blockquote>💡 מהשטח: מספרים ציבוריים בדרך כלל מעוגלים ("1.2M") ומתרעננים באיחור. כלל התצוגה הזה הוא דרישה שכדאי לשאול עליה, כי הוא מאפשר להחליף דיוק בסקייל.</blockquote>
+<p>נתחיל מהלייקים. אם שורה אחת היא הבעיה, הרעיון הראשון הוא יותר שורות.</p>`
       }
     },
     {
-      h: { en: "Sharded counters", he: "Sharded counters" },
+      h: { en: "Sharded counters: one number, many rows", he: "Sharded counters: מספר אחד, הרבה שורות" },
       body: {
-        en: `<p>Split one logical counter into N physical sub-counters. Writers increment a random one; readers sum all N (and cache the sum). Write capacity scales with N; read cost grows with N, so size N from the peak write rate: <code>N ≈ peak writes/s ÷ safe writes/s per row</code>, e.g. 5,000 likes/s on a viral post ÷ ~500/s per Postgres row ⇒ 10-16 shards.</p>
+        en: `<p>Split the counter into N sub-counters. Each writer adds to a random one, and a reader sums all N and caches the sum. Now up to N writers can work at the same time.</p>
+<p>The cost is on the read side, which has N rows to fetch, so don't choose N blindly. Calculate it from the peak: <code>N ≈ peak writes/s ÷ safe writes/s per row</code>. For our post that's 5,000 likes/s ÷ ~500/s per Postgres row, which gives 10-16 shards. Here it is in Postgres and in Redis Cluster. In the Redis part, pay attention to the comment about the hash tag:</p>
 ${CNT_SHARDED}
-<ul>
-<li><strong>Adaptive N</strong>: most counters never get hot. Start every counter at 1 shard and promote to 16 when a key shows up in hot-key detection; readers check a small "shard count" map.</li>
-<li><strong>DynamoDB write sharding</strong> is the same idea: append a suffix <code>post#42#7</code> so the items land in different partitions.</li>
-<li><strong>Cassandra counter columns</strong> do distributed increments natively, but a counter update is <strong>not idempotent</strong>: a timed-out write may or may not have applied, so a retry can double-count. Fine for views, wrong for anything you bill.</li>
-</ul>`,
-        he: `<p>מפצלים מונה לוגי אחד ל-N מונים פיזיים. הכותבים מעלים אחד אקראי; הקוראים מסכמים את כל ה-N (ושומרים את הסכום ב-cache). קיבולת הכתיבה גדלה עם N, ועלות הקריאה גדלה עם N, אז קובעים את N לפי קצב הכתיבה בשיא: <code>N ≈ peak writes/s ÷ safe writes/s per row</code>, למשל 5,000 לייקים בשנייה על פוסט ויראלי חלקי בערך 500 בשנייה לשורה ב-Postgres ⇐ 10-16 shards.</p>
+<p>In Postgres, 16 rows share the waiting that one row had. In Redis Cluster there is a trap: only the part inside <code>{}</code> is hashed, so a key such as <code>likes:{post:42}:7</code> sends all the shards to one node, and you've gained nothing.</p>
+<p>Most counters never get hot, and reading 16 rows for a post with 3 likes is a waste. So make N <strong>adaptive</strong>: start with one shard, and move to 16 when the key shows up in hot-key detection. Readers check a small map of shard counts. In DynamoDB the same idea is called <strong>write sharding</strong>: add a suffix, as in <code>post#42#7</code>, so that the items land in different partitions.</p>
+<p>Cassandra has <strong>counter columns</strong> that do distributed increments for you, but an increment there is <strong>not idempotent</strong>. If a write times out, you don't know whether it was applied, and a retry may count twice. That's fine for views and wrong for anything you bill.</p>
+<p>Sharding still does one write per like. Do we need all of them?</p>`,
+        he: `<p>מפצלים את המונה ל-N תתי-מונים. כל כותב מוסיף לאחד אקראי, והקורא מסכם את כל ה-N ושומר את הסכום ב-cache. עכשיו עד N כותבים יכולים לעבוד בו-זמנית.</p>
+<p>המחיר הוא בצד הקריאה, שצריכה להביא N שורות, ולכן אל תבחר את N בעיניים עצומות. חשב אותו מהשיא: <code>N ≈ peak writes/s ÷ safe writes/s per row</code>. בפוסט שלנו אלה 5,000 לייקים בשנייה, חלקי בערך 500 בשנייה לשורה ב-Postgres, כלומר בין 10 ל-16 shards. הנה זה ב-Postgres וב-Redis Cluster. בחלק של Redis, שים לב להערה על ה-hash tag:</p>
 ${CNT_SHARDED}
-<ul>
-<li><strong>N אדפטיבי</strong>: רוב המונים אף פעם לא מתחממים. מתחילים כל מונה ב-shard אחד ומקדמים ל-16 כשה-key מופיע בזיהוי hot keys; הקוראים בודקים מפה קטנה של "כמה shards יש".</li>
-<li><strong>Write sharding ב-DynamoDB</strong> הוא אותו רעיון: מוסיפים סיומת <code>post#42#7</code> כדי שה-items ינחתו ב-partitions שונים.</li>
-<li><strong>עמודות counter ב-Cassandra</strong> עושות הוספות מבוזרות באופן מובנה, אבל עדכון counter הוא <strong>לא idempotent</strong>: write שקיבל timeout אולי הוחל ואולי לא, אז retry יכול לספור פעמיים. בסדר לצפיות, לא נכון לשום דבר שמחייבים עליו.</li>
-</ul>`
+<p>ב-Postgres, 16 שורות מתחלקות בהמתנה שהייתה לשורה אחת. ב-Redis Cluster יש מלכודת: רק החלק שבתוך <code>{}</code> עובר hash, ולכן key כמו <code>likes:{post:42}:7</code> שולח את כל ה-shards ל-node אחד, ולא הרווחת כלום.</p>
+<p>רוב המונים אף פעם לא מתחממים, ולקרוא 16 שורות בשביל פוסט עם 3 לייקים זה בזבוז. לכן כדאי ש-N יהיה <strong>אדפטיבי</strong>: מתחילים ב-shard אחד, ועוברים ל-16 כשה-key מופיע בזיהוי של hot keys. הקוראים בודקים מפה קטנה של מספר ה-shards. ב-DynamoDB אותו רעיון נקרא <strong>write sharding</strong>: מוסיפים סיומת, כמו ב-<code>post#42#7</code>, כדי שה-items ינחתו ב-partitions שונים.</p>
+<p>ב-Cassandra יש <strong>עמודות counter</strong> שעושות בשבילך הוספות מבוזרות, אבל הוספה שם היא <strong>לא idempotent</strong>. אם write קיבל timeout, אתה לא יודע אם הוא הוחל, ו-retry עלול לספור פעמיים. זה בסדר לצפיות, ולא נכון לשום דבר שמחייבים עליו.</p>
+<p>פיצול עדיין עושה write אחד לכל לייק. האם צריך את כולם?</p>`
       }
     },
     {
-      h: { en: "Write coalescing and stream aggregation", he: "Write coalescing ואגרגציה ב-stream" },
+      h: { en: "Batching: write the delta, not every click", he: "קיבוץ: לכתוב את ה-delta, לא כל לחיצה" },
       body: {
-        en: `<p>Most increments don't need their own database write. Absorb them and write the <em>delta</em>:</p>
+        en: `<p>Usually not. Two hundred people who liked in the same second can be one write that says "+200". This is called <strong>write coalescing</strong>. In this class, look at how little happens on the request path, inside <code>incr</code>:</p>
 ${CNT_COALESCE}
-<p><strong>Durable version</strong>: the API appends a like event to Kafka (keyed by <code>post_id</code>, so one partition owns each post's events), a stream job (Flink, Kafka Streams) sums per key in 1-5 s tumbling windows and writes <code>n = n + delta</code>. Nothing is lost on a crash because the events are replayed, but replay means <strong>duplicates</strong>: make the sink idempotent by storing the last applied offset per partition in the same transaction as the counter update, or use Kafka transactions/Flink two-phase commit sinks (see staff-exactly-once).</p>
-<p><strong>Redis INCR</strong> is the simple middle ground: atomic, 64-bit, and one shard does ~100k+ simple ops/s (much more with pipelining). Its limits: one key lives in one slot on one shard, so a single key is capped by one core even in a 30-node cluster (Valkey 8 I/O threads help network handling, not single-key serialization); and with <code>appendfsync everysec</code> a crash can lose ~1 s of increments. Many systems use Redis as the fast counter and periodically checkpoint to the database.</p>`,
-        he: `<p>רוב ההוספות לא צריכות write משלהן ל-DB. סופגים אותן וכותבים את ה-<em>delta</em>:</p>
+<p>A request only changes a number in memory, and a background thread writes once per second. The comment at the end has both sides of the deal: 20 updates instead of 5,000, and up to one second of likes lost if the process crashes.</p>
+<p>If you can't lose even that, use the <strong>durable version</strong>. The API appends an event to Kafka with <code>post_id</code> as the key, so one partition owns all the events of a post. A stream job (Flink, Kafka Streams) sums them per key in windows of 1-5 s and writes <code>n = n + delta</code>. A crash loses nothing, because the events are replayed.</p>
+<p>But replay brings <strong>duplicates</strong>. To avoid counting twice, store the last applied offset of each partition in the same transaction as the counter update. The alternative is Kafka transactions, or Flink's two-phase commit sinks; the lesson on <a href="#/lesson/staff-exactly-once">exactly once</a> explains them.</p>
+<p>Between these two stands <strong>Redis INCR</strong>. It's atomic, 64-bit, and one shard does ~100k+ simple ops/s, and much more with pipelining. It has two limits. A key lives on one shard, so a single key is capped by one core even in a 30-node cluster (the I/O threads of Valkey 8 help with the network, not with this). And with <code>appendfsync everysec</code>, a crash can lose ~1 s of increments. Many systems count in Redis and save a checkpoint to the database from time to time.</p>
+<p>So far we've counted how many times something happened. "How many <em>different</em> people came?" is another kind of question, and a plus one can't answer it.</p>`,
+        he: `<p>בדרך כלל לא. מאתיים אנשים שעשו like באותה שנייה יכולים להיות write אחד שאומר "הוסף 200". זה נקרא <strong>write coalescing</strong>. ראה במחלקה הזאת כמה מעט קורה במסלול של הבקשה, בתוך <code>incr</code>:</p>
 ${CNT_COALESCE}
-<p><strong>גרסה עמידה</strong>: ה-API מוסיף event של like ל-Kafka (עם key של <code>post_id</code>, כך ש-partition אחד אחראי על כל ה-events של פוסט), job של stream (Flink, Kafka Streams) מסכם לכל key בחלונות tumbling של 1-5 שניות וכותב <code>n = n + delta</code>. כלום לא אובד בקריסה כי ה-events משודרים מחדש, אבל שידור מחדש אומר <strong>כפילויות</strong>: הופכים את היעד ל-idempotent ע"י שמירת ה-offset האחרון שהוחל לכל partition באותה טרנזקציה של עדכון המונה, או משתמשים בטרנזקציות של Kafka או ב-sinks של two-phase commit ב-Flink (ראה staff-exactly-once).</p>
-<p><strong>INCR ב-Redis</strong> הוא דרך הביניים הפשוטה: אטומי, 64 ביט, ו-shard אחד עושה בערך 100k ומעלה פעולות פשוטות בשנייה (הרבה יותר עם pipelining). הגבולות: key אחד חי ב-slot אחד על shard אחד, אז key בודד מוגבל ל-core אחד גם ב-cluster של 30 nodes (ה-I/O threads של Valkey 8 עוזרים בטיפול ברשת, לא בסידור בתור של key בודד); ועם <code>appendfsync everysec</code> קריסה יכולה לאבד בערך שנייה של הוספות. הרבה מערכות משתמשות ב-Redis כמונה המהיר ושומרות checkpoint ל-DB מדי פעם.</p>`
+<p>הבקשה רק משנה מספר בזיכרון, ו-thread ברקע כותב פעם בשנייה. בהערה שבסוף נמצאים שני הצדדים של העסקה: 20 עדכונים במקום 5,000, ועד שנייה של לייקים שאובדים אם התהליך קורס.</p>
+<p>אם אסור לאבד גם את זה, משתמשים ב<strong>גרסה העמידה</strong>. ה-API מוסיף event ל-Kafka עם <code>post_id</code> בתור ה-key, ולכן partition אחד אחראי על כל ה-events של פוסט. job של stream (למשל Flink או Kafka Streams) מסכם אותם לכל key בחלונות של 1 עד 5 שניות וכותב <code>n = n + delta</code>. קריסה לא מאבדת כלום, כי ה-events משודרים מחדש.</p>
+<p>אבל שידור מחדש מביא <strong>כפילויות</strong>. כדי לא לספור פעמיים, שומרים את ה-offset האחרון שהוחל בכל partition באותה טרנזקציה של עדכון המונה. החלופה היא טרנזקציות של Kafka, או sinks של two-phase commit ב-Flink; השיעור על <a href="#/lesson/staff-exactly-once">exactly once</a> מסביר אותם.</p>
+<p>בין שתי האפשרויות נמצא <strong>INCR ב-Redis</strong>. הוא אטומי, עובד על 64 ביט, ו-shard אחד עושה בערך 100k ומעלה פעולות פשוטות בשנייה, והרבה יותר עם pipelining. יש לו שני גבולות. key חי על shard אחד, ולכן key בודד מוגבל ל-core אחד גם ב-cluster של 30 nodes (ה-I/O threads של Valkey 8 עוזרים ברשת, לא בזה). ועם <code>appendfsync everysec</code>, קריסה יכולה לאבד בערך שנייה של הוספות. הרבה מערכות סופרות ב-Redis ושומרות checkpoint ל-DB מדי פעם.</p>
+<p>עד עכשיו ספרנו כמה פעמים משהו קרה. "כמה אנשים <em>שונים</em> הגיעו?" היא שאלה מסוג אחר, והוספה של אחד לא יכולה לענות עליה.</p>`
       }
     },
     {
-      h: { en: "Approximate counting: HyperLogLog and Count-Min Sketch", he: "ספירה מקורבת: HyperLogLog ו-Count-Min Sketch" },
+      h: { en: "Estimating instead of counting: HyperLogLog and Count-Min", he: "להעריך במקום לספור: HyperLogLog ו-Count-Min" },
       body: {
-        en: `<p>infra-data-structures explains how these sketches work inside; here is when to use them in a design.</p>
-<ul>
-<li><strong>HyperLogLog</strong> answers "how many distinct?" in <strong>12 KB per key</strong> with a <strong>0.81% standard error</strong>, whether there are 1,000 or 1 billion items. An exact set of 1B user ids at 8 bytes each is 8 GB per day. HLLs merge losslessly, so you keep one per day and union them for any range.</li>
-<li><strong>Count-Min Sketch</strong> answers "how often did X occur?" in fixed memory: d rows × w counters, <code>w = ⌈e/ε⌉</code>, <code>d = ⌈ln(1/δ)⌉</code>. It only <strong>overestimates</strong> (collisions add, never subtract). ε = 0.001, δ = 0.01 gives 2,719 × 5 counters ≈ 54 KB, with error at most 0.1% of the total count with 99% probability. Pair it with a min-heap of size K for trending / heavy hitters.</li>
-</ul>
+        en: `<p>To count different people exactly, you have to remember everyone you've already seen. For 1B user ids at 8 bytes each, that's 8 GB per day. If an error of about one percent is fine, a small structure called a sketch can do it. The lesson on <a href="#/lesson/infra-data-structures">data structures in infrastructure</a> shows how sketches work inside; here we only choose between them.</p>
+<p><strong>HyperLogLog</strong> (HLL) answers "how many distinct?" in <strong>12 KB per key</strong>, with a <strong>0.81% standard error</strong>, for 1,000 items or for 1 billion. HLLs also merge without losing anything. Keep one per day, and you can get the unique visitors of any range of days.</p>
+<p><strong>Count-Min Sketch</strong> answers "how often did X occur?" in fixed memory. It is a table of d rows × w counters, with <code>w = ⌈e/ε⌉</code> and <code>d = ⌈ln(1/δ)⌉</code>, where ε is the error and δ is the chance of exceeding it. With ε = 0.001 and δ = 0.01 you get 2,719 × 5 counters, about 54 KB, and an error of at most 0.1% of the total count with 99% probability. It can only <strong>overestimate</strong>, because collisions add and never subtract. Together with a min-heap of size K it gives you the trending list.</p>
+<p>Redis has both. In the sample, the same user visits twice on one day; check what <code>PFCOUNT</code> says:</p>
 <pre># HyperLogLog: daily uniques, then a weekly union
 PFADD uv:2026-11-22 user:913 user:77 user:913
 PFCOUNT uv:2026-11-22                        # (integer) 2
@@ -1508,12 +1677,13 @@ CMS.QUERY hashtags:1h "#worldcup"
 TOPK.RESERVE trending 50
 TOPK.ADD trending "#worldcup" "#ai"
 TOPK.LIST trending</pre>
-<blockquote>⚠️ Production tip: a sketch can't be "un-counted". If you must remove bot traffic or honor deletions, filter before counting, or keep exact events in cheap storage and recompute the sketch.</blockquote>`,
-        he: `<p>infra-data-structures מסביר איך ה-sketches האלה עובדים מבפנים; כאן זה מתי משתמשים בהם בעיצוב.</p>
-<ul>
-<li><strong>HyperLogLog</strong> עונה על "כמה שונים יש?" ב-<strong>12 KB לכל key</strong> עם <strong>שגיאת תקן של 0.81%</strong>, בין אם יש אלף פריטים או מיליארד. Set מדויק של מיליארד מזהי משתמשים ב-8 בתים לכל אחד זה 8 GB ביום. HLL-ים מתמזגים בלי אובדן, אז שומרים אחד לכל יום ומאחדים לכל טווח.</li>
-<li><strong>Count-Min Sketch</strong> עונה על "כמה פעמים X הופיע?" בזיכרון קבוע: d שורות כפול w מונים, <code>w = ⌈e/ε⌉</code>, <code>d = ⌈ln(1/δ)⌉</code>. הוא רק <strong>מעריך יותר מדי</strong> (התנגשויות מוסיפות, אף פעם לא מורידות). ε = 0.001 ו-δ = 0.01 נותנים 2,719 כפול 5 מונים, בערך 54 KB, עם שגיאה של לכל היותר 0.1% מהספירה הכוללת בהסתברות של 99%. מצמידים לו min-heap בגודל K בשביל טרנדים ו-heavy hitters.</li>
-</ul>
+<p>Two, not three, because <code>user:913</code> is counted once. The weekly number comes from merging seven days, without going back to the raw events. In the second part, <code>CMS.QUERY</code> returns an estimate for one hashtag, and <code>TOPK.LIST</code> returns the leaders.</p>
+<blockquote>⚠️ Production tip: you can't take something out of a sketch. If you must remove bot traffic or honor deletions, filter before you count, or keep the exact events in cheap storage and compute the sketch again.</blockquote>
+<p>All of these tools help with writes. A key can also be hot because everyone reads it.</p>`,
+        he: `<p>כדי לספור אנשים שונים במדויק, צריך לזכור את כל מי שכבר ראית. למיליארד מזהי משתמשים, 8 בתים כל אחד, אלה 8 GB ביום. אם טעות של בערך אחוז היא בסדר, מבנה קטן שנקרא sketch יכול לעשות את זה. השיעור על <a href="#/lesson/infra-data-structures">מבני נתונים בתשתיות</a> מראה איך sketches עובדים מבפנים; כאן רק נבחר ביניהם.</p>
+<p><strong>HyperLogLog</strong> (בקיצור HLL) עונה על "כמה שונים יש?" ב-<strong>12 KB לכל key</strong>, עם <strong>שגיאת תקן של 0.81%</strong>, גם לאלף פריטים וגם למיליארד. אפשר גם למזג HLL-ים בלי לאבד כלום. שמור אחד לכל יום, ותוכל לקבל את המבקרים הייחודיים של כל טווח ימים.</p>
+<p><strong>Count-Min Sketch</strong> עונה על "כמה פעמים X הופיע?" בזיכרון קבוע. זו טבלה של d שורות כפול w מונים, עם <code>w = ⌈e/ε⌉</code> ועם <code>d = ⌈ln(1/δ)⌉</code>, כש-ε היא השגיאה ו-δ הוא הסיכוי לחרוג ממנה. עם ε = 0.001 ועם δ = 0.01 מקבלים 2,719 כפול 5 מונים, בערך 54 KB, ושגיאה של לכל היותר 0.1% מהספירה הכוללת בהסתברות של 99%. הוא יכול רק <strong>להעריך יותר מדי</strong>, כי התנגשויות מוסיפות ואף פעם לא מורידות. יחד עם min-heap בגודל K הוא נותן את רשימת הטרנדים.</p>
+<p>ב-Redis יש את שניהם. בדוגמה, אותו משתמש מבקר פעמיים ביום אחד; בדוק מה <code>PFCOUNT</code> אומר:</p>
 <pre># HyperLogLog: daily uniques, then a weekly union
 PFADD uv:2026-11-22 user:913 user:77 user:913
 PFCOUNT uv:2026-11-22                        # (integer) 2
@@ -1527,57 +1697,65 @@ CMS.QUERY hashtags:1h "#worldcup"
 TOPK.RESERVE trending 50
 TOPK.ADD trending "#worldcup" "#ai"
 TOPK.LIST trending</pre>
-<blockquote>⚠️ טיפ לפרודקשן: אי אפשר "להוריד ספירה" מ-sketch. אם צריך להוציא תנועת bots או לכבד מחיקות, מסננים לפני הספירה, או שומרים את ה-events המדויקים באחסון זול ומחשבים את ה-sketch מחדש.</blockquote>`
+<p>שניים, לא שלושה, כי <code>user:913</code> נספר פעם אחת. המספר השבועי מגיע ממיזוג של שבעה ימים, בלי לחזור ל-events הגולמיים. בחלק השני, <code>CMS.QUERY</code> מחזיר הערכה ל-hashtag אחד, ו-<code>TOPK.LIST</code> מחזיר את המובילים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אי אפשר להוציא משהו מ-sketch. אם צריך להסיר תנועת bots או לכבד מחיקות, מסננים לפני הספירה, או שומרים את ה-events המדויקים באחסון זול ומחשבים את ה-sketch מחדש.</blockquote>
+<p>כל הכלים האלה עוזרים ב-writes. key יכול להיות חם גם כי כולם קוראים אותו.</p>`
       }
     },
     {
-      h: { en: "Hot keys: detect, then split, cache, coalesce", he: "Hot keys: לזהות, ואז לפצל, לשמור ב-cache, לאחד" },
+      h: { en: "Hot keys: find them, then split, cache or coalesce", he: "Hot keys: למצוא, ואז לפצל, לשמור ב-cache או לאחד" },
       body: {
-        en: `<p><strong>Detect</strong> before you fix: <code>redis-cli --hotkeys</code> (needs an LFU <code>maxmemory-policy</code>), sampling client-side key metrics, DynamoDB CloudWatch Contributor Insights (top keys by throttles), or one shard's CPU at 100% while the others idle. Then match the tool to the direction:</p>
+        en: `<p><strong>First find the key.</strong> <code>redis-cli --hotkeys</code> lists the hottest ones, if <code>maxmemory-policy</code> is an LFU policy. You can also sample key metrics in the client, or use CloudWatch Contributor Insights for DynamoDB, which shows the keys that get throttled most. A simple sign is one shard at 100% CPU while the others are idle.</p>
+<p>Then check the direction, because reads and writes need opposite tools. In the table, the last column is what you pay:</p>
 <table>
 <tr><th>Hot on...</th><th>Technique</th><th>How</th><th>Cost</th></tr>
 <tr><td>Writes</td><td>Sharded counter / key splitting</td><td>N sub-keys, random writer, summing reader</td><td>Reads fan out to N</td></tr>
 <tr><td>Writes</td><td>Coalescing / batching</td><td>Aggregate in memory or a stream, write deltas</td><td>Staleness; loss window unless durable log</td></tr>
-<tr><td>Reads</td><td>Local in-process cache</td><td>1-5 s TTL L1 in every app instance (caching-deep)</td><td>Seconds of staleness, memory per Pod</td></tr>
+<tr><td>Reads</td><td>Local in-process cache</td><td>1-5 s TTL L1 in every app instance (<a href="#/lesson/caching-deep">caching</a>)</td><td>Seconds of staleness, memory per Pod</td></tr>
 <tr><td>Reads</td><td>Key replicas</td><td>Write <code>k#0..k#9</code> with the same value, readers pick a random copy</td><td>Writes amplify 10x; copies briefly differ</td></tr>
 <tr><td>Reads</td><td>Request coalescing (singleflight)</td><td>One in-flight fetch per key per process; others wait for it</td><td>Waiters share one failure</td></tr>
 <tr><td>Both</td><td>Isolation</td><td>Dedicated shard / partition for known whales (a celebrity, a huge tenant)</td><td>Operational special case</td></tr>
 </table>
-<p><strong>Exact inventory under a flash sale</strong> (10,000 units, 1M buyers in the first minute) is the hardest case because approximate is not allowed. Keep buyers off the inventory row: an atomic gate in Redis, split into buckets for the hottest SKUs, then create orders asynchronously with the database as the record:</p>
+<p>For writes you spread or batch, and for reads you copy the value closer to the readers. None of them is free: you pay with staleness, with extra writes or with memory.</p>
+<p>One case is harder than all of these, because no approximation is allowed: <strong>exact inventory in a flash sale</strong>, say 10,000 units and 1M buyers in the first minute. The idea is to keep the buyers away from the inventory row. An atomic gate in Redis decides who gets a unit, and only the winners reach the database, which is the record of truth. The script checks and decrements in one step:</p>
 ${CNT_LUA}
-<p>Add a virtual waiting room in front if traffic is extreme, and reconcile Redis against the orders table afterwards (abandoned carts return stock with a reservation expiry).</p>`,
-        he: `<p><strong>מזהים</strong> לפני שמתקנים: <code>redis-cli --hotkeys</code> (דורש <code>maxmemory-policy</code> מסוג LFU), דגימה של מטריקות keys בצד הלקוח, Contributor Insights של CloudWatch ב-DynamoDB (ה-keys המובילים ב-throttles), או shard אחד עם CPU של 100% בזמן שהשאר בטלים. ואז מתאימים את הכלי לכיוון:</p>
+<p>Redis runs a script without letting any other command in between, so two buyers can't both take the last unit. For the hottest products you split the stock into buckets, as with the sharded counter. The orders are then created asynchronously.</p>
+<p>If the traffic is extreme, put a virtual waiting room in front. Afterwards, reconcile Redis against the orders table: a reservation has an expiry, so an abandoned cart returns its stock.</p>
+<p>We have all the pieces now, so let's build the like button.</p>`,
+        he: `<p><strong>קודם מוצאים את ה-key.</strong> <code>redis-cli --hotkeys</code> מציג את החמים ביותר, אם <code>maxmemory-policy</code> הוא מסוג LFU. אפשר גם לדגום מטריקות של keys בצד הלקוח, או להשתמש ב-Contributor Insights של CloudWatch בשביל DynamoDB, שמראה אילו keys מקבלים הכי הרבה throttling. סימן פשוט הוא shard אחד עם CPU של 100% כשהאחרים בטלים.</p>
+<p>אחר כך בודקים את הכיוון, כי reads ו-writes צריכים כלים הפוכים. העמודה האחרונה בטבלה היא מה שמשלמים:</p>
 <table>
 <tr><th>חם ב...</th><th>טכניקה</th><th>איך</th><th>מחיר</th></tr>
 <tr><td>Writes</td><td>Sharded counter / פיצול key</td><td>N תתי-keys, כותב אקראי, קורא שמסכם</td><td>ה-reads מתפצלים ל-N</td></tr>
 <tr><td>Writes</td><td>Coalescing / batching</td><td>מאגרגים בזיכרון או ב-stream, כותבים deltas</td><td>נתונים ישנים; חלון אובדן, אלא אם יש לוג עמיד</td></tr>
-<tr><td>Reads</td><td>Cache מקומי בתהליך</td><td>L1 עם TTL של 1-5 שניות בכל מופע של האפליקציה (caching-deep)</td><td>שניות של נתונים ישנים, זיכרון לכל Pod</td></tr>
+<tr><td>Reads</td><td>Cache מקומי בתהליך</td><td>L1 עם TTL של 1-5 שניות בכל מופע של האפליקציה (<a href="#/lesson/caching-deep">caching</a>)</td><td>שניות של נתונים ישנים, זיכרון לכל Pod</td></tr>
 <tr><td>Reads</td><td>העתקים של ה-key</td><td>כותבים <code>k#0..k#9</code> עם אותו ערך, הקוראים בוחרים עותק אקראי</td><td>ה-writes מוכפלים פי 10; העותקים שונים לרגע</td></tr>
 <tr><td>Reads</td><td>Request coalescing (singleflight)</td><td>שליפה אחת בטיסה לכל key בכל תהליך; האחרים מחכים לה</td><td>כל הממתינים חולקים כשל אחד</td></tr>
 <tr><td>שניהם</td><td>בידוד</td><td>Shard או partition ייעודי ללווייתנים ידועים (סלב, tenant ענק)</td><td>מקרה מיוחד בתפעול</td></tr>
 </table>
-<p><strong>מלאי מדויק במבצע בזק</strong> (10,000 יחידות, מיליון קונים בדקה הראשונה) הוא המקרה הכי קשה, כי מקורב אסור. מרחיקים את הקונים משורת המלאי: שער אטומי ב-Redis, מפוצל לדליים ל-SKUs הכי חמים, ואז יוצרים הזמנות באופן אסינכרוני כשה-DB הוא הרשומה:</p>
+<p>ב-writes מפזרים או מקבצים, וב-reads מעתיקים את הערך קרוב יותר לקוראים. שום דבר מזה לא בחינם: משלמים בנתונים ישנים, ב-writes נוספים או בזיכרון.</p>
+<p>מקרה אחד קשה מכל אלה, כי אסור לקרב: <strong>מלאי מדויק במבצע בזק</strong>, נניח 10,000 יחידות ומיליון קונים בדקה הראשונה. הרעיון הוא להרחיק את הקונים משורת המלאי. שער אטומי ב-Redis מחליט מי מקבל יחידה, ורק הזוכים מגיעים ל-DB, שהוא מקור האמת. הסקריפט בודק ומוריד בצעד אחד:</p>
 ${CNT_LUA}
-<p>אם התנועה קיצונית, מוסיפים חדר המתנה וירטואלי לפני, ואחר כך מיישרים את Redis מול טבלת ההזמנות (עגלות נטושות מחזירות מלאי בעזרת תפוגה של ההזמנה).</p>`
+<p>Redis מריץ סקריפט בלי להכניס שום פקודה אחרת באמצע, ולכן שני קונים לא יכולים לקחת שניהם את היחידה האחרונה. במוצרים החמים ביותר מפצלים את המלאי לדליים, כמו במונה המפוצל. את ההזמנות יוצרים אחר כך באופן אסינכרוני.</p>
+<p>אם התנועה קיצונית, שמים לפני כן חדר המתנה וירטואלי. בסוף מיישרים את Redis מול טבלת ההזמנות: לשמירת מלאי יש תפוגה, ולכן עגלה נטושה מחזירה את המלאי שלה.</p>
+<p>יש לנו עכשיו את כל החלקים, אז בוא נבנה את כפתור ה-like.</p>`
       }
     },
     {
       h: { en: "Putting it together: a like button for 100M daily users", he: "לחבר הכול: כפתור like ל-100 מיליון משתמשים ביום" },
       body: {
-        en: `<ul>
-<li><strong>Numbers</strong>: ~2B likes/day ≈ 23k/s average, ~70k/s peak; a viral post: 300k likes in 10 minutes = 500/s on one key, spikes to 5k/s.</li>
-<li><strong>Truth</strong>: <code>likes(post_id, user_id, created_at)</code> with that primary key, in a partitioned store (Cassandra / DynamoDB / sharded Postgres). The PK makes like idempotent (double tap = one row) and answers "did I like this?". Unlike = delete.</li>
-<li><strong>Count</strong>: the like write emits an event to Kafka keyed by post_id; a stream job aggregates +1/-1 per post per 2 s and updates a <code>post_counts</code> row (adaptive sharding for viral posts), storing the applied offset for idempotency.</li>
-<li><strong>Read</strong>: count served from Redis (TTL 5 s, refreshed from <code>post_counts</code>) plus an L1 cache for the top posts; the client shows its own like optimistically (+1) so the user never sees the lag.</li>
-<li><strong>Reconcile</strong>: a nightly job recounts <code>likes</code> for posts touched that day and fixes drift. Exactness is eventual, guaranteed by the rows, not the counter.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>מספרים</strong>: בערך 2 מיליארד לייקים ביום, כלומר כ-23k בשנייה בממוצע ובערך 70k בשיא; פוסט ויראלי: 300 אלף לייקים ב-10 דקות זה 500 בשנייה על key אחד, עם קפיצות ל-5k בשנייה.</li>
-<li><strong>האמת</strong>: <code>likes(post_id, user_id, created_at)</code> עם ה-primary key הזה, ב-store מחולק (Cassandra, DynamoDB או Postgres עם sharding). ה-PK הופך את ה-like ל-idempotent (הקשה כפולה = שורה אחת) ועונה על "האם עשיתי like?". ביטול like = מחיקה.</li>
-<li><strong>הספירה</strong>: כתיבת ה-like שולחת event ל-Kafka עם key של post_id; job של stream מסכם את הלייקים והביטולים לכל פוסט כל 2 שניות ומעדכן שורה ב-<code>post_counts</code> (sharding אדפטיבי לפוסטים ויראליים), ושומר את ה-offset שהוחל בשביל idempotency.</li>
-<li><strong>הקריאה</strong>: הספירה מוגשת מ-Redis (TTL של 5 שניות, מתרענן מ-<code>post_counts</code>) ועוד cache מסוג L1 לפוסטים המובילים; הלקוח מוסיף אחד לתצוגה באופן אופטימי מיד אחרי ה-like של המשתמש, כך שהמשתמש אף פעם לא רואה את הפיגור.</li>
-<li><strong>יישור</strong>: job לילי סופר מחדש את <code>likes</code> לפוסטים שנגעו בהם באותו יום ומתקן סטיות. הדיוק הוא בסופו של דבר, והוא מובטח ע"י השורות, לא ע"י המונה.</li>
-</ul>`
+        en: `<p><strong>Start with numbers.</strong> ~2B likes a day are ≈ 23k/s on average and ~70k/s at peak. A viral post with 300k likes in 10 minutes gets 500/s on one key, with spikes to 5k/s. So the total needs a partitioned store, and the single post needs something for its hot key.</p>
+<p><strong>Then decide what is true.</strong> The truth is not the counter. It's a table, <code>likes(post_id, user_id, created_at)</code>, whose primary key is the post and the user together, in a partitioned store (Cassandra, DynamoDB or sharded Postgres). The key makes a like idempotent, so a double tap is still one row, and it also answers "did I like this?". An unlike is a delete.</p>
+<p><strong>Count from events.</strong> The like write sends an event to Kafka, keyed by post_id. A stream job sums the +1 and -1 of each post every 2 s and updates a row in <code>post_counts</code>, with adaptive sharding for viral posts. It stores the applied offset, so a replay doesn't count twice.</p>
+<p><strong>Read from a cache.</strong> The count comes from Redis with a TTL of 5 s, filled from <code>post_counts</code>, and the top posts also have an L1 cache inside each application. The client adds the user's own like to the display immediately, so the user never sees the delay.</p>
+<p><strong>Correct the drift.</strong> A nightly job counts <code>likes</code> again for the posts that changed that day, and fixes the difference. The number is exact in the end, and it's the rows that guarantee this, not the counter.</p>
+<p>Now go back to the post that slowed the site. Nobody waits for its row anymore: the likes are separate rows, and the count gets one write every 2 seconds. What to remember: for hot writes, spread, batch or sketch. For hot reads, cache, copy or coalesce. Be exact only where there is money or stock. To go deeper into the read side, continue with <a href="#/lesson/caching-deep">caching in depth</a>, and for the check-then-act problem behind the flash sale, with <a href="#/lesson/pr-race-deadlock">race conditions and deadlocks</a>.</p>`,
+        he: `<p><strong>מתחילים ממספרים.</strong> בערך 2 מיליארד לייקים ביום הם כ-23k בשנייה בממוצע ובערך 70k בשיא. פוסט ויראלי עם 300 אלף לייקים ב-10 דקות מקבל 500 בשנייה על key אחד, עם קפיצות ל-5k בשנייה. לכן הסכום הכולל צריך store מחולק, והפוסט הבודד צריך פתרון ל-hot key שלו.</p>
+<p><strong>אחר כך מחליטים מהי האמת.</strong> האמת היא לא המונה. היא טבלה, <code>likes(post_id, user_id, created_at)</code>, שה-primary key שלה הוא הפוסט והמשתמש יחד, ב-store מחולק (Cassandra, DynamoDB או Postgres עם sharding). ה-key הופך את ה-like ל-idempotent, ולכן הקשה כפולה היא עדיין שורה אחת, והוא גם עונה על "האם עשיתי like?". ביטול like הוא מחיקה.</p>
+<p><strong>סופרים מתוך events.</strong> כתיבת ה-like שולחת event ל-Kafka, עם post_id בתור ה-key. job של stream מסכם את הלייקים והביטולים של כל פוסט כל 2 שניות ומעדכן שורה ב-<code>post_counts</code>, עם sharding אדפטיבי לפוסטים ויראליים. הוא שומר את ה-offset שהוחל, ולכן שידור מחדש לא נספר פעמיים.</p>
+<p><strong>קוראים מ-cache.</strong> הספירה מגיעה מ-Redis עם TTL של 5 שניות, שמתמלא מתוך <code>post_counts</code>, ולפוסטים המובילים יש גם cache מסוג L1 בתוך כל אפליקציה. הלקוח מוסיף מיד לתצוגה את ה-like של המשתמש עצמו, ולכן המשתמש אף פעם לא רואה את העיכוב.</p>
+<p><strong>מתקנים סטיות.</strong> job לילי סופר מחדש את <code>likes</code> בפוסטים שהשתנו באותו יום, ומתקן את ההפרש. המספר מדויק בסופו של דבר, ומי שמבטיח את זה הן השורות, לא המונה.</p>
+<p>עכשיו חזור לפוסט שהאט את האתר. אף אחד כבר לא מחכה לשורה שלו: הלייקים הם שורות נפרדות, והספירה מקבלת write אחד כל 2 שניות. מה לזכור: ב-writes חמים מפזרים, מקבצים או משתמשים ב-sketch. ב-reads חמים שומרים ב-cache, מעתיקים או מאחדים בקשות. מדויקים רק איפה שיש כסף או מלאי. כדי להעמיק בצד הקריאה, המשך אל <a href="#/lesson/caching-deep">caching לעומק</a>, ועל בעיית ה-check-then-act שמאחורי מבצע הבזק, אל <a href="#/lesson/pr-race-deadlock">race conditions ו-deadlocks</a>.</p>`
       }
     }
   ],
@@ -1588,7 +1766,7 @@ HOT WRITE KEY:  likes:post:42:{0..15}  random writer, summing reader    HOT READ
 APPROXIMATE:    uniques -> HyperLogLog 12 KB/key (0.81%)                 trending -> Count-Min + Top-K heap
 EXACT STOCK:    Redis Lua gate (bucketed) -> async order -> DB record -> reconcile`,
   handsOn: [
-    { cmd: "redis-cli PFADD uv:test a b c a && redis-cli PFCOUNT uv:test && redis-cli MEMORY USAGE uv:test", what: { en: "HyperLogLog counts 3 distinct items; add a million and memory stays capped near 12 KB (sparse encoding is even smaller at first).", he: "HyperLogLog סופר 3 פריטים שונים; תוסיף מיליון ומהזיכרון יישאר מוגבל לבערך 12 KB (ה-encoding הדליל קטן עוד יותר בהתחלה)." } },
+    { cmd: "redis-cli PFADD uv:test a b c a && redis-cli PFCOUNT uv:test && redis-cli MEMORY USAGE uv:test", what: { en: "HyperLogLog counts 3 distinct items; add a million and memory stays capped near 12 KB (sparse encoding is even smaller at first).", he: "HyperLogLog סופר 3 פריטים שונים; תוסיף מיליון והזיכרון יישאר מוגבל לבערך 12 KB (ה-encoding הדליל קטן עוד יותר בהתחלה)." } },
     { cmd: "redis-benchmark -t incr -n 200000 -q && redis-benchmark -t incr -n 200000 -P 32 -q", what: { en: "INCR throughput on one key/shard, without and with pipelining: the single-key ceiling you're designing around.", he: "ה-throughput של INCR על key או shard אחד, בלי pipelining ועם: התקרה של key בודד שסביבה אתה מתכנן." } },
     { cmd: "redis-cli CONFIG SET maxmemory-policy allkeys-lfu && redis-cli --hotkeys", what: { en: "Find hot keys by LFU frequency (the scan reports keys with the highest access counters).", he: "למצוא hot keys לפי תדירות LFU (הסריקה מדווחת על ה-keys עם מוני הגישה הגבוהים ביותר)." } },
     { cmd: "pgbench -n -c 50 -T 30 -f <(echo \"UPDATE counters SET n = n + 1 WHERE counter_id='hot' AND shard=0;\") mydb", what: { en: "Hammer a single hot row with 50 clients and note the TPS; rerun with shard = random() * 16 and compare.", he: "להפציץ שורה חמה אחת עם 50 לקוחות ולרשום את ה-TPS; להריץ שוב עם shard אקראי בין 0 ל-15 ולהשוות." } }

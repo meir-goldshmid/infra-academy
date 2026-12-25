@@ -17,6 +17,12 @@ INFRA.lessons.push({
     en: "Home and mobile links upload 5-20x slower than they download, so a 2 GB upload takes minutes and dies on the first hiccup. Send big files in independent chunks (S3 multipart, tus, GCS resumable) straight to storage with presigned URLs, and speed downloads with a CDN, range requests and parallel chunks. Ingress is free; egress is the bill.",
     he: "קווים ביתיים וסלולריים מעלים פי 5-20 לאט יותר ממה שהם מורידים, אז upload של 2 GB לוקח דקות ונופל בתקלה הראשונה. שולחים קבצים גדולים ב-chunks עצמאיים (S3 multipart, tus, GCS resumable) ישר ל-storage עם presigned URLs, ומאיצים הורדות עם CDN, range requests ו-chunks במקביל. Ingress בחינם; egress הוא החשבון."
   },
+  intro: {
+    en: `<p>A creator writes to support: "I tried to upload my video three times. Every time it stops at 97% and starts from zero." You try it in the office and it works in half a minute. In the logs you see one request that ran for 13 minutes and then disappeared, with no error on your side.</p>
+<p>The same person watches videos on your site all evening with no problem. The two directions of the same internet connection behave very differently, and they need different designs.</p>
+<p>In this lesson we'll see why uploading is slow and fragile, and build an upload that continues from where it stopped, without passing through your servers. Then we'll turn around and make downloads faster, and see which of the two directions you pay for.</p>`,
+    he: `<p>יוצר תוכן כותב לתמיכה: "ניסיתי להעלות את הווידאו שלי שלוש פעמים. בכל פעם זה נעצר ב-97% ומתחיל מאפס". אתה מנסה במשרד, וזה עובד תוך חצי דקה. בלוגים אתה רואה בקשה אחת שרצה 13 דקות ואז נעלמה, בלי שגיאה בצד שלך.</p>`
+  },
   analogy: {
     en: "Your internet line is a highway with eight lanes into the city and one lane out. Downloading is the rush hour going in: wide, fast, and helped by a warehouse (the CDN) on every corner. Uploading a 2 GB video is moving house on the single outbound lane: if a truck breaks down halfway, you don't want to drive everything back and start over - you want numbered boxes, so you only resend box 37.",
     he: "קו האינטרנט שלך הוא כביש עם שמונה נתיבים לתוך העיר ונתיב אחד החוצה. Download זה הפקק של הבוקר פנימה: רחב, מהיר, ועם מחסן (ה-CDN) בכל פינה. Upload של וידאו של 2 GB זה מעבר דירה בנתיב היחיד החוצה: אם משאית מתקלקלת באמצע, אתה לא רוצה להחזיר הכול ולהתחיל מחדש - אתה רוצה ארגזים ממוספרים, כדי לשלוח שוב רק את ארגז 37."
@@ -25,7 +31,7 @@ INFRA.lessons.push({
     {
       h: { en: "Why upload is slower: asymmetric links", he: "למה upload איטי יותר: קווים א-סימטריים" },
       body: {
-        en: `<p>Consumer access networks are built for people who mostly <em>consume</em>. The capacity split is decided by the technology and by the ISP's plan:</p>
+        en: `<p>Networks to homes and phones were built for people who mostly <em>consume</em>. The technology and the provider's plan decide how the capacity is divided, and upload almost always gets the smaller part. Compare the two numbers in the middle column:</p>
 <table>
 <tr><th>Link</th><th>Typical plan (down / up)</th><th>Why</th></tr>
 <tr><td>ADSL / VDSL</td><td>100 / 10-40 Mbps</td><td>The 'A' in ADSL literally means asymmetric: more copper frequencies go to downstream.</td></tr>
@@ -33,10 +39,12 @@ INFRA.lessons.push({
 <tr><td>Fiber (GPON / XGS-PON)</td><td>1000 / 100 Mbps, or symmetric 1000 / 1000</td><td>GPON is 2.5 / 1.25 Gbps per tree; the up cap is often a plan choice, not physics.</td></tr>
 <tr><td>4G / 5G mobile</td><td>50-300 / 5-30 Mbps</td><td>The phone's radio has a fraction of the tower's transmit power, and the schedule favours downlink.</td></tr>
 </table>
-<p>Do the math for a creator uploading a 2 GB video (16,000 megabits): at 20 Mbps up that's <strong>800 s, about 13 minutes</strong>. Downloading the same file at 500 Mbps takes 32 s. A 13-minute single HTTP request will meet a laptop going to sleep, a Wi-Fi roam, a NAT mapping timeout or a phone switching from Wi-Fi to LTE.</p>
-<p>Uploads also hit more server-side limits: Nginx's default <code>client_max_body_size</code> is 1 MB, load balancers have idle and request timeouts (AWS ALB idle timeout defaults to 60 s), API gateways cap bodies (API Gateway: 10 MB), and every proxy in the path buffers the body.</p>
-<blockquote>💡 Real world: when a video platform says "upload failed at 97%", the root cause is almost always a single long-lived request with no way to resume. The fix is protocol design, not a bigger timeout.</blockquote>`,
-        he: `<p>רשתות גישה ביתיות נבנו לאנשים שבעיקר <em>צורכים</em>. החלוקה בין download ל-upload נקבעת לפי הטכנולוגיה ולפי החבילה של ספק האינטרנט:</p>
+<p>Now do the math for our creator. A 2 GB video is 16,000 megabits, and at 20 Mbps up it takes <strong>800 s, about 13 minutes</strong>. Downloading the same file at 500 Mbps takes 32 s.</p>
+<p>A lot can happen to a single HTTP request in 13 minutes. A laptop goes to sleep, a phone moves from Wi-Fi to LTE, a router forgets the NAT mapping. Any of these cuts the connection, and everything that was sent is lost.</p>
+<p>The server side has limits too. In Nginx the default <code>client_max_body_size</code> is 1 MB. An AWS ALB closes a connection that was idle for 60 s, API Gateway accepts bodies up to 10 MB, and proxies on the way may buffer the whole body.</p>
+<blockquote>💡 Real world: when a video platform says "upload failed at 97%", the cause is almost always one long request with no way to resume. The fix is in the design of the protocol, not in a bigger timeout.</blockquote>
+<p>Before we fix it, there's one more thing that makes a transfer slow, and it happens even on a very fast line.</p>`,
+        he: `<p>הרשתות לבתים ולטלפונים נבנו לאנשים שבעיקר <em>צורכים</em>. הטכנולוגיה והחבילה של הספק קובעות איך הקיבולת מתחלקת, וה-upload כמעט תמיד מקבל את החלק הקטן. השווה בין שני המספרים בעמודה האמצעית:</p>
 <table>
 <tr><th>קו</th><th>חבילה טיפוסית (down / up)</th><th>למה</th></tr>
 <tr><td>ADSL / VDSL</td><td>100 / 10-40 Mbps</td><td>ה-A ב-ADSL זה ממש asymmetric: יותר תדרים על הנחושת הולכים ל-downstream.</td></tr>
@@ -44,83 +52,96 @@ INFRA.lessons.push({
 <tr><td>סיבים (GPON / XGS-PON)</td><td>1000 / 100 Mbps, או סימטרי 1000 / 1000</td><td>ב-GPON יש 2.5 / 1.25 Gbps לכל עץ; התקרה של ה-upload היא לרוב החלטה של החבילה, לא פיזיקה.</td></tr>
 <tr><td>סלולר 4G / 5G</td><td>50-300 / 5-30 Mbps</td><td>לרדיו של הטלפון יש חלק קטן מעוצמת השידור של האנטנה, והתזמון מעדיף downlink.</td></tr>
 </table>
-<p>תעשה את החשבון ליוצר שמעלה וידאו של 2 GB (16,000 מגה-ביט): ב-20 Mbps זה <strong>800 שניות, בערך 13 דקות</strong>. להוריד את אותו קובץ ב-500 Mbps לוקח 32 שניות. בקשת HTTP אחת של 13 דקות תפגוש לפטופ שנכנס ל-sleep, מעבר בין נקודות Wi-Fi, timeout של NAT או טלפון שעובר מ-Wi-Fi ל-LTE.</p>
-<p>העלאות גם נתקלות ביותר מגבלות בצד השרת: ב-Nginx ברירת המחדל של <code>client_max_body_size</code> היא 1 MB, ל-load balancers יש timeouts (ה-idle timeout של AWS ALB הוא 60 שניות כברירת מחדל), API gateways מגבילים גודל body (ב-API Gateway זה 10 MB), וכל proxy בדרך עושה buffer ל-body.</p>
-<blockquote>💡 מהשטח: כשפלטפורמת וידאו אומרת "ההעלאה נכשלה ב-97%", הסיבה כמעט תמיד היא בקשה אחת ארוכה בלי דרך להמשיך מאיפה שנעצרה. הפתרון הוא תכנון פרוטוקול, לא timeout גדול יותר.</blockquote>`
+<p>עכשיו עשה את החשבון ליוצר שלנו. וידאו של 2 GB הוא 16,000 מגה-ביט, וב-upload של 20 Mbps זה לוקח <strong>800 שניות, בערך 13 דקות</strong>. להוריד את אותו קובץ ב-500 Mbps לוקח 32 שניות.</p>
+<p>הרבה דברים יכולים לקרות לבקשת HTTP אחת במשך 13 דקות. לפטופ נכנס ל-sleep, טלפון עובר מ-Wi-Fi ל-LTE, נתב שוכח את המיפוי של ה-NAT. כל אחד מאלה חותך את החיבור, וכל מה שנשלח הולך לאיבוד.</p>
+<p>גם לצד השרת יש מגבלות. ב-Nginx ברירת המחדל של <code>client_max_body_size</code> היא 1 MB. ה-ALB של AWS סוגר חיבור שלא קרה בו כלום 60 שניות, API Gateway מקבל body של עד 10 MB, ו-proxies בדרך עלולים לשמור את כל ה-body ב-buffer.</p>
+<blockquote>💡 מהשטח: כשפלטפורמת וידאו אומרת "ההעלאה נכשלה ב-97%", הסיבה כמעט תמיד היא בקשה אחת ארוכה בלי דרך להמשיך. הפתרון הוא בתכנון של הפרוטוקול, לא ב-timeout גדול יותר.</blockquote>
+<p>לפני שנתקן את זה, יש עוד דבר שמאט העברה, והוא קורה גם על קו מהיר מאוד.</p>`
       }
     },
     {
-      h: { en: "TCP slow start and the bandwidth-delay product", he: "TCP slow start וה-bandwidth-delay product" },
+      h: { en: "Why one connection doesn't fill the line", he: "למה connection אחד לא ממלא את הקו" },
       body: {
-        en: `<p>Even on a fat link, one TCP connection doesn't start at full speed. <strong>Slow start</strong> begins with an initial congestion window of 10 segments (about 14.6 KB, RFC 6928) and roughly doubles it every round trip until it sees loss.</p>
-<p>To fill a pipe you need a full <strong>bandwidth-delay product (BDP)</strong> of data in flight: <code>BDP = bandwidth x RTT</code>. At 100 Mbps and 80 ms RTT that's 100,000,000 / 8 x 0.08 = <strong>1 MB in flight</strong>. Reaching it from 14.6 KB takes about 6-7 round trips (~0.5 s) - fine for a 2 GB file, but it dominates small segment downloads and short uploads.</p>
-<p>Loss hurts even more. The Mathis formula estimates a loss-limited TCP stream at roughly <code>MSS / (RTT x sqrt(p))</code>: with 1460-byte segments, 100 ms RTT and 1% loss, that's about <strong>1.2-1.4 Mbps</strong>, no matter how fast the line is. A lossy mobile uplink + a far-away server = a crawl.</p>
+        en: `<p>A TCP connection doesn't start at full speed. It begins with about 14.6 KB in flight (10 segments, RFC 6928), waits for the acknowledgments, and roughly doubles the amount on every round trip until packets get lost. This is called <strong>slow start</strong>.</p>
+<p>How much has to be in flight to fill the line? That number is the <strong>bandwidth-delay product</strong> (BDP): <code>BDP = bandwidth x RTT</code>. At 100 Mbps and an RTT of 80 ms it's 100,000,000 / 8 x 0.08 = <strong>1 MB in flight</strong>. Getting there from 14.6 KB takes 6-7 round trips, about half a second. For a 2 GB file that's nothing, but for a short upload or a small piece of video it's most of the time.</p>
+<p>Packet loss hurts even more. The Mathis formula estimates the speed of one TCP stream with loss as about <code>MSS / (RTT x sqrt(p))</code>. With segments of 1460 bytes, an RTT of 100 ms and 1% loss, you get <strong>1.2-1.4 Mbps</strong>, no matter how fast the line is. That's a phone with weak reception talking to a server on another continent.</p>
+<p>The formula also shows what you can change:</p>
 <ul>
-<li><strong>Shorter RTT</strong> (an edge POP or a regional bucket near the user) makes the window grow faster and recover faster.</li>
-<li><strong>Several parallel connections</strong> each run their own window, so 4-8 streams fill a long fat pipe that one stream can't.</li>
-<li><strong>BBR</strong> congestion control (Linux <code>net.ipv4.tcp_congestion_control=bbr</code>) models bandwidth and RTT instead of reacting to every loss, and helps a lot on lossy long-distance paths. QUIC/HTTP/3 gives you similar per-connection control in user space.</li>
+<li><strong>A shorter RTT.</strong> With a server near the user (a CDN's edge location, or a bucket in a close region), the window grows and recovers faster.</li>
+<li><strong>Several connections in parallel.</strong> Each has its own window, so 4-8 streams can fill a line that one stream can't.</li>
+<li><strong>BBR</strong>, a congestion control algorithm that models the bandwidth and the RTT instead of reacting to every loss. In Linux: <code>net.ipv4.tcp_congestion_control=bbr</code>. It helps a lot on long paths with loss. QUIC (HTTP/3) allows similar control in user space.</li>
 </ul>
-<blockquote>💡 Real world: this is why <code>aws s3 cp</code> uploads with 10 concurrent requests by default and why download managers open 8 connections. It's not cheating; it's working around one TCP window.</blockquote>`,
-        he: `<p>גם על קו רחב, connection אחד של TCP לא מתחיל במהירות מלאה. <strong>Slow start</strong> מתחיל עם congestion window התחלתי של 10 segments (בערך 14.6 KB, לפי RFC 6928), ומכפיל אותו בערך בכל round trip עד שהוא רואה loss.</p>
-<p>כדי למלא את הצינור צריך שיהיה באוויר <strong>bandwidth-delay product (BDP)</strong> שלם של דאטה: <code>BDP = bandwidth x RTT</code>. ב-100 Mbps ו-RTT של 80 ms זה 100,000,000 / 8 x 0.08, כלומר <strong>1 MB באוויר</strong>. להגיע לזה מ-14.6 KB לוקח 6-7 round trips (בערך חצי שנייה) - זניח לקובץ של 2 GB, אבל זה שולט בהורדה של segments קטנים ובהעלאות קצרות.</p>
-<p>Loss כואב עוד יותר. נוסחת Mathis מעריכה stream של TCP שמוגבל ב-loss בערך כ-<code>MSS / (RTT x sqrt(p))</code>: עם segments של 1460 bytes, RTT של 100 ms ו-1% loss, יוצא בערך <strong>1.2-1.4 Mbps</strong>, לא משנה כמה הקו מהיר. Uplink סלולרי עם loss ושרת רחוק זה זחילה.</p>
+<blockquote>💡 Real world: this is why <code>aws s3 cp</code> sends 10 requests at once by default, and why download managers open 8 connections. It isn't cheating. It's a way around the window of a single connection.</blockquote>
+<p>Parallel connections need something to carry. That is another good reason to cut the file into pieces.</p>`,
+        he: `<p>connection של TCP לא מתחיל במהירות מלאה. הוא מתחיל עם בערך 14.6 KB באוויר (10 segments, לפי RFC 6928), מחכה לאישורים, ומכפיל בערך את הכמות בכל round trip עד שהולכים packets לאיבוד. זה נקרא <strong>slow start</strong>.</p>
+<p>כמה צריך להיות באוויר כדי למלא את הקו? המספר הזה נקרא <strong>bandwidth-delay product</strong> (בקיצור BDP): <code>BDP = bandwidth x RTT</code>. עם 100 Mbps ועם RTT של 80 ms החישוב הוא <code>100,000,000 / 8 x 0.08</code>, כלומר <strong>1 MB באוויר</strong>. להגיע לשם מ-14.6 KB לוקח 6 או 7 round trips, בערך חצי שנייה. לקובץ של 2 GB זה כלום, אבל בהעלאה קצרה או בחתיכה קטנה של וידאו זה רוב הזמן.</p>
+<p>packet loss כואב עוד יותר. נוסחת Mathis מעריכה את המהירות של stream אחד של TCP כשיש loss: בערך <code>MSS / (RTT x sqrt(p))</code>. עם segments של 1460 bytes, עם RTT של 100 ms ועם 1% loss, מקבלים <strong>בין 1.2 ל-1.4 Mbps</strong>, לא משנה כמה הקו מהיר. זה טלפון עם קליטה חלשה שמדבר עם שרת ביבשת אחרת.</p>
+<p>הנוסחה גם מראה מה אפשר לשנות:</p>
 <ul>
-<li><strong>RTT קצר יותר</strong> (POP של edge או bucket באזור קרוב למשתמש) גורם ל-window לגדול ולהתאושש מהר יותר.</li>
-<li><strong>כמה connections במקביל</strong>: לכל אחד יש window משלו, אז 4-8 streams ממלאים צינור ארוך ורחב שאחד לבד לא ממלא.</li>
-<li><strong>BBR</strong> בתור congestion control (ב-Linux: <code>net.ipv4.tcp_congestion_control=bbr</code>) ממדל bandwidth ו-RTT במקום להגיב לכל loss, ועוזר מאוד במסלולים ארוכים עם loss. QUIC ו-HTTP/3 נותנים שליטה דומה לכל connection ב-user space.</li>
+<li><strong>RTT קצר יותר.</strong> כשהשרת קרוב למשתמש (נקודת edge של CDN, או bucket ב-region קרוב), ה-window גדל ומתאושש מהר יותר.</li>
+<li><strong>כמה connections במקביל.</strong> לכל אחד יש window משלו, ולכן 4 עד 8 streams יכולים למלא קו שאחד לבד לא ממלא.</li>
+<li><strong>BBR</strong>, אלגוריתם congestion control שבונה מודל של רוחב הפס ושל ה-RTT במקום להגיב לכל loss. ב-Linux: <code>net.ipv4.tcp_congestion_control=bbr</code>. הוא עוזר מאוד במסלולים ארוכים עם loss. QUIC, הבסיס של HTTP/3, מאפשר שליטה דומה ב-user space.</li>
 </ul>
-<blockquote>💡 מהשטח: בגלל זה <code>aws s3 cp</code> מעלה עם 10 בקשות במקביל כברירת מחדל, ומנהלי הורדות פותחים 8 connections. זה לא רמאות; זה עקיפה של ה-window של TCP אחד.</blockquote>`
+<blockquote>💡 מהשטח: בגלל זה <code>aws s3 cp</code> שולח 10 בקשות במקביל כברירת מחדל, ומנהלי הורדות פותחים 8 connections. זו לא רמאות. זו דרך לעקוף את ה-window של connection בודד.</blockquote>
+<p>ל-connections מקבילים צריך לתת משהו לשאת. זו עוד סיבה טובה לחתוך את הקובץ לחתיכות.</p>`
       }
     },
     {
-      h: { en: "Chunked, multipart and resumable uploads", he: "העלאות ב-chunks, multipart והעלאות שאפשר לחדש" },
+      h: { en: "Uploads that continue from where they stopped", he: "העלאות שממשיכות מהמקום שבו נעצרו" },
       body: {
-        en: `<p>The fix for long, fragile uploads is the same everywhere: <strong>split the file into parts, upload each part independently, retry only failed parts, then commit</strong>. Three real implementations:</p>
-<p><strong>S3 multipart upload.</strong> <code>CreateMultipartUpload</code> returns an <code>UploadId</code>; you <code>UploadPart</code> parts numbered 1-10,000 (5 MiB to 5 GiB each, the last part can be smaller), in parallel and in any order; each returns an ETag; <code>CompleteMultipartUpload</code> with the list of part numbers + ETags assembles the object. AWS recommends it from about 100 MB. Max object size is now 48.8 TiB.</p>
+        en: `<p>The solution is the same everywhere: <strong>split the file into parts, send each part on its own, retry only the parts that failed, and commit at the end</strong>. If part 37 of 200 fails, you send part 37 again. Let's look at three real implementations.</p>
+<p>The first is <strong>S3 multipart upload</strong>. In these commands, follow the <code>UploadId</code>, which ties all the parts together:</p>
 <pre>aws s3api create-multipart-upload --bucket media-raw --key u/42/talk.mov
 # {"UploadId": "VXBsb2FkIElE..."}
 aws s3api upload-part --bucket media-raw --key u/42/talk.mov \\
   --part-number 1 --body part-001 --upload-id VXBsb2FkIElE...
 # {"ETag": "\\"7778aef83f66abc1fa1e8477f296d394\\""}
 aws s3api list-parts --bucket media-raw --key u/42/talk.mov --upload-id VXBsb2FkIElE...</pre>
-<p><strong>tus</strong> is an open HTTP protocol for resumable uploads (used by Vimeo and Cloudflare Stream). <code>POST</code> with <code>Upload-Length</code> creates the upload and returns a <code>Location</code>; the client sends bytes with <code>PATCH</code> + <code>Upload-Offset</code>; after a disconnect, a <code>HEAD</code> returns the offset the server has, and the client continues from there.</p>
+<p><code>CreateMultipartUpload</code> opens the upload. Then <code>UploadPart</code> sends parts with numbers from 1 to 10,000, in parallel and in any order. Each is between 5 MiB and 5 GiB, and only the last may be smaller. Every part returns an ETag, and <code>CompleteMultipartUpload</code>, with the list of numbers and ETags, joins them into one object. The last command, <code>list-parts</code>, is what makes resuming possible: the server tells you what it already has. AWS recommends multipart from about 100 MB, and the maximum object size is now 48.8 TiB.</p>
+<p>The second is <strong>tus</strong>, an open HTTP protocol for uploads that can be resumed, used by Vimeo and Cloudflare Stream. A <code>POST</code> with <code>Upload-Length</code> creates the upload and returns a <code>Location</code>, and the client sends bytes with <code>PATCH</code> and an <code>Upload-Offset</code>. After a disconnect, it asks where to continue:</p>
 <pre>HEAD /files/24e533e0 HTTP/1.1
 Tus-Resumable: 1.0.0
 
 HTTP/1.1 200 OK
 Upload-Offset: 70000000
 Upload-Length: 2000000000</pre>
-<p><strong>GCS resumable uploads</strong>: a POST with <code>uploadType=resumable</code> returns a session URI (valid for a week); you PUT chunks that are multiples of 256 KiB with <code>Content-Range</code>, and the server answers <code>308</code> with a <code>Range</code> header telling you what it has.</p>
-<blockquote>⚠️ Production tip: abandoned multipart uploads keep their parts - invisible in the console, but billed. Add a lifecycle rule <code>AbortIncompleteMultipartUpload</code> with <code>DaysAfterInitiation: 7</code> on every upload bucket.</blockquote>`,
-        he: `<p>הפתרון להעלאות ארוכות ושבירות זהה בכל מקום: <strong>לחלק את הקובץ לחלקים, להעלות כל חלק בנפרד, לנסות שוב רק חלקים שנכשלו, ובסוף לעשות commit</strong>. שלושה מימושים אמיתיים:</p>
-<p><strong>S3 multipart upload.</strong> הקריאה <code>CreateMultipartUpload</code> מחזירה <code>UploadId</code>; אחר כך <code>UploadPart</code> לחלקים ממוספרים 1-10,000 (כל אחד בין 5 MiB ל-5 GiB, האחרון יכול להיות קטן יותר), במקביל ובכל סדר; כל חלק מחזיר ETag; ובסוף <code>CompleteMultipartUpload</code> עם רשימת המספרים וה-ETags מרכיב את האובייקט. AWS ממליצים על זה מסביבות 100 MB. הגודל המקסימלי של אובייקט היום הוא 48.8 TiB.</p>
+<p>The server has 70 MB out of 2 GB, so the client goes on from byte 70,000,000.</p>
+<p>The third is the <strong>GCS resumable upload</strong>. A POST with <code>uploadType=resumable</code> returns a session URI that is valid for a week. You PUT chunks in multiples of 256 KiB with a <code>Content-Range</code> header, and the server answers <code>308</code> with a <code>Range</code> header that says what has arrived.</p>
+<blockquote>⚠️ Production tip: when a user gives up in the middle, the parts stay. The console doesn't show them, but you pay for them. Add a lifecycle rule <code>AbortIncompleteMultipartUpload</code> with <code>DaysAfterInitiation: 7</code> to every upload bucket.</blockquote>
+<p>Now the upload survives a disconnect. But if the parts go through your API, every one of those gigabytes still passes through your Pods.</p>`,
+        he: `<p>הפתרון זהה בכל מקום: <strong>מחלקים את הקובץ לחלקים, שולחים כל חלק בנפרד, מנסים שוב רק את החלקים שנכשלו, ובסוף עושים commit</strong>. אם חלק 37 מתוך 200 נכשל, שולחים שוב את חלק 37. נסתכל על שלושה מימושים אמיתיים.</p>
+<p>הראשון הוא <strong>S3 multipart upload</strong>. עקוב בפקודות האלה אחרי ה-<code>UploadId</code>, שקושר את כל החלקים יחד:</p>
 <pre>aws s3api create-multipart-upload --bucket media-raw --key u/42/talk.mov
 # {"UploadId": "VXBsb2FkIElE..."}
 aws s3api upload-part --bucket media-raw --key u/42/talk.mov \\
   --part-number 1 --body part-001 --upload-id VXBsb2FkIElE...
 # {"ETag": "\\"7778aef83f66abc1fa1e8477f296d394\\""}
 aws s3api list-parts --bucket media-raw --key u/42/talk.mov --upload-id VXBsb2FkIElE...</pre>
-<p><strong>tus</strong> הוא פרוטוקול HTTP פתוח להעלאות שאפשר לחדש (Vimeo ו-Cloudflare Stream משתמשים בו). <code>POST</code> עם <code>Upload-Length</code> יוצר את ההעלאה ומחזיר <code>Location</code>; הלקוח שולח bytes עם <code>PATCH</code> ו-<code>Upload-Offset</code>; אחרי ניתוק, <code>HEAD</code> מחזיר את ה-offset שכבר אצל השרת, והלקוח ממשיך משם.</p>
+<p>הקריאה <code>CreateMultipartUpload</code> פותחת את ההעלאה. אחר כך שולחים עם <code>UploadPart</code> חלקים עם מספרים מ-1 עד 10,000, במקביל ובכל סדר. כל אחד בגודל שבין 5 MiB ל-5 GiB, ורק האחרון יכול להיות קטן יותר. כל חלק מחזיר ETag, והקריאה <code>CompleteMultipartUpload</code>, עם רשימת המספרים וה-ETags, מחברת אותם לאובייקט אחד. הפקודה האחרונה, <code>list-parts</code>, היא מה שמאפשר להמשיך: השרת אומר לך מה כבר יש אצלו. AWS ממליצים על multipart מסביבות 100 MB, והגודל המקסימלי של אובייקט הוא היום 48.8 TiB.</p>
+<p>השני הוא <strong>tus</strong>, פרוטוקול HTTP פתוח להעלאות שאפשר לחדש, ומשתמשים בו Vimeo ו-Cloudflare Stream. בקשת <code>POST</code> עם <code>Upload-Length</code> יוצרת את ההעלאה ומחזירה <code>Location</code>, והלקוח שולח bytes עם <code>PATCH</code> ועם <code>Upload-Offset</code>. אחרי ניתוק הוא שואל מאיפה להמשיך:</p>
 <pre>HEAD /files/24e533e0 HTTP/1.1
 Tus-Resumable: 1.0.0
 
 HTTP/1.1 200 OK
 Upload-Offset: 70000000
 Upload-Length: 2000000000</pre>
-<p><strong>GCS resumable uploads</strong>: בקשת POST עם <code>uploadType=resumable</code> מחזירה session URI (תקף לשבוע); שולחים ב-PUT חלקים בכפולות של 256 KiB עם <code>Content-Range</code>, והשרת עונה <code>308</code> עם header של <code>Range</code> שאומר מה כבר הגיע.</p>
-<blockquote>⚠️ טיפ לפרודקשן: multipart uploads נטושים משאירים את החלקים שלהם - לא רואים אותם ב-console, אבל משלמים עליהם. תוסיף lifecycle rule של <code>AbortIncompleteMultipartUpload</code> עם <code>DaysAfterInitiation: 7</code> לכל bucket של העלאות.</blockquote>`
+<p>לשרת יש 70 MB מתוך 2 GB, ולכן הלקוח ממשיך מ-byte מספר 70,000,000.</p>
+<p>השלישי הוא <strong>GCS resumable upload</strong>. בקשת POST עם <code>uploadType=resumable</code> מחזירה session URI שתקף לשבוע. שולחים ב-PUT חלקים בכפולות של 256 KiB עם header של <code>Content-Range</code>, והשרת עונה <code>308</code> עם header של <code>Range</code> שאומר מה כבר הגיע.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כשמשתמש מוותר באמצע, החלקים נשארים. ה-console לא מראה אותם, אבל אתה משלם עליהם. הוסף lifecycle rule של <code>AbortIncompleteMultipartUpload</code> עם <code>DaysAfterInitiation: 7</code> לכל bucket של העלאות.</blockquote>
+<p>עכשיו ההעלאה שורדת ניתוק. אבל אם החלקים עוברים דרך ה-API שלך, כל אותם gigabytes עדיין עוברים דרך ה-Pods שלך.</p>`
       }
     },
     {
       h: { en: "Presigned URLs: keep the bytes off your servers", he: "Presigned URLs: להוציא את ה-bytes מהשרתים שלך" },
       body: {
-        en: `<p>Never stream a 2 GB upload through your API Pods. The API should only <em>authorize</em>; the bytes go straight from the browser to object storage:</p>
+        en: `<p>Your API doesn't need to see the video. It only has to <em>approve</em> the upload. The bytes can go straight from the browser to object storage, in four steps:</p>
 <ol>
-<li>Client: <code>POST /uploads {size, type}</code>.</li>
-<li>API checks quota, file type and the user, creates the multipart upload, and returns one <strong>presigned URL per part</strong> (signed with SigV4, expiring in e.g. 1 hour).</li>
-<li>Client PUTs parts directly to S3, 4-6 in parallel, retrying failed parts with backoff, and keeps progress (part number + ETag) in IndexedDB so a page refresh can resume.</li>
-<li>Client calls <code>POST /uploads/{id}/complete</code>; the API completes the multipart upload and an S3 event starts processing.</li>
+<li>The client asks for permission: <code>POST /uploads {size, type}</code>.</li>
+<li>The API checks the user, the quota and the file type, creates the multipart upload, and returns one <strong>presigned URL per part</strong>. This is a normal URL with a signature (SigV4) that is valid for a limited time, for example 1 hour.</li>
+<li>The client PUTs the parts directly to S3, 4-6 in parallel, and retries failed ones with backoff. It saves its progress (part number and ETag) in IndexedDB, so even a page refresh can continue.</li>
+<li>The client calls <code>POST /uploads/{id}/complete</code>. The API completes the multipart upload, and an S3 event starts the processing.</li>
 </ol>
+<p>Creating such a URL takes one call. Notice that it's bound to one key, one upload and one part number:</p>
 <pre>import boto3
 s3 = boto3.client("s3")
 url = s3.generate_presigned_url(
@@ -128,15 +149,17 @@ url = s3.generate_presigned_url(
     Params={"Bucket": "media-raw", "Key": key,
             "UploadId": upload_id, "PartNumber": n},
     ExpiresIn=3600)</pre>
-<p>Your API now handles a few KB per upload instead of gigabytes; no timeouts, no proxy body limits, no autoscaling for upload bandwidth. The full journey (virus scan, processing, delivery) is in the <strong>flow-file-upload</strong> lesson, and the S3 mechanics in <strong>s3-deep</strong>.</p>
-<blockquote>⚠️ Production tip: a presigned URL is a bearer token - anyone holding it can use it until it expires. Keep expiry short, bind the key to the user (<code>u/42/...</code>), and remember the URL can't outlive the credentials that signed it (with STS role credentials, a URL dies when the session does, even if you asked for 7 days).</blockquote>`,
-        he: `<p>אף פעם לא להזרים upload של 2 GB דרך ה-Pods של ה-API. ה-API רק <em>מאשר</em>; ה-bytes עוברים ישר מהדפדפן ל-object storage:</p>
+<p>The API now handles a few KB per upload instead of gigabytes. The proxy's body limit and the timeouts no longer matter, and you don't add Pods because of upload bandwidth. The full journey, including the virus scan, is in <a href="#/lesson/flow-file-upload">the file upload flow</a>, and the S3 side is in <a href="#/lesson/s3-deep">S3 in depth</a>.</p>
+<blockquote>⚠️ Production tip: a presigned URL is a bearer token, so anyone who holds it can use it until it expires. Keep the expiry short and bind the key to the user (<code>u/42/...</code>). Also remember that the URL can't outlive the credentials that signed it: with the temporary credentials of an STS role, it dies with the session, even if you asked for 7 days.</blockquote>
+<p>That's the narrow direction solved. What about the wide one?</p>`,
+        he: `<p>ה-API שלך לא צריך לראות את הווידאו. הוא רק צריך <em>לאשר</em> את ההעלאה. ה-bytes יכולים לעבור ישר מהדפדפן ל-object storage, בארבעה שלבים:</p>
 <ol>
-<li>הלקוח שולח <code>POST /uploads {size, type}</code>.</li>
-<li>ה-API בודק quota, סוג קובץ ומשתמש, פותח multipart upload, ומחזיר <strong>presigned URL לכל חלק</strong> (חתום ב-SigV4, תקף למשל לשעה).</li>
-<li>הלקוח עושה PUT לחלקים ישירות ל-S3, 4-6 במקביל, מנסה שוב חלקים שנכשלו עם backoff, ושומר התקדמות (מספר חלק ו-ETag) ב-IndexedDB כדי ש-refresh של הדף יוכל להמשיך.</li>
-<li>הלקוח קורא ל-<code>POST /uploads/{id}/complete</code>; ה-API סוגר את ה-multipart upload, ו-event של S3 מתחיל את העיבוד.</li>
+<li>הלקוח מבקש אישור: <code>POST /uploads {size, type}</code>.</li>
+<li>ה-API בודק את המשתמש, את ה-quota ואת סוג הקובץ, פותח multipart upload, ומחזיר <strong>presigned URL לכל חלק</strong>. זה URL רגיל עם חתימה (SigV4) שתקף לזמן מוגבל, למשל לשעה.</li>
+<li>הלקוח עושה PUT לחלקים ישירות ל-S3, בין 4 ל-6 במקביל, ומנסה שוב את אלה שנכשלו עם backoff. הוא שומר את ההתקדמות (מספר חלק ו-ETag) ב-IndexedDB, ולכן אפילו refresh של הדף יכול להמשיך.</li>
+<li>הלקוח קורא ל-<code>POST /uploads/{id}/complete</code>. ה-API סוגר את ה-multipart upload, ו-event של S3 מתחיל את העיבוד.</li>
 </ol>
+<p>ליצור URL כזה זו קריאה אחת. שים לב שהוא קשור ל-key אחד, להעלאה אחת ולמספר חלק אחד:</p>
 <pre>import boto3
 s3 = boto3.client("s3")
 url = s3.generate_presigned_url(
@@ -144,29 +167,26 @@ url = s3.generate_presigned_url(
     Params={"Bucket": "media-raw", "Key": key,
             "UploadId": upload_id, "PartNumber": n},
     ExpiresIn=3600)</pre>
-<p>עכשיו ה-API מטפל בכמה KB לכל העלאה במקום ב-gigabytes: אין timeouts, אין מגבלות body של proxy, ואין autoscaling בשביל רוחב פס של העלאות. המסע המלא (סריקת וירוסים, עיבוד, מסירה) נמצא בשיעור <strong>flow-file-upload</strong>, והמכניקה של S3 בשיעור <strong>s3-deep</strong>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: presigned URL הוא bearer token - מי שמחזיק אותו יכול להשתמש בו עד שהוא פג. תשאיר תוקף קצר, תקשור את ה-key למשתמש (<code>u/42/...</code>), ותזכור שה-URL לא יכול לחיות יותר מה-credentials שחתמו עליו (עם credentials של STS role, ה-URL מת כשה-session מת, גם אם ביקשת 7 ימים).</blockquote>`
+<p>עכשיו ה-API מטפל בכמה KB לכל העלאה במקום ב-gigabytes. מגבלת ה-body של ה-proxy וה-timeouts כבר לא משנים, ואתה לא מוסיף Pods בגלל רוחב פס של העלאות. המסע המלא, כולל סריקת וירוסים, נמצא בשיעור על <a href="#/lesson/flow-file-upload">המסלול של העלאת קובץ</a>, והצד של S3 בשיעור <a href="#/lesson/s3-deep">S3 לעומק</a>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: presigned URL הוא bearer token, ולכן כל מי שמחזיק אותו יכול להשתמש בו עד שהוא פג. קבע תוקף קצר וקשור את ה-key למשתמש (<code>u/42/...</code>). וזכור שה-URL לא יכול לחיות יותר מה-credentials שחתמו עליו: עם credentials זמניים של STS role הוא מת יחד עם ה-session, גם אם ביקשת 7 ימים.</blockquote>
+<p>הכיוון הצר פתור. מה עם הרחב?</p>`
       }
     },
     {
       h: { en: "Faster downloads, and who pays for the bytes", he: "הורדות מהירות יותר, ומי משלם על ה-bytes" },
       body: {
-        en: `<p>Downloads have the wide lane, but you still have three levers:</p>
-<ul>
-<li><strong>Range requests</strong> (RFC 9110): <code>Range: bytes=0-1048575</code> returns <code>206 Partial Content</code> with a <code>Content-Range</code> header. This powers resume-after-disconnect, video seeking in a single MP4, and parallel downloads. A server that ignores Range answers <code>200</code> with the whole file - check for <code>Accept-Ranges: bytes</code>.</li>
-<li><strong>Parallel chunks</strong>: split a large object into 8-16 ranges and fetch them on separate connections (<code>aria2c -x 8</code>, S3's <code>GetObject</code> with <code>PartNumber</code>, the AWS CRT client). Each connection has its own window, so you beat the single-stream limit.</li>
-<li><strong>CDN</strong>: the edge POP is 5-20 ms from the user instead of 80-150 ms from your region, so slow start ramps up faster and losses recover faster - and popular files never touch your origin (see <strong>cdn-production</strong>). For uploads, S3 Transfer Acceleration plays the same trick in reverse: the client uploads to the nearest edge, which forwards over AWS's backbone.</li>
-</ul>
-<p><strong>The money is asymmetric too.</strong> Cloud providers charge nothing for data coming in (ingress) and charge for data going out to the internet (egress): on AWS, roughly $0.09/GB for the first 10 TB a month in most regions, falling with volume; CDN egress is usually cheaper per GB, and some providers (Cloudflare R2) charge no egress at all. Depends on provider and contract. A video site serving 500 TB/month pays tens of thousands of dollars in egress - which is why CDN hit ratio and efficient codecs are a finance topic (<strong>cloud-data-transfer-costs</strong>).</p>
-<blockquote>💡 Real world: uploads are cheap but slow and fragile; downloads are fast but cost money per byte. Design uploads for <em>resilience</em> and downloads for <em>cache hit ratio</em>.</blockquote>`,
-        he: `<p>להורדות יש את הנתיב הרחב, אבל עדיין יש לך שלושה מנופים:</p>
-<ul>
-<li><strong>Range requests</strong> (RFC 9110): <code>Range: bytes=0-1048575</code> מחזיר <code>206 Partial Content</code> עם header של <code>Content-Range</code>. זה מה שמאפשר להמשיך הורדה אחרי ניתוק, לקפוץ בווידאו בתוך MP4 אחד, ולהוריד במקביל. שרת שמתעלם מ-Range עונה <code>200</code> עם כל הקובץ - תבדוק שיש <code>Accept-Ranges: bytes</code>.</li>
-<li><strong>Chunks במקביל</strong>: לחלק אובייקט גדול ל-8-16 טווחים ולהביא כל אחד על connection נפרד (<code>aria2c -x 8</code>, <code>GetObject</code> של S3 עם <code>PartNumber</code>, ה-CRT client של AWS). לכל connection יש window משלו, אז עוקפים את המגבלה של stream יחיד.</li>
-<li><strong>CDN</strong>: ה-POP של ה-edge נמצא 5-20 ms מהמשתמש במקום 80-150 ms מה-region שלך, אז slow start עולה מהר יותר ו-loss מתאושש מהר יותר - וקבצים פופולריים לא נוגעים ב-origin בכלל (ראה <strong>cdn-production</strong>). בהעלאות, S3 Transfer Acceleration עושה את אותו טריק הפוך: הלקוח מעלה ל-edge הקרוב, וה-edge מעביר על ה-backbone של AWS.</li>
-</ul>
-<p><strong>גם הכסף א-סימטרי.</strong> ספקי ענן לא גובים כלום על דאטה שנכנס (ingress) וגובים על דאטה שיוצא לאינטרנט (egress): ב-AWS בערך $0.09 ל-GB עבור 10 ה-TB הראשונים בחודש ברוב ה-regions, ויורד עם הנפח; egress של CDN בדרך כלל זול יותר ל-GB, ויש ספקים (Cloudflare R2) שלא גובים egress בכלל. תלוי בספק ובחוזה. אתר וידאו שמגיש 500 TB בחודש משלם עשרות אלפי דולרים על egress - ולכן hit ratio של ה-CDN ו-codecs יעילים הם נושא של כספים (<strong>cloud-data-transfer-costs</strong>).</p>
-<blockquote>💡 מהשטח: העלאות זולות אבל איטיות ושבירות; הורדות מהירות אבל עולות כסף על כל byte. מתכננים העלאות ל-<em>עמידות</em>, והורדות ל-<em>cache hit ratio</em>.</blockquote>`
+        en: `<p>Downloads get the wide lane, and there are three ways to use it better.</p>
+<p><strong>Range requests</strong> (RFC 9110) let the client ask for part of a file. A request with <code>Range: bytes=0-1048575</code> gets back <code>206 Partial Content</code> and a <code>Content-Range</code> header. That's how a download continues after a disconnect, and how you jump to the middle of a single MP4. A server that ignores the header answers <code>200</code> with the whole file, so check for <code>Accept-Ranges: bytes</code>.</p>
+<p><strong>Parallel chunks</strong> are range requests used together. Split a large object into 8-16 ranges and fetch each on its own connection, with its own window. <code>aria2c -x 8</code> does it, as does S3's <code>GetObject</code> with <code>PartNumber</code> and the AWS CRT client.</p>
+<p>A <strong>CDN</strong> shortens the distance. The edge is 5-20 ms from the user instead of 80-150 ms from your region, so slow start climbs faster, and popular files don't reach your origin at all (see <a href="#/lesson/cdn-production">CDN in production</a>). S3 Transfer Acceleration does the same trick for uploads: the client sends to the nearest edge, and the edge forwards over AWS's backbone.</p>
+<p><strong>The money is asymmetric too.</strong> Cloud providers charge nothing for data that comes in (ingress), and they do charge for data that goes out to the internet (egress). On AWS it's roughly $0.09/GB for the first 10 TB a month in most regions, and less with volume. CDN egress is usually cheaper per GB, and some providers, such as Cloudflare R2, don't charge for it at all. It depends on the provider and on the contract. A video site that serves 500 TB/month pays tens of thousands of dollars for it, so the CDN's hit ratio and efficient codecs are also a finance topic (see <a href="#/lesson/cloud-data-transfer-costs">data transfer costs</a>).</p>
+<p>Back to the creator who was stuck at 97%. With parts, a disconnect costs one part and not 13 minutes, and the bytes never touch your API. What to remember: uploads are cheap but slow and fragile, so design them for <em>resilience</em>. Downloads are fast but every byte costs money, so design them for <em>cache hit ratio</em>. The video is now in the bucket; what's inside it is the subject of <a href="#/lesson/media-video-basics">video 101</a>.</p>`,
+        he: `<p>הורדות מקבלות את הנתיב הרחב, ויש שלוש דרכים לנצל אותו טוב יותר.</p>
+<p><strong>Range requests</strong> (RFC 9110) מאפשרות ללקוח לבקש חלק מקובץ. בקשה עם <code>Range: bytes=0-1048575</code> מקבלת בחזרה <code>206 Partial Content</code> ו-header של <code>Content-Range</code>. ככה הורדה ממשיכה אחרי ניתוק, וככה קופצים לאמצע של MP4 אחד. שרת שמתעלם מה-header עונה <code>200</code> עם כל הקובץ, ולכן בדוק שיש <code>Accept-Ranges: bytes</code>.</p>
+<p><strong>Chunks במקביל</strong> הם range requests שמשתמשים בהן יחד. מחלקים אובייקט גדול ל-8 עד 16 טווחים ומביאים כל אחד על connection משלו, עם window משלו. <code>aria2c -x 8</code> עושה את זה, וגם <code>GetObject</code> של S3 עם <code>PartNumber</code> וה-CRT client של AWS.</p>
+<p><strong>CDN</strong> מקצר את המרחק. ה-edge נמצא במרחק של 5 עד 20 ms מהמשתמש, במקום 80 עד 150 ms מה-region שלך, ולכן slow start מטפס מהר יותר, וקבצים פופולריים לא מגיעים ל-origin בכלל (ראה <a href="#/lesson/cdn-production">CDN בפרודקשן</a>). S3 Transfer Acceleration עושה את אותו טריק להעלאות: הלקוח שולח ל-edge הקרוב, וה-edge מעביר על ה-backbone של AWS.</p>
+<p><strong>גם הכסף א-סימטרי.</strong> ספקי ענן לא גובים כלום על נתונים שנכנסים (ingress), וכן גובים על נתונים שיוצאים לאינטרנט (egress). ב-AWS זה בערך $0.09 ל-GB עבור 10 ה-TB הראשונים בחודש ברוב ה-regions, ופחות ככל שהנפח גדל. egress של CDN בדרך כלל זול יותר ל-GB, ויש ספקים, כמו Cloudflare R2, שלא גובים עליו בכלל. זה תלוי בספק ובחוזה. אתר וידאו שמגיש 500 TB בחודש משלם על זה עשרות אלפי דולרים, ולכן ה-hit ratio של ה-CDN ו-codecs יעילים הם גם נושא של כספים (ראה <a href="#/lesson/cloud-data-transfer-costs">עלויות של העברת נתונים</a>).</p>
+<p>בחזרה ליוצר שנתקע ב-97%. עם חלקים, ניתוק עולה חלק אחד ולא 13 דקות, וה-bytes אף פעם לא נוגעים ב-API שלך. מה לזכור: העלאות זולות אבל איטיות ושבירות, ולכן מתכננים אותן ל<em>עמידות</em>. הורדות מהירות אבל כל byte עולה כסף, ולכן מתכננים אותן ל-<em>cache hit ratio</em>. הווידאו נמצא עכשיו ב-bucket; מה יש בתוכו? על זה השיעור <a href="#/lesson/media-video-basics">וידאו 101</a>.</p>`
       }
     }
   ],
@@ -253,6 +273,11 @@ INFRA.lessons.push({
     en: "A video file is a container (MP4, fMP4, TS) holding compressed tracks: a video codec (H.264, HEVC, VP9, AV1) and an audio codec (AAC, Opus). Compression works by storing a full keyframe every couple of seconds and only differences in between, so the GOP length decides where you can cut, seek and switch quality. Transcoding turns one upload into a ladder of renditions.",
     he: "קובץ וידאו הוא container (MP4, fMP4, TS) שמחזיק tracks דחוסים: codec של וידאו (H.264, HEVC, VP9, AV1) ו-codec של אודיו (AAC, Opus). הדחיסה עובדת ככה ששומרים keyframe מלא כל שנייה-שתיים ובין לבין רק הבדלים, אז אורך ה-GOP קובע איפה אפשר לחתוך, לקפוץ ולהחליף איכות. Transcoding הופך העלאה אחת לסולם של renditions."
   },
+  intro: {
+    en: `<p>Your first task on the video team: "The clip a user uploaded plays on my Mac, but on another laptop there's sound and a black picture." You open the file properties and see <code>.mp4</code> on both. The same file, the same extension, and one machine can't show it.</p>
+<p>In this lesson we'll build the vocabulary you need to answer: why video must be compressed, what a codec is and what a container is, and why everything in streaming depends on one kind of frame. At the end you'll read an <code>ffmpeg</code> command and know what each important flag does.</p>`,
+    he: `<p>המשימה הראשונה שלך בצוות הווידאו: "הקליפ שמשתמש העלה מתנגן אצלי על Mac, אבל בלפטופ אחר יש קול ותמונה שחורה". אתה פותח את מאפייני הקובץ ורואה <code>.mp4</code> בשני המקרים. אותו קובץ, אותה סיומת, ומכונה אחת לא מצליחה להציג אותו.</p>`
+  },
   analogy: {
     en: "A codec is a language and a container is an envelope. You can write the same letter in English or Hebrew (H.264 or AV1) and mail it in a big envelope or a padded one (MP4 or TS). Compression is like a flipbook where only page 1 is fully drawn, and every other page says 'same as before, but the ball moved 2 cm left' - until the next fully drawn page, the keyframe.",
     he: "Codec הוא שפה ו-container הוא מעטפה. אפשר לכתוב אותו מכתב באנגלית או בעברית (H.264 או AV1) ולשלוח אותו במעטפה רגילה או מרופדת (MP4 או TS). הדחיסה היא כמו ספר דפדוף שרק העמוד הראשון בו מצויר במלואו, וכל עמוד אחר אומר 'כמו קודם, רק שהכדור זז 2 ס״מ שמאלה' - עד העמוד המצויר הבא, ה-keyframe."
@@ -261,80 +286,85 @@ INFRA.lessons.push({
     {
       h: { en: "Why compression: the raw numbers", he: "למה דחיסה: המספרים הגולמיים" },
       body: {
-        en: `<p>Raw 1080p at 30 frames per second, 8-bit, 4:2:0 chroma subsampling, is 1920 x 1080 x 1.5 bytes = <strong>3.1 MB per frame</strong>, 93 MB/s, about <strong>750 Mbps</strong>. An hour is 335 GB. A good H.264 encode of the same hour looks nearly identical at <strong>5 Mbps</strong> (2.25 GB) - about 150x smaller.</p>
-<p>The vocabulary you need:</p>
+        en: `<p>Without compression, a 1080p picture is 1920 x 1080 pixels. At 8 bits, with the usual way of storing color at a lower resolution (4:2:0), each pixel takes 1.5 bytes, so one frame is <strong>3.1 MB</strong>. At 30 frames per second that's 93 MB/s, or about <strong>750 Mbps</strong>, and an hour is 335 GB. Almost nobody has such a connection.</p>
+<p>A good H.264 encode of the same hour looks nearly the same at <strong>5 Mbps</strong>, which is 2.25 GB. That's about 150 times smaller.</p>
+<p>Four words describe a compressed video:</p>
 <ul>
-<li><strong>Resolution</strong>: pixels per frame (1920x1080, 1280x720, 3840x2160 for 4K).</li>
-<li><strong>Frame rate</strong>: 24 (film), 25/50 (Europe, Israel broadcast), 29.97/30/60 (US, gaming). <code>30000/1001</code> in ffprobe is 29.97.</li>
-<li><strong>Bitrate</strong>: bits per second of the compressed stream. File size = bitrate x duration. This is what your users' bandwidth and your CDN bill see.</li>
-<li><strong>Rate control</strong>: CBR (constant, for live and broadcast), VBR (varies with complexity), CRF (constant <em>quality</em>, x264 default 23; lower = better and bigger). For streaming you usually use capped CRF or VBR with <code>-maxrate</code>/<code>-bufsize</code> so a fast action scene can't blow past the viewer's bandwidth.</li>
+<li><strong>Resolution</strong> is the number of pixels in a frame: 1280x720, 1920x1080, or 3840x2160 for 4K.</li>
+<li><strong>Frame rate</strong> is frames per second: 24 in film, 25 or 50 in Europe and in Israeli broadcasts, 29.97, 30 or 60 in the US and in gaming. When <code>ffprobe</code> shows <code>30000/1001</code>, that's 29.97.</li>
+<li><strong>Bitrate</strong> is the number of bits per second after compression. File size is bitrate times duration. This is the number that your users' bandwidth and your CDN bill feel.</li>
+<li><strong>Rate control</strong> is how the encoder spends those bits. CBR is constant, for live and broadcast. VBR changes with the content. CRF keeps a constant <em>quality</em> (the default in x264 is 23, and lower means better and bigger).</li>
 </ul>
-<blockquote>💡 Real world: a talking-head lecture at 720p looks great at 1.5 Mbps; a football match at the same resolution needs 3-4 Mbps. Content complexity, not resolution, drives the bitrate you need - which is why large platforms do per-title (and per-scene) encoding.</blockquote>`,
-        he: `<p>1080p גולמי ב-30 פריימים לשנייה, 8-bit עם chroma subsampling של 4:2:0, זה 1920 x 1080 x 1.5 bytes, כלומר <strong>3.1 MB לפריים</strong>, 93 MB לשנייה, בערך <strong>750 Mbps</strong>. שעה זה 335 GB. קידוד H.264 טוב של אותה שעה נראה כמעט זהה ב-<strong>5 Mbps</strong> (2.25 GB) - בערך פי 150 פחות.</p>
-<p>אוצר המילים שצריך:</p>
+<p>For streaming you usually take CRF or VBR with a ceiling, set by <code>-maxrate</code> and <code>-bufsize</code>, so that a fast action scene doesn't need more bandwidth than the viewer has.</p>
+<blockquote>💡 Real world: a lecture with one person talking looks great in 720p at 1.5 Mbps. A football match at the same resolution needs 3-4 Mbps. The content decides the bitrate, not the resolution, so large platforms choose settings per title, and even per scene.</blockquote>
+<p>H.264 has already come up twice. Who are the others, and which of them will play on that second laptop?</p>`,
+        he: `<p>בלי דחיסה, תמונה של 1080p היא 1920 x 1080 פיקסלים. ב-8 ביט, ובשיטה הרגילה ששומרת את הצבע ברזולוציה נמוכה יותר (4:2:0), כל פיקסל תופס 1.5 bytes, ולכן פריים אחד הוא <strong>3.1 MB</strong>. ב-30 פריימים בשנייה אלה 93 MB בשנייה, בערך <strong>750 Mbps</strong>, ושעה היא 335 GB. כמעט לאף אחד אין חיבור כזה.</p>
+<p>קידוד H.264 טוב של אותה שעה נראה כמעט אותו דבר ב-<strong>5 Mbps</strong>, כלומר 2.25 GB. זה קטן פי 150 בערך.</p>
+<p>ארבע מילים מתארות וידאו דחוס:</p>
 <ul>
-<li><strong>Resolution</strong>: פיקסלים בפריים (1920x1080, 1280x720, 3840x2160 ל-4K).</li>
-<li><strong>Frame rate</strong>: 24 (קולנוע), 25/50 (אירופה, שידורים בישראל), 29.97/30/60 (ארה״ב, גיימינג). כש-ffprobe מראה <code>30000/1001</code>, זה 29.97.</li>
-<li><strong>Bitrate</strong>: ביטים לשנייה של ה-stream הדחוס. גודל קובץ = bitrate כפול משך. זה מה שרוחב הפס של המשתמשים וחשבון ה-CDN שלך רואים.</li>
-<li><strong>Rate control</strong>: CBR (קבוע, ל-live ולשידור), VBR (משתנה לפי מורכבות), CRF (<em>איכות</em> קבועה, ב-x264 ברירת המחדל היא 23; נמוך יותר = טוב וגדול יותר). ל-streaming משתמשים בדרך כלל ב-CRF עם תקרה או ב-VBR עם <code>-maxrate</code> ו-<code>-bufsize</code>, כדי שסצנת אקשן לא תעבור את רוחב הפס של הצופה.</li>
+<li><strong>Resolution</strong> היא מספר הפיקסלים בפריים: 1280x720, או 1920x1080, או 3840x2160 ל-4K.</li>
+<li><strong>Frame rate</strong> הוא מספר הפריימים בשנייה: 24 בקולנוע, 25 או 50 באירופה ובשידורים בישראל, ו-29.97, 30 או 60 בארה״ב ובגיימינג. כש-<code>ffprobe</code> מראה <code>30000/1001</code>, זה 29.97.</li>
+<li><strong>Bitrate</strong> הוא מספר הביטים לשנייה אחרי הדחיסה. גודל הקובץ הוא bitrate כפול משך. זה המספר שמרגישים רוחב הפס של המשתמשים וחשבון ה-CDN שלך.</li>
+<li><strong>Rate control</strong> הוא הדרך שבה ה-encoder מחלק את הביטים. CBR הוא קבוע, ל-live ולשידור. VBR משתנה לפי התוכן. CRF שומר על <em>איכות</em> קבועה (ברירת המחדל ב-x264 היא 23, ונמוך יותר אומר טוב יותר וגדול יותר).</li>
 </ul>
-<blockquote>💡 מהשטח: הרצאה של ראש מדבר ב-720p נראית מצוין ב-1.5 Mbps; משחק כדורגל באותה רזולוציה צריך 3-4 Mbps. מה שקובע את ה-bitrate הוא מורכבות התוכן, לא הרזולוציה - ולכן פלטפורמות גדולות עושות encoding לכל כותר (ואפילו לכל סצנה).</blockquote>`
+<p>ל-streaming לוקחים בדרך כלל CRF או VBR עם תקרה, שנקבעת ב-<code>-maxrate</code> וב-<code>-bufsize</code>, כדי שסצנת אקשן מהירה לא תצטרך יותר רוחב פס ממה שיש לצופה.</p>
+<blockquote>💡 מהשטח: הרצאה עם אדם אחד שמדבר נראית מצוין ב-720p עם 1.5 Mbps. משחק כדורגל באותה רזולוציה צריך 3 עד 4 Mbps. התוכן קובע את ה-bitrate, לא הרזולוציה, ולכן פלטפורמות גדולות בוחרות הגדרות לכל כותר, ואפילו לכל סצנה.</blockquote>
+<p>H.264 כבר הופיע פעמיים. מי האחרים, ומי מהם יתנגן על הלפטופ השני?</p>`
       }
     },
     {
       h: { en: "Codecs and containers: what plays where", he: "Codecs ו-containers: מה מתנגן איפה" },
       body: {
-        en: `<table>
+        en: `<p>A <strong>codec</strong> is the method of compression, and the player must have the matching decoder. Newer codecs make smaller files and play in fewer places. In the table, compare the second column with the third:</p>
+<table>
 <tr><th>Video codec</th><th>Efficiency vs H.264</th><th>Where it plays</th><th>Catch</th></tr>
 <tr><td>H.264 / AVC</td><td>baseline</td><td>Everywhere, hardware decode on every device since ~2010</td><td>The safe default; always keep an H.264 rendition</td></tr>
-<tr><td>H.265 / HEVC</td><td>~30-50% smaller</td><td>Apple devices, smart TVs, Chrome/Edge where the hardware decodes it</td><td>Messy patent pools and royalties</td></tr>
+<tr><td>H.265 / HEVC</td><td>~30-50% smaller</td><td>Apple devices, smart TVs; Chrome, Edge and Firefox, mostly where the hardware decodes it</td><td>Messy patent pools and royalties</td></tr>
 <tr><td>VP9</td><td>~30-40% smaller</td><td>Chrome, Firefox, Android; YouTube's workhorse</td><td>Weaker on older Apple hardware</td></tr>
 <tr><td>AV1</td><td>~30% smaller than HEVC/VP9</td><td>Modern browsers; hardware decode on recent phones, GPUs and TVs</td><td>Royalty-free, but encoding is CPU-expensive (use SVT-AV1)</td></tr>
 </table>
-<p><strong>Audio codecs</strong>: AAC-LC (the default in MP4/HLS, 128 kbps stereo is plenty), Opus (WebRTC and WebM, excellent at low bitrates like 32-64 kbps for speech), MP3 (legacy radio streams), AC-3/E-AC-3 (Dolby surround for TVs).</p>
-<p><strong>Containers</strong> hold the tracks plus timing (timestamps) and metadata:</p>
+<p>Only the first row plays everywhere, so an H.264 version always stays. <strong>Audio</strong> has codecs as well. AAC-LC is the default in MP4 and HLS, and 128 kbps stereo is plenty. Opus, in WebRTC and WebM, is excellent at low bitrates such as 32-64 kbps for speech. MP3 is still common in old radio streams, and AC-3 and E-AC-3 are Dolby surround for TVs.</p>
+<p>A <strong>container</strong> is the file around them. It holds the video and audio tracks, their timing and the metadata. The four you'll meet:</p>
 <ul>
-<li><strong>MP4</strong> (ISO BMFF): the index (<code>moov</code> box) is at the end by default; for web playback move it to the front with <code>-movflags +faststart</code> or the player must fetch the end of the file first.</li>
-<li><strong>Fragmented MP4 (fMP4)</strong>: an init segment, then repeating <code>moof</code>+<code>mdat</code> fragments. This is what CMAF, modern HLS and DASH use.</li>
-<li><strong>MPEG-TS</strong>: 188-byte packets from the broadcast world, robust to loss; classic HLS used <code>.ts</code> segments.</li>
-<li><strong>WebM / MKV</strong>: VP9/AV1 + Opus, common for browser and archive use.</li>
+<li><strong>MP4</strong>. Its index, the <code>moov</code> box, is at the end by default, so the player must fetch the end of the file before the first picture. For the web, move it to the front with <code>-movflags +faststart</code>.</li>
+<li><strong>Fragmented MP4 (fMP4)</strong>: a short init segment, and then many small fragments (<code>moof</code>+<code>mdat</code>). CMAF, modern HLS and DASH use this.</li>
+<li><strong>MPEG-TS</strong>: 188-byte packets from the broadcast world, which survive loss well. Classic HLS used <code>.ts</code> segments.</li>
+<li><strong>WebM / MKV</strong>: usually VP9 or AV1 with Opus, for browsers and archives.</li>
 </ul>
-<p>Codec strings tell the player exactly what to expect: <code>avc1.640028</code> = H.264 High profile level 4.0, <code>mp4a.40.2</code> = AAC-LC, <code>av01.0.08M.08</code> = AV1 Main 8-bit.</p>
-<blockquote>⚠️ Production tip: "the video plays on my Mac but is black on Windows Firefox" is nearly always a codec/profile mismatch, not a bug in your player. Test with <code>MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')</code> and ship a fallback rendition.</blockquote>`,
-        he: `<table>
+<p>This explains the black picture. <code>.mp4</code> is only the container, and the video inside may be HEVC, which that laptop can't decode. The exact content is written as a codec string: <code>avc1.640028</code> is H.264 High profile level 4.0, <code>mp4a.40.2</code> is AAC-LC, and <code>av01.0.08M.08</code> is AV1 Main 8-bit.</p>
+<blockquote>⚠️ Production tip: "it plays on my Mac but the picture is black on another machine" is nearly always a codec or profile mismatch, not a bug in your player. Check with <code>MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')</code>, and ship a fallback rendition.</blockquote>
+<p>So a codec is what makes the file 150 times smaller. How it does that decides where you can cut a video.</p>`,
+        he: `<p><strong>Codec</strong> הוא שיטת הדחיסה, ולנגן חייב להיות decoder מתאים. codecs חדשים יותר יוצרים קבצים קטנים יותר, ומתנגנים בפחות מקומות. השווה בטבלה בין העמודה השנייה לשלישית:</p>
+<table>
 <tr><th>Video codec</th><th>יעילות מול H.264</th><th>איפה מתנגן</th><th>הקאץ'</th></tr>
 <tr><td>H.264 / AVC</td><td>נקודת הבסיס</td><td>בכל מקום, hardware decode בכל מכשיר מאז 2010 בערך</td><td>ברירת המחדל הבטוחה; תמיד להשאיר rendition של H.264</td></tr>
-<tr><td>H.265 / HEVC</td><td>קטן בערך ב-30-50%</td><td>מכשירי Apple, טלוויזיות חכמות, Chrome ו-Edge כשהחומרה מפענחת</td><td>מאגרי פטנטים ותמלוגים מסובכים</td></tr>
+<tr><td>H.265 / HEVC</td><td>קטן בערך ב-30-50%</td><td>מכשירי Apple וטלוויזיות חכמות; גם Chrome, Edge ו-Firefox, בעיקר כשהחומרה מפענחת</td><td>מאגרי פטנטים ותמלוגים מסובכים</td></tr>
 <tr><td>VP9</td><td>קטן בערך ב-30-40%</td><td>Chrome, Firefox, Android; סוס העבודה של YouTube</td><td>חלש יותר על חומרה ישנה של Apple</td></tr>
 <tr><td>AV1</td><td>קטן בערך ב-30% מ-HEVC ו-VP9</td><td>דפדפנים מודרניים; hardware decode בטלפונים, GPUs וטלוויזיות חדשים</td><td>בלי תמלוגים, אבל ה-encoding יקר ב-CPU (משתמשים ב-SVT-AV1)</td></tr>
 </table>
-<p><strong>Codecs של אודיו</strong>: AAC-LC (ברירת המחדל ב-MP4 וב-HLS, 128 kbps סטריאו זה מספיק), Opus (ב-WebRTC וב-WebM, מצוין ב-bitrates נמוכים כמו 32-64 kbps לדיבור), MP3 (streams ישנים של רדיו), AC-3 ו-E-AC-3 (סראונד של Dolby לטלוויזיות).</p>
-<p><strong>Containers</strong> מחזיקים את ה-tracks ועוד תזמון (timestamps) ו-metadata:</p>
+<p>רק השורה הראשונה מתנגנת בכל מקום, ולכן גרסת H.264 נשארת תמיד. גם ל<strong>אודיו</strong> יש codecs. AAC-LC הוא ברירת המחדל ב-MP4 וב-HLS, ו-128 kbps סטריאו מספיקים בהחלט. Opus, שנמצא ב-WebRTC וב-WebM, מצוין ב-bitrates נמוכים, כמו 32 עד 64 kbps לדיבור. MP3 עדיין נפוץ בשידורי רדיו ישנים, ו-AC-3 עם E-AC-3 הם הסראונד של Dolby לטלוויזיות.</p>
+<p><strong>Container</strong> הוא הקובץ שמסביב. הוא מחזיק את ה-tracks של הווידאו והאודיו, את התזמון שלהם ואת ה-metadata. ארבעת אלה שתפגוש:</p>
 <ul>
-<li><strong>MP4</strong> (ISO BMFF): האינדקס (ה-box של <code>moov</code>) נמצא בסוף כברירת מחדל; לניגון ב-web מעבירים אותו להתחלה עם <code>-movflags +faststart</code>, אחרת הנגן צריך להביא קודם את סוף הקובץ.</li>
-<li><strong>Fragmented MP4 (fMP4)</strong>: init segment, ואחריו fragments של <code>moof</code> ו-<code>mdat</code> שחוזרים על עצמם. זה מה ש-CMAF, HLS מודרני ו-DASH משתמשים בו.</li>
-<li><strong>MPEG-TS</strong>: packets של 188 bytes מעולם השידורים, עמיד ל-loss; HLS הקלאסי השתמש ב-segments של <code>.ts</code>.</li>
-<li><strong>WebM / MKV</strong>: VP9 או AV1 עם Opus, נפוץ בדפדפנים ובארכיונים.</li>
+<li><strong>MP4</strong>. האינדקס שלו, ה-box שנקרא <code>moov</code>, נמצא כברירת מחדל בסוף, ולכן הנגן צריך להביא את סוף הקובץ לפני התמונה הראשונה. ל-web מעבירים אותו להתחלה עם <code>-movflags +faststart</code>.</li>
+<li><strong>Fragmented MP4 (fMP4)</strong>: קטע פתיחה קצר (init segment), ואחריו הרבה fragments קטנים (<code>moof</code> ו-<code>mdat</code>). בזה משתמשים CMAF, HLS מודרני ו-DASH.</li>
+<li><strong>MPEG-TS</strong>: packets של 188 bytes מעולם השידורים, ששורדים היטב loss. HLS הקלאסי השתמש ב-segments של <code>.ts</code>.</li>
+<li><strong>WebM / MKV</strong>: בדרך כלל VP9 או AV1 עם Opus, לדפדפנים ולארכיונים.</li>
 </ul>
-<p>Codec strings אומרים לנגן בדיוק למה לצפות: <code>avc1.640028</code> זה H.264 בפרופיל High רמה 4.0, <code>mp4a.40.2</code> זה AAC-LC, ו-<code>av01.0.08M.08</code> זה AV1 Main ב-8-bit.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "הווידאו מתנגן אצלי על Mac אבל שחור ב-Firefox על Windows" זה כמעט תמיד חוסר התאמה של codec או profile, לא באג בנגן. תבדוק עם <code>MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')</code> ותספק rendition חלופי.</blockquote>`
+<p>זה מסביר את התמונה השחורה. <code>.mp4</code> הוא רק ה-container, והווידאו שבפנים יכול להיות HEVC, שאותו לפטופ לא יודע לפענח. התוכן המדויק נכתב כ-codec string: <code>avc1.640028</code> הוא H.264 בפרופיל High רמה 4.0, <code>mp4a.40.2</code> הוא AAC-LC, ו-<code>av01.0.08M.08</code> הוא AV1 Main ב-8 ביט.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "זה מתנגן אצלי על Mac אבל התמונה שחורה במכונה אחרת" הוא כמעט תמיד חוסר התאמה של codec או profile, לא באג בנגן שלך. בדוק עם <code>MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')</code>, וספק rendition חלופי.</blockquote>
+<p>אם כן, ה-codec הוא מה שמקטין את הקובץ פי 150. הדרך שבה הוא עושה את זה קובעת איפה אפשר לחתוך וידאו.</p>`
       }
     },
     {
       h: { en: "Frames, GOPs and keyframes", he: "Frames, GOPs ו-keyframes" },
       body: {
-        en: `<p>Encoders produce three kinds of frames:</p>
+        en: `<p>Two frames that follow each other are almost the same picture, so the encoder stores one in full and, for the rest, only what changed. It produces three kinds of frames:</p>
 <ul>
-<li><strong>I-frame (keyframe)</strong>: a complete picture, decodable alone. Biggest.</li>
-<li><strong>P-frame</strong>: differences from previous frames (motion vectors + residuals).</li>
-<li><strong>B-frame</strong>: differences from previous <em>and</em> future frames. Smallest, but adds encoding delay - live low-latency encoders often disable them.</li>
+<li><strong>I-frame</strong>, also called a keyframe: a complete picture that can be decoded alone. It's the biggest.</li>
+<li><strong>P-frame</strong>: the differences from previous frames.</li>
+<li><strong>B-frame</strong>: the differences from previous <em>and</em> future frames. It's the smallest, but the encoder has to wait for the future, so live encoders with low latency often turn it off.</li>
 </ul>
-<p>A <strong>GOP</strong> (group of pictures) runs from one keyframe to the next. The GOP length is the most important setting for streaming because <strong>you can only start decoding, seek precisely, cut a segment or switch bitrate at a keyframe</strong>:</p>
-<ul>
-<li>Streaming standard: a keyframe every <strong>2 seconds</strong> (<code>-g 60</code> at 30 fps), and segments that are a whole multiple of the GOP (2, 4 or 6 s).</li>
-<li><strong>Closed GOP</strong> + fixed interval + <code>-sc_threshold 0</code> (no extra keyframes on scene cuts) on <em>every</em> rendition, so keyframes line up at the same timestamps across 1080p, 720p and 480p. Otherwise the player can't switch quality cleanly.</li>
-<li>Longer GOPs compress better (fewer big I-frames) but make seeking and joining slower. Live streams with a 10 s GOP make every new viewer wait up to 10 s for a picture.</li>
-</ul>
+<p>Look at the first frames of a real file. The last column is the type:</p>
 <pre>$ ffprobe -v error -select_streams v:0 -show_frames \\
     -show_entries frame=pict_type,pts_time -of csv in.mp4 | head
 frame,0.000000,I
@@ -342,19 +372,18 @@ frame,0.033367,B
 frame,0.066733,B
 frame,0.100100,P
 ...</pre>
-<blockquote>💡 Real world: a "the stream freezes for a second every time quality changes" bug is almost always misaligned keyframes between renditions, not network trouble.</blockquote>`,
-        he: `<p>Encoders מייצרים שלושה סוגי פריימים:</p>
+<p>The first is an I, and none of the B and P frames after it can be shown without it. The section from one keyframe to the next is a <strong>GOP</strong>, a group of pictures. This leads to the rule behind everything in streaming: <strong>you can start decoding, seek precisely, cut a segment or switch quality only at a keyframe</strong>.</p>
+<p>How long should a GOP be? A longer one compresses better, because it has fewer big frames, but it makes seeking and joining slower. In a live stream with a GOP of 10 s, a new viewer may wait up to 10 s for a picture. The usual choice in streaming is a keyframe every <strong>2 seconds</strong>, which is <code>-g 60</code> at 30 fps, with segments that are a whole multiple of it: 2, 4 or 6 s.</p>
+<p>The keyframes also have to be <strong>at the same timestamps in every quality</strong>, or the player can't move cleanly from 1080p to 480p. So every rendition gets the same fixed interval, closed GOPs (no frame depends on another GOP), and <code>-sc_threshold 0</code>, which stops the encoder from adding keyframes when the scene changes.</p>
+<blockquote>💡 Real world: "the stream freezes for a second every time the quality changes" is almost always keyframes that aren't aligned between renditions, not a network problem.</blockquote>
+<p>Now let's take one uploaded file and make it ready for streaming.</p>`,
+        he: `<p>שני פריימים עוקבים הם כמעט אותה תמונה, ולכן ה-encoder שומר אחד במלואו, ומהשאר רק את מה שהשתנה. הוא מייצר שלושה סוגי פריימים:</p>
 <ul>
-<li><strong>I-frame (keyframe)</strong>: תמונה שלמה, אפשר לפענח אותה לבד. הכי גדול.</li>
-<li><strong>P-frame</strong>: הבדלים מפריימים קודמים (motion vectors ושאריות).</li>
-<li><strong>B-frame</strong>: הבדלים מפריימים קודמים <em>וגם</em> עתידיים. הכי קטן, אבל מוסיף השהיה ב-encoding - encoders של live עם latency נמוך מבטלים אותם הרבה פעמים.</li>
+<li><strong>I-frame</strong>, שנקרא גם keyframe: תמונה שלמה שאפשר לפענח לבד. הוא הגדול ביותר.</li>
+<li><strong>P-frame</strong>: ההבדלים מפריימים קודמים.</li>
+<li><strong>B-frame</strong>: ההבדלים מפריימים קודמים <em>וגם</em> עתידיים. הוא הקטן ביותר, אבל ה-encoder צריך לחכות לעתיד, ולכן encoders של live עם latency נמוך מכבים אותו הרבה פעמים.</li>
 </ul>
-<p><strong>GOP</strong> (group of pictures) נמשך מ-keyframe אחד לבא אחריו. אורך ה-GOP הוא ההגדרה הכי חשובה ל-streaming, כי <strong>אפשר להתחיל לפענח, לקפוץ במדויק, לחתוך segment או להחליף bitrate רק על keyframe</strong>:</p>
-<ul>
-<li>הסטנדרט ב-streaming: keyframe כל <strong>2 שניות</strong> (<code>-g 60</code> ב-30 fps), ו-segments שהם כפולה שלמה של ה-GOP (2, 4 או 6 שניות).</li>
-<li><strong>Closed GOP</strong>, אינטרוול קבוע ו-<code>-sc_threshold 0</code> (בלי keyframes נוספים בחילופי סצנה) ב-<em>כל</em> rendition, כדי שה-keyframes יפלו על אותם timestamps ב-1080p, 720p ו-480p. אחרת הנגן לא יכול להחליף איכות בצורה נקייה.</li>
-<li>GOPs ארוכים דוחסים טוב יותר (פחות I-frames גדולים), אבל מאטים קפיצות והצטרפות. ב-live stream עם GOP של 10 שניות, כל צופה חדש מחכה עד 10 שניות לתמונה.</li>
-</ul>
+<p>הסתכל על הפריימים הראשונים של קובץ אמיתי. העמודה האחרונה היא הסוג:</p>
 <pre>$ ffprobe -v error -select_streams v:0 -show_frames \\
     -show_entries frame=pict_type,pts_time -of csv in.mp4 | head
 frame,0.000000,I
@@ -362,16 +391,20 @@ frame,0.033367,B
 frame,0.066733,B
 frame,0.100100,P
 ...</pre>
-<blockquote>💡 מהשטח: באג של "ה-stream קופא לשנייה בכל פעם שהאיכות מתחלפת" הוא כמעט תמיד keyframes לא מיושרים בין ה-renditions, לא בעיית רשת.</blockquote>`
+<p>הראשון הוא I, ובלעדיו אי אפשר להציג אף אחד מה-B וה-P שאחריו. הקטע מ-keyframe אחד עד הבא נקרא <strong>GOP</strong>, קיצור של group of pictures. מכאן מגיע הכלל שמאחורי הכול ב-streaming: <strong>אפשר להתחיל לפענח, לקפוץ במדויק, לחתוך segment או להחליף איכות רק על keyframe</strong>.</p>
+<p>כמה ארוך צריך להיות GOP? ארוך יותר דוחס טוב יותר, כי יש בו פחות פריימים גדולים, אבל הוא מאט קפיצות והצטרפות. ב-live stream עם GOP של 10 שניות, צופה חדש עלול לחכות עד 10 שניות לתמונה. הבחירה הרגילה ב-streaming היא keyframe כל <strong>2 שניות</strong>, כלומר <code>-g 60</code> ב-30 fps, עם segments שהם כפולה שלמה שלו: 2, 4 או 6 שניות.</p>
+<p>ה-keyframes צריכים גם להיות <strong>באותם timestamps בכל איכות</strong>, אחרת הנגן לא יכול לעבור בצורה נקייה מ-1080p ל-480p. לכן כל rendition מקבל אותו אינטרוול קבוע, closed GOPs (אף פריים לא תלוי ב-GOP אחר), ו-<code>-sc_threshold 0</code>, שמונע מה-encoder להוסיף keyframes כשהסצנה מתחלפת.</p>
+<blockquote>💡 מהשטח: "ה-stream קופא לשנייה בכל פעם שהאיכות מתחלפת" הוא כמעט תמיד keyframes שלא מיושרים בין ה-renditions, לא בעיית רשת.</blockquote>
+<p>יש לנו את כל המושגים. ניקח קובץ אחד שהועלה ונכין אותו ל-streaming.</p>`
       }
     },
     {
-      h: { en: "The transcoding pipeline with real ffmpeg", he: "ה-pipeline של transcoding עם ffmpeg אמיתי" },
+      h: { en: "From one upload to a ladder, with real ffmpeg", he: "מהעלאה אחת לסולם, עם ffmpeg אמיתי" },
       body: {
-        en: `<p>Users upload anything: a 4K HEVC iPhone clip, a 30 GB ProRes file, a screen recording at a weird frame rate. The pipeline normalizes it into a known <strong>ladder</strong>:</p>
+        en: `<p>Users upload anything: a 4K HEVC clip from an iPhone, a 30 GB ProRes file, a screen recording with a strange frame rate. The pipeline decodes it and encodes it again (this is <strong>transcoding</strong>) into a known set of qualities, called a <strong>ladder</strong>. Each quality is a rendition:</p>
 <pre>upload -> raw bucket -> S3 event -> queue -> transcode workers -> packager -> output bucket -> CDN
                                     (one job per rendition, or per 10-30 s chunk in parallel)</pre>
-<p>1. Inspect the input:</p>
+<p>The queue is there because this work is slow and must not block the upload. Now the four steps that a worker does. <strong>First, inspect the input.</strong> Look at the codec and the frame rate:</p>
 <pre>$ ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,bit_rate \\
     -of default=nw=1 upload.mov
 codec_name=hevc
@@ -380,42 +413,48 @@ height=2160
 r_frame_rate=30000/1001
 bit_rate=48213874
 codec_name=aac</pre>
-<p>2. Encode one rendition with streaming-friendly settings (fixed 2 s GOP, capped bitrate):</p>
+<p>It's HEVC in 4K at 48 Mbps: our black picture, and far too heavy to stream. <strong>Second, encode one rendition.</strong> You already know the flags in the third and fourth lines:</p>
 <pre>ffmpeg -i upload.mov -vf scale=-2:720 -r 30 \\
   -c:v libx264 -preset medium -profile:v high -crf 21 \\
   -maxrate 3000k -bufsize 6000k \\
   -g 60 -keyint_min 60 -sc_threshold 0 \\
   -c:a aac -b:a 128k -ac 2 \\
   -movflags +faststart 720p.mp4</pre>
-<p>3. AV1 for the bandwidth-hungry top of the ladder (slow, so run it async): <code>ffmpeg -i upload.mov -c:v libsvtav1 -preset 6 -crf 32 -g 60 -c:a libopus -b:a 96k 1080p.webm</code></p>
-<p>4. Package into HLS with fMP4 segments: <code>ffmpeg -i 720p.mp4 -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_segment_filename '720p_%03d.m4s' 720p.m3u8</code></p>
-<p>Scaling the work: transcoding is CPU-bound and embarrassingly parallel. Large platforms split a video into chunks at keyframes, encode chunks on many workers (Spot/preemptible instances are ideal - a lost chunk is just retried), and stitch. Managed options: AWS Elemental MediaConvert, Google Transcoder API, Mux, Cloudflare Stream. GPUs (NVENC) are much faster for live and high volume, at some quality cost per bit.</p>
-<blockquote>⚠️ Production tip: treat every upload as hostile. Run ffmpeg/ffprobe in a sandbox with CPU, memory and time limits, never with network access; malformed files have triggered decoder CVEs, and a "10 MB" file can declare a 100,000-frame 16K stream.</blockquote>`,
-        he: `<p>משתמשים מעלים הכול: קליפ 4K ב-HEVC מאייפון, קובץ ProRes של 30 GB, הקלטת מסך ב-frame rate מוזר. ה-pipeline מנרמל את זה ל<strong>סולם</strong> (ladder) ידוע:</p>
-<pre>upload -> raw bucket -> S3 event -> queue -> transcode workers -> packager -> output bucket -> CDN
-                                    (one job per rendition, or per 10-30 s chunk in parallel)</pre>
-<p>1. לבדוק את הקלט:</p>
-<pre>$ ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,bit_rate \\
-    -of default=nw=1 upload.mov
-codec_name=hevc
-width=3840
-height=2160
-r_frame_rate=30000/1001
-bit_rate=48213874
-codec_name=aac</pre>
-<p>2. לקודד rendition אחד עם הגדרות שמתאימות ל-streaming (GOP קבוע של 2 שניות, bitrate עם תקרה):</p>
-<pre>ffmpeg -i upload.mov -vf scale=-2:720 -r 30 \\
-  -c:v libx264 -preset medium -profile:v high -crf 21 \\
-  -maxrate 3000k -bufsize 6000k \\
-  -g 60 -keyint_min 60 -sc_threshold 0 \\
-  -c:a aac -b:a 128k -ac 2 \\
-  -movflags +faststart 720p.mp4</pre>
-<p>3. AV1 לראש הסולם, שם רוחב הפס הכי יקר (איטי, אז מריצים אסינכרונית):</p>
-<pre>ffmpeg -i upload.mov -c:v libsvtav1 -preset 6 -crf 32 -g 60 -c:a libopus -b:a 96k 1080p.webm</pre>
-<p>4. לארוז ל-HLS עם segments של fMP4:</p>
+<p>The result is 720p in H.264, with a quality target (<code>-crf 21</code>), a ceiling of 3000k, a fixed GOP of 2 s and the index at the front of the file.</p>
+<p><strong>Third, AV1</strong> for the top of the ladder, where the bandwidth is most expensive. It encodes slowly, so run it asynchronously:</p>
+<pre>ffmpeg -i upload.mov -vf scale=-2:1080 -c:v libsvtav1 -preset 6 -crf 32 -g 60 -c:a libopus -b:a 96k 1080p.webm</pre>
+<p><strong>Fourth, package</strong> the file for HLS. Notice <code>-c copy</code>: nothing is encoded again, so this step is fast.</p>
 <pre>ffmpeg -i 720p.mp4 -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_segment_filename '720p_%03d.m4s' 720p.m3u8</pre>
-<p>איך עושים לזה scale: transcoding חסום ב-CPU ומקבילי לגמרי. פלטפורמות גדולות חותכות וידאו ל-chunks על keyframes, מקודדות chunks על הרבה workers (מכונות Spot או preemptible מתאימות בדיוק - chunk שאבד פשוט רץ שוב), ומחברות בחזרה. אפשרויות מנוהלות: AWS Elemental MediaConvert, Google Transcoder API, Mux, Cloudflare Stream. GPUs (NVENC) מהירים בהרבה ל-live ולנפחים גדולים, במחיר של קצת איכות לכל ביט.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תתייחס לכל העלאה כעוינת. תריץ ffmpeg ו-ffprobe ב-sandbox עם מגבלות CPU, זיכרון וזמן, ובלי גישה לרשת; קבצים פגומים כבר הפעילו CVEs ב-decoders, וקובץ "של 10 MB" יכול להצהיר על stream של 16K עם 100,000 פריימים.</blockquote>`
+<p>You now have 6-second segments and a playlist that lists them. To do this for many videos, use the fact that transcoding needs only CPU and splits well. Large platforms cut the video at keyframes, encode the chunks on many workers and join them. Spot or preemptible machines fit perfectly, because a lost chunk is simply encoded again. GPUs (NVENC) are much faster, for live and for high volume, at the cost of some quality per bit. Managed services: AWS Elemental MediaConvert, Google Transcoder API, Mux, Cloudflare Stream.</p>
+<blockquote>⚠️ Production tip: treat every upload as hostile. Run ffmpeg and ffprobe in a sandbox with limits on CPU, memory and time, and with no network access. Malformed files have triggered CVEs in decoders, and a "10 MB" file can declare a 16K stream with 100,000 frames.</blockquote>
+<p>So the answer to your first task is an H.264 rendition next to the original HEVC. What to remember: the codec compresses, the container wraps, and you cut, seek and switch only at a keyframe, every 2 seconds in every rendition. What the player does with those segments is the subject of <a href="#/lesson/media-vod-streaming">video on demand</a>.</p>`,
+        he: `<p>משתמשים מעלים הכול: קליפ 4K ב-HEVC מאייפון, קובץ ProRes של 30 GB, הקלטת מסך עם frame rate מוזר. ה-pipeline מפענח את זה ומקודד מחדש (זה <strong>transcoding</strong>) לקבוצה ידועה של איכויות, שנקראת <strong>סולם</strong> (ladder). כל איכות היא rendition:</p>
+<pre>upload -> raw bucket -> S3 event -> queue -> transcode workers -> packager -> output bucket -> CDN
+                                    (one job per rendition, or per 10-30 s chunk in parallel)</pre>
+<p>התור נמצא שם כי העבודה הזאת איטית ואסור לה לעכב את ההעלאה. ועכשיו ארבעת הצעדים שעושה worker. <strong>ראשון, בודקים את הקלט.</strong> הסתכל על ה-codec ועל ה-frame rate:</p>
+<pre>$ ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,bit_rate \\
+    -of default=nw=1 upload.mov
+codec_name=hevc
+width=3840
+height=2160
+r_frame_rate=30000/1001
+bit_rate=48213874
+codec_name=aac</pre>
+<p>זה HEVC ב-4K עם 48 Mbps. זו התמונה השחורה שלנו, וזה כבד מדי ל-streaming. <strong>שני, מקודדים rendition אחד.</strong> את ה-flags בשורות השלישית והרביעית אתה כבר מכיר:</p>
+<pre>ffmpeg -i upload.mov -vf scale=-2:720 -r 30 \\
+  -c:v libx264 -preset medium -profile:v high -crf 21 \\
+  -maxrate 3000k -bufsize 6000k \\
+  -g 60 -keyint_min 60 -sc_threshold 0 \\
+  -c:a aac -b:a 128k -ac 2 \\
+  -movflags +faststart 720p.mp4</pre>
+<p>התוצאה היא 720p ב-H.264, עם יעד איכות (<code>-crf 21</code>), תקרה של 3000k, עם GOP קבוע של 2 שניות, והאינדקס בתחילת הקובץ.</p>
+<p><strong>שלישי, AV1</strong> לראש הסולם, שם רוחב הפס הכי יקר. הוא מקודד לאט, ולכן מריצים אותו באופן אסינכרוני:</p>
+<pre>ffmpeg -i upload.mov -vf scale=-2:1080 -c:v libsvtav1 -preset 6 -crf 32 -g 60 -c:a libopus -b:a 96k 1080p.webm</pre>
+<p><strong>רביעי, אורזים</strong> את הקובץ ל-HLS. שים לב ל-<code>-c copy</code>: שום דבר לא מקודד מחדש, ולכן הצעד הזה מהיר.</p>
+<pre>ffmpeg -i 720p.mp4 -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_segment_filename '720p_%03d.m4s' 720p.m3u8</pre>
+<p>עכשיו יש לך segments של 6 שניות ו-playlist שמפרט אותם. כדי לעשות את זה להרבה סרטונים, מנצלים את זה ש-transcoding צריך רק CPU ומתחלק היטב. פלטפורמות גדולות חותכות את הווידאו על keyframes, מקודדות את ה-chunks על הרבה workers ומחברות אותם. מכונות Spot או preemptible מתאימות בדיוק, כי chunk שאבד פשוט מקודד שוב. GPUs (עם NVENC) מהירים בהרבה, ל-live ולנפח גדול, במחיר של קצת איכות לכל ביט. יש גם שירותים מנוהלים: AWS Elemental MediaConvert, וגם Google Transcoder API, Mux ו-Cloudflare Stream.</p>
+<blockquote>⚠️ טיפ לפרודקשן: התייחס לכל העלאה כעוינת. הרץ את ffmpeg ואת ffprobe ב-sandbox עם מגבלות על CPU, זיכרון וזמן, ובלי גישה לרשת. קבצים פגומים כבר הפעילו CVEs ב-decoders, וקובץ "של 10 MB" יכול להצהיר על stream של 16K עם 100,000 פריימים.</blockquote>
+<p>התשובה למשימה הראשונה שלך היא אם כן rendition של H.264 ליד ה-HEVC המקורי. מה לזכור: ה-codec דוחס, ה-container עוטף, וחותכים, קופצים ומחליפים איכות רק על keyframe, כל 2 שניות בכל rendition. מה הנגן עושה עם ה-segments האלה? על זה השיעור <a href="#/lesson/media-vod-streaming">וידאו לפי דרישה</a>.</p>`
       }
     }
   ],
@@ -500,21 +539,28 @@ INFRA.lessons.push({
     en: "Modern streaming is just HTTP: the video is cut into 2-6 s segments in several qualities, a manifest (HLS .m3u8 or DASH .mpd) lists them, and the player downloads segment after segment, picking the quality that fits its measured bandwidth and buffer (ABR). Segments are immutable files, so a CDN serves 95%+ of the bytes. In VOD, every viewer has their own position.",
     he: "Streaming מודרני הוא פשוט HTTP: הווידאו נחתך ל-segments של 2-6 שניות בכמה איכויות, manifest (.m3u8 של HLS או .mpd של DASH) מפרט אותם, והנגן מוריד segment אחרי segment ובוחר את האיכות שמתאימה לרוחב הפס ול-buffer שהוא מודד (ABR). ה-segments הם קבצים שלא משתנים, אז CDN מגיש יותר מ-95% מה-bytes. ב-VOD לכל צופה יש מיקום משלו."
   },
+  intro: {
+    en: `<p>You put a one-hour MP4 in a bucket, add a <code>&lt;video&gt;</code> tag, and the page works. Then the link gets popular. People on the train see a spinner, somebody jumps to minute 40 and waits, and at the end of the month there is a surprise on the bill.</p>
+<p>The strange thing is that big sites solve this without any special video server. A player asks for small files over ordinary HTTP, one after another, and a CDN returns most of them. All the intelligence is in a text file and in the player.</p>
+<p>In this lesson we'll open those text files, follow the player while it chooses a quality, and set up the CDN so that your origin almost never works. By the end you'll be able to explain what happens between pressing play and the first picture.</p>`,
+    he: `<p>אתה שם MP4 של שעה ב-bucket, מוסיף תג <code>&lt;video&gt;</code>, והדף עובד. ואז הלינק הופך לפופולרי. אנשים ברכבת רואים ספינר, מישהו קופץ לדקה 40 ומחכה, ובסוף החודש מחכה הפתעה בחשבון.</p>`
+  },
   analogy: {
     en: "VOD is a library of comic books printed in several paper qualities. Each reader takes the book from the shelf and reads at their own pace: one is on page 3, another on page 40. If a reader's table is small (bad network), the librarian hands over the next page on cheaper paper - same story, lower quality - so the reading never stops.",
     he: "VOD זו ספרייה של חוברות קומיקס שהודפסו בכמה איכויות נייר. כל קורא לוקח את החוברת מהמדף וקורא בקצב שלו: אחד בעמוד 3, אחר בעמוד 40. אם השולחן של קורא קטן (רשת גרועה), הספרן נותן לו את העמוד הבא על נייר זול יותר - אותו סיפור, איכות נמוכה יותר - כדי שהקריאה לא תיעצר."
   },
   sections: [
     {
-      h: { en: "Segments + manifest: streaming over plain HTTP", he: "Segments ו-manifest: streaming על HTTP רגיל" },
+      h: { en: "Small files and a list: streaming over plain HTTP", he: "קבצים קטנים ורשימה: streaming על HTTP רגיל" },
       body: {
-        en: `<p>Old streaming (RTMP, RTSP) kept a stateful connection per viewer to a special media server. <strong>HTTP adaptive streaming</strong> replaced that with ordinary files, so any web server and any CDN can deliver video:</p>
+        en: `<p>Older protocols, such as RTMP and RTSP, kept an open connection with state between each viewer and a special media server. <strong>HTTP adaptive streaming</strong> replaced this with ordinary files. The video is cut into <strong>segments</strong> of a few seconds, and a text file called a <strong>manifest</strong> lists them. Any web server and any CDN can deliver that.</p>
+<p>There are two formats for the list, and one for the segments:</p>
 <ul>
-<li><strong>HLS</strong> (HTTP Live Streaming, Apple, RFC 8216): text playlists (<code>.m3u8</code>), segments in fMP4 (<code>.m4s</code>) or MPEG-TS. Native in Safari and on every Apple device; elsewhere via hls.js.</li>
-<li><strong>MPEG-DASH</strong> (ISO/IEC 23009-1): an XML manifest (<code>.mpd</code>), segments in fMP4. Used by YouTube, Netflix and most smart TVs; in browsers via dash.js or Shaka Player.</li>
-<li><strong>CMAF</strong>: a common fMP4 segment format, so you encode and store segments <em>once</em> and publish both an HLS and a DASH manifest pointing at them. That halves storage and doubles CDN hit ratio compared with separate TS + MP4 copies.</li>
+<li><strong>HLS</strong> (Apple, RFC 8216): text playlists (<code>.m3u8</code>), with segments in fMP4 (<code>.m4s</code>) or MPEG-TS. It's built into every Apple device, and in other browsers it usually plays through hls.js.</li>
+<li><strong>MPEG-DASH</strong> (ISO/IEC 23009-1): an XML manifest (<code>.mpd</code>) with fMP4 segments. YouTube, Netflix and most smart TVs use it. In browsers it plays through dash.js or Shaka Player.</li>
+<li><strong>CMAF</strong>: one fMP4 segment format that both can use. You encode and store the segments <em>once</em> and publish an HLS and a DASH manifest that point to them. Compared with separate TS and MP4 copies, this halves the storage and doubles the CDN hit ratio.</li>
 </ul>
-<p>A <strong>multivariant (master) playlist</strong> lists the renditions:</p>
+<p>In HLS the player starts from the <strong>multivariant playlist</strong>, also called the master. It has one entry per quality. Look at <code>BANDWIDTH</code> and at the line after it:</p>
 <pre>#EXTM3U
 #EXT-X-VERSION:7
 #EXT-X-INDEPENDENT-SEGMENTS
@@ -525,7 +571,7 @@ INFRA.lessons.push({
 720p/index.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=1300000,AVERAGE-BANDWIDTH=1100000,RESOLUTION=854x480,FRAME-RATE=30.000,CODECS="avc1.64001e,mp4a.40.2",AUDIO="aud"
 480p/index.m3u8</pre>
-<p>Each <strong>media playlist</strong> lists the segments of one rendition:</p>
+<p>Each entry says how much bandwidth a rendition needs, what its resolution and codecs are, and where its own playlist is. That second file, the <strong>media playlist</strong>, lists the segments of one rendition:</p>
 <pre>#EXTM3U
 #EXT-X-VERSION:7
 #EXT-X-TARGETDURATION:6
@@ -540,14 +586,16 @@ seg_001.m4s
 #EXTINF:3.240,
 seg_599.m4s
 #EXT-X-ENDLIST</pre>
-<p><code>#EXT-X-ENDLIST</code> says "this is complete, nothing more will be added" - that's what makes it VOD. <code>EXT-X-MAP</code> points to the fMP4 init segment (codec config) that the player fetches once.</p>`,
-        he: `<p>Streaming ישן (RTMP, RTSP) החזיק connection עם state לכל צופה מול שרת מדיה מיוחד. <strong>HTTP adaptive streaming</strong> החליף את זה בקבצים רגילים, כך שכל web server וכל CDN יכולים להגיש וידאו:</p>
+<p>Here are 600 segments of about 6 seconds, one hour in total. <code>EXT-X-MAP</code> points to the init segment with the codec configuration, which the player fetches once. The last line, <code>#EXT-X-ENDLIST</code>, says that the list is complete and nothing will be added. This is what makes it video on demand (VOD) and not live.</p>
+<p>The player now knows about three qualities. Who decides which one to download?</p>`,
+        he: `<p>פרוטוקולים ישנים יותר, כמו RTMP ו-RTSP, החזיקו חיבור פתוח עם state בין כל צופה לשרת מדיה מיוחד. <strong>HTTP adaptive streaming</strong> החליף את זה בקבצים רגילים. הווידאו נחתך ל-<strong>segments</strong> של כמה שניות, וקובץ טקסט שנקרא <strong>manifest</strong> מפרט אותם. כל web server וכל CDN יודעים להגיש את זה.</p>
+<p>יש שני פורמטים לרשימה, ואחד ל-segments:</p>
 <ul>
-<li><strong>HLS</strong> (HTTP Live Streaming של Apple, RFC 8216): playlists טקסטואליים (<code>.m3u8</code>), ו-segments ב-fMP4 (<code>.m4s</code>) או ב-MPEG-TS. נתמך מובנה ב-Safari ובכל מכשיר של Apple; בשאר המקומות דרך hls.js.</li>
-<li><strong>MPEG-DASH</strong> (ISO/IEC 23009-1): manifest ב-XML (<code>.mpd</code>), ו-segments ב-fMP4. YouTube, Netflix ורוב הטלוויזיות החכמות משתמשים בו; בדפדפנים דרך dash.js או Shaka Player.</li>
-<li><strong>CMAF</strong>: פורמט segment משותף של fMP4, כך שמקודדים ושומרים segments <em>פעם אחת</em> ומפרסמים גם manifest של HLS וגם של DASH שמצביעים עליהם. זה חוסך חצי מה-storage ומכפיל את ה-hit ratio ב-CDN לעומת עותקים נפרדים של TS ו-MP4.</li>
+<li><strong>HLS</strong> (של Apple, לפי RFC 8216): playlists של טקסט (<code>.m3u8</code>), עם segments ב-fMP4 (<code>.m4s</code>) או ב-MPEG-TS. הוא מובנה בכל מכשיר של Apple, ובדפדפנים אחרים הוא מתנגן בדרך כלל דרך hls.js.</li>
+<li><strong>MPEG-DASH</strong> (התקן ISO/IEC 23009-1): manifest ב-XML (<code>.mpd</code>) עם segments של fMP4. משתמשים בו YouTube, Netflix ורוב הטלוויזיות החכמות. בדפדפנים הוא מתנגן דרך dash.js או Shaka Player.</li>
+<li><strong>CMAF</strong>: פורמט segment אחד של fMP4 ששניהם יכולים להשתמש בו. מקודדים ושומרים את ה-segments <em>פעם אחת</em>, ומפרסמים manifest של HLS ו-manifest של DASH שמצביעים עליהם. לעומת עותקים נפרדים של TS ושל MP4, זה חוסך חצי מה-storage ומכפיל את ה-hit ratio ב-CDN.</li>
 </ul>
-<p><strong>Multivariant playlist</strong> (ה-master) מפרט את ה-renditions:</p>
+<p>ב-HLS הנגן מתחיל מה-<strong>multivariant playlist</strong>, שנקרא גם master. יש בו רשומה אחת לכל איכות. הסתכל על <code>BANDWIDTH</code> ועל השורה שאחריו:</p>
 <pre>#EXTM3U
 #EXT-X-VERSION:7
 #EXT-X-INDEPENDENT-SEGMENTS
@@ -558,7 +606,7 @@ seg_599.m4s
 720p/index.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=1300000,AVERAGE-BANDWIDTH=1100000,RESOLUTION=854x480,FRAME-RATE=30.000,CODECS="avc1.64001e,mp4a.40.2",AUDIO="aud"
 480p/index.m3u8</pre>
-<p>כל <strong>media playlist</strong> מפרט את ה-segments של rendition אחד:</p>
+<p>כל רשומה אומרת כמה רוחב פס rendition צריך, מה הרזולוציה וה-codecs שלו, ואיפה ה-playlist שלו עצמו. הקובץ השני הזה, ה-<strong>media playlist</strong>, מפרט את ה-segments של rendition אחד:</p>
 <pre>#EXTM3U
 #EXT-X-VERSION:7
 #EXT-X-TARGETDURATION:6
@@ -573,13 +621,14 @@ seg_001.m4s
 #EXTINF:3.240,
 seg_599.m4s
 #EXT-X-ENDLIST</pre>
-<p>התגית <code>#EXT-X-ENDLIST</code> אומרת "זה שלם, לא יתווסף כלום" - זה מה שהופך את זה ל-VOD. <code>EXT-X-MAP</code> מצביע על ה-init segment של fMP4 (הגדרות ה-codec), שהנגן מביא פעם אחת.</p>`
+<p>יש כאן 600 segments של בערך 6 שניות, שעה אחת בסך הכול. <code>EXT-X-MAP</code> מצביע על ה-init segment עם הגדרות ה-codec, שהנגן מביא פעם אחת. השורה האחרונה, <code>#EXT-X-ENDLIST</code>, אומרת שהרשימה שלמה ולא יתווסף אליה כלום. זה מה שהופך אותה לווידאו לפי דרישה (VOD) ולא ל-live.</p>
+<p>הנגן יודע עכשיו על שלוש איכויות. מי מחליט איזו מהן להוריד?</p>`
       }
     },
     {
-      h: { en: "ABR: the ladder and how the player climbs it", he: "ABR: הסולם ואיך הנגן מטפס עליו" },
+      h: { en: "The ladder, and how the player climbs it", he: "הסולם, ואיך הנגן מטפס עליו" },
       body: {
-        en: `<p><strong>Adaptive bitrate (ABR)</strong> means the player, not the server, picks a rendition for every segment. A typical H.264 ladder:</p>
+        en: `<p>The player does, again for every segment. This is <strong>adaptive bitrate</strong> (ABR), and the server isn't involved at all. The set of qualities it can choose from is called a ladder. Here is a typical one for H.264:</p>
 <table>
 <tr><th>Rendition</th><th>Video bitrate</th><th>Who gets it</th></tr>
 <tr><td>1080p30</td><td>4.5-6 Mbps</td><td>Fiber, good Wi-Fi, TV</td></tr>
@@ -588,15 +637,13 @@ seg_599.m4s
 <tr><td>360p</td><td>0.6-0.8 Mbps</td><td>Startup and bad networks</td></tr>
 <tr><td>240p / audio-only</td><td>0.3 Mbps / 64-128 kbps</td><td>Last resort; never stall</td></tr>
 </table>
-<p>How the player decides:</p>
-<ul>
-<li><strong>Throughput-based</strong>: measure how fast recent segments downloaded (bytes / time, smoothed with an EWMA), pick the highest rendition whose BANDWIDTH is below ~70-80% of it.</li>
-<li><strong>Buffer-based</strong> (BOLA in dash.js): with a full buffer (say 30 s ahead) be greedy; as the buffer drains toward a few seconds, step down fast. Production players combine both.</li>
-<li><strong>Startup</strong>: begin low (or at a remembered estimate) so the first frame shows in under 1-2 s, then climb.</li>
-</ul>
-<p>The quality-of-experience metrics everyone tracks: <strong>startup time</strong>, <strong>rebuffering ratio</strong> (stall time / watch time; target well under 1%), <strong>average bitrate</strong>, and <strong>exits before video start</strong>.</p>
-<blockquote>💡 Real world: switching down costs nothing visible but a slightly softer picture; a stall makes people leave. Every ABR algorithm is tuned to prefer a lower quality over a spinner.</blockquote>`,
-        he: `<p><strong>Adaptive bitrate (ABR)</strong> אומר שהנגן, לא השרת, בוחר rendition לכל segment. סולם H.264 טיפוסי:</p>
+<p>The lowest rows are the ones people forget. They exist so that the video never has to stop.</p>
+<p>How does the player choose? One way is by <strong>throughput</strong>. It measures how fast the last segments arrived, smooths the number (with a weighted average, EWMA), and takes the highest rendition whose BANDWIDTH is below ~70-80% of it. The other way is by <strong>buffer</strong>, as in BOLA from dash.js. With 30 seconds of video ready it can be greedy, and when only a few seconds are left it steps down fast. Production players combine the two.</p>
+<p>The <strong>start</strong> is special, because there's nothing to measure yet. The player begins low, or with an estimate it remembers from last time, so that the first picture appears in less than 1-2 s. Then it climbs.</p>
+<p>To know whether viewers are happy, four numbers are usually tracked: <strong>startup time</strong>, <strong>rebuffering ratio</strong> (stalled time divided by watch time, with a target well under 1%), <strong>average bitrate</strong>, and <strong>exits before video start</strong>.</p>
+<blockquote>💡 Real world: a lower quality costs the viewer a slightly softer picture, and a stall makes people leave. Every ABR algorithm is tuned to prefer the softer picture.</blockquote>
+<p>All of this logic has to run somewhere. In which browsers do you get it for free?</p>`,
+        he: `<p>הנגן, ומחדש לכל segment. זה <strong>adaptive bitrate</strong> (בקיצור ABR), והשרת לא מעורב בזה בכלל. קבוצת האיכויות שהוא יכול לבחור ממנה נקראת סולם. הנה אחד טיפוסי ל-H.264:</p>
 <table>
 <tr><th>Rendition</th><th>Bitrate של וידאו</th><th>מי מקבל אותו</th></tr>
 <tr><td>1080p30</td><td>4.5-6 Mbps</td><td>סיבים, Wi-Fi טוב, טלוויזיה</td></tr>
@@ -605,78 +652,82 @@ seg_599.m4s
 <tr><td>360p</td><td>0.6-0.8 Mbps</td><td>התחלת ניגון ורשתות גרועות</td></tr>
 <tr><td>240p או אודיו בלבד</td><td>0.3 Mbps או 64-128 kbps</td><td>מוצא אחרון; רק לא לעצור</td></tr>
 </table>
-<p>איך הנגן מחליט:</p>
-<ul>
-<li><strong>לפי throughput</strong>: מודד כמה מהר ה-segments האחרונים ירדו (bytes חלקי זמן, מוחלק עם EWMA), ובוחר את ה-rendition הכי גבוה שה-BANDWIDTH שלו מתחת ל-70-80% מזה.</li>
-<li><strong>לפי buffer</strong> (BOLA ב-dash.js): כשה-buffer מלא (נגיד 30 שניות קדימה) אפשר להיות חמדן; כשהוא מתרוקן לכמה שניות, יורדים מהר. נגנים בפרודקשן משלבים את שתי השיטות.</li>
-<li><strong>התחלה</strong>: מתחילים נמוך (או מהערכה ששמורה מהפעם הקודמת) כדי שהפריים הראשון יופיע תוך פחות מ-1-2 שניות, ואז מטפסים.</li>
-</ul>
-<p>מטריקות ה-QoE שכולם עוקבים אחריהן: <strong>startup time</strong>, <strong>rebuffering ratio</strong> (זמן תקיעה חלקי זמן צפייה; היעד הרבה מתחת ל-1%), <strong>bitrate ממוצע</strong>, ו-<strong>exits before video start</strong>.</p>
-<blockquote>💡 מהשטח: ירידה באיכות לא עולה כלום חוץ מתמונה קצת פחות חדה; תקיעה גורמת לאנשים לעזוב. כל אלגוריתם ABR מכוון להעדיף איכות נמוכה יותר על פני ספינר.</blockquote>`
+<p>את השורות התחתונות שוכחים. הן קיימות כדי שהווידאו אף פעם לא יצטרך לעצור.</p>
+<p>איך הנגן בוחר? דרך אחת היא לפי <strong>throughput</strong>. הוא מודד כמה מהר הגיעו ה-segments האחרונים, מחליק את המספר (עם ממוצע משוקלל, EWMA), ולוקח את ה-rendition הגבוה ביותר שה-BANDWIDTH שלו מתחת ל-70 עד 80 אחוז ממנו. הדרך השנייה היא לפי ה-<strong>buffer</strong>, כמו ב-BOLA של dash.js. כשיש 30 שניות של וידאו מוכנות אפשר להיות חמדן, וכשנשארות רק כמה שניות יורדים מהר. נגנים בפרודקשן משלבים את השתיים.</p>
+<p><strong>ההתחלה</strong> מיוחדת, כי עוד אין מה למדוד. הנגן מתחיל נמוך, או מהערכה שהוא זוכר מהפעם הקודמת, כדי שהתמונה הראשונה תופיע תוך פחות משנייה או שתיים. אחר כך הוא מטפס.</p>
+<p>כדי לדעת אם הצופים מרוצים, עוקבים בדרך כלל אחרי ארבעה מספרים: <strong>startup time</strong>, <strong>rebuffering ratio</strong> (זמן תקיעה חלקי זמן צפייה, עם יעד הרבה מתחת ל-1%), <strong>bitrate ממוצע</strong>, ו-<strong>exits before video start</strong>.</p>
+<blockquote>💡 מהשטח: איכות נמוכה יותר עולה לצופה בתמונה קצת פחות חדה, ותקיעה גורמת לאנשים לעזוב. כל אלגוריתם ABR מכוון להעדיף את התמונה הפחות חדה.</blockquote>
+<p>כל ההיגיון הזה צריך לרוץ איפשהו. באילו דפדפנים מקבלים אותו בחינם?</p>`
       }
     },
     {
-      h: { en: "Players: Safari native, hls.js and MSE", he: "נגנים: Safari מובנה, hls.js ו-MSE" },
+      h: { en: "Players: native HLS, hls.js and MSE", he: "נגנים: HLS מובנה, hls.js ו-MSE" },
       body: {
-        en: `<p>Safari (and iOS) play HLS natively: set <code>video.src</code> to the <code>.m3u8</code>. Chrome, Firefox and Edge don't; a JavaScript player downloads the playlists and segments itself and feeds the bytes to the <code>&lt;video&gt;</code> element through <strong>Media Source Extensions (MSE)</strong>.</p>
+        en: `<p>In Safari and on iOS, HLS is part of the browser: put the <code>.m3u8</code> in <code>video.src</code> and it plays. Firefox and Edge don't have that. Recent Chrome versions do, but they may fail on some streams, and hls.js recommends not relying on it.</p>
+<p>So in most browsers a JavaScript player does the work. It downloads the playlists and the segments by itself, and feeds the bytes to the <code>&lt;video&gt;</code> element through an API called <strong>Media Source Extensions</strong> (MSE). In this sample, notice the order: hls.js is checked first, and native playback is the fallback:</p>
 <pre>&lt;video id="v" controls playsinline&gt;&lt;/video&gt;
 &lt;script src="https://cdn.jsdelivr.net/npm/hls.js@1"&gt;&lt;/script&gt;
 &lt;script&gt;
   const video = document.getElementById('v');
   const src = 'https://cdn.example.com/v/42/master.m3u8';
-  if (video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = src;                       // Safari / iOS: native HLS
-  } else if (Hls.isSupported()) {
+  if (Hls.isSupported()) {                 // most browsers: hls.js over MSE
     const hls = new Hls({ maxBufferLength: 30 });
     hls.loadSource(src);
     hls.attachMedia(video);
     hls.on(Hls.Events.LEVEL_SWITCHED, (e, d) =&gt; console.log('rendition', d.level));
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src;                       // older iOS and others without MSE: native HLS
   }
 &lt;/script&gt;</pre>
-<p>With a JS player you own the knobs: buffer length, ABR rules, retry policy for failed segments, and the events you'll use for analytics (see <strong>media-playback-tracking</strong>). For DASH the equivalents are dash.js and Google's Shaka Player (which plays both).</p>
-<p><strong>Seeking in VOD</strong> is just arithmetic: to jump to 10:00 with 6 s segments, fetch segment <code>floor(600 / 6) = 100</code>, decode from its first keyframe, done. That's why each viewer's position is entirely client-side: the server neither knows nor cares where you are - it just serves files.</p>
-<p><strong>Byte-range alternative</strong>: instead of thousands of segment files, keep one fMP4 per rendition and use <code>#EXT-X-BYTERANGE:1048576@0</code> entries. Fewer objects in storage, but your CDN must cache ranges well (CloudFront and most major CDNs do).</p>`,
-        he: `<p>Safari (וגם iOS) מנגנים HLS באופן מובנה: מציבים ב-<code>video.src</code> את ה-<code>.m3u8</code>. Chrome, Firefox ו-Edge לא; נגן JavaScript מוריד בעצמו את ה-playlists וה-segments ומזין את ה-bytes לאלמנט <code>&lt;video&gt;</code> דרך <strong>Media Source Extensions (MSE)</strong>.</p>
+<p>Open the console while it plays, and you'll see a line every time the quality changes. With a JavaScript player you control the length of the buffer, the ABR rules and the retries of failed segments, and you get events for analytics (see <a href="#/lesson/media-playback-tracking">tracking playback</a>). For DASH, the same role is played by dash.js, or by Google's Shaka Player, which plays both formats.</p>
+<p>Now the viewer who jumped to minute 40. <strong>Seeking</strong> is just arithmetic. To get to 10:00 with 6 s segments, the player fetches segment <code>floor(600 / 6) = 100</code> and decodes from its first keyframe. The server doesn't know where each viewer is, and doesn't need to. It only serves files.</p>
+<p>If thousands of small files bother you, there's a <strong>byte-range</strong> version: keep one fMP4 per rendition, and let the playlist point into it with entries such as <code>#EXT-X-BYTERANGE:1048576@0</code>. You store fewer objects, but the CDN must cache ranges well (CloudFront and most large CDNs do).</p>
+<p>The player is ready. What remains is to make sure that a million of them don't reach your bucket.</p>`,
+        he: `<p>ב-Safari וב-iOS, ה-HLS הוא חלק מהדפדפן: שמים את ה-<code>.m3u8</code> ב-<code>video.src</code> והוא מתנגן. ב-Firefox וב-Edge אין את זה. בגרסאות האחרונות של Chrome יש, אבל הוא עלול להיכשל ב-streams מסוימים, וב-hls.js ממליצים לא להסתמך עליו.</p>
+<p>לכן ברוב הדפדפנים נגן JavaScript עושה את העבודה. הוא מוריד בעצמו את ה-playlists ואת ה-segments, ומזין את ה-bytes לאלמנט <code>&lt;video&gt;</code> דרך API שנקרא <strong>Media Source Extensions</strong> (בקיצור MSE). שים לב בדוגמה לסדר: קודם בודקים את hls.js, והניגון המובנה הוא ה-fallback:</p>
 <pre>&lt;video id="v" controls playsinline&gt;&lt;/video&gt;
 &lt;script src="https://cdn.jsdelivr.net/npm/hls.js@1"&gt;&lt;/script&gt;
 &lt;script&gt;
   const video = document.getElementById('v');
   const src = 'https://cdn.example.com/v/42/master.m3u8';
-  if (video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = src;                       // Safari / iOS: native HLS
-  } else if (Hls.isSupported()) {
+  if (Hls.isSupported()) {                 // most browsers: hls.js over MSE
     const hls = new Hls({ maxBufferLength: 30 });
     hls.loadSource(src);
     hls.attachMedia(video);
     hls.on(Hls.Events.LEVEL_SWITCHED, (e, d) =&gt; console.log('rendition', d.level));
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src;                       // older iOS and others without MSE: native HLS
   }
 &lt;/script&gt;</pre>
-<p>עם נגן JS אתה שולט בכפתורים: אורך ה-buffer, חוקי ה-ABR, מדיניות retry ל-segments שנכשלו, וה-events שתשתמש בהם ל-analytics (ראה <strong>media-playback-tracking</strong>). ב-DASH המקבילים הם dash.js ו-Shaka Player של Google (שמנגן את שניהם).</p>
-<p><strong>קפיצה ב-VOD</strong> היא סתם חשבון: כדי לקפוץ ל-10:00 עם segments של 6 שניות, מביאים את segment מספר <code>floor(600 / 6) = 100</code>, מפענחים מה-keyframe הראשון שלו, וזהו. לכן המיקום של כל צופה נמצא כולו בצד הלקוח: השרת לא יודע ולא אכפת לו איפה אתה - הוא רק מגיש קבצים.</p>
-<p><strong>חלופה עם byte-range</strong>: במקום אלפי קבצי segment, שומרים fMP4 אחד לכל rendition ומשתמשים ברשומות של <code>#EXT-X-BYTERANGE:1048576@0</code>. פחות אובייקטים ב-storage, אבל ה-CDN שלך חייב לעשות cache ל-ranges בצורה טובה (CloudFront ורוב ה-CDNs הגדולים עושים את זה).</p>`
+<p>פתח את ה-console בזמן הניגון, ותראה שורה בכל פעם שהאיכות מתחלפת. עם נגן JavaScript אתה שולט באורך ה-buffer, בחוקי ה-ABR וב-retries של segments שנכשלו, ומקבל events בשביל analytics (ראה <a href="#/lesson/media-playback-tracking">מעקב אחרי צפייה</a>). ב-DASH ממלאים את אותו תפקיד dash.js, או Shaka Player של Google, שמנגן את שני הפורמטים.</p>
+<p>ועכשיו הצופה שקפץ לדקה 40. <strong>קפיצה</strong> היא סתם חשבון. כדי להגיע ל-10:00 עם segments של 6 שניות, הנגן מביא את segment מספר <code>floor(600 / 6) = 100</code> ומפענח מה-keyframe הראשון שלו. השרת לא יודע איפה כל צופה נמצא, וגם לא צריך לדעת. הוא רק מגיש קבצים.</p>
+<p>אם אלפי קבצים קטנים מפריעים לך, יש גרסה עם <strong>byte-range</strong>: שומרים fMP4 אחד לכל rendition, וה-playlist מצביע לתוכו עם רשומות כמו <code>#EXT-X-BYTERANGE:1048576@0</code>. שומרים פחות אובייקטים, אבל ה-CDN חייב לעשות cache ל-ranges כמו שצריך (CloudFront ורוב ה-CDNs הגדולים עושים את זה).</p>
+<p>הנגן מוכן. נשאר לדאוג שמיליון כאלה לא יגיעו ל-bucket שלך.</p>`
       }
     },
     {
-      h: { en: "CDN caching for video, and DRM in one paragraph", he: "Caching ב-CDN לווידאו, ו-DRM בפסקה אחת" },
+      h: { en: "Let the CDN do the work, and a word about DRM", he: "לתת ל-CDN לעבוד, ומילה על DRM" },
       body: {
-        en: `<p>Video is the best-case workload for a CDN: big, immutable, popular files. 10,000 concurrent viewers at 5 Mbps is <strong>50 Gbps</strong> - no origin should see that. Rules that get you to a 95-99% hit ratio:</p>
+        en: `<p>10,000 viewers at 5 Mbps are <strong>50 Gbps</strong>. No origin should see that, and with video it doesn't have to, because segments are big, popular and never change. That's the best case for a cache. Four rules get you to a hit ratio of 95-99%:</p>
 <ul>
-<li><strong>Segments and init files</strong>: <code>Cache-Control: public, max-age=31536000, immutable</code>. A segment URL never changes content; if you re-encode, publish new URLs (version in the path).</li>
-<li><strong>VOD playlists</strong>: also long-lived once published (they end with ENDLIST). Live playlists are the opposite - see <strong>media-live-sync</strong>.</li>
-<li><strong>Cache key</strong>: path only. Per-user tokens in the query string (<code>?token=abc</code>) split the cache into one copy per viewer; validate tokens at the edge and strip them from the key, or use signed cookies (CloudFront signed cookies, Akamai/Fastly token auth).</li>
-<li><strong>Origin shield</strong>: one mid-tier cache in front of the bucket, so a new episode release doesn't send 300 POPs to the origin at the same second (<strong>cdn-production</strong>, <strong>net-http-caching</strong>).</li>
+<li><strong>Cache segments and init files for a year</strong>: <code>Cache-Control: public, max-age=31536000, immutable</code>. The content behind a segment URL never changes. If you encode again, publish new URLs, with a version in the path.</li>
+<li><strong>Cache VOD playlists for long too.</strong> They end with ENDLIST, so they're final. Live playlists are the opposite, as you'll see in <a href="#/lesson/media-live-sync">live streaming in sync</a>.</li>
+<li><strong>Use only the path as the cache key.</strong> A personal token in the query string (<code>?token=abc</code>) creates one copy per viewer. Validate the token at the edge and remove it from the key, or use signed cookies (CloudFront) or token auth (Akamai, Fastly).</li>
+<li><strong>Put an origin shield in the middle</strong>, one more cache in front of the bucket. Without it, a new episode makes 300 edge locations ask the origin in the same second. More in <a href="#/lesson/cdn-production">CDN in production</a> and <a href="#/lesson/net-http-caching">HTTP caching</a>.</li>
 </ul>
-<p><strong>DRM</strong>: segments are encrypted (CENC, usually <code>cbcs</code> mode, so one encrypted CMAF file works everywhere) and the player asks a license server for keys through the browser's <strong>EME</strong> API. Three systems cover the market: <strong>Widevine</strong> (Chrome, Android, many TVs), <strong>FairPlay</strong> (Apple), <strong>PlayReady</strong> (Windows/Edge, Xbox, TVs). Plain HLS AES-128 encryption is <em>not</em> DRM: the key is fetched from a URL any client can call, so it only stops casual hotlinking.</p>
-<blockquote>⚠️ Production tip: when the CDN hit ratio on segments drops below ~90%, check the cache key first. A new analytics query parameter added by the player team is the usual culprit.</blockquote>`,
-        he: `<p>וידאו הוא ה-workload האידיאלי ל-CDN: קבצים גדולים, שלא משתנים ופופולריים. 10,000 צופים בו-זמנית ב-5 Mbps זה <strong>50 Gbps</strong> - שום origin לא צריך לראות את זה. החוקים שמביאים ל-hit ratio של 95-99%:</p>
+<blockquote>⚠️ Production tip: when the hit ratio on segments drops below ~90%, check the cache key first. The usual cause is a new analytics parameter that the player team added to the URL.</blockquote>
+<p>What if the content must not be copied? With <strong>DRM</strong> the segments are encrypted (the CENC standard, usually in <code>cbcs</code> mode, so that one encrypted CMAF file works everywhere). The player gets the keys from a license server, through a browser API called <strong>EME</strong>. Three systems cover the market: <strong>Widevine</strong> (Chrome, Android, many TVs), <strong>FairPlay</strong> (Apple) and <strong>PlayReady</strong> (Windows and Edge, Xbox, TVs). The simple AES-128 encryption of HLS is <em>not</em> DRM. Its key is at a URL that any client can call, so it only stops casual copying of links.</p>
+<p>Back to the MP4 from the beginning. Cut into segments with a ladder, it no longer stops on the train, because the player steps down. Minute 40 is one small request, and the CDN returns almost all the bytes. What to remember: VOD is files, a list and a smart player, and each viewer has their own position. The next question is what happens when all the viewers must be at the same moment, and that is <a href="#/lesson/media-live-sync">live streaming</a>.</p>`,
+        he: `<p>10,000 צופים ב-5 Mbps הם <strong>50 Gbps</strong>. שום origin לא צריך לראות את זה, ובווידאו גם אין צורך, כי segments הם גדולים, פופולריים ואף פעם לא משתנים. זה המקרה הטוב ביותר ל-cache. ארבעה כללים מביאים ל-hit ratio של 95 עד 99 אחוז:</p>
 <ul>
-<li><strong>Segments וקבצי init</strong>: <code>Cache-Control: public, max-age=31536000, immutable</code>. ה-URL של segment אף פעם לא משנה תוכן; אם מקודדים מחדש, מפרסמים URLs חדשים (גרסה ב-path).</li>
-<li><strong>Playlists של VOD</strong>: גם הם נשמרים הרבה זמן אחרי שפורסמו (הם נגמרים ב-ENDLIST). Playlists של live הם בדיוק ההפך - ראה <strong>media-live-sync</strong>.</li>
-<li><strong>Cache key</strong>: רק ה-path. Tokens אישיים ב-query string (<code>?token=abc</code>) מפצלים את ה-cache לעותק לכל צופה; מאמתים tokens ב-edge ומוציאים אותם מה-key, או משתמשים ב-signed cookies (signed cookies של CloudFront, token auth של Akamai או Fastly).</li>
-<li><strong>Origin shield</strong>: שכבת cache אחת באמצע לפני ה-bucket, כך שיציאה של פרק חדש לא שולחת 300 POPs ל-origin באותה שנייה (<strong>cdn-production</strong>, <strong>net-http-caching</strong>).</li>
+<li><strong>שומרים segments וקובצי init ב-cache לשנה</strong>: <code>Cache-Control: public, max-age=31536000, immutable</code>. התוכן שמאחורי URL של segment אף פעם לא משתנה. אם מקודדים מחדש, מפרסמים URLs חדשים, עם גרסה ב-path.</li>
+<li><strong>גם playlists של VOD נשמרים להרבה זמן.</strong> הם נגמרים ב-ENDLIST, כלומר הם סופיים. ב-live זה הפוך, כמו שתראה בשיעור על <a href="#/lesson/media-live-sync">שידור חי מסונכרן</a>.</li>
+<li><strong>ה-cache key הוא רק ה-path.</strong> token אישי ב-query string (<code>?token=abc</code>) יוצר עותק לכל צופה. מאמתים את ה-token ב-edge ומוציאים אותו מה-key, או משתמשים ב-signed cookies (ב-CloudFront) או ב-token auth (ב-Akamai וב-Fastly).</li>
+<li><strong>שמים origin shield באמצע</strong>, עוד שכבת cache לפני ה-bucket. בלעדיה, פרק חדש גורם ל-300 נקודות edge לפנות ל-origin באותה שנייה. עוד על זה בשיעורים <a href="#/lesson/cdn-production">CDN בפרודקשן</a> ו-<a href="#/lesson/net-http-caching">HTTP caching</a>.</li>
 </ul>
-<p><strong>DRM</strong>: ה-segments מוצפנים (CENC, בדרך כלל במצב <code>cbcs</code>, כך שקובץ CMAF מוצפן אחד עובד בכל מקום), והנגן מבקש מפתחות מ-license server דרך ה-API של הדפדפן, <strong>EME</strong>. שלוש מערכות מכסות את השוק: <strong>Widevine</strong> (Chrome, Android, הרבה טלוויזיות), <strong>FairPlay</strong> (Apple), ו-<strong>PlayReady</strong> (Windows ו-Edge, Xbox, טלוויזיות). הצפנת AES-128 רגילה של HLS היא <em>לא</em> DRM: המפתח מגיע מ-URL שכל לקוח יכול לקרוא לו, אז היא עוצרת רק hotlinking פשוט.</p>
-<blockquote>⚠️ טיפ לפרודקשן: כשה-hit ratio של ה-CDN על segments יורד מתחת ל-90% בערך, תבדוק קודם את ה-cache key. פרמטר query חדש של analytics שצוות הנגן הוסיף הוא האשם הרגיל.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: כשה-hit ratio על segments יורד מתחת ל-90% בערך, בדוק קודם את ה-cache key. הסיבה הרגילה היא פרמטר חדש של analytics שצוות הנגן הוסיף ל-URL.</blockquote>
+<p>ומה אם אסור שיעתיקו את התוכן? עם <strong>DRM</strong> ה-segments מוצפנים (לפי תקן CENC, בדרך כלל במצב <code>cbcs</code>, כך שקובץ CMAF מוצפן אחד עובד בכל מקום). הנגן מקבל את המפתחות מ-license server, דרך API של הדפדפן שנקרא <strong>EME</strong>. שלוש מערכות מכסות את השוק: <strong>Widevine</strong> (ל-Chrome, Android והרבה טלוויזיות), <strong>FairPlay</strong> (ל-Apple) ו-<strong>PlayReady</strong> (ל-Windows ול-Edge, ל-Xbox ולטלוויזיות). הצפנת AES-128 הפשוטה של HLS היא <em>לא</em> DRM. המפתח שלה נמצא ב-URL שכל לקוח יכול לקרוא לו, ולכן היא עוצרת רק העתקה פשוטה של קישורים.</p>
+<p>בחזרה ל-MP4 מההתחלה. כשהוא חתוך ל-segments עם סולם, הוא כבר לא נעצר ברכבת, כי הנגן יורד באיכות. דקה 40 היא בקשה קטנה אחת, וה-CDN מחזיר כמעט את כל ה-bytes. מה לזכור: VOD הוא קבצים, רשימה ונגן חכם, ולכל צופה יש מיקום משלו. השאלה הבאה היא מה קורה כשכל הצופים צריכים להיות באותו רגע, וזה כבר <a href="#/lesson/media-live-sync">שידור חי</a>.</p>`
       }
     }
   ],
@@ -689,7 +740,7 @@ viewer A: at 00:03 -> seg_000   viewer B: at 41:20 -> seg_413   (each has own po
   handsOn: [
     { cmd: "curl -s https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", what: { en: "Read a real public multivariant playlist: renditions, BANDWIDTH, RESOLUTION, CODECS.", he: "לקרוא multivariant playlist ציבורי אמיתי: renditions, BANDWIDTH, RESOLUTION, CODECS." } },
     { cmd: "curl -sI https://test-streams.mux.dev/x36xhzz/url_0/url_462/193039199_mp4_h264_aac_hd_7.ts | grep -iE 'cache-control|age|x-cache|content-length'", what: { en: "Inspect how a segment is cached: Cache-Control, Age and CDN hit headers.", he: "לבדוק איך segment נשמר ב-cache: Cache-Control, Age ו-headers של hit ב-CDN." } },
-    { cmd: "ffmpeg -i in.mp4 -map 0:v -map 0:v -map 0:a -c:v libx264 -g 60 -sc_threshold 0 -s:v:0 1280x720 -b:v:0 3000k -s:v:1 854x480 -b:v:1 1200k -c:a aac -f hls -hls_time 6 -hls_playlist_type vod -master_pl_name master.m3u8 -var_stream_map 'v:0,a:0 v:1,a:0' out_%v.m3u8", what: { en: "Build a 2-rung ABR ladder with a master playlist locally, then open it with hls.js.", he: "לבנות מקומית סולם ABR של שני שלבים עם master playlist, ואז לפתוח אותו עם hls.js." } }
+    { cmd: "ffmpeg -i in.mp4 -map 0:v -map 0:a -map 0:v -map 0:a -c:v libx264 -g 60 -sc_threshold 0 -s:v:0 1280x720 -b:v:0 3000k -s:v:1 854x480 -b:v:1 1200k -c:a aac -f hls -hls_time 6 -hls_playlist_type vod -master_pl_name master.m3u8 -var_stream_map 'v:0,a:0 v:1,a:1' out_%v.m3u8", what: { en: "Build a 2-rung ABR ladder with a master playlist locally, then open it with hls.js.", he: "לבנות מקומית סולם ABR של שני שלבים עם master playlist, ואז לפתוח אותו עם hls.js." } }
   ],
   mnemonic: {
     en: "VOD = files + a list + a smart player. Segments forever-cached, playlist ends with ENDLIST, each viewer holds their own bookmark.",
@@ -761,15 +812,21 @@ INFRA.lessons.push({
     en: "In live streaming there is one timeline, produced once, and a moving 'live edge'. Someone who tunes in at 10:01 hears exactly what someone who tuned in at 10:00 hears at that moment, because new joiners start at the live edge, not at the beginning, and every player aims for the same distance behind it. VOD is the opposite: each viewer has their own position. Latency is a choice: classic HLS 20-30 s, LL-HLS 2-5 s, WebRTC under 0.5 s.",
     he: "ב-live streaming יש ציר זמן אחד, שמיוצר פעם אחת, ו-live edge שזז קדימה. מי שמתחבר ב-10:01 שומע בדיוק מה שמי שהתחבר ב-10:00 שומע באותו רגע, כי מי שמצטרף מתחיל ב-live edge ולא מההתחלה, וכל נגן מכוון לאותו מרחק מאחוריו. ב-VOD זה הפוך: לכל צופה יש מיקום משלו. ה-latency הוא בחירה: HLS קלאסי 20-30 שניות, LL-HLS בין 2 ל-5 שניות, WebRTC פחות מחצי שנייה."
   },
+  intro: {
+    en: `<p>Dana opens the stream of a radio station at 10:00. A minute later she tells her friend Yossi about it, and he opens the same page at 10:01. Should he hear the beginning of the show, or the song she's hearing now?</p>
+<p>With a recorded podcast the answer is the beginning. With live radio he has to hear the same second she does. But both of them receive audio over HTTP, often from the same CDN, and often as the same kind of files you saw in video on demand. So where does the difference come from?</p>
+<p>In this lesson we'll follow Dana and Yossi through internet radio and live HLS. You'll see how viewers who joined at different times stay together, what adds up to a delay of 25 seconds, and which technology to choose when 25 seconds is too much.</p>`,
+    he: `<p>דנה פותחת את ה-stream של תחנת רדיו ב-10:00. דקה אחר כך היא מספרת על זה לחבר שלה יוסי, והוא פותח את אותו דף ב-10:01. מה הוא אמור לשמוע: את תחילת התוכנית, או את השיר שהיא שומעת עכשיו?</p>`
+  },
   analogy: {
     en: "A radio station is a conveyor belt that never stops. You can't ask it to start from the beginning: when you walk up at 10:01, you grab whatever is passing in front of you right now - the same box the person who's been standing there since 10:00 is grabbing. VOD is a shelf of boxes: everyone picks up box 1 and moves at their own pace. Live streaming systems are machines that build that conveyor belt out of HTTP files.",
     he: "תחנת רדיו היא מסוע שאף פעם לא עוצר. אי אפשר לבקש ממנו להתחיל מההתחלה: כשאתה מגיע ב-10:01, אתה לוקח מה שעובר מולך עכשיו - אותה קופסה שמי שעומד שם מ-10:00 לוקח. VOD זה מדף של קופסאות: כל אחד מרים את קופסה 1 וממשיך בקצב שלו. מערכות live streaming הן מכונות שבונות את המסוע הזה מקבצי HTTP."
   },
   sections: [
     {
-      h: { en: "Live vs VOD: one shared timeline vs one position per viewer", he: "Live מול VOD: ציר זמן משותף אחד מול מיקום לכל צופה" },
+      h: { en: "One shared timeline, or one position per viewer", he: "ציר זמן אחד משותף, או מיקום לכל צופה" },
       body: {
-        en: `<p>The radio example makes the difference concrete. Dana opens the station's stream at <strong>10:00:00</strong>. Yossi opens it at <strong>10:01:00</strong>. At 10:01:05 both hear the same second of the same song (give or take a second or two of buffer). Yossi does <em>not</em> hear what Dana heard at 10:00:00 - that moment is gone.</p>
+        en: `<p>Dana joined at <strong>10:00:00</strong> and Yossi at <strong>10:01:00</strong>. At 10:01:05 both hear the same second of the same song, give or take a second or two of buffer. Yossi does <em>not</em> hear what Dana heard at 10:00:00. That moment is gone. The table puts this next to video on demand; the row about where a new viewer starts is the important one:</p>
 <table>
 <tr><th></th><th>VOD (on demand)</th><th>Live</th></tr>
 <tr><td>Timeline</td><td>Fixed file, known length</td><td>Growing; produced in real time by one source</td></tr>
@@ -778,10 +835,11 @@ INFRA.lessons.push({
 <tr><td>Server state</td><td>None; files</td><td>A <strong>sliding window</strong> of the most recent media</td></tr>
 <tr><td>Pause</td><td>Resume where you left off</td><td>You fall behind the edge, then catch up or jump</td></tr>
 </table>
-<p>The core idea: the <strong>source</strong> (a studio encoder, a camera, an OBS instance) produces <strong>one</strong> stream. The server doesn't make a copy per listener; it keeps only the last N seconds (the window) and hands each newcomer the newest part. Every listener's playhead = <code>now - latency</code>. If all players use the same target latency, they're all at the same point.</p>
-<p>The <strong>live edge</strong> is the newest media the server has. Players never sit exactly on it: they keep a <strong>hold-back</strong> (a few seconds to a few segments) so a late segment doesn't immediately cause a stall. Latency = encode + packaging + delivery + that hold-back.</p>
-<blockquote>💡 Real world: "why do my neighbours cheer for the goal 20 seconds before me?" is this lesson. They watch broadcast TV (~5-8 s behind reality), you watch classic HLS (~25 s). Same timeline, different distance from the edge.</blockquote>`,
-        he: `<p>הדוגמה של הרדיו עושה את ההבדל מוחשי. דנה פותחת את ה-stream של התחנה ב-<strong>10:00:00</strong>. יוסי פותח אותו ב-<strong>10:01:00</strong>. ב-10:01:05 שניהם שומעים את אותה שנייה של אותו שיר (פלוס-מינוס שנייה-שתיים של buffer). יוסי <em>לא</em> שומע את מה שדנה שמעה ב-10:00:00 - הרגע הזה עבר.</p>
+<p>The reason is on the producing side. The <strong>source</strong> (a studio encoder, a camera, or a program like OBS) produces <strong>one</strong> stream. The server doesn't make a copy for each listener. It keeps only the last N seconds, called the window, and gives each newcomer the newest part. So the place where a listener is playing, the playhead, is <code>now - latency</code>. If all the players aim for the same latency, they're all at the same point.</p>
+<p>The newest media that the server has is the <strong>live edge</strong>. A player never sits exactly on it. It keeps a distance, the <strong>hold-back</strong>, from a few seconds to a few segments, so that one late segment doesn't stop the playback. The total latency is encoding, packaging, delivery and this hold-back.</p>
+<blockquote>💡 Real world: "why do my neighbours cheer for the goal 20 seconds before me?" They watch broadcast TV, about 5-8 s behind reality, and you watch classic HLS, about 25 s behind. It's the same timeline at a different distance from the edge.</blockquote>
+<p>How does a server give everybody the newest part? The simplest one that does it is a radio server.</p>`,
+        he: `<p>דנה הצטרפה ב-<strong>10:00:00</strong> ויוסי ב-<strong>10:01:00</strong>. ב-10:01:05 שניהם שומעים את אותה שנייה של אותו שיר, פחות או יותר שנייה או שתיים של buffer. יוסי <em>לא</em> שומע את מה שדנה שמעה ב-10:00:00. הרגע הזה עבר. הטבלה שמה את זה ליד וידאו לפי דרישה, והשורה החשובה היא זו שאומרת איפה צופה חדש מתחיל:</p>
 <table>
 <tr><th></th><th>VOD (לפי דרישה)</th><th>Live</th></tr>
 <tr><td>ציר זמן</td><td>קובץ קבוע באורך ידוע</td><td>גדל; מיוצר בזמן אמת ממקור אחד</td></tr>
@@ -790,20 +848,22 @@ INFRA.lessons.push({
 <tr><td>State בשרת</td><td>אין; קבצים</td><td><strong>חלון נע</strong> של המדיה האחרונה</td></tr>
 <tr><td>Pause</td><td>ממשיכים מאיפה שעצרת</td><td>נופלים אחורה מה-edge, ואז משלימים או קופצים</td></tr>
 </table>
-<p>הרעיון המרכזי: ה-<strong>מקור</strong> (encoder באולפן, מצלמה, OBS) מייצר stream <strong>אחד</strong>. השרת לא עושה עותק לכל מאזין; הוא שומר רק את N השניות האחרונות (החלון) ונותן לכל מי שמצטרף את החלק החדש ביותר. ה-playhead של כל מאזין הוא <code>now - latency</code>. אם כל הנגנים משתמשים באותו target latency, כולם באותה נקודה.</p>
-<p>ה-<strong>live edge</strong> הוא המדיה החדשה ביותר שיש לשרת. נגנים אף פעם לא יושבים בדיוק עליו: הם שומרים <strong>hold-back</strong> (כמה שניות עד כמה segments), כדי ש-segment שמאחר לא יגרום מיד לתקיעה. ה-latency מורכב מ-encoding, packaging, מסירה וה-hold-back הזה.</p>
-<blockquote>💡 מהשטח: "למה השכנים צועקים גול 20 שניות לפניי?" - זה השיעור הזה. הם רואים שידור טלוויזיה (5-8 שניות אחרי המציאות), ואתה רואה HLS קלאסי (בערך 25 שניות). אותו ציר זמן, מרחק שונה מה-edge.</blockquote>`
+<p>הסיבה נמצאת בצד שמייצר. ה<strong>מקור</strong> (encoder באולפן, מצלמה, או תוכנה כמו OBS) מייצר stream <strong>אחד</strong>. השרת לא עושה עותק לכל מאזין. הוא שומר רק את N השניות האחרונות, שנקראות החלון, ונותן לכל מי שמצטרף את החלק החדש ביותר. לכן המקום שבו מאזין מנגן, ה-playhead, הוא <code>now - latency</code>. אם כל הנגנים מכוונים לאותו latency, כולם נמצאים באותה נקודה.</p>
+<p>המדיה החדשה ביותר שיש לשרת היא ה-<strong>live edge</strong>. נגן אף פעם לא יושב בדיוק עליה. הוא שומר מרחק, שנקרא <strong>hold-back</strong>, מכמה שניות ועד כמה segments, כדי ש-segment אחד שמאחר לא יעצור את הניגון. ה-latency הכולל הוא encoding, packaging, מסירה וה-hold-back הזה.</p>
+<blockquote>💡 מהשטח: "למה השכנים צועקים גול 20 שניות לפניי?" הם רואים שידור טלוויזיה, בין 5 ל-8 שניות אחרי המציאות, ואתה רואה HLS קלאסי, בערך 25 שניות אחריה. זה אותו ציר זמן במרחק שונה מה-edge.</blockquote>
+<p>איך שרת נותן לכולם את החלק החדש ביותר? הפשוט ביותר שעושה את זה הוא שרת רדיו.</p>`
       }
     },
     {
       h: { en: "Internet radio: Icecast and the shared buffer", he: "רדיו באינטרנט: Icecast וה-buffer המשותף" },
       body: {
-        en: `<p>Internet radio is the simplest live system and shows the mechanics clearly. <strong>Icecast</strong> (and the older SHOUTcast) is an HTTP server with one special trick:</p>
+        en: `<p><strong>Icecast</strong>, like the older SHOUTcast, is an HTTP server with one special trick: a response that never ends. It works in three steps:</p>
 <ol>
-<li>A <strong>source client</strong> (Liquidsoap, BUTT, ffmpeg) connects to a <strong>mount point</strong> such as <code>/live</code> and pushes encoded audio (MP3, AAC or Opus in Ogg) continuously over HTTP.</li>
-<li>Icecast keeps a ring buffer of the most recent bytes (<code>queue-size</code>).</li>
-<li>A listener does <code>GET /live</code>. Icecast sends a small <strong>burst</strong> from the recent buffer (<code>burst-size</code>, so playback starts instantly) and then streams new bytes as they arrive, forever. The response never ends.</li>
+<li>A <strong>source client</strong> (Liquidsoap, BUTT, ffmpeg) connects to a <strong>mount point</strong>, for example <code>/live</code>, and pushes encoded audio (MP3, AAC, or Opus in Ogg) continuously over HTTP.</li>
+<li>Icecast keeps the most recent bytes in a ring buffer. Its size is <code>queue-size</code>.</li>
+<li>A listener sends <code>GET /live</code>. Icecast sends a small <strong>burst</strong> from the buffer (<code>burst-size</code>), so that playback starts at once, and then every new byte as it arrives.</li>
 </ol>
+<p>Here are these two sizes in the configuration, and after them a source that pushes a file as if it were live (<code>-re</code> reads it at the speed of playback):</p>
 <pre>&lt;limits&gt;
   &lt;clients&gt;5000&lt;/clients&gt;
   &lt;sources&gt;2&lt;/sources&gt;
@@ -813,15 +873,17 @@ INFRA.lessons.push({
 
 $ ffmpeg -re -i playlist.mp3 -c:a libmp3lame -b:a 128k -content_type audio/mpeg \\
     -f mp3 icecast://source:hackme@radio.local:8000/live</pre>
-<p>Why everyone hears the same thing: there is a <strong>single write position</strong> in the buffer, and every listener reads just behind it. Yossi at 10:01 gets the burst (the last ~4 s) and then the same bytes Dana is getting. Their offsets differ only by burst size and their own player buffer - a few seconds at most.</p>
-<p>The math: 128 kbps = 16 KB/s per listener. 5,000 listeners = 640 Mbps out of one box. Beyond that you add relays (Icecast supports master/relay) or put the stream behind a CDN that supports long-lived HTTP responses - or switch to HLS audio, which CDNs cache natively.</p>
-<blockquote>⚠️ Production tip: if a listener's connection is slower than the bitrate, it falls further and further behind until it drops off the end of <code>queue-size</code> and Icecast disconnects it. That's by design: a live stream can't wait for one slow listener.</blockquote>`,
-        he: `<p>רדיו באינטרנט הוא מערכת ה-live הכי פשוטה, ורואים בו את המכניקה בבירור. <strong>Icecast</strong> (וגם SHOUTcast הוותיק) הוא שרת HTTP עם טריק מיוחד אחד:</p>
+<p>Why does everyone hear the same thing? The buffer has a <strong>single write position</strong>, and every listener reads just behind it. Yossi gets the burst at 10:01, the last ~4 s, and then the same bytes that Dana gets. They differ only by the burst and by the buffer of each player, a few seconds at most.</p>
+<p>How far does one server go? 128 kbps is 16 KB/s per listener, so 5,000 listeners take 640 Mbps out of one machine. Beyond that you add relays (Icecast supports master and relay), or put the stream behind a CDN that supports long HTTP responses. Or you move to audio over HLS, which CDNs cache naturally.</p>
+<blockquote>⚠️ Production tip: a listener whose connection is slower than the bitrate falls further and further behind, until they drop off the end of <code>queue-size</code> and Icecast disconnects them. That's intentional. A live stream can't wait for one slow listener.</blockquote>
+<p>A response that never ends is hard to cache. How do you get the same behavior from ordinary files?</p>`,
+        he: `<p><strong>Icecast</strong>, כמו SHOUTcast הוותיק, הוא שרת HTTP עם טריק מיוחד אחד: תשובה שאף פעם לא נגמרת. זה עובד בשלושה שלבים:</p>
 <ol>
-<li><strong>Source client</strong> (Liquidsoap, BUTT, ffmpeg) מתחבר ל-<strong>mount point</strong>, למשל <code>/live</code>, ודוחף אודיו מקודד (MP3, AAC או Opus בתוך Ogg) ברציפות על HTTP.</li>
-<li>השרת מחזיק ring buffer של ה-bytes האחרונים (<code>queue-size</code>).</li>
-<li>מאזין עושה <code>GET /live</code>. השרת שולח <strong>burst</strong> קטן מה-buffer האחרון (<code>burst-size</code>, כדי שהניגון יתחיל מיד), ואז ממשיך להזרים bytes חדשים כשהם מגיעים, לנצח. התשובה אף פעם לא נגמרת.</li>
+<li><strong>Source client</strong> (Liquidsoap, BUTT, ffmpeg) מתחבר ל-<strong>mount point</strong>, למשל <code>/live</code>, ודוחף אודיו מקודד (MP3, AAC, או Opus בתוך Ogg) ברציפות על HTTP.</li>
+<li>השרת שומר את ה-bytes האחרונים ב-ring buffer. הגודל שלו הוא <code>queue-size</code>.</li>
+<li>מאזין שולח <code>GET /live</code>. השרת שולח <strong>burst</strong> קטן מה-buffer (<code>burst-size</code>), כדי שהניגון יתחיל מיד, ואז כל byte חדש כשהוא מגיע.</li>
 </ol>
+<p>הנה שני הגדלים האלה בקונפיגורציה, ואחריהם מקור שדוחף קובץ כאילו הוא שידור חי (<code>-re</code> קורא אותו במהירות הניגון):</p>
 <pre>&lt;limits&gt;
   &lt;clients&gt;5000&lt;/clients&gt;
   &lt;sources&gt;2&lt;/sources&gt;
@@ -831,19 +893,21 @@ $ ffmpeg -re -i playlist.mp3 -c:a libmp3lame -b:a 128k -content_type audio/mpeg 
 
 $ ffmpeg -re -i playlist.mp3 -c:a libmp3lame -b:a 128k -content_type audio/mpeg \\
     -f mp3 icecast://source:hackme@radio.local:8000/live</pre>
-<p>למה כולם שומעים אותו דבר: יש <strong>מקום כתיבה אחד</strong> ב-buffer, וכל מאזין קורא קצת מאחוריו. יוסי ב-10:01 מקבל את ה-burst (בערך 4 השניות האחרונות) ואז את אותם bytes שדנה מקבלת. ההפרש ביניהם הוא רק גודל ה-burst וה-buffer של הנגן של כל אחד - כמה שניות לכל היותר.</p>
-<p>החשבון: 128 kbps זה 16 KB בשנייה לכל מאזין. 5,000 מאזינים זה 640 Mbps שיוצאים מקופסה אחת. מעבר לזה מוסיפים relays (יש ב-Icecast תמיכה ב-master ו-relay), או שמים את ה-stream מאחורי CDN שתומך בתשובות HTTP ארוכות - או עוברים לאודיו ב-HLS, ש-CDNs יודעים לשמור ב-cache באופן טבעי.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אם ה-connection של מאזין איטי מה-bitrate, הוא נופל עוד ועוד אחורה עד שהוא יוצא מקצה ה-<code>queue-size</code>, ואז השרת מנתק אותו. זה בכוונה: שידור חי לא יכול לחכות למאזין איטי אחד.</blockquote>`
+<p>למה כולם שומעים אותו דבר? ב-buffer יש <strong>מקום כתיבה אחד</strong>, וכל מאזין קורא קצת מאחוריו. יוסי מקבל ב-10:01 את ה-burst, בערך 4 השניות האחרונות, ואז את אותם bytes שדנה מקבלת. ההבדל ביניהם הוא רק ה-burst וה-buffer של כל נגן, כמה שניות לכל היותר.</p>
+<p>כמה רחוק שרת אחד מגיע? 128 kbps הם 16 KB בשנייה לכל מאזין, ולכן 5,000 מאזינים מוציאים 640 Mbps ממכונה אחת. מעבר לזה מוסיפים relays (יש ב-Icecast תמיכה ב-master וב-relay), או שמים את ה-stream מאחורי CDN שתומך בתשובות HTTP ארוכות. אפשרות אחרת היא לעבור לאודיו על HLS, ש-CDNs שומרים ב-cache באופן טבעי.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מאזין שה-connection שלו איטי מה-bitrate נופל עוד ועוד אחורה, עד שהוא יוצא מהקצה של <code>queue-size</code> והשרת מנתק אותו. זה בכוונה. שידור חי לא יכול לחכות למאזין איטי אחד.</blockquote>
+<p>תשובה שאף פעם לא נגמרת קשה לשמור ב-cache. איך מקבלים את אותה התנהגות מקבצים רגילים?</p>`
       }
     },
     {
-      h: { en: "HLS live: sliding window, live edge and PROGRAM-DATE-TIME", he: "HLS live: חלון נע, live edge ו-PROGRAM-DATE-TIME" },
+      h: { en: "Live HLS: a playlist that keeps moving", he: "HLS live: playlist שכל הזמן זז" },
       body: {
-        en: `<p>Live HLS uses the same files as VOD, with three differences: the media playlist has <strong>no ENDLIST</strong>, it's <strong>rewritten every segment</strong>, and old segments <strong>slide out</strong> of the window. A packager (ffmpeg, AWS Elemental MediaPackage, Wowza, nginx-rtmp) receives the source over RTMP, SRT or WHIP and writes:</p>
+        en: `<p>Live HLS uses the same files as VOD, with three differences. The media playlist has <strong>no ENDLIST</strong>, it's <strong>written again for every segment</strong>, and old segments <strong>slide out</strong> of it. The program that writes it is a packager (ffmpeg, AWS Elemental MediaPackage, Wowza, nginx-rtmp), which receives the source over RTMP, SRT or WHIP. Look at the sequence number at the top and at the last segment:</p>
 <pre>#EXTM3U
 #EXT-X-VERSION:6
 #EXT-X-TARGETDURATION:6
 #EXT-X-MEDIA-SEQUENCE:18231
+#EXT-X-MAP:URI="init.mp4"
 #EXT-X-PROGRAM-DATE-TIME:2026-12-10T10:01:00.000Z
 #EXTINF:6.000,
 seg18231.m4s
@@ -855,29 +919,26 @@ seg18233.m4s
 seg18234.m4s
 #EXTINF:6.000,
 seg18235.m4s        &lt;- live edge (newest, ends 10:01:30)</pre>
-<p>Six seconds later <code>seg18236</code> is appended, <code>seg18231</code> drops out and <code>MEDIA-SEQUENCE</code> becomes 18232. The player reloads the playlist about once per target duration.</p>
-<ul>
-<li><strong>Where a joiner starts</strong>: not at the first segment in the window but <strong>3 target durations from the end</strong> (the HLS spec's recommendation; hls.js <code>liveSyncDurationCount: 3</code>). Dana and Yossi both start at "edge minus 18 s", which is why they're in sync.</li>
-<li><strong>Latency budget for 6 s segments</strong>: encode ~1 s + wait for a full segment 6 s + playlist/CDN propagation 1-2 s + hold-back 18 s = <strong>~25 s</strong> behind real life. Shorter segments (2 s) bring it to ~8-10 s at the cost of more requests and less compression.</li>
-<li><strong>EXT-X-PROGRAM-DATE-TIME</strong> maps media time to wall-clock UTC. It lets every player compute "I'm showing 10:01:07 and it's now 10:01:32, so my latency is 25 s" - and compare with the target. It's also how you align ads, captions, sports data and "watch together" features with the picture.</li>
-</ul>
-<p><strong>Keeping viewers together over time</strong>: players drift (a stall adds a second, a slow device decodes slower). Correction strategies:</p>
-<ul>
-<li><strong>Playback-rate catch-up</strong>: play at 1.05-1.1x until back at target latency; inaudible for most content. hls.js: <code>maxLiveSyncPlaybackRate: 1.1</code>; dash.js has live catch-up settings for the same thing.</li>
-<li><strong>Jump</strong>: if latency exceeds a maximum (hls.js <code>liveMaxLatencyDuration</code>), seek straight to <code>hls.liveSyncPosition</code>.</li>
-</ul>
+<p>Six seconds later <code>seg18236</code> is added, <code>seg18231</code> drops out, and <code>MEDIA-SEQUENCE</code> becomes 18232. The player loads the playlist again about once per target duration.</p>
+<p><strong>Where does Yossi start?</strong> Not at the first segment in the list, but <strong>3 target durations from its end</strong>. That's what the HLS spec recommends, and in hls.js it's <code>liveSyncDurationCount: 3</code>. He and Dana both play at "edge minus 18 s", and this is why they're in sync.</p>
+<p><strong>Where do the 25 seconds come from?</strong> With 6 s segments: encoding ~1 s, waiting for a full segment 6 s, the playlist and the CDN 1-2 s, and a hold-back of 18 s. Together that's <strong>~25 s</strong> behind real life. Segments of 2 s bring it to ~8-10 s, for more requests and less compression.</p>
+<p>The tag <strong>EXT-X-PROGRAM-DATE-TIME</strong> connects media time to the clock on the wall, in UTC. With it a player can say "I'm showing 10:01:07, it's now 10:01:32, so my latency is 25 s", and compare with its target. Ads, captions, sports data and "watch together" features are aligned to the picture the same way.</p>
+<p><strong>Staying together</strong> takes work, because players drift: a stall adds a second, and a slow device decodes more slowly. There are two corrections. The gentle one is to play at 1.05-1.1x until the player is back at its target, which most people don't hear. The other is to jump to <code>hls.liveSyncPosition</code>, when the latency passes a maximum. Both are in this hls.js configuration:</p>
 <pre>const hls = new Hls({
   liveSyncDuration: 12,          // target: 12 s behind the live edge
   liveMaxLatencyDuration: 30,    // more than 30 s behind? jump to liveSyncPosition
   maxLiveSyncPlaybackRate: 1.1   // otherwise speed up to 1.1x to catch up
 });
 setInterval(() =&gt; console.log('latency', hls.latency.toFixed(1), 'target', hls.targetLatency), 5000);</pre>
-<blockquote>⚠️ Production tip: the live playlist must almost never be cached. Set <code>Cache-Control: max-age=1</code> (at most half a target duration) on <code>.m3u8</code> and a year on segments. A CDN rule that caches playlists for 60 s puts every viewer 60 s behind and makes them stall when the window slides.</blockquote>`,
-        he: `<p>HLS של live משתמש באותם קבצים כמו VOD, עם שלושה הבדלים: ב-media playlist <strong>אין ENDLIST</strong>, הוא <strong>נכתב מחדש בכל segment</strong>, ו-segments ישנים <strong>יוצאים</strong> מהחלון. רכיב packager (למשל ffmpeg, AWS Elemental MediaPackage, Wowza או nginx-rtmp) מקבל את המקור ב-RTMP, SRT או WHIP וכותב:</p>
+<p>hls.js advises a target of at least about 3 segments, so 12 s here suits 4 s segments; with 6 s segments use 18. In dash.js the same feature is called live catch-up. The last line prints the latency every 5 seconds, so you can watch it return to the target.</p>
+<blockquote>⚠️ Production tip: a live playlist must almost never be cached. Set <code>Cache-Control: max-age=1</code> (at most half a target duration) on the <code>.m3u8</code>, and a year on segments. A CDN rule that keeps playlists for 60 s puts every viewer 60 s behind, and they stall when the window slides.</blockquote>
+<p>For a concert, 25 seconds is fine. For an auction it isn't. Where can we save time?</p>`,
+        he: `<p>ב-HLS live משתמשים באותם קבצים כמו ב-VOD, עם שלושה הבדלים. ב-media playlist <strong>אין ENDLIST</strong>, הוא <strong>נכתב מחדש בכל segment</strong>, ו-segments ישנים <strong>יוצאים</strong> ממנו. התוכנה שכותבת אותו היא packager (למשל ffmpeg, AWS Elemental MediaPackage, Wowza או nginx-rtmp), שמקבל את המקור ב-RTMP, ב-SRT או ב-WHIP. הסתכל על המספר הסידורי למעלה ועל ה-segment האחרון:</p>
 <pre>#EXTM3U
 #EXT-X-VERSION:6
 #EXT-X-TARGETDURATION:6
 #EXT-X-MEDIA-SEQUENCE:18231
+#EXT-X-MAP:URI="init.mp4"
 #EXT-X-PROGRAM-DATE-TIME:2026-12-10T10:01:00.000Z
 #EXTINF:6.000,
 seg18231.m4s
@@ -889,35 +950,30 @@ seg18233.m4s
 seg18234.m4s
 #EXTINF:6.000,
 seg18235.m4s        &lt;- live edge (newest, ends 10:01:30)</pre>
-<p>שש שניות אחר כך מתווסף <code>seg18236</code>, הקובץ <code>seg18231</code> יוצא, ו-<code>MEDIA-SEQUENCE</code> הופך ל-18232. הנגן טוען את ה-playlist מחדש בערך פעם ב-target duration.</p>
-<ul>
-<li><strong>איפה מצטרף מתחיל</strong>: לא ב-segment הראשון בחלון, אלא <strong>3 target durations מהסוף</strong> (ההמלצה של ה-spec של HLS; ב-hls.js זה <code>liveSyncDurationCount: 3</code>). דנה ויוסי מתחילים שניהם ב-edge פחות 18 שניות, ולכן הם מסונכרנים.</li>
-<li><strong>תקציב latency ל-segments של 6 שניות</strong>: encoding בערך שנייה, המתנה ל-segment מלא 6 שניות, הפצה של playlist ו-CDN עוד 1-2 שניות, ו-hold-back של 18 שניות - יוצא <strong>בערך 25 שניות</strong> אחרי המציאות. segments קצרים יותר (2 שניות) מורידים את זה ל-8-10 שניות, במחיר של יותר בקשות ופחות דחיסה.</li>
-<li>התגית <strong>EXT-X-PROGRAM-DATE-TIME</strong> ממפה זמן מדיה לשעון קיר ב-UTC. ככה כל נגן יכול לחשב "אני מציג עכשיו 10:01:07 והשעה 10:01:32, אז ה-latency שלי 25 שניות" - ולהשוות ליעד. זה גם הבסיס ליישור פרסומות, כתוביות, נתוני ספורט ופיצ'רים של צפייה משותפת עם התמונה.</li>
-</ul>
-<p><strong>להחזיק צופים ביחד לאורך זמן</strong>: נגנים זזים (תקיעה מוסיפה שנייה, מכשיר איטי מפענח לאט יותר). דרכי תיקון:</p>
-<ul>
-<li><strong>השלמה דרך playback rate</strong>: לנגן במהירות 1.05-1.1x עד שחוזרים ל-target latency; ברוב התוכן לא שומעים את זה. ב-hls.js זה <code>maxLiveSyncPlaybackRate: 1.1</code>; ול-dash.js יש הגדרות live catch-up לאותו דבר.</li>
-<li><strong>קפיצה</strong>: אם ה-latency עובר מקסימום (ב-hls.js זה <code>liveMaxLatencyDuration</code>), קופצים ישר ל-<code>hls.liveSyncPosition</code>.</li>
-</ul>
+<p>שש שניות אחר כך נוסף <code>seg18236</code>, הקובץ <code>seg18231</code> יוצא, ו-<code>MEDIA-SEQUENCE</code> הופך ל-18232. הנגן טוען את ה-playlist מחדש בערך פעם ב-target duration.</p>
+<p><strong>איפה יוסי מתחיל?</strong> לא ב-segment הראשון ברשימה, אלא <strong>3 target durations לפני הסוף שלה</strong>. זו ההמלצה של ה-spec של HLS, וב-hls.js זה <code>liveSyncDurationCount: 3</code>. הוא ודנה מנגנים שניהם ב-edge פחות 18 שניות, ולכן הם מסונכרנים.</p>
+<p><strong>מאיפה מגיעות 25 השניות?</strong> עם segments של 6 שניות: encoding בערך שנייה, המתנה ל-segment מלא 6 שניות, ה-playlist וה-CDN עוד שנייה או שתיים, ו-hold-back של 18 שניות. ביחד זה <strong>בערך 25 שניות</strong> אחרי המציאות. segments של 2 שניות מורידים את זה לסביבות 8 עד 10 שניות, במחיר של יותר בקשות ופחות דחיסה.</p>
+<p>התגית <strong>EXT-X-PROGRAM-DATE-TIME</strong> מחברת את זמן המדיה לשעון הקיר, ב-UTC. איתה נגן יכול לומר "אני מציג את 10:01:07, עכשיו 10:01:32, ולכן ה-latency שלי הוא 25 שניות", ולהשוות ליעד. באותה דרך מיישרים לתמונה פרסומות, כתוביות, נתוני ספורט ופיצ'רים של צפייה משותפת.</p>
+<p><strong>להישאר ביחד</strong> דורש עבודה, כי נגנים סוחפים: תקיעה מוסיפה שנייה, ומכשיר איטי מפענח לאט יותר. יש שני תיקונים. העדין הוא לנגן במהירות שבין 1.05x ל-1.1x עד שהנגן חוזר ליעד, ורוב האנשים לא שומעים את זה. השני הוא לקפוץ אל <code>hls.liveSyncPosition</code>, כשה-latency עובר מקסימום. שניהם נמצאים בקונפיגורציה הזאת של hls.js:</p>
 <pre>const hls = new Hls({
   liveSyncDuration: 12,          // target: 12 s behind the live edge
   liveMaxLatencyDuration: 30,    // more than 30 s behind? jump to liveSyncPosition
   maxLiveSyncPlaybackRate: 1.1   // otherwise speed up to 1.1x to catch up
 });
 setInterval(() =&gt; console.log('latency', hls.latency.toFixed(1), 'target', hls.targetLatency), 5000);</pre>
-<blockquote>⚠️ טיפ לפרודקשן: את ה-playlist של live כמעט אסור לשמור ב-cache. תגדיר <code>Cache-Control: max-age=1</code> (לכל היותר חצי target duration) על <code>.m3u8</code>, ושנה שלמה על segments. חוק ב-CDN ששומר playlists ל-60 שניות שם כל צופה 60 שניות מאחור וגורם לו להיתקע כשהחלון זז.</blockquote>`
+<p>ב-hls.js ממליצים על יעד של לפחות 3 segments בערך, ולכן 12 שניות כאן מתאימות ל-segments של 4 שניות; עם segments של 6 שניות השתמש ב-18. ב-dash.js אותו פיצ'ר נקרא live catch-up. השורה האחרונה מדפיסה את ה-latency כל 5 שניות, וכך אפשר לראות אותו חוזר ליעד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: את ה-playlist של live כמעט אסור לשמור ב-cache. הגדר <code>Cache-Control: max-age=1</code> (לכל היותר חצי target duration) על ה-<code>.m3u8</code>, ושנה שלמה על segments. חוק ב-CDN ששומר playlists ל-60 שניות שם כל צופה 60 שניות מאחור, והוא נתקע כשהחלון זז.</blockquote>
+<p>להופעה, 25 שניות זה בסדר. למכירה פומבית לא. איפה אפשר לחסוך זמן?</p>`
       }
     },
     {
-      h: { en: "Lower latency: LL-HLS, LL-DASH with CMAF chunks, WebRTC with WHIP/WHEP", he: "Latency נמוך יותר: LL-HLS, LL-DASH עם chunks של CMAF, ו-WebRTC עם WHIP ו-WHEP" },
+      h: { en: "Lower latency: LL-HLS, CMAF chunks and WebRTC", he: "Latency נמוך יותר: LL-HLS, chunks של CMAF ו-WebRTC" },
       body: {
-        en: `<p>The classic HLS delay comes from waiting for whole segments. Low-latency variants publish media <strong>while the segment is still being produced</strong>:</p>
-<ul>
-<li><strong>LL-HLS</strong> (part of the HLS spec, Apple): segments are split into <strong>partial segments</strong> (<code>#EXT-X-PART</code>, ~0.2-1 s each). The player asks for the next playlist version with <code>?_HLS_msn=18236&amp;_HLS_part=2</code> and the server <strong>holds the request</strong> until that part exists (blocking playlist reload); <code>#EXT-X-PRELOAD-HINT</code> lets it request the next part before it's ready. <code>#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.0</code> sets the hold-back to ~3 parts. Result: <strong>2-5 s</strong>, still cacheable on a CDN that supports blocking requests.</li>
-<li><strong>LL-DASH</strong>: the encoder emits <strong>CMAF chunks</strong> (a few frames each) and the origin and CDN forward them with HTTP chunked transfer as they're produced; the player starts decoding a segment before it's complete. The MPD's <code>ServiceDescription</code> sets the target latency and <code>UTCTiming</code> syncs the player's clock. Similar 2-5 s.</li>
-<li><strong>WebRTC</strong>: no segments at all; RTP over UDP (SRTP), a jitter buffer of 50-200 ms, built-in congestion control. <strong>Under 500 ms</strong> glass-to-glass. <strong>WHIP</strong> (RFC 9725) standardizes ingest - one HTTP POST of an SDP offer returns <code>201 Created</code> with the answer - and <strong>WHEP</strong> does the same for playback. The cost: no HTTP CDN caching; you need fleets of SFUs (media servers) that hold a connection per viewer.</li>
-</ul>
+        en: `<p>Most of the delay comes from waiting for whole segments. The low-latency versions publish the media <strong>while the segment is still being made</strong>. There are three ways.</p>
+<p><strong>LL-HLS</strong>, part of Apple's HLS spec, splits a segment into <strong>partial segments</strong> (<code>#EXT-X-PART</code>) of ~0.2-1 s. The player asks for a playlist that doesn't exist yet, with <code>?_HLS_msn=18236&amp;_HLS_part=2</code>, and the server <strong>holds the request</strong> until that part is ready. This is called blocking playlist reload. <code>#EXT-X-PRELOAD-HINT</code> lets the player request the next part in advance, and <code>#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.0</code> sets a hold-back of ~3 parts. The result is <strong>2-5 s</strong>, and a CDN that supports blocking requests can still cache it.</p>
+<p><strong>LL-DASH</strong> gets a similar 2-5 s in another way. The encoder emits <strong>CMAF chunks</strong> of a few frames each, and the origin and the CDN pass them on immediately, with HTTP chunked transfer. The player decodes the beginning of a segment before its end exists. In the MPD, <code>ServiceDescription</code> sets the target latency, and <code>UTCTiming</code> syncs the player's clock.</p>
+<p><strong>WebRTC</strong> has no segments at all. It sends RTP over UDP (encrypted, as SRTP), with a jitter buffer of 50-200 ms and built-in congestion control, and gets <strong>under 500 ms</strong> from camera to screen. <strong>WHIP</strong> (RFC 9725) is the standard for sending a stream in: one HTTP POST with an SDP offer, which describes the media, returns <code>201 Created</code> with the answer. <strong>WHEP</strong> does the same for watching. The price is that an HTTP CDN can't cache it. You need a fleet of media servers, called SFUs, that hold a connection for each viewer.</p>
+<p>Compare the second and third columns, because you always trade one for the other:</p>
 <table>
 <tr><th>Technology</th><th>Typical latency</th><th>Scale model</th><th>Use it for</th></tr>
 <tr><td>Classic HLS / DASH (6 s segments)</td><td>20-30 s</td><td>Any CDN, millions</td><td>Linear TV, big events where sync between viewers matters less</td></tr>
@@ -926,13 +982,13 @@ setInterval(() =&gt; console.log('latency', hls.latency.toFixed(1), 'target', hl
 <tr><td>Icecast radio</td><td>2-10 s</td><td>Relays / long HTTP</td><td>Audio streams</td></tr>
 <tr><td>WebRTC (WHIP/WHEP)</td><td>&lt; 0.5 s</td><td>SFU fleet, costly per viewer</td><td>Auctions, live quizzes, calls, watch-together with chat</td></tr>
 </table>
-<blockquote>💡 Real world: pick the latency the product needs, not the lowest possible. A live quiz where viewers answer within 10 s needs everyone within ~1-2 s of each other - LL-HLS with tight playback-rate sync or WebRTC. A concert stream at 25 s is fine, and it's 10x cheaper to run.</blockquote>`,
-        he: `<p>ההשהיה של HLS קלאסי באה מהמתנה ל-segments שלמים. גרסאות low-latency מפרסמות מדיה <strong>בזמן שה-segment עוד נוצר</strong>:</p>
-<ul>
-<li><strong>LL-HLS</strong> (חלק מה-spec של HLS של Apple): ה-segments מחולקים ל-<strong>partial segments</strong> (<code>#EXT-X-PART</code>, בערך 0.2-1 שניות כל אחד). הנגן מבקש את הגרסה הבאה של ה-playlist עם <code>?_HLS_msn=18236&amp;_HLS_part=2</code>, והשרת <strong>מחזיק את הבקשה</strong> עד שהחלק הזה קיים (blocking playlist reload); התגית <code>#EXT-X-PRELOAD-HINT</code> מאפשרת לבקש את החלק הבא עוד לפני שהוא מוכן, והשורה <code>#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.0</code> קובעת hold-back של בערך 3 parts. התוצאה: <strong>2-5 שניות</strong>, ועדיין אפשר לעשות cache ב-CDN שתומך בבקשות חוסמות.</li>
-<li><strong>LL-DASH</strong>: ה-encoder מוציא <strong>chunks של CMAF</strong> (כמה פריימים כל אחד), וה-origin וה-CDN מעבירים אותם עם HTTP chunked transfer ברגע שהם נוצרים; הנגן מתחיל לפענח segment לפני שהוא שלם. ה-<code>ServiceDescription</code> ב-MPD קובע את ה-target latency, ו-<code>UTCTiming</code> מסנכרן את השעון של הנגן. גם כאן 2-5 שניות.</li>
-<li><strong>WebRTC</strong>: בלי segments בכלל; RTP על גבי UDP (בגרסת SRTP), jitter buffer של 50-200 ms, ו-congestion control מובנה. <strong>פחות מ-500 ms</strong> מהמצלמה למסך. הפרוטוקול <strong>WHIP</strong> (RFC 9725) מתקנן את ה-ingest - בקשת HTTP POST אחת עם SDP offer מחזירה <code>201 Created</code> עם ה-answer - ו-<strong>WHEP</strong> עושה אותו דבר לצפייה. המחיר: אין caching של CDN רגיל; צריך צי של SFUs (שרתי מדיה) שמחזיקים connection לכל צופה.</li>
-</ul>
+<blockquote>💡 Real world: choose the latency the product needs, not the lowest possible. In a live quiz where people answer within 10 s, everyone must be within ~1-2 s of each other, so LL-HLS with tight playback-rate sync, or WebRTC. A concert with a delay of 25 s is fine, and it's about 10x cheaper to run.</blockquote>
+<p>So far nobody could go back. What if Yossi wants to rewind and hear the beginning after all?</p>`,
+        he: `<p>רוב העיכוב מגיע מהמתנה ל-segments שלמים. גרסאות ה-low-latency מפרסמות את המדיה <strong>בזמן שה-segment עוד נוצר</strong>. יש שלוש דרכים.</p>
+<p><strong>LL-HLS</strong>, חלק מה-spec של HLS של Apple, מחלק segment ל-<strong>partial segments</strong> (<code>#EXT-X-PART</code>) של 0.2 עד 1 שניות בערך. הנגן מבקש playlist שעוד לא קיים, עם <code>?_HLS_msn=18236&amp;_HLS_part=2</code>, והשרת <strong>מחזיק את הבקשה</strong> עד שהחלק הזה מוכן. זה נקרא blocking playlist reload. התגית <code>#EXT-X-PRELOAD-HINT</code> מאפשרת לנגן לבקש את החלק הבא מראש, והשורה <code>#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.0</code> קובעת hold-back של 3 parts בערך. התוצאה היא <strong>בין 2 ל-5 שניות</strong>, ו-CDN שתומך בבקשות חוסמות עדיין יכול לשמור את זה ב-cache.</p>
+<p><strong>LL-DASH</strong> מגיע ל-2 עד 5 שניות דומות בדרך אחרת. ה-encoder מוציא <strong>chunks של CMAF</strong>, כמה פריימים כל אחד, וה-origin וה-CDN מעבירים אותם הלאה מיד, עם HTTP chunked transfer. הנגן מפענח את תחילת ה-segment לפני שהסוף שלו קיים. ב-MPD, השדה <code>ServiceDescription</code> קובע את ה-target latency, ו-<code>UTCTiming</code> מסנכרן את השעון של הנגן.</p>
+<p>ב-<strong>WebRTC</strong> אין segments בכלל. הוא שולח RTP על UDP (מוצפן, כ-SRTP), עם jitter buffer של 50 עד 200 ms ועם congestion control מובנה, ומגיע ל-<strong>פחות מ-500 ms</strong> מהמצלמה למסך. <strong>WHIP</strong> (RFC 9725) הוא התקן לשליחת stream פנימה: בקשת HTTP POST אחת עם SDP offer, שמתאר את המדיה, מחזירה <code>201 Created</code> עם ה-answer. <strong>WHEP</strong> עושה אותו דבר לצפייה. המחיר הוא ש-CDN של HTTP לא יכול לשמור את זה ב-cache. צריך צי של שרתי מדיה, שנקראים SFUs, שמחזיקים connection לכל צופה.</p>
+<p>השווה בין העמודה השנייה לשלישית, כי תמיד מחליפים אחת בשנייה:</p>
 <table>
 <tr><th>טכנולוגיה</th><th>Latency טיפוסי</th><th>מודל scale</th><th>מתי להשתמש</th></tr>
 <tr><td>HLS או DASH קלאסי (segments של 6 שניות)</td><td>20-30 שניות</td><td>כל CDN, מיליונים</td><td>טלוויזיה ליניארית, אירועים גדולים שבהם סנכרון בין צופים פחות קריטי</td></tr>
@@ -941,30 +997,47 @@ setInterval(() =&gt; console.log('latency', hls.latency.toFixed(1), 'target', hl
 <tr><td>רדיו ב-Icecast</td><td>2-10 שניות</td><td>Relays או HTTP ארוך</td><td>שידורי אודיו</td></tr>
 <tr><td>WebRTC עם WHIP ו-WHEP</td><td>פחות מחצי שנייה</td><td>צי SFUs, יקר לכל צופה</td><td>מכירות פומביות, חידונים חיים, שיחות, צפייה משותפת עם צ'אט</td></tr>
 </table>
-<blockquote>💡 מהשטח: תבחר את ה-latency שהמוצר צריך, לא את הנמוך ביותר האפשרי. חידון חי שבו צופים עונים תוך 10 שניות צריך שכולם יהיו בטווח של 1-2 שניות זה מזה - LL-HLS עם סנכרון הדוק דרך playback rate, או WebRTC. שידור של הופעה עם 25 שניות השהיה זה בסדר גמור, ועולה פי 10 פחות להריץ.</blockquote>`
+<blockquote>💡 מהשטח: בחר את ה-latency שהמוצר צריך, לא את הנמוך ביותר האפשרי. בחידון חי שבו עונים תוך 10 שניות, כולם חייבים להיות בטווח של שנייה או שתיים זה מזה, ולכן LL-HLS עם סנכרון הדוק דרך playback rate, או WebRTC. הופעה עם עיכוב של 25 שניות זה בסדר גמור, וזה זול בערך פי 10 להריץ.</blockquote>
+<p>עד עכשיו אף אחד לא יכול היה לחזור אחורה. ומה אם יוסי רוצה בכל זאת לחזור ולשמוע את ההתחלה?</p>`
       }
     },
     {
-      h: { en: "DVR window and live-to-VOD: where live turns back into per-viewer", he: "חלון DVR ו-live-to-VOD: איפה live חוזר להיות לכל צופה" },
+      h: { en: "DVR windows and live-to-VOD", he: "חלון DVR והמעבר מ-live ל-VOD" },
       body: {
-        en: `<p>The sliding window size is a product decision:</p>
+        en: `<p>Whether he can depends only on how many segments you keep in the playlist, and that's a product decision:</p>
 <ul>
-<li><strong>Short window</strong> (e.g. 5 segments, 30 s): pure live. You can't rewind; joiners always start at the edge.</li>
-<li><strong>DVR window</strong> (e.g. 2 hours of segments kept in the playlist): viewers can pause or rewind up to 2 hours. The moment someone rewinds, they leave the shared timeline and have their own position, like VOD - with a "Go live" button that seeks back to <code>liveSyncPosition</code>. The playlist gets long (1,200 entries for 2 h of 6 s segments), so keep it gzip'd and consider delta updates (<code>#EXT-X-SKIP</code> in LL-HLS).</li>
-<li><strong>EVENT playlist</strong> (<code>#EXT-X-PLAYLIST-TYPE:EVENT</code>): segments are only appended, never removed - the whole event stays seekable while live.</li>
-<li><strong>Live-to-VOD</strong>: when the stream ends, append <code>#EXT-X-ENDLIST</code> (EVENT playlists become VOD in place), or copy the segments into a VOD asset and re-encode a better ladder offline. Segments already sitting in the CDN keep serving the replay.</li>
+<li><strong>A short window</strong>, for example 5 segments or 30 s: purely live. Nobody can rewind, and everyone joins at the edge.</li>
+<li><strong>A DVR window</strong>, for example 2 hours of segments: viewers can pause, or rewind up to 2 hours. The moment they do, they leave the shared timeline and have their own position, as in VOD. A "Go live" button seeks back to <code>liveSyncPosition</code>. Such a playlist is long (1,200 entries for 2 h of 6 s segments), so serve it with gzip, and consider delta updates (<code>#EXT-X-SKIP</code> in LL-HLS).</li>
+<li><strong>An EVENT playlist</strong> (<code>#EXT-X-PLAYLIST-TYPE:EVENT</code>): segments are only added and never removed, so the whole event can be rewound while it's still live.</li>
+<li><strong>Live-to-VOD</strong>: when the broadcast ends, append <code>#EXT-X-ENDLIST</code>, and an EVENT playlist becomes VOD where it is. You can also copy the segments to a VOD asset and encode a better ladder offline. The segments that are already in the CDN keep serving the replay.</li>
 </ul>
-<p>Operational checklist for a live channel: redundant ingest (primary and backup encoders, two ingest regions), keyframe interval = segment length, NTP-synced clocks on encoders and packagers (PROGRAM-DATE-TIME is only as good as the clock), short playlist TTL, origin shield, and alerting on <strong>playlist age</strong> (time since the last new segment) - the first signal of a dead encoder.</p>
-<blockquote>💡 Real world: try the interactive simulator below - start a live stream, add listeners at different times, and compare with VOD where each listener starts at 0:00.</blockquote>`,
-        he: `<p>הגודל של החלון הנע הוא החלטת מוצר:</p>
+<p>Before a channel goes live, go over this list:</p>
 <ul>
-<li><strong>חלון קצר</strong> (למשל 5 segments, 30 שניות): live טהור. אי אפשר להחזיר אחורה; מצטרפים תמיד מתחילים ב-edge.</li>
-<li><strong>חלון DVR</strong> (למשל שעתיים של segments ב-playlist): צופים יכולים לעשות pause או להחזיר עד שעתיים אחורה. ברגע שמישהו מחזיר אחורה, הוא עוזב את ציר הזמן המשותף ויש לו מיקום משלו, כמו ב-VOD - עם כפתור "חזרה לשידור החי" שקופץ בחזרה ל-<code>liveSyncPosition</code>. ה-playlist נהיה ארוך (1,200 רשומות לשעתיים של segments של 6 שניות), אז תגיש אותו ב-gzip ותשקול עדכוני delta (התגית <code>#EXT-X-SKIP</code> ב-LL-HLS).</li>
-<li><strong>EVENT playlist</strong> (<code>#EXT-X-PLAYLIST-TYPE:EVENT</code>): segments רק מתווספים ואף פעם לא נמחקים - כל האירוע נשאר זמין לקפיצה בזמן שהוא חי.</li>
-<li><strong>Live-to-VOD</strong>: כשהשידור נגמר, מוסיפים <code>#EXT-X-ENDLIST</code> (playlist מסוג EVENT הופך ל-VOD במקום), או מעתיקים את ה-segments לנכס VOD ומקודדים offline סולם טוב יותר. segments שכבר יושבים ב-CDN ממשיכים להגיש את השידור החוזר.</li>
+<li>Redundant ingest: a primary and a backup encoder, and two ingest regions.</li>
+<li>A keyframe interval equal to the segment length.</li>
+<li>Clocks synced with NTP on encoders and packagers, because PROGRAM-DATE-TIME is only as good as the clock.</li>
+<li>A short TTL on the playlist, and an origin shield.</li>
+<li>An alert on <strong>playlist age</strong>, the time since the last new segment. It's the first sign that an encoder is dead.</li>
 </ul>
-<p>Checklist תפעולי לערוץ live: ingest כפול (encoder ראשי וגיבוי, שני regions ל-ingest), אינטרוול keyframe שווה לאורך segment, שעונים מסונכרנים ב-NTP על ה-encoders וה-packagers (התגית PROGRAM-DATE-TIME טובה רק כמו השעון), TTL קצר ל-playlist, origin shield, ו-alert על <strong>הגיל של ה-playlist</strong> (הזמן מאז ה-segment החדש האחרון) - הסימן הראשון ל-encoder מת.</p>
-<blockquote>💡 מהשטח: נסה את הסימולטור האינטראקטיבי למטה - תפעיל שידור חי, תוסיף מאזינים בזמנים שונים, ותשווה ל-VOD שבו כל מאזין מתחיל מ-0:00.</blockquote>`
+<blockquote>💡 Real world: try the interactive simulator below. Start a live stream, add listeners at different times, and compare with VOD, where each one starts at 0:00.</blockquote>
+<p>So what does Yossi hear at 10:01? The same second as Dana, because both players keep the same distance from the same live edge. What to remember: live is one timeline with a moving edge, latency is mostly segment length times the hold-back, and the playlist gets a short TTL while the segments get a year. Now that people are listening, how do you know how many? See <a href="#/lesson/media-playback-tracking">tracking playback</a>.</p>`,
+        he: `<p>אם הוא יכול או לא תלוי רק בכמה segments אתה משאיר ב-playlist, וזו החלטת מוצר:</p>
+<ul>
+<li><strong>חלון קצר</strong>, למשל 5 segments או 30 שניות: live טהור. אף אחד לא יכול לחזור אחורה, וכולם מצטרפים ב-edge.</li>
+<li><strong>חלון DVR</strong>, למשל שעתיים של segments: צופים יכולים לעשות pause, או לחזור עד שעתיים אחורה. ברגע שהם עושים את זה, הם עוזבים את ציר הזמן המשותף ויש להם מיקום משלהם, כמו ב-VOD. כפתור "חזרה לשידור החי" קופץ בחזרה ל-<code>liveSyncPosition</code>. playlist כזה הוא ארוך (1,200 רשומות לשעתיים של segments של 6 שניות), ולכן הגש אותו ב-gzip ושקול עדכוני delta (התגית <code>#EXT-X-SKIP</code> ב-LL-HLS).</li>
+<li><strong>EVENT playlist</strong> (<code>#EXT-X-PLAYLIST-TYPE:EVENT</code>): segments רק נוספים ואף פעם לא נמחקים, ולכן אפשר לחזור לכל נקודה באירוע בזמן שהוא עוד חי.</li>
+<li><strong>Live-to-VOD</strong>: כשהשידור נגמר מוסיפים <code>#EXT-X-ENDLIST</code>, ו-EVENT playlist הופך ל-VOD במקום. אפשר גם להעתיק את ה-segments לנכס VOD ולקודד offline סולם טוב יותר. ה-segments שכבר נמצאים ב-CDN ממשיכים להגיש את השידור החוזר.</li>
+</ul>
+<p>לפני שערוץ עולה לאוויר, עבור על הרשימה הזאת:</p>
+<ul>
+<li>ingest כפול: encoder ראשי וגיבוי, ושני regions ל-ingest.</li>
+<li>אינטרוול keyframe ששווה לאורך ה-segment.</li>
+<li>שעונים מסונכרנים ב-NTP על ה-encoders וה-packagers, כי PROGRAM-DATE-TIME טוב רק כמו השעון.</li>
+<li>TTL קצר ל-playlist, ו-origin shield.</li>
+<li>alert על <strong>הגיל של ה-playlist</strong>, כלומר הזמן מאז ה-segment החדש האחרון. זה הסימן הראשון לכך ש-encoder מת.</li>
+</ul>
+<blockquote>💡 מהשטח: נסה את הסימולטור האינטראקטיבי למטה. הפעל שידור חי, הוסף מאזינים בזמנים שונים, והשווה ל-VOD, שבו כל אחד מתחיל מ-0:00.</blockquote>
+<p>אז מה יוסי שומע ב-10:01? את אותה שנייה כמו דנה, כי שני הנגנים שומרים אותו מרחק מאותו live edge. מה לזכור: live הוא ציר זמן אחד עם edge שזז, ה-latency הוא בעיקר אורך ה-segment כפול ה-hold-back, וה-playlist מקבל TTL קצר בזמן שה-segments מקבלים שנה. עכשיו, כשאנשים מאזינים, איך יודעים כמה הם? על זה השיעור <a href="#/lesson/media-playback-tracking">מעקב אחרי צפייה</a>.</p>`
       }
     }
   ],
@@ -1064,16 +1137,22 @@ INFRA.lessons.push({
     en: "The player emits events (play, pause, seek, ended) plus a heartbeat every 10-30 s. Two consumers use them: a small, hot 'resume position' store (Redis/DB, last-write-wins per user+title) and a big analytics pipeline (beacons -> collector -> Kafka -> stream processing -> warehouse) that computes watch time, completion, unique and concurrent viewers. 1M viewers x one heartbeat per 15 s = ~67k events/s, so dedupe, idempotency and batching matter.",
     he: "הנגן שולח events (play, pause, seek, ended) ועוד heartbeat כל 10-30 שניות. שני צרכנים משתמשים בהם: store קטן וחם של מיקום להמשך צפייה (Redis או DB, הכתיבה האחרונה מנצחת לכל משתמש וכותר) ו-pipeline גדול של analytics (מ-beacons ל-collector, ל-Kafka, ל-stream processing ול-warehouse) שמחשב זמן צפייה, אחוז השלמה, צופים ייחודיים וצופים בו-זמנית. מיליון צופים כפול heartbeat כל 15 שניות זה בערך 67 אלף events בשנייה, אז dedupe, אידמפוטנטיות ו-batching חשובים."
   },
+  intro: {
+    en: `<p>You stop an episode in the living room and continue it on the train from the same second. At the same time, on the page of a live match, a small number says "142,318 watching now". And on Sunday morning somebody from the content team asks which episodes people don't finish.</p>
+<p>All three come from the same place. While it plays, the player sends small messages about what it's doing. But they need very different systems behind them: one keeps a single small row for each viewer and title, and the other counts tens of thousands of messages every second.</p>
+<p>In this lesson we'll design the message, build both systems, and calculate how big they have to be. In the end we'll handle the message that is lost most often, the last one before the user closes the tab.</p>`,
+    he: `<p>אתה עוצר פרק בסלון, וממשיך אותו ברכבת מאותה שנייה. באותו זמן, בדף של משחק חי, מספר קטן אומר "142,318 צופים עכשיו". וביום ראשון בבוקר מישהו מצוות התוכן שואל אילו פרקים אנשים לא מסיימים.</p>`
+  },
   analogy: {
     en: "Think of a gym. The receptionist keeps one card per member with the last machine they used, so they can pick up where they stopped - that's the resume store: tiny, always overwritten. Separately, every machine sends a 'still in use' ping every 15 seconds to the head office, which adds them up into 'how many people are training right now' and 'average workout length' - that's the analytics pipeline: huge, append-only, counted later.",
     he: "תחשוב על חדר כושר. בקבלה מחזיקים כרטיס אחד לכל מנוי עם המכשיר האחרון שהוא השתמש בו, כדי שיוכל להמשיך משם - זה ה-store של המשך הצפייה: קטן, תמיד נדרס. בנפרד, כל מכשיר שולח למשרד הראשי 'עדיין בשימוש' כל 15 שניות, ושם סופרים כמה אנשים מתאמנים עכשיו ומה האורך הממוצע של אימון - זה ה-pipeline של ה-analytics: ענק, רק מוסיפים אליו, וסופרים אחר כך."
   },
   sections: [
     {
-      h: { en: "Player events and the heartbeat", he: "Events של הנגן וה-heartbeat" },
+      h: { en: "What the player sends: events and a heartbeat", he: "מה הנגן שולח: events ו-heartbeat" },
       body: {
-        en: `<p>The <code>&lt;video&gt;</code>/<code>&lt;audio&gt;</code> element (and hls.js/dash.js on top) already fires what you need: <code>play</code>, <code>pause</code>, <code>seeking</code>/<code>seeked</code>, <code>waiting</code> (rebuffer starts), <code>playing</code>, <code>ended</code>, <code>error</code>, plus player-level events such as a rendition switch. Don't send <code>timeupdate</code> itself - it fires 4-66 times a second.</p>
-<p>Instead send <strong>state-change events</strong> immediately and a <strong>heartbeat</strong> every 10-30 s while playing. A heartbeat carries enough to rebuild the session without the other events:</p>
+        en: `<p>The <code>&lt;video&gt;</code> and <code>&lt;audio&gt;</code> elements already report almost everything: <code>play</code>, <code>pause</code>, <code>seeking</code> and <code>seeked</code>, <code>waiting</code> (the video stopped to load), <code>playing</code>, <code>ended</code> and <code>error</code>. Players such as hls.js and dash.js add their own, for example when the quality changes. One event you should <em>not</em> send is <code>timeupdate</code>, because it fires 4-66 times a second.</p>
+<p>So send two things: every <strong>change of state</strong>, immediately, and a <strong>heartbeat</strong> every 10-30 s while the media is playing. The heartbeat has to carry enough to rebuild the session even if all the other events are lost. Look at the difference between <code>position_ms</code> and <code>played_ms</code>:</p>
 <pre>{
   "event_id": "0f8c6a2e-...-uuid",      // idempotency key
   "session_id": "s_7f3a", "seq": 42,     // per-session counter
@@ -1085,10 +1164,11 @@ INFRA.lessons.push({
   "buffer_ms": 18000, "rebuffer_ms": 0,
   "client_ts": "2026-12-10T10:01:15.120Z"
 }</pre>
-<p>Why <code>played_ms</code> and not "time between heartbeats": a viewer who paused for 10 minutes or seeked forward 20 minutes did not watch 10 or 20 minutes. Summing <code>played_ms</code> gives true watch time regardless of pauses, seeks and 2x speed (decide whether 2x counts as media time or wall time - and document it).</p>
-<p>Interval trade-off: every 10 s = more precise concurrency and less lost watch time on a crash, but 50% more events than 15 s. Many platforms use 10-15 s for live (concurrency matters) and 30-60 s for VOD.</p>`,
-        he: `<p>האלמנט <code>&lt;video&gt;</code> או <code>&lt;audio&gt;</code> (ו-hls.js או dash.js מעליו) כבר יורה את מה שצריך: <code>play</code>, <code>pause</code>, <code>seeking</code> ו-<code>seeked</code>, <code>waiting</code> (תחילת rebuffer), <code>playing</code>, <code>ended</code>, <code>error</code>, ועוד events ברמת הנגן כמו החלפת rendition. לא שולחים את <code>timeupdate</code> עצמו - הוא יורה 4-66 פעמים בשנייה.</p>
-<p>במקום זה שולחים <strong>events של שינוי מצב</strong> מיד, ו-<strong>heartbeat</strong> כל 10-30 שניות בזמן ניגון. heartbeat מכיל מספיק מידע כדי לשחזר את ה-session גם בלי שאר ה-events:</p>
+<p><code>position_ms</code> is where the viewer is. <code>played_ms</code> is how much media was really played since the last heartbeat. Why not simply use the time between heartbeats? Because a viewer who paused for 10 minutes, or jumped 20 minutes forward, didn't watch 10 or 20 minutes. The sum of <code>played_ms</code> is the true watch time in both cases. At 2x speed you have to decide whether to count media time or clock time, and write the decision down.</p>
+<p>How often should it be sent? A heartbeat every 10 s counts current viewers more precisely and loses less when the app crashes, but makes 50% more events than one every 15 s. Many platforms use 10-15 s for live, where the current count matters, and 30-60 s for VOD.</p>
+<p>The messages are on their way. Let's start with the smaller of the two systems, the one that remembers where you stopped.</p>`,
+        he: `<p>האלמנטים <code>&lt;video&gt;</code> ו-<code>&lt;audio&gt;</code> כבר מדווחים כמעט על הכול: <code>play</code>, <code>pause</code>, <code>seeking</code> ו-<code>seeked</code>, <code>waiting</code> (הווידאו עצר כדי לטעון), <code>playing</code>, <code>ended</code> ו-<code>error</code>. נגנים כמו hls.js ו-dash.js מוסיפים events משלהם, למשל כשהאיכות מתחלפת. event אחד שאותו <em>לא</em> שולחים הוא <code>timeupdate</code>, כי הוא יורה בין 4 ל-66 פעמים בשנייה.</p>
+<p>לכן שולחים שני דברים: כל <strong>שינוי מצב</strong>, מיד, ו-<strong>heartbeat</strong> כל 10 עד 30 שניות בזמן שהמדיה מתנגנת. ה-heartbeat צריך להכיל מספיק כדי לשחזר את ה-session גם אם כל שאר ה-events אבדו. הסתכל על ההבדל בין <code>position_ms</code> ל-<code>played_ms</code>:</p>
 <pre>{
   "event_id": "0f8c6a2e-...-uuid",      // idempotency key
   "session_id": "s_7f3a", "seq": 42,     // per-session counter
@@ -1100,14 +1180,15 @@ INFRA.lessons.push({
   "buffer_ms": 18000, "rebuffer_ms": 0,
   "client_ts": "2026-12-10T10:01:15.120Z"
 }</pre>
-<p>למה <code>played_ms</code> ולא "הזמן בין heartbeats": צופה שעשה pause ל-10 דקות או קפץ 20 דקות קדימה לא צפה 10 או 20 דקות. סכום של <code>played_ms</code> נותן זמן צפייה אמיתי, בלי קשר ל-pauses, קפיצות ומהירות כפולה (תחליט אם 2x נספר כזמן מדיה או כזמן שעון - ותתעד את זה).</p>
-<p>הפשרה באינטרוול: כל 10 שניות זה דיוק טוב יותר בספירת צופים בו-זמנית ופחות זמן צפייה שאובד כשהאפליקציה קורסת, אבל 50% יותר events מאשר כל 15 שניות. הרבה פלטפורמות משתמשות ב-10-15 שניות ל-live (שם הספירה בזמן אמת חשובה) וב-30-60 שניות ל-VOD.</p>`
+<p><code>position_ms</code> הוא המקום שבו הצופה נמצא. <code>played_ms</code> הוא כמה מדיה באמת נוגנה מאז ה-heartbeat הקודם. למה לא להשתמש פשוט בזמן שבין heartbeats? כי צופה שעשה pause ל-10 דקות, או קפץ 20 דקות קדימה, לא צפה 10 או 20 דקות. הסכום של <code>played_ms</code> הוא זמן הצפייה האמיתי בשני המקרים. במהירות כפולה צריך להחליט אם סופרים זמן מדיה או זמן שעון, ולתעד את ההחלטה.</p>
+<p>כל כמה זמן לשלוח? heartbeat כל 10 שניות סופר צופים נוכחיים במדויק יותר ומאבד פחות כשהאפליקציה קורסת, אבל יוצר 50% יותר events מאשר כל 15 שניות. הרבה פלטפורמות משתמשות ב-10 עד 15 שניות ל-live, שם המספר הנוכחי חשוב, וב-30 עד 60 שניות ל-VOD.</p>
+<p>ההודעות בדרך. נתחיל מהמערכת הקטנה מבין השתיים, זו שזוכרת איפה עצרת.</p>`
       }
     },
     {
-      h: { en: "Resume where you left off: the position store", he: "להמשיך מאיפה שעצרת: ה-store של המיקום" },
+      h: { en: "Continue where you stopped: the position store", he: "להמשיך מאיפה שעצרת: ה-store של המיקום" },
       body: {
-        en: `<p>"Continue watching" is a key-value problem with one row per (user, title):</p>
+        en: `<p>"Continue watching" is a key-value problem: one row for each pair of user and title, always overwritten. Below is the durable table, and after it the same data in Redis for fast access. Notice the comment next to <code>updated_at</code>:</p>
 <pre>-- durable table (Postgres / DynamoDB / Cassandra)
 CREATE TABLE resume_positions (
   user_id     text,
@@ -1122,14 +1203,16 @@ CREATE TABLE resume_positions (
 -- hot path in Redis
 HSET resume:u_123 ep_s02e05 "1260500|1734000000000|tv-livingroom"
 EXPIRE resume:u_123 7776000      -- 90 days</pre>
+<p>In Redis each user has one hash, with a field per title, and the whole hash expires after 90 days without activity. The rest is a few decisions:</p>
 <ul>
-<li><strong>Write</strong> on pause, on <code>visibilitychange</code> to hidden, on <code>ended</code>, and throttled on heartbeats (every 15-30 s). Write-behind from Redis to the durable table in batches, or write both.</li>
-<li><strong>Conflicts</strong> (phone and TV both playing): last-write-wins by timestamp. Prefer a server-assigned time or a per-session sequence over the client clock, which can be hours off. Accept an update only if <code>updated_at</code> is newer: <code>UPDATE ... WHERE updated_at &lt; $new</code>.</li>
-<li><strong>Product rules</strong>: if position is within the last ~5% or after the credits start, mark the title <em>watched</em> and suggest the next episode instead of resuming at 0:42:50 of 0:43:10. Ignore the first ~10-30 s so a preview doesn't create a "continue watching" entry.</li>
-<li><strong>Live</strong>: there's nothing to resume on a pure live stream - you rejoin at the live edge (<strong>media-live-sync</strong>). With a DVR window you may resume within the window.</li>
+<li><strong>When to write.</strong> On pause, on <code>ended</code>, when the page is hidden (<code>visibilitychange</code>), and once every 15-30 s of heartbeats. Write to Redis and copy to the table in batches in the background (this is called write-behind), or write to both.</li>
+<li><strong>Who wins</strong> when the phone and the TV are both playing? The last write. But decide what "last" means by the server's time or by a counter per session. A client's clock can be wrong by hours. The condition is part of the update: <code>UPDATE ... WHERE updated_at &lt; $new</code>.</li>
+<li><strong>What the product wants.</strong> In the last ~5%, or after the credits start, mark the title <em>watched</em> and offer the next episode. Nobody wants to resume at 0:42:50 of 0:43:10. Ignore the first ~10-30 s too, so that a quick look doesn't create an entry.</li>
+<li><strong>Live.</strong> On a pure live stream there's nothing to resume. You join again at the live edge, as in <a href="#/lesson/media-live-sync">live streaming in sync</a>. With a DVR window you can resume inside the window.</li>
 </ul>
-<blockquote>💡 Real world: reads are much more frequent than writes (every home page load reads the row list), so keep the "continue watching" list per user denormalized and cached; it's a few hundred bytes.</blockquote>`,
-        he: `<p>"המשך צפייה" היא בעיית key-value עם שורה אחת לכל זוג של משתמש וכותר:</p>
+<blockquote>💡 Real world: this data is read much more often than it's written, because every load of the home page shows the list. Keep the "continue watching" list of each user ready and cached. It's a few hundred bytes.</blockquote>
+<p>That was the easy system, because it forgets. The other one must keep everything.</p>`,
+        he: `<p>"המשך צפייה" היא בעיית key-value: שורה אחת לכל זוג של משתמש וכותר, שתמיד נדרסת. למטה נמצאת הטבלה העמידה, ואחריה אותם נתונים ב-Redis לגישה מהירה. שים לב להערה ליד <code>updated_at</code>:</p>
 <pre>-- durable table (Postgres / DynamoDB / Cassandra)
 CREATE TABLE resume_positions (
   user_id     text,
@@ -1144,33 +1227,38 @@ CREATE TABLE resume_positions (
 -- hot path in Redis
 HSET resume:u_123 ep_s02e05 "1260500|1734000000000|tv-livingroom"
 EXPIRE resume:u_123 7776000      -- 90 days</pre>
+<p>ב-Redis יש לכל משתמש hash אחד, עם שדה לכל כותר, וכל ה-hash נמחק אחרי 90 ימים בלי פעילות. השאר הוא כמה החלטות:</p>
 <ul>
-<li><strong>כתיבה</strong> ב-pause, ב-<code>visibilitychange</code> למצב hidden, ב-<code>ended</code>, ובקצב מוגבל על heartbeats (כל 15-30 שניות). כותבים מ-Redis לטבלה העמידה ב-batches ברקע (write-behind), או כותבים לשניהם.</li>
-<li><strong>התנגשויות</strong> (גם הטלפון וגם הטלוויזיה מנגנים): הכתיבה האחרונה מנצחת לפי timestamp. עדיף זמן שהשרת קבע או sequence לכל session על פני השעון של הלקוח, שיכול לטעות בשעות. מקבלים עדכון רק אם ה-<code>updated_at</code> חדש יותר: <code>UPDATE ... WHERE updated_at &lt; $new</code>.</li>
-<li><strong>חוקי מוצר</strong>: אם המיקום ב-5% האחרונים בערך או אחרי תחילת הקרדיטים, מסמנים את הכותר <em>נצפה</em> ומציעים את הפרק הבא, במקום להמשיך מ-0:42:50 מתוך 0:43:10. מתעלמים מ-10-30 השניות הראשונות, כדי שהצצה לא תיצור רשומה ב"המשך צפייה".</li>
-<li><strong>Live</strong>: בשידור חי טהור אין מה להמשיך - מצטרפים מחדש ב-live edge (<strong>media-live-sync</strong>). עם חלון DVR אפשר להמשיך בתוך החלון.</li>
+<li><strong>מתי לכתוב.</strong> ב-pause, ב-<code>ended</code>, כשהדף מוסתר (<code>visibilitychange</code>), ופעם ב-15 עד 30 שניות של heartbeats. כותבים ל-Redis ומעתיקים לטבלה ב-batches ברקע (זה נקרא write-behind), או כותבים לשניהם.</li>
+<li><strong>מי מנצח</strong> כשהטלפון והטלוויזיה מנגנים ביחד? הכתיבה האחרונה. אבל את המילה "אחרונה" קובעים לפי הזמן של השרת או לפי מונה לכל session. השעון של לקוח יכול לטעות בשעות. התנאי הוא חלק מהעדכון: <code>UPDATE ... WHERE updated_at &lt; $new</code>.</li>
+<li><strong>מה המוצר רוצה.</strong> ב-5% האחרונים בערך, או אחרי תחילת הקרדיטים, מסמנים את הכותר <em>נצפה</em> ומציעים את הפרק הבא. אף אחד לא רוצה להמשיך מ-0:42:50 מתוך 0:43:10. מתעלמים גם מ-10 עד 30 השניות הראשונות, כדי שהצצה מהירה לא תיצור רשומה.</li>
+<li><strong>Live.</strong> בשידור חי טהור אין מה להמשיך. מצטרפים מחדש ב-live edge, כמו בשיעור על <a href="#/lesson/media-live-sync">שידור חי מסונכרן</a>. עם חלון DVR אפשר להמשיך בתוך החלון.</li>
 </ul>
-<blockquote>💡 מהשטח: קריאות הרבה יותר תכופות מכתיבות (כל טעינה של דף הבית קוראת את רשימת השורות), אז מחזיקים את רשימת "המשך צפייה" של כל משתמש בצורה denormalized וב-cache; זה כמה מאות bytes.</blockquote>`
+<blockquote>💡 מהשטח: את הנתונים האלה קוראים הרבה יותר ממה שכותבים, כי כל טעינה של דף הבית מציגה את הרשימה. החזק את רשימת "המשך צפייה" של כל משתמש מוכנה וב-cache. זה כמה מאות bytes.</blockquote>
+<p>זו הייתה המערכת הקלה, כי היא שוכחת. השנייה חייבת לשמור הכול.</p>`
       }
     },
     {
-      h: { en: "The analytics pipeline and the numbers", he: "ה-pipeline של ה-analytics והמספרים" },
+      h: { en: "The analytics pipeline and its numbers", he: "ה-pipeline של ה-analytics והמספרים שלו" },
       body: {
-        en: `<pre>player --sendBeacon/fetch--> collector (stateless, returns 204 fast)
+        en: `<p>To count viewers and watch time, every event goes through a pipeline and is only added, never overwritten. Follow one event from the player down to the warehouse:</p>
+<pre>player --sendBeacon/fetch--> collector (stateless, returns 204 fast)
         --> Kafka topic playback-events (key = session_id)
         --> stream processing (Flink / Kafka Streams): dedupe, sessionize, aggregate
         --> real-time store (concurrent viewers per title, QoE alerts)
         --> warehouse (ClickHouse / BigQuery / Snowflake) for watch time, completion, cohorts</pre>
-<p><strong>Size it.</strong> 1,000,000 concurrent viewers x 1 heartbeat / 15 s = <strong>~66,700 events/s</strong>, plus ~10-20% state-change events. At ~500 bytes each that's ~35 MB/s into Kafka, ~3 TB/day raw before compression (columnar storage compresses this 10x+). Kafka keyed by <code>session_id</code> keeps one session's events in order on one partition; 64-128 partitions give room for consumers to scale. The collector is a thin HTTP service (Go/Nginx+Lua/Envoy) that validates, stamps <code>server_ts</code> and produces - it must never call a database inline.</p>
-<p><strong>Metrics and how to compute them:</strong></p>
+<p>The collector is a thin HTTP service (Go, Nginx with Lua, or Envoy). It validates the event, adds <code>server_ts</code>, sends it to Kafka and answers. It must never call a database during the request. Because the Kafka key is <code>session_id</code>, all the events of one session stay in order on one partition.</p>
+<p><strong>How big is it?</strong> 1,000,000 concurrent viewers with a heartbeat every 15 s are <strong>~66,700 events/s</strong>, plus ~10-20% for changes of state. At ~500 bytes each that's ~35 MB/s into Kafka, or ~3 TB a day before compression (columnar storage makes it 10x smaller or more). 64-128 partitions leave room for the consumers to grow.</p>
+<p>From these events we calculate:</p>
 <ul>
-<li><strong>Concurrent viewers</strong>: count distinct <code>session_id</code> with a heartbeat in the last 1-2 intervals, per title, in a sliding window. This is the "142,318 watching now" number on a live event.</li>
-<li><strong>Watch time</strong>: <code>SUM(played_ms)</code> per user/title/day.</li>
-<li><strong>Completion rate</strong>: sessions whose max <code>position_ms</code> reached &gt;= 90-95% of duration / sessions started.</li>
-<li><strong>Unique viewers</strong>: exact <code>COUNT(DISTINCT user_id)</code> is expensive at scale; HyperLogLog (Redis <code>PFADD</code>/<code>PFCOUNT</code>, ClickHouse <code>uniq</code>) gives ~1% error with kilobytes of memory.</li>
-<li><strong>Sessionization</strong>: a session window with a 30-minute inactivity gap groups a viewer's events (see <strong>data-stream-processing</strong> for event-time windows and watermarks; late beacons from offline phones need allowed lateness).</li>
-<li><strong>QoE</strong>: startup time, rebuffer ratio, average bitrate, error rate - per CDN, ISP, device and region, alerting in real time.</li>
+<li><strong>Concurrent viewers</strong>: the number of different <code>session_id</code> values with a heartbeat in the last 1-2 intervals, per title, in a sliding window. This is our "142,318 watching now".</li>
+<li><strong>Watch time</strong>: <code>SUM(played_ms)</code> per user, title and day.</li>
+<li><strong>Completion rate</strong>: the sessions whose highest <code>position_ms</code> reached 90-95% of the duration, divided by all the sessions that started.</li>
+<li><strong>Unique viewers</strong>: an exact <code>COUNT(DISTINCT user_id)</code> is expensive at this size. An approximate count is off by about 1% and needs only kilobytes. Redis does it with HyperLogLog (<code>PFADD</code> and <code>PFCOUNT</code>), and ClickHouse with <code>uniq</code>, which uses adaptive sampling, or <code>uniqCombined</code>, which uses HyperLogLog.</li>
+<li><strong>Sessions</strong>: a session window closes after 30 minutes without activity and groups the events of one viewer. A phone that was offline sends its events late, so the window must accept late data. Event time and watermarks are explained in <a href="#/lesson/data-stream-processing">stream processing</a>.</li>
+<li><strong>Quality of experience</strong> (QoE): startup time, rebuffer ratio, average bitrate and error rate, by CDN, internet provider, device and region, with alerts in real time.</li>
 </ul>
+<p>And the question from Sunday morning becomes one query. The inner part makes one row per session, and the outer part summarizes them per title:</p>
 <pre>-- ClickHouse: watch time and completion per title yesterday
 SELECT content_id,
        sum(played_ms) / 3600000                        AS watch_hours,
@@ -1183,22 +1271,26 @@ FROM (
   WHERE event_date = yesterday()
   GROUP BY content_id, session_id
 )
-GROUP BY content_id ORDER BY watch_hours DESC LIMIT 20;</pre>`,
-        he: `<pre>player --sendBeacon/fetch--> collector (stateless, returns 204 fast)
+GROUP BY content_id ORDER BY watch_hours DESC LIMIT 20;</pre>
+<p>A title with many watch hours and a low <code>completion_rate</code> is one that people start and don't finish. But all these numbers are only as good as the events that arrive, and some don't.</p>`,
+        he: `<p>כדי לספור צופים וזמן צפייה, כל event עובר ב-pipeline ורק נוסף, אף פעם לא נדרס. עקוב אחרי event אחד מהנגן ועד ה-warehouse:</p>
+<pre>player --sendBeacon/fetch--> collector (stateless, returns 204 fast)
         --> Kafka topic playback-events (key = session_id)
         --> stream processing (Flink / Kafka Streams): dedupe, sessionize, aggregate
         --> real-time store (concurrent viewers per title, QoE alerts)
         --> warehouse (ClickHouse / BigQuery / Snowflake) for watch time, completion, cohorts</pre>
-<p><strong>תעשה sizing.</strong> מיליון צופים בו-זמנית כפול heartbeat אחד כל 15 שניות זה <strong>בערך 66,700 events בשנייה</strong>, ועוד 10-20% של events של שינוי מצב. בגודל של בערך 500 bytes כל אחד זה בערך 35 MB בשנייה לתוך Kafka, ובערך 3 TB ביום של דאטה גולמי לפני דחיסה (אחסון עמודתי דוחס את זה פי 10 ויותר). ב-Kafka עם key של <code>session_id</code>, כל ה-events של session אחד נשארים בסדר על partition אחד; 64-128 partitions נותנים מקום ל-consumers לגדול. ה-collector הוא שירות HTTP דק (Go, Nginx עם Lua, או Envoy) שמאמת, מוסיף <code>server_ts</code> ושולח ל-Kafka - הוא אף פעם לא קורא ל-database באמצע הבקשה.</p>
-<p><strong>המטריקות ואיך מחשבים אותן:</strong></p>
+<p>ה-collector הוא שירות HTTP דק (Go, או Nginx עם Lua, או Envoy). הוא מאמת את ה-event, מוסיף <code>server_ts</code>, שולח ל-Kafka ועונה. אסור לו לקרוא ל-database באמצע הבקשה. מכיוון שה-key ב-Kafka הוא <code>session_id</code>, כל ה-events של session אחד נשארים בסדר על partition אחד.</p>
+<p><strong>כמה זה גדול?</strong> מיליון צופים בו-זמנית עם heartbeat כל 15 שניות הם <strong>בערך 66,700 events בשנייה</strong>, ועוד 10 עד 20 אחוז של שינויי מצב. בגודל של 500 bytes בערך כל אחד, אלה 35 MB בשנייה לתוך Kafka, או בערך 3 TB ביום לפני דחיסה (אחסון עמודתי מקטין את זה פי 10 ויותר). בין 64 ל-128 partitions משאירים ל-consumers מקום לגדול.</p>
+<p>מה-events האלה מחשבים:</p>
 <ul>
-<li><strong>צופים בו-זמנית</strong>: סופרים <code>session_id</code> ייחודיים עם heartbeat ב-1-2 האינטרוולים האחרונים, לכל כותר, בחלון נע. זה המספר "142,318 צופים עכשיו" באירוע חי.</li>
+<li><strong>צופים בו-זמנית</strong>: מספר ערכי <code>session_id</code> השונים עם heartbeat באינטרוול האחרון או בשניים האחרונים, לכל כותר, בחלון נע. זה ה"142,318 צופים עכשיו" שלנו.</li>
 <li><strong>זמן צפייה</strong>: <code>SUM(played_ms)</code> לכל משתמש, כותר ויום.</li>
-<li><strong>אחוז השלמה</strong>: sessions שה-<code>position_ms</code> המקסימלי שלהם הגיע ל-90-95% מהמשך, חלקי sessions שהתחילו.</li>
-<li><strong>צופים ייחודיים</strong>: ספירה מדויקת עם <code>COUNT(DISTINCT user_id)</code> יקרה ב-scale; HyperLogLog (ב-Redis עם <code>PFADD</code> ו-<code>PFCOUNT</code>, ב-ClickHouse עם <code>uniq</code>) נותן טעות של בערך 1% עם קילובייטים של זיכרון.</li>
-<li><strong>Sessionization</strong>: session window עם פער חוסר פעילות של 30 דקות מקבץ את ה-events של צופה (ראה <strong>data-stream-processing</strong> על חלונות event-time ו-watermarks; beacons מאחרים מטלפונים שהיו offline צריכים allowed lateness).</li>
-<li><strong>QoE</strong>: זמן התחלה, rebuffer ratio, bitrate ממוצע, שיעור שגיאות - לפי CDN, ספק אינטרנט, מכשיר ואזור, עם alerts בזמן אמת.</li>
+<li><strong>אחוז השלמה</strong>: ה-sessions שה-<code>position_ms</code> הגבוה ביותר שלהם הגיע ל-90 עד 95 אחוז מהמשך, חלקי כל ה-sessions שהתחילו.</li>
+<li><strong>צופים ייחודיים</strong>: ספירה מדויקת עם <code>COUNT(DISTINCT user_id)</code> יקרה בגודל הזה. ספירה מקורבת טועה ב-1% בערך וצריכה רק קילובייטים. Redis עושה את זה עם HyperLogLog (<code>PFADD</code> ו-<code>PFCOUNT</code>), ו-ClickHouse עם <code>uniq</code>, שמשתמש ב-adaptive sampling, או עם <code>uniqCombined</code>, שמשתמש ב-HyperLogLog.</li>
+<li><strong>Sessions</strong>: חלון של session נסגר אחרי 30 דקות בלי פעילות ומקבץ את ה-events של צופה אחד. טלפון שהיה offline שולח את ה-events שלו באיחור, ולכן החלון חייב לקבל נתונים מאחרים. event time ו-watermarks מוסברים בשיעור על <a href="#/lesson/data-stream-processing">stream processing</a>.</li>
+<li><strong>איכות החוויה</strong> (QoE): זמן התחלה, rebuffer ratio, bitrate ממוצע ושיעור שגיאות, לפי CDN, ספק אינטרנט, מכשיר ואזור, עם alerts בזמן אמת.</li>
 </ul>
+<p>והשאלה מיום ראשון בבוקר הופכת לשאילתה אחת. החלק הפנימי יוצר שורה אחת לכל session, והחלק החיצוני מסכם אותן לכל כותר:</p>
 <pre>-- ClickHouse: watch time and completion per title yesterday
 SELECT content_id,
        sum(played_ms) / 3600000                        AS watch_hours,
@@ -1211,42 +1303,49 @@ FROM (
   WHERE event_date = yesterday()
   GROUP BY content_id, session_id
 )
-GROUP BY content_id ORDER BY watch_hours DESC LIMIT 20;</pre>`
+GROUP BY content_id ORDER BY watch_hours DESC LIMIT 20;</pre>
+<p>כותר עם הרבה שעות צפייה ועם <code>completion_rate</code> נמוך הוא כותר שאנשים מתחילים ולא מסיימים. אבל כל המספרים האלה טובים רק כמו ה-events שמגיעים, וחלקם לא מגיעים.</p>`
       }
     },
     {
-      h: { en: "Delivery you can trust: sendBeacon, offline queues, dedupe", he: "מסירה שאפשר לסמוך עליה: sendBeacon, תורים offline ו-dedupe" },
+      h: { en: "Events that arrive once: sendBeacon, dedupe and privacy", he: "Events שמגיעים פעם אחת: sendBeacon, dedupe ופרטיות" },
       body: {
-        en: `<p>The last event of a session is the one most likely to be lost: the user closes the tab or locks the phone. Tools:</p>
+        en: `<p>The last event of a session is the one most likely to be lost, because the user closes the tab or locks the phone while it's being sent. Three tools help:</p>
 <ul>
-<li><strong><code>navigator.sendBeacon(url, data)</code></strong>: queues a small POST that the browser delivers even after the page is gone; returns <code>false</code> if it couldn't queue (payload too large - browsers cap in-flight beacon data around 64 KB). Fire it on <code>visibilitychange</code> when <code>document.visibilityState === 'hidden'</code> (or <code>pagehide</code>), <em>not</em> on <code>unload</code>, which mobile browsers often never fire.</li>
-<li><strong><code>fetch(url, { method: 'POST', keepalive: true, body })</code></strong>: same idea with headers you control; same ~64 KB budget.</li>
-<li><strong>Mobile / TV apps</strong>: write events to a local queue (SQLite/file), flush in batches when online, keep the original <code>client_ts</code>. Offline downloads can report hours of viewing days later.</li>
+<li><strong><code>navigator.sendBeacon(url, data)</code></strong> puts a small POST in a queue, and the browser sends it even after the page is gone. It returns <code>false</code> when it can't, usually because browsers allow only about 64 KB of such data at a time. Call it on <code>visibilitychange</code> when <code>document.visibilityState === 'hidden'</code>, or on <code>pagehide</code>. Don't use <code>unload</code>, which mobile browsers often never fire.</li>
+<li><strong><code>fetch(url, { method: 'POST', keepalive: true, body })</code></strong> is the same idea when you need your own headers. The limit of ~64 KB is the same.</li>
+<li><strong>Apps on phones and TVs</strong> write events to a local queue (SQLite or a file), send them in batches when there's a network, and keep the original <code>client_ts</code>. Someone who downloaded episodes for a flight may report hours of viewing days later.</li>
 </ul>
+<p>In the browser it looks like this. Notice that the batch is kept in a variable, so it can be saved if the beacon is refused:</p>
 <pre>document.addEventListener('visibilitychange', () =&gt; {
   if (document.visibilityState === 'hidden') {
-    const ok = navigator.sendBeacon('/v1/events', JSON.stringify(buffer.drain()));
-    if (!ok) persistForLater(buffer);   // retry on next page load
+    const batch = JSON.stringify(buffer.drain());   // take the events out of the buffer
+    const ok = navigator.sendBeacon('/v1/events', batch);
+    if (!ok) persistForLater(batch);   // retry on next page load
   }
 });</pre>
-<p><strong>Retries mean duplicates.</strong> Make every event idempotent: a client-generated <code>event_id</code> (UUID) plus <code>(session_id, seq)</code>. Dedupe in the stream processor (keyed state with a TTL of a few hours) and again in the warehouse (ClickHouse <code>ReplacingMergeTree</code> by <code>event_id</code>, or <code>MERGE</code> on a key). A missing <code>seq</code> tells you events were lost, which is itself a useful metric. See <strong>pr-idempotency</strong>.</p>
-<p><strong>Privacy.</strong> Viewing history is personal data under GDPR, and in the US the Video Privacy Protection Act restricts sharing which videos a person watched. Collect analytics under consent where required, pseudonymize user ids in the analytics stream, truncate IPs, set retention (e.g. raw events 13 months, aggregates longer), and keep the resume store separate from analytics so a deletion request can be honoured in both (<strong>pr-privacy</strong>).</p>
-<blockquote>⚠️ Production tip: never let the player's analytics block playback. Batch events, send asynchronously, drop on overload, and put the collector on a separate domain/CDN path from the video so an analytics outage can't take down streaming.</blockquote>`,
-        he: `<p>ה-event האחרון של session הוא זה שהכי סביר שיאבד: המשתמש סוגר את הטאב או נועל את הטלפון. הכלים:</p>
+<p><strong>Retries mean duplicates.</strong> If a batch arrived but the answer was lost, the client sends it again. So give each event an <code>event_id</code> (a UUID made by the client) and a pair <code>(session_id, seq)</code>. Remove duplicates in the stream processor, which remembers the ids for a few hours, and again in the warehouse: in ClickHouse with <code>ReplacingMergeTree</code> by <code>event_id</code>, elsewhere with <code>MERGE</code> on a key. The counter has another use. A missing <code>seq</code> means that an event was lost, and that's a metric worth having. More in <a href="#/lesson/pr-idempotency">idempotency</a>.</p>
+<p><strong>Privacy is part of the design.</strong> What a person watched is personal data under GDPR, and in the US the Video Privacy Protection Act limits sharing it. Collect with consent where that's required, replace user ids with pseudonyms in the analytics stream, shorten IP addresses, and decide how long you keep things, for example 13 months for raw events and longer for aggregates. Keep the resume store separate from analytics, so that a deletion request can be carried out in both (see <a href="#/lesson/pr-privacy">privacy</a>).</p>
+<blockquote>⚠️ Production tip: analytics must never block playback. Collect events in batches, send them asynchronously, and drop them under load. Put the collector on a different domain or CDN path from the video, so an analytics outage can't take the streaming down.</blockquote>
+<p>Back to the episode that continued on the train. One small row that is always overwritten did that, and a huge stream that is only appended to produced the "watching now" number and the answer for the content team. What to remember: sum <code>played_ms</code> and not clock time, trust the server's clock, and dedupe by <code>event_id</code>. If you want to see what those viewers were downloading all this time, go back to <a href="#/lesson/media-vod-streaming">video on demand</a>.</p>`,
+        he: `<p>ה-event האחרון של session הוא זה שהכי סביר שיאבד, כי המשתמש סוגר את הטאב או נועל את הטלפון בזמן שהוא נשלח. שלושה כלים עוזרים:</p>
 <ul>
-<li><strong><code>navigator.sendBeacon(url, data)</code></strong>: מכניס לתור POST קטן שהדפדפן מוסר גם אחרי שהדף נסגר; מחזיר <code>false</code> אם לא הצליח להכניס לתור (payload גדול מדי - דפדפנים מגבילים דאטה של beacons שבדרך לבערך 64 KB). מפעילים אותו ב-<code>visibilitychange</code> כש-<code>document.visibilityState === 'hidden'</code> (או ב-<code>pagehide</code>), <em>לא</em> ב-<code>unload</code>, שדפדפנים בסלולר הרבה פעמים לא יורים בכלל.</li>
-<li><strong><code>fetch(url, { method: 'POST', keepalive: true, body })</code></strong>: אותו רעיון עם headers בשליטתך; אותו תקציב של בערך 64 KB.</li>
-<li><strong>אפליקציות מובייל וטלוויזיה</strong>: כותבים events לתור מקומי (SQLite או קובץ), שולחים ב-batches כשיש רשת, ושומרים את ה-<code>client_ts</code> המקורי. הורדות offline יכולות לדווח על שעות צפייה כמה ימים אחר כך.</li>
+<li><strong><code>navigator.sendBeacon(url, data)</code></strong> מכניס POST קטן לתור, והדפדפן שולח אותו גם אחרי שהדף נסגר. הוא מחזיר <code>false</code> כשהוא לא יכול, בדרך כלל כי דפדפנים מרשים רק 64 KB בערך של נתונים כאלה בו-זמנית. קרא לו ב-<code>visibilitychange</code> כש-<code>document.visibilityState === 'hidden'</code>, או ב-<code>pagehide</code>. אל תשתמש ב-<code>unload</code>, שדפדפנים בסלולר הרבה פעמים לא יורים בכלל.</li>
+<li><strong><code>fetch(url, { method: 'POST', keepalive: true, body })</code></strong> הוא אותו רעיון כשאתה צריך headers משלך. המגבלה של 64 KB בערך זהה.</li>
+<li><strong>אפליקציות בטלפון ובטלוויזיה</strong> כותבות events לתור מקומי (SQLite או קובץ), שולחות אותם ב-batches כשיש רשת, ושומרות את ה-<code>client_ts</code> המקורי. מי שהוריד פרקים לטיסה יכול לדווח על שעות צפייה כמה ימים אחר כך.</li>
 </ul>
+<p>בדפדפן זה נראה כך. שים לב שה-batch נשמר במשתנה, כדי שאפשר יהיה לשמור אותו אם ה-beacon נדחה:</p>
 <pre>document.addEventListener('visibilitychange', () =&gt; {
   if (document.visibilityState === 'hidden') {
-    const ok = navigator.sendBeacon('/v1/events', JSON.stringify(buffer.drain()));
-    if (!ok) persistForLater(buffer);   // retry on next page load
+    const batch = JSON.stringify(buffer.drain());   // take the events out of the buffer
+    const ok = navigator.sendBeacon('/v1/events', batch);
+    if (!ok) persistForLater(batch);   // retry on next page load
   }
 });</pre>
-<p><strong>Retries אומרים כפילויות.</strong> תהפוך כל event לאידמפוטנטי: <code>event_id</code> שהלקוח מייצר (UUID) ועוד <code>(session_id, seq)</code>. עושים dedupe ב-stream processor (keyed state עם TTL של כמה שעות) ושוב ב-warehouse (ב-ClickHouse עם <code>ReplacingMergeTree</code> לפי <code>event_id</code>, או <code>MERGE</code> על key). <code>seq</code> חסר אומר ש-events אבדו, וזו מטריקה שימושית בפני עצמה. ראה <strong>pr-idempotency</strong>.</p>
-<p><strong>פרטיות.</strong> היסטוריית צפייה היא מידע אישי לפי GDPR, ובארה״ב חוק ה-Video Privacy Protection Act מגביל שיתוף של אילו סרטונים אדם ראה. אוספים analytics בהסכמה איפה שצריך, עושים pseudonymization למזהי משתמשים ב-stream של ה-analytics, מקצרים כתובות IP, קובעים retention (למשל events גולמיים ל-13 חודשים, אגרגציות ליותר), ומחזיקים את ה-store של המשך הצפייה בנפרד מה-analytics, כדי שאפשר יהיה לכבד בקשת מחיקה בשניהם (<strong>pr-privacy</strong>).</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם לא לתת ל-analytics של הנגן לחסום ניגון. אוספים events ל-batches, שולחים אסינכרונית, זורקים בעומס, ושמים את ה-collector על domain או נתיב CDN נפרד מהווידאו, כדי שתקלה ב-analytics לא תפיל את ה-streaming.</blockquote>`
+<p><strong>כל retry יכול ליצור כפילות.</strong> אם batch הגיע אבל התשובה אבדה, הלקוח שולח אותו שוב. לכן תן לכל event מזהה <code>event_id</code> (UUID שהלקוח מייצר) וזוג <code>(session_id, seq)</code>. מסירים כפילויות ב-stream processor, שזוכר את המזהים לכמה שעות, ושוב ב-warehouse: ב-ClickHouse עם <code>ReplacingMergeTree</code> לפי <code>event_id</code>, ובמקומות אחרים עם <code>MERGE</code> על key. למונה יש עוד שימוש. <code>seq</code> חסר אומר ש-event אבד, וזו מטריקה ששווה להחזיק. עוד על זה בשיעור על <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a>.</p>
+<p><strong>פרטיות היא חלק מהתכנון.</strong> מה שאדם צפה בו הוא מידע אישי לפי GDPR, ובארה״ב חוק ה-Video Privacy Protection Act מגביל את השיתוף שלו. אסוף בהסכמה איפה שזה נדרש, החלף מזהי משתמשים בכינויים ב-stream של ה-analytics, קצר כתובות IP, והחלט כמה זמן שומרים כל דבר, למשל 13 חודשים ל-events גולמיים ויותר לאגרגציות. החזק את ה-store של המשך הצפייה בנפרד מה-analytics, כדי שאפשר יהיה לבצע בקשת מחיקה בשניהם (ראה <a href="#/lesson/pr-privacy">פרטיות</a>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: אסור ל-analytics לחסום ניגון. אסוף events ב-batches, שלח אותם באופן אסינכרוני, וזרוק אותם בעומס. שים את ה-collector על domain או על נתיב CDN נפרד מהווידאו, כדי שתקלה ב-analytics לא תפיל את ה-streaming.</blockquote>
+<p>בחזרה לפרק שהמשיך ברכבת. שורה קטנה אחת שתמיד נדרסת עשתה את זה, ו-stream ענק שרק מוסיפים אליו יצר את המספר "צופים עכשיו" ואת התשובה לצוות התוכן. מה לזכור: סוכמים <code>played_ms</code> ולא זמן שעון, סומכים על השעון של השרת, ועושים dedupe לפי <code>event_id</code>. אם אתה רוצה לראות מה הצופים האלה הורידו כל הזמן הזה, חזור לשיעור על <a href="#/lesson/media-vod-streaming">וידאו לפי דרישה</a>.</p>`
       }
     }
   ],
