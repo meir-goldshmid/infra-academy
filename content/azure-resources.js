@@ -925,7 +925,7 @@ window.INFRA.lessons.push({
 <tr><td>One operation / transactional batch</td><td>5 s execution; 100 operations per batch, same partition key</td></tr>
 <tr><td>Free tier</td><td>1,000 RU/s and 25 GB free, one account per subscription</td></tr></table>
 <p>However many RUs you buy, one partition gives at most 10,000 of them per second. Everything then depends on how the data is divided into partitions.</p>`,
-        he: `<p>היא מודדת <strong>request units</strong> (ובקיצור RUs). Cosmos מקפל CPU, IO וזיכרון למטבע אחד, וכל פעולה עולה קצת ממנו. אתה קונה מספר של RUs בשנייה, בדרך כלל ל-container. ההיררכיה היא <strong>account</strong> (API, regions, consistency, מפתחות) ← <strong>database</strong> ← <strong>container</strong> (partition key, indexing policy, TTL, throughput) ← <strong>items</strong>.</p>
+        he: `<p>היא מודדת <strong>request units</strong> (ובקיצור RUs). Cosmos מקפל CPU, IO וזיכרון למטבע אחד, וכל פעולה עולה קצת ממנו. אתה קונה מספר של RUs בשנייה, בדרך כלל ל-container. יש ארבע רמות: ב-<strong>account</strong> נמצאים ה-API, ה-regions, ה-consistency והמפתחות. בתוכו יש <strong>database</strong>, ובתוך ה-database יש <strong>container</strong>, שבו קובעים partition key, indexing policy, TTL ו-throughput. בתוך ה-container נמצאים ה-<strong>items</strong>.</p>
 <p>כמה מספרי עוגן מספיקים כדי להעריך כמעט כל דבר:</p>
 <ul>
 <li><strong>קריאת point</strong> (לפי <code>id</code> ו-partition key) של item בגודל 1 KB עולה <strong>1 RU</strong>. קריאת point של 100 KB עולה בערך 10 RU.</li>
