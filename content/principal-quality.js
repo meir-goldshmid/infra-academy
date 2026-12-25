@@ -144,6 +144,7 @@ mailer.send_receipt.assert_called_once_with("o-1")
 # over-specified (brittle): asserts HOW, not WHAT
 repo = Mock()
 repo.get_cart.return_value = cart
+svc = CheckoutService(repo, FixedClock(NOW), mailer)
 svc.place("c-1")
 repo.get_cart.assert_called_once_with("c-1")   # refactor =&gt; red
 repo.save_order.assert_called_once()           # even if correct`,
@@ -184,7 +185,7 @@ expect(cache.get("k")).toBeUndefined();
 
 # randomness: inject the RNG, seed it
 rng = random.Random(42)
-assert pick_replica(["a", "b", "c"], rng) == "a"`,
+assert pick_replica(["a", "b", "c"], rng) == "c"`,
 tdd: `TDD loop on a new rule: "VIP customers get free shipping"
 
 RED      def test_vip_gets_free_shipping():
@@ -212,8 +213,8 @@ tcJava: `// Java + Testcontainers + Flyway: a real Postgres per test class
 @Testcontainers
 class OrderRepoIT {
   @Container
-  static PostgreSQLContainer&lt;?&gt; pg =
-      new PostgreSQLContainer&lt;&gt;("postgres:16-alpine");
+    static PostgreSQLContainer pg =
+      new PostgreSQLContainer("postgres:16-alpine");
 
   static DataSource ds;
 
@@ -334,114 +335,168 @@ INFRA.lessons.push({
     en: "A great unit test checks one behavior through the public API, runs in milliseconds, never flakes, and fails with a message that tells you what broke — use fakes over mocks, inject time and randomness, and let mutation testing tell you whether your tests actually catch bugs.",
     he: "Unit test מצוין בודק התנהגות אחת דרך ה-API הציבורי, רץ במילישניות, אף פעם לא flaky, ונכשל עם הודעה שאומרת מה נשבר — מעדיפים fakes על פני mocks, מזריקים זמן ואקראיות, ונותנים ל-mutation testing להגיד אם הבדיקות באמת תופסות באגים."
   },
+  intro: {
+    en: `<p>You change one condition in the pricing module and 40 tests turn red. The total is still correct: the tests were checking which internal methods get called. A week later a customer buys for exactly 100 and doesn't get the coupon, and the same suite is green.</p>
+<p>So the suite complains when nothing is wrong and stays quiet when something is. This lesson goes through the choices that cause that and the ones that prevent it, on one small shopping cart in pytest, Jest and JUnit. By the end you'll be able to write tests that survive a refactor, and to check whether they really catch bugs.</p>`,
+    he: `<p>שינית תנאי אחד במודול התמחור, ו-40 בדיקות נצבעו באדום. הסכום עדיין נכון: הבדיקות בדקו אילו מתודות פנימיות נקראות. שבוע אחר כך לקוח קונה בדיוק ב-100 ולא מקבל את הקופון, ואותה חבילת בדיקות ירוקה.</p>
+<p>כלומר, הבדיקות מתלוננות כשהכול בסדר ושותקות כשמשהו נשבר. בשיעור הזה נעבור על הבחירות שגורמות לזה ועל אלה שמונעות את זה, על עגלת קניות קטנה אחת ב-pytest, ב-Jest וב-JUnit. בסוף תדע לכתוב בדיקות ששורדות refactor, ולבדוק אם הן באמת תופסות באגים.</p>`
+  },
   analogy: {
     en: "Unit tests are a car's dashboard warning lights. A good light is specific ('left rear tyre pressure low'), not 'something is wrong'. It turns on only when there's a real problem — a light that flickers randomly (a flaky test) gets ignored, and then it's worse than no light. And you test each light in the factory with a fake sensor (a stub), not by actually driving into a nail. Mutation testing is the factory inspector who secretly punctures a tyre to check the light really comes on.",
     he: "Unit tests הם נורות האזהרה בלוח המחוונים של הרכב. נורה טובה ספציפית ('לחץ נמוך בצמיג אחורי שמאלי'), לא 'משהו לא בסדר'. היא נדלקת רק כשיש בעיה אמיתית — נורה שמהבהבת סתם (בדיקה flaky) מפסיקים לראות, ואז היא גרועה מכלום. ובודקים כל נורה במפעל עם חיישן מזויף (stub), לא ע\"י נסיעה על מסמר. Mutation testing זה המפקח במפעל שמפנצ'ר צמיג בסתר כדי לוודא שהנורה באמת נדלקת."
   },
   sections: [
     {
-      h: { en: "One function, one behavior per test, names that read like a spec", he: "פונקציה אחת, התנהגות אחת לכל בדיקה, שמות שנקראים כמו מפרט" },
+      h: { en: "One behavior per test, with a name that reads like a spec", he: "התנהגות אחת לכל בדיקה, ושם שנקרא כמו מפרט" },
       body: {
-        en: `<p>We'll test the same small domain everywhere: an <strong>order total with a coupon</strong> (SAVE10 = 10% off when the subtotal is ≥ 100) and later a <strong>checkout service</strong> with a repository, a clock and a mailer.</p>
+        en: `<p>Our code under test is small: an <strong>order total with a coupon</strong>. SAVE10 takes 10% off when the subtotal is ≥ 100. Look at the <code>if</code> line, because that's where our customer's bug can hide:</p>
 <pre>${C.pyPricing}</pre>
-<p>The shape of every good test is <strong>Arrange → Act → Assert</strong> (a.k.a. Given/When/Then). One <em>behavior</em> per test — not one assert: several asserts about the same outcome are fine. Name the test after the rule, so a failing name in CI is already the bug report: <code>test_save10_applies_at_exactly_100</code> beats <code>test_total_2</code>.</p>
+<p>A good test of this function has three steps, <strong>Arrange → Act → Assert</strong> (also called Given/When/Then): prepare the input, call the code, check the result. It checks one <em>behavior</em>. That doesn't mean one assert: several asserts about the same outcome are fine.</p>
+<p>Name the test after the rule. When <code>test_save10_applies_at_exactly_100</code> fails in CI, the name is already the bug report, which <code>test_total_2</code> will never be. Here is that test, and below it a table that runs the same check on more inputs:</p>
 <pre>${C.pyAAA}</pre>
-<p>The parametrized table is where you spend your thinking: <strong>empty, one, many, boundary (exactly 100), just below (99.99), invalid input</strong>. Most real bugs live on boundaries, which is exactly what equivalence partitioning + boundary-value analysis is about.</p>
-<blockquote>💡 Real world: Money is <code>Decimal</code>/<code>BigDecimal</code>/integer cents in tests too. A test that asserts <code>0.1 + 0.2 == 0.3</code> with floats is testing your CPU, not your code.</blockquote>`,
-        he: `<p>נבדוק את אותו דומיין קטן בכל מקום: <strong>סכום הזמנה עם קופון</strong> (SAVE10 = 10% הנחה כשה-subtotal ≥ 100), ובהמשך <strong>שירות checkout</strong> עם repository, שעון ו-mailer.</p>
+<p>The table is where your thinking goes: <strong>empty, one, many, the boundary (exactly 100), just below it (99.99), invalid input</strong>. Splitting inputs into groups that behave the same is called equivalence partitioning, and testing the edges of each group is boundary-value analysis. Most real bugs live on those edges.</p>
+<blockquote>💡 Real world: Money is <code>Decimal</code>/<code>BigDecimal</code>/integer cents in tests too. A test that asserts <code>0.1 + 0.2 == 0.3</code> with floats is testing your CPU, not your code.</blockquote>
+<p>Does any of this depend on Python?</p>`,
+        he: `<p>הקוד שנבדוק קטן: <strong>סכום הזמנה עם קופון</strong>. הקופון SAVE10 נותן 10% הנחה כשסכום הביניים הוא 100 ומעלה. שים לב לשורת ה-<code>if</code>, כי שם יכול להסתתר הבאג של הלקוח שלנו:</p>
 <pre>${C.pyPricing}</pre>
-<p>הצורה של כל בדיקה טובה היא <strong>Arrange → Act → Assert</strong> (או Given/When/Then). <em>התנהגות</em> אחת לכל בדיקה — לא assert אחד: כמה asserts על אותה תוצאה זה בסדר. קוראים לבדיקה על שם הכלל, כך ששם שנכשל ב-CI הוא כבר דו"ח הבאג: <code>test_save10_applies_at_exactly_100</code> עדיף על <code>test_total_2</code>.</p>
+<p>לבדיקה טובה של הפונקציה הזאת יש שלושה צעדים, <strong>Arrange → Act → Assert</strong> (או Given/When/Then): מכינים קלט, קוראים לקוד ובודקים את התוצאה. היא בודקת <em>התנהגות</em> אחת. זה לא אומר assert אחד: כמה asserts על אותה תוצאה זה בסדר.</p>
+<p>תן לבדיקה את השם של הכלל. כש-<code>test_save10_applies_at_exactly_100</code> נכשלת ב-CI, השם הוא כבר דו"ח הבאג, ועם <code>test_total_2</code> זה לא יקרה. הנה הבדיקה הזאת, ומתחתיה טבלה שמריצה את אותו רעיון על עוד קלטים:</p>
 <pre>${C.pyAAA}</pre>
-<p>הטבלה המפורמטת היא המקום שבו משקיעים מחשבה: <strong>ריק, אחד, הרבה, גבול (בדיוק 100), ממש מתחת (99.99), קלט לא תקין</strong>. רוב הבאגים האמיתיים גרים על הגבולות — זה בדיוק equivalence partitioning ו-boundary-value analysis.</p>
-<blockquote>💡 מהשטח: כסף הוא <code>Decimal</code>/<code>BigDecimal</code>/אגורות שלמות גם בבדיקות. בדיקה שמאמתת <code>0.1 + 0.2 == 0.3</code> ב-floats בודקת את המעבד, לא את הקוד שלך.</blockquote>`
+<p>בטבלה הזאת כדאי להשקיע את המחשבה: <strong>ריק, אחד, הרבה, הגבול (בדיוק 100), ממש מתחתיו (99.99), קלט לא תקין</strong>. לחלוקת הקלטים לקבוצות שמתנהגות אותו דבר קוראים equivalence partitioning, ולבדיקה של קצות הקבוצות קוראים boundary-value analysis. רוב הבאגים האמיתיים גרים בקצוות האלה.</p>
+<blockquote>💡 מהשטח: כסף הוא <code>Decimal</code>/<code>BigDecimal</code>/אגורות שלמות גם בבדיקות. בדיקה שמאמתת <code>0.1 + 0.2 == 0.3</code> ב-floats בודקת את המעבד, לא את הקוד שלך.</blockquote>
+<p>האם משהו מזה תלוי ב-Python?</p>`
       }
     },
     {
       h: { en: "The same tests in Jest, JUnit 5 and xUnit — plus test data builders", he: "אותן בדיקות ב-Jest, JUnit 5 ו-xUnit — ועוד test data builders" },
       body: {
-        en: `<p>Every modern framework has the same three tools: a way to group tests, a <strong>table-driven</strong> form, and an exception assertion. Learn the idea once, map the syntax:</p>
+        en: `<p>No. Every modern framework has the same three tools: a way to group tests, a <strong>table-driven</strong> form and an assertion for exceptions. Look for the same table of inputs in both samples, first in Jest and then in JUnit 5 (with xUnit in the comment at the end):</p>
 <pre>${C.jest}</pre>
 <pre>${C.junit}</pre>
+<p>The rows are the rows we had in pytest, only the syntax around them changed. Jest also shows the third tool, <code>toThrow</code>, for input that must be rejected. This table is your dictionary when you move between languages:</p>
 <table><tr><th>Concept</th><th>pytest</th><th>Jest</th><th>JUnit 5</th><th>xUnit (C#)</th></tr>
 <tr><td>Table-driven</td><td><code>@pytest.mark.parametrize</code></td><td><code>test.each</code></td><td><code>@ParameterizedTest</code></td><td><code>[Theory]</code> + <code>[InlineData]</code></td></tr>
 <tr><td>Expect exception</td><td><code>pytest.raises</code></td><td><code>toThrow</code> / <code>rejects</code></td><td><code>assertThrows</code></td><td><code>Assert.Throws</code></td></tr>
 <tr><td>Setup</td><td>fixtures</td><td><code>beforeEach</code></td><td><code>@BeforeEach</code></td><td>constructor</td></tr>
 <tr><td>Parallel</td><td>pytest-xdist <code>-n auto</code></td><td>workers (default)</td><td><code>junit.jupiter.execution.parallel</code></td><td>collections</td></tr></table>
-<p><strong>Test data builders</strong> keep tests short and intention-revealing: every field has a sensible default and the test overrides only what matters to <em>this</em> behavior. When the <code>Cart</code> constructor grows a new field, you fix one builder, not 300 tests.</p>
-<pre>${C.builder}</pre>`,
-        he: `<p>לכל framework מודרני יש אותם שלושה כלים: דרך לקבץ בדיקות, צורה <strong>table-driven</strong>, ו-assertion לחריגות. לומדים את הרעיון פעם אחת, וממפים את התחביר:</p>
+<p>There's another thing that makes tests hard to read, in any language: preparing the data. If a <code>Cart</code> needs eight fields, the one that matters drowns among the others. A <strong>test data builder</strong> gives every field a sensible default, and the test overrides only what is important for <em>this</em> behavior:</p>
+<pre>${C.builder}</pre>
+<p>The last line says it all: a cart that expired a minute ago. And when the <code>Cart</code> constructor grows a new field, you fix one builder, not 300 tests.</p>
+<p>So far we tested a pure function. Real code also talks to a database, a clock and a mail server.</p>`,
+        he: `<p>לא. לכל framework מודרני יש אותם שלושה כלים: דרך לקבץ בדיקות, צורה <strong>table-driven</strong> ו-assertion לחריגות. חפש את אותה טבלת קלטים בשתי הדוגמאות, קודם ב-Jest ואז ב-JUnit 5 (ו-xUnit בהערה שבסוף):</p>
 <pre>${C.jest}</pre>
 <pre>${C.junit}</pre>
+<p>השורות הן אלה שהיו לנו ב-pytest, ורק התחביר סביבן השתנה. ב-Jest רואים גם את הכלי השלישי, <code>toThrow</code>, לקלט שחייבים לדחות. הטבלה הזאת היא המילון שלך כשעוברים בין שפות:</p>
 <table><tr><th>מושג</th><th>pytest</th><th>Jest</th><th>JUnit 5</th><th>xUnit (C#)</th></tr>
 <tr><td>Table-driven</td><td><code>@pytest.mark.parametrize</code></td><td><code>test.each</code></td><td><code>@ParameterizedTest</code></td><td><code>[Theory]</code> + <code>[InlineData]</code></td></tr>
 <tr><td>ציפייה לחריגה</td><td><code>pytest.raises</code></td><td><code>toThrow</code> / <code>rejects</code></td><td><code>assertThrows</code></td><td><code>Assert.Throws</code></td></tr>
 <tr><td>Setup</td><td>fixtures</td><td><code>beforeEach</code></td><td><code>@BeforeEach</code></td><td>constructor</td></tr>
 <tr><td>מקבילות</td><td>pytest-xdist <code>-n auto</code></td><td>workers (ברירת מחדל)</td><td><code>junit.jupiter.execution.parallel</code></td><td>collections</td></tr></table>
-<p><strong>Test data builders</strong> שומרים על בדיקות קצרות שמבהירות כוונה: לכל שדה יש ברירת מחדל הגיונית, והבדיקה דורסת רק את מה שחשוב להתנהגות <em>הזו</em>. כשה-constructor של <code>Cart</code> מקבל שדה חדש, מתקנים builder אחד, לא 300 בדיקות.</p>
-<pre>${C.builder}</pre>`
+<p>יש עוד דבר שמקשה לקרוא בדיקות, בכל שפה: הכנת הנתונים. אם ל-<code>Cart</code> יש שמונה שדות, השדה היחיד שחשוב טובע בין האחרים. <strong>Test data builder</strong> נותן לכל שדה ברירת מחדל הגיונית, והבדיקה דורסת רק את מה שחשוב להתנהגות <em>הזאת</em>:</p>
+<pre>${C.builder}</pre>
+<p>השורה האחרונה אומרת הכול: עגלה שפג תוקפה לפני דקה. וכשה-constructor של <code>Cart</code> מקבל שדה חדש, מתקנים builder אחד ולא 300 בדיקות.</p>
+<p>עד כאן בדקנו פונקציה טהורה. קוד אמיתי מדבר גם עם DB, עם שעון ועם שרת מייל.</p>`
       }
     },
     {
-      h: { en: "The five test doubles — and when mocks hurt", he: "חמשת ה-test doubles — ומתי mocks מזיקים" },
+      h: { en: "The five test doubles, and when mocks hurt", he: "חמשת ה-test doubles, ומתי mocks מזיקים" },
       body: {
-        en: `<p>Now a service with collaborators. The rule of thumb: <strong>real objects for values, fakes for infrastructure, mocks only for outgoing commands you must verify</strong>.</p>
+        en: `<p>Here is a checkout service with three collaborators: a repository, a clock and a mailer. In a unit test we don't want a real database or real email, so we need something to put in their place:</p>
 <pre>${C.service}</pre>
+<p>Anything that stands in for a real dependency is a <strong>test double</strong>, and there are five kinds. People often call all of them "mocks", but the difference decides how fragile the test will be:</p>
 <table><tr><th>Double</th><th>What it does</th><th>Use it for</th></tr>
 <tr><td><strong>Dummy</strong></td><td>Passed but never used</td><td>Filling a parameter list</td></tr>
 <tr><td><strong>Stub</strong></td><td>Returns canned answers</td><td>Inputs: a fixed clock, a config value</td></tr>
 <tr><td><strong>Fake</strong></td><td>Working lightweight implementation</td><td>Repositories (in-memory), queues, file systems</td></tr>
 <tr><td><strong>Spy</strong></td><td>Real-ish object that records calls</td><td>Checking an outgoing effect after the fact</td></tr>
 <tr><td><strong>Mock</strong></td><td>Pre-programmed expectations, verified</td><td>Outgoing commands at a system boundary (charge card, send email)</td></tr></table>
+<p>A rule of thumb: <strong>real objects for values, fakes for infrastructure, mocks only for outgoing commands you must verify</strong>. In the next sample three small classes, written by hand, are enough to test both the good path and an expired cart:</p>
 <pre>${C.doubles}</pre>
+<p>These tests ask what happened: was one receipt sent, was one order saved? You can rewrite <code>place</code> completely and they stay green as long as the answer is yes. Compare that with mocks:</p>
 <pre>${C.mock}</pre>
-<p><strong>Over-specification</strong> is the #1 reason test suites become a tax: tests that assert <em>which internal method was called in what order</em> break on every refactor while still passing on real bugs. Assert on <strong>observable outcomes</strong> (return values, state of the fake, messages the spy received). Don't mock what you don't own — wrap the third-party SDK in your own small port and fake <em>that</em>.</p>
-<blockquote>⚠️ Production tip: if a single test needs 5+ mocks, the test is telling you the class has too many responsibilities (see SOLID). Fix the design, not the test.</blockquote>`,
-        he: `<p>עכשיו שירות עם שותפים. כלל אצבע: <strong>אובייקטים אמיתיים לערכים, fakes לתשתית, mocks רק לפקודות יוצאות שחייבים לאמת</strong>.</p>
+<p>The first half is a fair use, because sending a receipt is a command that leaves the system. The second half is the 40 red tests from the opening. It's called <strong>over-specification</strong>: the test checks <em>which internal method was called</em>, so it breaks on every refactor and still passes on real bugs. It's the main reason test suites become a tax. Assert on <strong>observable outcomes</strong> instead: return values, the state of the fake, the messages the spy received.</p>
+<p>And don't mock what you don't own. Wrap the third-party SDK in a small port (an interface of your own) and fake <em>that</em>.</p>
+<blockquote>⚠️ Production tip: if a single test needs 5+ mocks, the test is telling you the class has too many responsibilities (see <a href="#/lesson/pr-solid">SOLID</a>). Fix the design, not the test.</blockquote>
+<p>Notice the <code>FixedClock</code>. Why not simply use the real time?</p>`,
+        he: `<p>הנה שירות checkout עם שלושה שותפים: repository, שעון ו-mailer. ב-unit test לא רוצים DB אמיתי או מיילים אמיתיים, אז צריך משהו לשים במקומם:</p>
 <pre>${C.service}</pre>
+<p>כל דבר שמחליף תלות אמיתית נקרא <strong>test double</strong>, ויש חמישה סוגים. הרבה פעמים קוראים לכולם "mocks", אבל ההבדל ביניהם קובע כמה הבדיקה תהיה שבירה:</p>
 <table><tr><th>Double</th><th>מה הוא עושה</th><th>משתמשים בו ל-</th></tr>
 <tr><td><strong>Dummy</strong></td><td>מועבר אבל אף פעם לא בשימוש</td><td>מילוי רשימת פרמטרים</td></tr>
 <tr><td><strong>Stub</strong></td><td>מחזיר תשובות קבועות מראש</td><td>קלטים: שעון קבוע, ערך config</td></tr>
 <tr><td><strong>Fake</strong></td><td>מימוש קליל שעובד באמת</td><td>Repositories (בזיכרון), תורים, מערכות קבצים</td></tr>
 <tr><td><strong>Spy</strong></td><td>אובייקט כמעט-אמיתי שמתעד קריאות</td><td>בדיקת השפעה יוצאת אחרי מעשה</td></tr>
 <tr><td><strong>Mock</strong></td><td>ציפיות מתוכנתות מראש, מאומתות</td><td>פקודות יוצאות בגבול המערכת (חיוב כרטיס, שליחת מייל)</td></tr></table>
+<p>כלל אצבע: <strong>אובייקטים אמיתיים לערכים, fakes לתשתית, ו-mocks רק לפקודות יוצאות שחייבים לאמת</strong>. בדוגמה הבאה מספיקות שלוש מחלקות קטנות, כתובות ביד, כדי לבדוק גם את המסלול התקין וגם עגלה שפג תוקפה:</p>
 <pre>${C.doubles}</pre>
+<p>הבדיקות האלה שואלות מה קרה: נשלחה קבלה אחת? נשמרה הזמנה אחת? אפשר לשכתב את <code>place</code> מההתחלה, והן יישארו ירוקות כל עוד התשובה היא כן. השווה את זה ל-mocks:</p>
 <pre>${C.mock}</pre>
-<p><strong>Over-specification</strong> היא הסיבה מס' 1 שחבילות בדיקות הופכות למס: בדיקות שמאמתות <em>איזו מתודה פנימית נקראה ובאיזה סדר</em> נשברות בכל refactor, ועדיין עוברות על באגים אמיתיים. מאמתים <strong>תוצאות נצפות</strong> (ערכי החזרה, מצב ה-fake, ההודעות שה-spy קיבל). לא עושים mock למה שלא שלך — עוטפים את ה-SDK החיצוני ב-port קטן משלך ועושים fake <em>לו</em>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אם בדיקה אחת צריכה 5+ mocks, הבדיקה אומרת לך שלמחלקה יש יותר מדי אחריות (ראה SOLID). מתקנים את התכנון, לא את הבדיקה.</blockquote>`
+<p>החצי הראשון הוא שימוש הוגן, כי שליחת קבלה היא פקודה שיוצאת מהמערכת. החצי השני הוא 40 הבדיקות האדומות מהפתיחה. קוראים לזה <strong>over-specification</strong>: הבדיקה מאמתת <em>איזו מתודה פנימית נקראה</em>, ולכן היא נשברת בכל refactor ועדיין עוברת על באגים אמיתיים. זאת הסיבה העיקרית לכך שחבילות בדיקות הופכות למס. במקום זה מאמתים <strong>תוצאות נצפות</strong>: ערכי החזרה, המצב של ה-fake, ההודעות שה-spy קיבל.</p>
+<p>ולא עושים mock למה שלא שלך. עוטפים את ה-SDK החיצוני ב-port קטן (interface משלך), ועושים fake <em>לו</em>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם בדיקה אחת צריכה חמישה mocks או יותר, היא אומרת לך שלמחלקה יש יותר מדי אחריות (ראה <a href="#/lesson/pr-solid">SOLID</a>). מתקנים את התכנון, לא את הבדיקה.</blockquote>
+<p>שים לב ל-<code>FixedClock</code>. למה לא להשתמש פשוט בשעה האמיתית?</p>`
       }
     },
     {
-      h: { en: "Time, randomness, async, exceptions — and property-based testing", he: "זמן, אקראיות, async, חריגות — ו-property-based testing" },
+      h: { en: "Hidden inputs, and letting a tool choose the examples", he: "קלטים נסתרים, ואיך נותנים לכלי לבחור את הדוגמאות" },
       body: {
-        en: `<p>The four classic sources of flaky unit tests are all <strong>hidden inputs</strong>. Make them explicit: inject a <code>Clock</code>, inject an RNG with a seed, <code>await</code> async work instead of sleeping, and use fake timers for TTLs and retries.</p>
+        en: `<p>Because time is an input that nobody sees in the function's signature. So are randomness, async timing and the network. Such <strong>hidden inputs</strong> are the classic source of flaky unit tests, tests that pass and fail on the same code. The cure is always to make the input explicit: inject a <code>Clock</code>, inject a random generator with a seed, <code>await</code> async work instead of sleeping, and use fake timers for TTLs and retries.</p>
+<p>Each block below removes one hidden input. The Jest comment about a promise that isn't awaited deserves special attention:</p>
 <pre>${C.asyncTime}</pre>
-<p><strong>Property-based testing</strong> flips the approach: instead of choosing 5 examples, you state a <em>property</em> that must hold for all inputs, and the tool (Hypothesis, fast-check, jqwik, FsCheck) generates hundreds of cases, then <strong>shrinks</strong> a failure to the smallest counter-example. It shines for parsers, serializers (decode(encode(x)) == x), money math, sorting, idempotency (f(f(x)) == f(x)).</p>
+<p>Without <code>await</code>, that test ends before the assertion runs, and passes without checking anything. With fake timers, a full minute of TTL passes in no time.</p>
+<p>Now the inputs are explicit, but you still choose them, and you'll only choose cases you thought of. <strong>Property-based testing</strong> turns this around. You state a <em>property</em> that must hold for all inputs, and the tool (Hypothesis, fast-check, jqwik, FsCheck) generates hundreds of cases. When one fails, the tool <strong>shrinks</strong> it to the smallest counter-example. Here are two rules about our order total:</p>
 <pre>${C.hypo}</pre>
-<blockquote>💡 Real world: property tests regularly find bugs that 100% line coverage missed — empty lists, unicode, huge numbers, duplicates. Run them with a fixed seed in CI and a random one nightly; Hypothesis stores failing examples in <code>.hypothesis/</code> so they replay forever.</blockquote>`,
-        he: `<p>ארבעת המקורות הקלאסיים ל-unit tests flaky הם כולם <strong>קלטים נסתרים</strong>. הופכים אותם למפורשים: מזריקים <code>Clock</code>, מזריקים RNG עם seed, עושים <code>await</code> לעבודה אסינכרונית במקום לישון, ומשתמשים ב-fake timers ל-TTLs ו-retries.</p>
+<p>There's no expected number in these tests, only a rule: a coupon never makes the order more expensive, and a total is never negative. The approach fits parsers, serializers (<code>decode(encode(x)) == x</code>), money math, sorting and idempotency (<code>f(f(x)) == f(x)</code>).</p>
+<blockquote>💡 Real world: property tests find bugs that 100% line coverage missed: empty lists, unicode, huge numbers, duplicates. Run them with a fixed seed in CI and a random one nightly. Hypothesis stores failing examples in <code>.hypothesis/</code>, so they are replayed on the next run.</blockquote>
+<p>If 100% coverage can miss bugs, how do you know that your tests are good?</p>`,
+        he: `<p>כי הזמן הוא קלט שאף אחד לא רואה בחתימה של הפונקציה. כך גם אקראיות, תזמון של async והרשת. <strong>קלטים נסתרים</strong> כאלה הם המקור הקלאסי ל-unit tests שהם flaky, כלומר עוברים ונכשלים על אותו קוד. הפתרון הוא תמיד להפוך את הקלט למפורש: מזריקים <code>Clock</code>, מזריקים מחולל אקראי עם seed, עושים <code>await</code> לעבודה אסינכרונית במקום לישון, ומשתמשים ב-fake timers ל-TTLs ול-retries.</p>
+<p>כל בלוק כאן מסיר קלט נסתר אחד. שים לב במיוחד להערה ב-Jest על promise שלא עשו לו await:</p>
 <pre>${C.asyncTime}</pre>
-<p><strong>Property-based testing</strong> הופך את הגישה: במקום לבחור 5 דוגמאות, מנסחים <em>תכונה</em> שחייבת להתקיים לכל קלט, והכלי (Hypothesis, fast-check, jqwik, FsCheck) מייצר מאות מקרים ואז <strong>מכווץ (shrink)</strong> כשל לדוגמה-נגדית הכי קטנה. זה מבריק ל-parsers, serializers (decode(encode(x)) == x), חישובי כסף, מיון ואידמפוטנטיות (f(f(x)) == f(x)).</p>
+<p>בלי <code>await</code> הבדיקה הזאת מסתיימת לפני שה-assertion רץ, ועוברת בלי לבדוק כלום. ועם fake timers, דקה שלמה של TTL עוברת ברגע.</p>
+<p>עכשיו הקלטים מפורשים, אבל אתה עדיין בוחר אותם, ותבחר רק מקרים שחשבת עליהם. <strong>Property-based testing</strong> הופך את הגישה. אתה מנסח <em>תכונה</em> שחייבת להתקיים לכל קלט, והכלי (Hypothesis, fast-check, jqwik, FsCheck) מייצר מאות מקרים. כשאחד נכשל, הכלי <strong>מכווץ (shrink)</strong> אותו לדוגמה הנגדית הקטנה ביותר. הנה שני כללים על סכום ההזמנה שלנו:</p>
 <pre>${C.hypo}</pre>
-<blockquote>💡 מהשטח: בדיקות property מוצאות באופן קבוע באגים ש-100% line coverage פספס — רשימות ריקות, unicode, מספרים ענקיים, כפילויות. מריצים עם seed קבוע ב-CI ואקראי ב-nightly; Hypothesis שומר דוגמאות שנכשלו ב-<code>.hypothesis/</code> כדי שירוצו שוב לתמיד.</blockquote>`
+<p>אין בבדיקות האלה מספר צפוי, רק כלל: קופון אף פעם לא מייקר הזמנה, וסכום אף פעם לא שלילי. הגישה מתאימה ל-parsers, ל-serializers (<code>decode(encode(x)) == x</code>), לחישובי כסף, למיון ולאידמפוטנטיות (<code>f(f(x)) == f(x)</code>).</p>
+<blockquote>💡 מהשטח: בדיקות property מוצאות באגים ש-100% line coverage פספס: רשימות ריקות, unicode, מספרים ענקיים, כפילויות. מריצים אותן עם seed קבוע ב-CI ועם seed אקראי כל לילה. Hypothesis שומר דוגמאות שנכשלו ב-<code>.hypothesis/</code>, והן רצות שוב בהרצה הבאה.</blockquote>
+<p>אם 100% coverage יכול לפספס באגים, איך יודעים שהבדיקות שלך טובות?</p>`
       }
     },
     {
-      h: { en: "TDD, mutation testing, F.I.R.S.T. — and what not to unit test", he: "TDD, mutation testing, F.I.R.S.T. — ומה לא לבדוק ב-unit" },
+      h: { en: "TDD, mutation testing, and what not to unit test", he: "TDD, mutation testing, ומה לא לבדוק ב-unit" },
       body: {
-        en: `<p><strong>TDD</strong> is a design loop, not a religion: write the next failing test, make it pass the simplest way, refactor while green. It forces small, testable units and gives you a regression net for free.</p>
+        en: `<p>One way is to see every test fail before it passes. That's what <strong>TDD</strong> gives you. It's a design loop, not a religion: write the next failing test, make it pass in the simplest way, and refactor while everything is green. Follow one new rule through the loop:</p>
 <pre>${C.tdd}</pre>
-<p><strong>Coverage tells you what ran, not what was checked.</strong> Mutation testing changes your code in tiny ways (<code>&gt;=</code> → <code>&gt;</code>, <code>+</code> → <code>-</code>, delete a call) and reruns the tests; a <em>surviving</em> mutant is a bug your tests would miss.</p>
+<p>The RED step proved that the test can fail. The loop also pushes you to small units, and leaves a regression net behind.</p>
+<p>For tests that already exist, don't rely on the coverage number. <strong>Coverage tells you what ran, not what was checked.</strong> <strong>Mutation testing</strong> does check: it changes your code in tiny ways (<code>&gt;=</code> → <code>&gt;</code>, <code>+</code> → <code>-</code>, a deleted call) and reruns the tests. A mutant that <em>survives</em> is a bug your tests would miss. Imagine our suite without the test at exactly 100:</p>
 <pre>${C.mut}</pre>
-<p><strong>F.I.R.S.T.</strong>: <strong>F</strong>ast (the whole unit suite in &lt; 1–2 min; one test in ms), <strong>I</strong>ndependent (any order, any subset), <strong>R</strong>epeatable (same result on laptop and CI, no network/clock/random), <strong>S</strong>elf-validating (pass/fail, no reading logs), <strong>T</strong>imely (written with the code).</p>
-<p><strong>Don't unit-test</strong>: framework glue and getters, private methods directly (test via the public API), the database or HTTP stack (that's integration testing), generated code, or implementation details likely to change. Do unit-test: business rules, edge cases, error paths, calculations, parsing, state machines.</p>
-<blockquote>⚠️ Production tip: set a <em>mutation score</em> target on critical modules (pricing, auth, billing — say ≥ 80%) instead of a global coverage number. Global coverage targets invite assert-free tests.</blockquote>`,
-        he: `<p><strong>TDD</strong> הוא לולאת תכנון, לא דת: כותבים את הבדיקה הנכשלת הבאה, גורמים לה לעבור בדרך הכי פשוטה, ועושים refactor כשהכול ירוק. זה מכריח יחידות קטנות שאפשר לבדוק, ונותן רשת regression בחינם.</p>
+<p>Every line ran, and still nobody noticed that <code>&gt;=</code> became <code>&gt;</code>. That is exactly the bug our customer met, and one boundary test kills it.</p>
+<p>To judge a whole suite, use <strong>F.I.R.S.T.</strong>:</p>
+<ul>
+<li><strong>F</strong>ast: one test takes milliseconds, the whole unit suite less than 1–2 minutes.</li>
+<li><strong>I</strong>ndependent: any order, any subset.</li>
+<li><strong>R</strong>epeatable: the same result on a laptop and in CI, with no network, clock or randomness.</li>
+<li><strong>S</strong>elf-validating: pass or fail, without reading logs.</li>
+<li><strong>T</strong>imely: written together with the code.</li>
+</ul>
+<p>Not everything belongs in this suite. Spend unit tests on business rules, edge cases, error paths, calculations, parsing and state machines. Leave out framework glue, getters, generated code and implementation details that are likely to change. Test private methods through the public API, and the database or HTTP stack in <a href="#/lesson/pr-integration-testing">integration tests</a>.</p>
+<blockquote>⚠️ Production tip: set a <em>mutation score</em> target on critical modules (pricing, auth, billing, say ≥ 80%) instead of a global coverage number. Global coverage targets invite assert-free tests.</blockquote>
+<p>Back to the suite from the opening. The 40 red tests need to check outcomes instead of calls, and the coupon needs a test at the boundary. Remember the two questions: will this test stay green if I rewrite the code correctly, and will it turn red if I break it? For how to divide the work between test levels, go on to <a href="#/lesson/pr-test-strategy">test strategy</a>.</p>`,
+        he: `<p>דרך אחת היא לראות כל בדיקה נכשלת לפני שהיא עוברת. את זה נותן <strong>TDD</strong>. זאת לולאת תכנון, לא דת: כותבים את הבדיקה הבאה שנכשלת, גורמים לה לעבור בדרך הכי פשוטה, ועושים refactor כשהכול ירוק. עקוב אחרי כלל חדש אחד לאורך הלולאה:</p>
 <pre>${C.tdd}</pre>
-<p><strong>Coverage אומר מה רץ, לא מה נבדק.</strong> Mutation testing משנה את הקוד בשינויים זעירים (<code>&gt;=</code> → <code>&gt;</code>, <code>+</code> → <code>-</code>, מחיקת קריאה) ומריץ את הבדיקות שוב; mutant ש<em>שורד</em> הוא באג שהבדיקות שלך היו מפספסות.</p>
+<p>הצעד RED הוכיח שהבדיקה מסוגלת להיכשל. הלולאה גם דוחפת ליחידות קטנות, ומשאירה אחריה רשת ביטחון נגד רגרסיות.</p>
+<p>לגבי בדיקות שכבר קיימות, אל תסתמך על מספר ה-coverage. <strong>ה-coverage אומר מה רץ, לא מה נבדק.</strong> <strong>Mutation testing</strong> כן בודק: הוא משנה את הקוד בשינויים זעירים (<code>&gt;=</code> → <code>&gt;</code>, <code>+</code> → <code>-</code>, מחיקה של קריאה) ומריץ את הבדיקות שוב. mutant <em>ששורד</em> הוא באג שהבדיקות שלך היו מפספסות. דמיין את החבילה שלנו בלי הבדיקה בדיוק על 100:</p>
 <pre>${C.mut}</pre>
-<p><strong>F.I.R.S.T.</strong>: <strong>F</strong>ast (כל חבילת ה-unit ב-&lt; 1–2 דק'; בדיקה בודדת במילישניות), <strong>I</strong>ndependent (בכל סדר, בכל תת-קבוצה), <strong>R</strong>epeatable (אותה תוצאה בלפטופ וב-CI, בלי רשת/שעון/אקראיות), <strong>S</strong>elf-validating (עובר/נכשל, בלי לקרוא לוגים), <strong>T</strong>imely (נכתבות יחד עם הקוד).</p>
-<p><strong>לא בודקים ב-unit</strong>: דבק של framework ו-getters, מתודות private ישירות (בודקים דרך ה-API הציבורי), את ה-DB או מחסנית ה-HTTP (זה integration), קוד מג'ונרט, או פרטי מימוש שעלולים להשתנות. כן בודקים: חוקים עסקיים, מקרי קצה, מסלולי שגיאה, חישובים, parsing ו-state machines.</p>
-<blockquote>⚠️ טיפ לפרודקשן: הצב יעד <em>mutation score</em> למודולים קריטיים (pricing, auth, billing — נניח ≥ 80%) במקום מספר coverage גלובלי. יעדי coverage גלובליים מזמינים בדיקות בלי asserts.</blockquote>`
+<p>כל השורות רצו, ובכל זאת אף בדיקה לא שמה לב ש-<code>&gt;=</code> הפך ל-<code>&gt;</code>. זה בדיוק הבאג שהלקוח שלנו פגש, ובדיקת גבול אחת הורגת אותו.</p>
+<p>כדי לשפוט חבילה שלמה, השתמש ב-<strong>F.I.R.S.T.</strong>:</p>
+<ul>
+<li><strong>F</strong>ast: בדיקה אחת לוקחת מילישניות, וכל חבילת ה-unit פחות מדקה או שתיים.</li>
+<li><strong>I</strong>ndependent: בכל סדר, בכל תת-קבוצה.</li>
+<li><strong>R</strong>epeatable: אותה תוצאה בלפטופ וב-CI, בלי רשת, שעון או אקראיות.</li>
+<li><strong>S</strong>elf-validating: עובר או נכשל, בלי לקרוא לוגים.</li>
+<li><strong>T</strong>imely: נכתבות יחד עם הקוד.</li>
+</ul>
+<p>לא הכול שייך לחבילה הזאת. השקע unit tests בחוקים עסקיים, מקרי קצה, מסלולי שגיאה, חישובים, parsing ו-state machines. השאר בחוץ דבק של framework, getters, קוד מג'ונרט ופרטי מימוש שעלולים להשתנות. מתודות private בודקים דרך ה-API הציבורי, ואת ה-DB או את מחסנית ה-HTTP בודקים ב-<a href="#/lesson/pr-integration-testing">integration tests</a>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הצב יעד <em>mutation score</em> למודולים קריטיים (pricing, auth, billing, נניח ≥ 80%) במקום מספר coverage גלובלי. יעדי coverage גלובליים מזמינים בדיקות בלי asserts.</blockquote>
+<p>נחזור לחבילה מהפתיחה. 40 הבדיקות האדומות צריכות לבדוק תוצאות במקום קריאות, והקופון צריך בדיקה על הגבול. זכור את שתי השאלות: האם הבדיקה תישאר ירוקה אם אשכתב את הקוד נכון, והאם היא תהפוך לאדומה אם אשבור אותו? לחלוקת העבודה בין רמות הבדיקה, המשך אל <a href="#/lesson/pr-test-strategy">אסטרטגיית הבדיקות</a>.</p>`
       }
     }
   ],
@@ -463,7 +518,7 @@ INFRA.lessons.push({
     { cmd: "pytest -q -k order_total --durations=5", what: { en: "Run only the pricing tests and list the 5 slowest — any unit test above ~50 ms is hiding I/O or sleeps.", he: "מריצים רק את בדיקות התמחור ומציגים את 5 האיטיות — כל unit test מעל ~50ms מסתיר I/O או sleep." } },
     { cmd: "pytest -p no:randomly -x && pytest -p randomly --randomly-seed=1234", what: { en: "Run in fixed order, then in random order (pytest-randomly): if results differ, your tests share state.", he: "מריצים בסדר קבוע ואז בסדר אקראי (pytest-randomly): אם התוצאות שונות, יש לבדיקות state משותף." } },
     { cmd: "npx jest --coverage --coverageThreshold='{\"global\":{\"branches\":80}}'", what: { en: "Branch coverage (not just lines) with a threshold that fails the build.", he: "Branch coverage (לא רק שורות) עם סף שמכשיל את ה-build." } },
-    { cmd: "mutmut run --paths-to-mutate pricing.py && mutmut results", what: { en: "Mutation-test one critical module and list surviving mutants.", he: "Mutation testing למודול קריטי אחד והצגת ה-mutants ששרדו." } },
+    { cmd: "mutmut run 'pricing*' && mutmut results", what: { en: "Mutation-test one critical module and list surviving mutants.", he: "Mutation testing למודול קריטי אחד והצגת ה-mutants ששרדו." } },
     { cmd: "npx stryker run --mutate 'src/pricing/**/*.ts'", what: { en: "Same idea for TypeScript with Stryker; open reports/mutation/mutation.html.", he: "אותו רעיון ל-TypeScript עם Stryker; פותחים את reports/mutation/mutation.html." } }
   ],
   mnemonic: {
@@ -513,6 +568,12 @@ INFRA.lessons.push({
     en: "Unit tests prove your logic; integration tests prove your code talks correctly to the real database, broker and HTTP stack (Testcontainers), contract tests prove two services agree without deploying both (Pact), and a thin layer of e2e tests (Playwright) proves the user journey works — all fast and parallel enough to run on every PR.",
     he: "Unit tests מוכיחים את הלוגיקה; integration tests מוכיחים שהקוד מדבר נכון עם ה-DB, ה-broker ומחסנית ה-HTTP האמיתיים (Testcontainers); contract tests מוכיחים ששני שירותים מסכימים בלי לפרוס את שניהם (Pact); ושכבה דקה של e2e (Playwright) מוכיחה שמסע המשתמש עובד — והכול מהיר ומקבילי מספיק כדי לרוץ על כל PR."
   },
+  intro: {
+    en: `<p>All the unit tests are green and the release still breaks. The SQL that saves an order fails on the real Postgres, because the tests ran on an in-memory database. An hour later the mobile app stops showing totals: another team renamed a field in its API, and its tests were green too.</p>
+<p>Both bugs sit in the seams, between the code and its database and between two services. This lesson covers the tests that look exactly there: real dependencies in containers, contracts between services, "eventually" checks for queues and a few browser journeys. By the end you'll be able to build a pipeline that catches such bugs on every PR, and stays fast enough that nobody goes around it.</p>`,
+    he: `<p>כל ה-unit tests ירוקים, וה-release בכל זאת נשבר. ה-SQL ששומר הזמנה נכשל על ה-Postgres האמיתי, כי הבדיקות רצו על DB בזיכרון. שעה אחר כך אפליקציית המובייל מפסיקה להציג סכומים: צוות אחר שינה שם של שדה ב-API שלו, וגם הבדיקות שלו היו ירוקות.</p>
+<p>שני הבאגים יושבים בתפרים, בין הקוד ל-DB שלו ובין שני שירותים. השיעור הזה עוסק בבדיקות שמסתכלות בדיוק שם: תלויות אמיתיות בקונטיינרים, חוזים בין שירותים, בדיקות "eventually" לתורים וכמה מסעות משתמש בדפדפן. בסוף תדע לבנות pipeline שתופס באגים כאלה בכל PR, ונשאר מהיר מספיק כדי שאף אחד לא יעקוף אותו.</p>`
+  },
   analogy: {
     en: "Building a car: unit tests check each part on the bench. Integration tests bolt the engine to the real gearbox and run it on a stand — no road, but real metal. Contract tests are the interface spec between the engine supplier and the gearbox supplier: each factory tests against the shared spec so they never have to ship parts to each other to find out the bolts don't line up. E2E tests are the test driver taking one full lap of the track — expensive, so you do a few laps, not a thousand.",
     he: "בונים מכונית: unit tests בודקים כל חלק על שולחן העבודה. Integration tests מבריגים את המנוע לתיבת ההילוכים האמיתית ומריצים על מתקן — בלי כביש, אבל מתכת אמיתית. Contract tests הם מפרט הממשק בין ספק המנוע לספק תיבת ההילוכים: כל מפעל בודק מול המפרט המשותף, כך שלא צריך לשלוח חלקים אחד לשני כדי לגלות שהברגים לא מתיישרים. E2E זה נהג המבחן שעושה הקפה מלאה במסלול — יקר, אז עושים כמה הקפות, לא אלף."
@@ -521,82 +582,122 @@ INFRA.lessons.push({
     {
       h: { en: "Real dependencies in a container: Testcontainers", he: "תלויות אמיתיות בקונטיינר: Testcontainers" },
       body: {
-        en: `<p>Integration tests catch what unit tests can't: wrong SQL, a missing index or constraint, migrations that don't apply, JSON (de)serialization, transaction boundaries, driver/timeout config. Use the <strong>same engine and version as production</strong> — an H2 or SQLite stand-in for Postgres hides exactly the bugs you're looking for (JSONB, <code>ON CONFLICT</code>, locking).</p>
-<p><strong>Testcontainers</strong> (Java, Go, .NET, Python, Node) starts throwaway Docker containers from the test, waits until they're ready, and gives you the mapped port. A Postgres container starts in ~2–4 s; share one per test class or per suite and isolate tests with transactions or truncation.</p>
+        en: `<p>Start with the database. An integration test catches what a unit test can't see: wrong SQL, a missing index or constraint, migrations that don't apply, JSON (de)serialization, transaction boundaries, driver and timeout settings. It only works on the <strong>same engine and version as production</strong>. H2 or SQLite in place of Postgres hides exactly the bugs you're looking for (JSONB, <code>ON CONFLICT</code>, locking).</p>
+<p><strong>Testcontainers</strong> (Java, Go, .NET, Python, Node) makes the real engine easy to use. The test itself starts a throwaway Docker container, waits until it's ready and gets the mapped port. In the Java example, notice that the schema comes from the real Flyway migrations, and that the second test checks a constraint, which only a real database can enforce:</p>
 <pre>${C.tcJava}</pre>
+<p>A Postgres container starts in ~2–4 s, so don't start one per test. Share it per test class or per suite, and keep the tests apart with transactions or truncation.</p>
+<p>The migrations deserve a test of their own. This one goes up, one step back and up again; the last lines start Kafka the same way from Node:</p>
 <pre>${C.tcPy}</pre>
-<blockquote>💡 Real world: test the migration path, not just the end state — apply <code>head</code> on an empty DB, and in a nightly job apply the new migration on a <em>restored anonymized snapshot</em> of production. That's where "ALTER TABLE takes a 40-minute lock" is discovered before it's an incident.</blockquote>`,
-        he: `<p>Integration tests תופסים את מה ש-unit לא יכול: SQL שגוי, index או constraint חסרים, מיגרציות שלא עולות, (de)serialization של JSON, גבולות טרנזקציה, והגדרות driver/timeout. משתמשים <strong>באותו מנוע ובאותה גרסה כמו בפרודקשן</strong> — H2 או SQLite במקום Postgres מסתירים בדיוק את הבאגים שמחפשים (JSONB, <code>ON CONFLICT</code>, נעילות).</p>
-<p><strong>Testcontainers</strong> (Java, Go, .NET, Python, Node) מרים קונטיינרי Docker חד-פעמיים מתוך הבדיקה, מחכה שיהיו מוכנים, ונותן את הפורט הממופה. קונטיינר Postgres עולה ב-~2–4 שניות; משתפים אחד לכל מחלקת בדיקות או לכל ה-suite, ומבודדים בדיקות עם טרנזקציות או truncate.</p>
+<blockquote>💡 Real world: test the migration path, not just the end state. Apply <code>head</code> on an empty DB, and in a nightly job apply the new migration on a <em>restored anonymized snapshot</em> of production. That's where you discover "ALTER TABLE takes a 40-minute lock" before it's an incident.</blockquote>
+<p>That covers the first bug from the opening. A container can't help with the second one, because the other side of that seam is another team's service.</p>`,
+        he: `<p>נתחיל מה-DB. Integration test תופס את מה ש-unit test לא יכול לראות: SQL שגוי, index או constraint חסרים, מיגרציות שלא עולות, (de)serialization של JSON, גבולות טרנזקציה והגדרות של driver ו-timeout. זה עובד רק על <strong>אותו מנוע ואותה גרסה כמו בפרודקשן</strong>. כשמחליפים את Postgres ב-H2 או ב-SQLite מסתירים בדיוק את הבאגים שמחפשים (JSONB, <code>ON CONFLICT</code>, נעילות).</p>
+<p><strong>Testcontainers</strong> (Java, Go, .NET, Python, Node) הופך את המנוע האמיתי לקל לשימוש. הבדיקה עצמה מרימה קונטיינר Docker חד-פעמי, מחכה שיהיה מוכן ומקבלת את הפורט הממופה. בדוגמה ב-Java שים לב שהסכמה מגיעה מהמיגרציות האמיתיות של Flyway, ושהבדיקה השנייה בודקת constraint, משהו שרק DB אמיתי יכול לאכוף:</p>
 <pre>${C.tcJava}</pre>
+<p>קונטיינר Postgres עולה בערך ב-2 עד 4 שניות, אז לא מרימים אחד לכל בדיקה. משתפים אותו לכל מחלקת בדיקות או לכל החבילה, ומפרידים בין הבדיקות עם טרנזקציות או truncate.</p>
+<p>למיגרציות מגיעה בדיקה משלהן. הבדיקה הזאת עולה, חוזרת צעד אחד אחורה ועולה שוב. השורות האחרונות מרימות Kafka באותה דרך מתוך Node:</p>
 <pre>${C.tcPy}</pre>
-<blockquote>💡 מהשטח: בודקים את מסלול המיגרציה, לא רק את המצב הסופי — מריצים <code>head</code> על DB ריק, וב-job לילי מריצים את המיגרציה החדשה על <em>snapshot משוחזר ומותמם</em> של פרודקשן. שם מגלים ש-"ALTER TABLE לוקח נעילה של 40 דקות" לפני שזה הופך לתקלה.</blockquote>`
+<blockquote>💡 מהשטח: בודקים את מסלול המיגרציה, לא רק את המצב הסופי. מריצים <code>head</code> על DB ריק, וב-job לילי מריצים את המיגרציה החדשה על <em>snapshot משוחזר ומותמם</em> של פרודקשן. שם מגלים ש"ALTER TABLE לוקח נעילה של 40 דקות" לפני שזה הופך לתקלה.</blockquote>
+<p>זה מכסה את הבאג הראשון מהפתיחה. לשני קונטיינר לא יעזור, כי בצד השני של התפר נמצא שירות של צוות אחר.</p>`
       }
     },
     {
-      h: { en: "Consumer-driven contract tests with Pact", he: "Consumer-driven contract tests עם Pact" },
+      h: { en: "Contract tests with Pact: two services agree without meeting", he: "Contract tests עם Pact: שני שירותים מסכימים בלי להיפגש" },
       body: {
-        en: `<p>With 30 microservices you can't spin all of them up to test one change — the shared "integration environment" becomes slow, flaky and always broken. <strong>Contract tests</strong> replace it: the <em>consumer</em> records the exact requests it makes and the response fields it relies on; the <em>provider</em> replays those contracts against its real code in its own CI.</p>
+        en: `<p>The obvious idea is one shared "integration environment" with all the services. With 30 microservices it becomes slow, flaky and always broken. <strong>Contract tests</strong> replace it by splitting the question in two. The <em>consumer</em> records the exact requests it makes and the response fields it relies on. The <em>provider</em> replays those contracts against its real code, in its own CI.</p>
+<p>Here is the consumer side. The web app doesn't call the real orders-api, it says what it needs from it:</p>
 <pre>${C.pact}</pre>
+<p>The test produced a JSON file, the contract. <code>like</code> is a matcher: it says that the shape matters and not the exact data (there are also <code>eachLike</code> and regex). <code>given("order o-81 exists")</code> is a provider <em>state</em>, which tells the provider what to prepare. Now the other side, and the question to ask before every deploy:</p>
 <pre>${C.pactFlow}</pre>
-<p>Why it works: the provider learns exactly which fields are used (so it can safely remove unused ones), the consumer can't silently depend on something the provider never promised, and <code>can-i-deploy</code> checks the <em>matrix</em> of versions actually in each environment before release. Use matchers (<code>like</code>, <code>eachLike</code>, regex) so contracts check shape, not exact data; use provider <em>states</em> ("order o-81 exists") for setup.</p>
-<blockquote>⚠️ Production tip: contracts are not a substitute for API versioning discipline — they're the safety net that tells you, before merging, that a "harmless" rename breaks the mobile app still running v4.2 on a million phones.</blockquote>`,
-        he: `<p>עם 30 microservices אי אפשר להרים את כולם כדי לבדוק שינוי אחד — "סביבת ה-integration" המשותפת הופכת לאיטית, flaky ותמיד שבורה. <strong>Contract tests</strong> מחליפים אותה: ה-<em>consumer</em> מתעד בדיוק אילו בקשות הוא שולח ועל אילו שדות בתגובה הוא נשען; ה-<em>provider</em> מריץ את החוזים האלה מול הקוד האמיתי שלו ב-CI שלו.</p>
+<p><code>can-i-deploy</code> checks the <em>matrix</em> of versions that really run in each environment. The renamed field from the opening would stop right here. The provider gains too: it knows which fields are in use, so it can safely remove the others, and no consumer can quietly depend on something that was never promised.</p>
+<blockquote>⚠️ Production tip: contracts don't replace API versioning discipline. They're the safety net that tells you, before merging, that a "harmless" rename breaks the mobile app still running v4.2 on a million phones.</blockquote>
+<p>All of this assumes a request and a response. What if there's only a message on a queue?</p>`,
+        he: `<p>הרעיון המתבקש הוא "סביבת integration" אחת משותפת עם כל השירותים. עם 30 microservices היא הופכת לאיטית, flaky ותמיד שבורה. <strong>Contract tests</strong> מחליפים אותה, כי הם מפצלים את השאלה לשתיים. ה-<em>consumer</em> מתעד בדיוק אילו בקשות הוא שולח ועל אילו שדות בתשובה הוא נשען. ה-<em>provider</em> מריץ את החוזים האלה מול הקוד האמיתי שלו, ב-CI שלו.</p>
+<p>הנה הצד של ה-consumer. אפליקציית ה-web לא קוראת ל-orders-api האמיתי, היא אומרת מה היא צריכה ממנו:</p>
 <pre>${C.pact}</pre>
+<p>הבדיקה ייצרה קובץ JSON, והוא החוזה. <code>like</code> הוא matcher: הוא אומר שהצורה חשובה ולא הנתונים המדויקים (יש גם <code>eachLike</code> ו-regex). <code>given("order o-81 exists")</code> הוא <em>state</em> של ה-provider, שאומר לו מה להכין. עכשיו הצד השני, והשאלה ששואלים לפני כל deploy:</p>
 <pre>${C.pactFlow}</pre>
-<p>למה זה עובד: ה-provider יודע בדיוק באילו שדות משתמשים (אז אפשר להסיר בבטחה את מה שלא), ה-consumer לא יכול להישען בשקט על משהו שה-provider מעולם לא הבטיח, ו-<code>can-i-deploy</code> בודק את <em>מטריצת</em> הגרסאות שבאמת רצות בכל סביבה לפני release. משתמשים ב-matchers (<code>like</code>, <code>eachLike</code>, regex) כדי שהחוזים יבדקו צורה ולא דאטה מדויק; ו-provider <em>states</em> ("order o-81 exists") ל-setup.</p>
-<blockquote>⚠️ טיפ לפרודקשן: חוזים לא מחליפים משמעת של API versioning — הם רשת הביטחון שאומרת לך, לפני merge, ש-rename "תמים" שובר את אפליקציית המובייל שעדיין רצה בגרסה 4.2 על מיליון טלפונים.</blockquote>`
+<p>הפקודה <code>can-i-deploy</code> בודקת את <em>מטריצת</em> הגרסאות שבאמת רצות בכל סביבה. השדה ששינה שם בפתיחה היה נעצר בדיוק כאן. גם ה-provider מרוויח: הוא יודע אילו שדות בשימוש, ולכן יכול להסיר בבטחה את האחרים, ואף consumer לא יכול להישען בשקט על משהו שלא הובטח.</p>
+<blockquote>⚠️ טיפ לפרודקשן: חוזים לא מחליפים משמעת של API versioning. הם רשת הביטחון שאומרת לך, לפני ה-merge, ששינוי שם "תמים" שובר את אפליקציית המובייל שעדיין רצה בגרסה 4.2 על מיליון טלפונים.</blockquote>
+<p>כל זה מניח בקשה ותשובה. מה קורה כשיש רק הודעה בתור?</p>`
       }
     },
     {
       h: { en: "Testing async consumers and queues", he: "בדיקת consumers אסינכרוניים ותורים" },
       body: {
-        en: `<p>Event-driven code breaks the "call → assert" rhythm: you publish a message and the effect happens <em>later</em>, on another thread or service. The two bad answers are <code>sleep(5)</code> (slow and still flaky) and not testing it at all. The good answer is <strong>"eventually" assertions</strong>: poll a condition with a timeout.</p>
+        en: `<p>Then the rhythm of "call → assert" breaks. You publish a message, and the effect happens <em>later</em>, on another thread or in another service. Some people write <code>sleep(5)</code>, which is slow and still flaky, and some don't test it at all. The good answer is an <strong>"eventually" assertion</strong>: check a condition again and again, up to a timeout. Here it is with a library in Java and with ten lines in Python:</p>
 <pre>${C.await}</pre>
-<p>What to cover for a consumer: happy path; <strong>duplicate delivery</strong> (send the same message twice — the effect must happen once, see idempotency); poison message goes to the DLQ after N attempts; out-of-order events; consumer restart mid-batch (offset commit after processing). Run a real broker in Testcontainers (Kafka, RabbitMQ, LocalStack for SQS) — in-memory brokers skip the rebalance, ack and serialization behavior you actually need to test.</p>
-<blockquote>💡 Real world: give every test its own topic/queue name (suffix with a UUID) so parallel tests don't consume each other's messages — the #1 cause of flaky Kafka tests.</blockquote>`,
-        he: `<p>קוד event-driven שובר את קצב ה-"קריאה ← assert": מפרסמים הודעה, וההשפעה קורית <em>אחר כך</em>, ב-thread או בשירות אחר. שתי התשובות הרעות הן <code>sleep(5)</code> (איטי ועדיין flaky) ולא לבדוק בכלל. התשובה הטובה היא <strong>assertions מסוג "eventually"</strong>: polling על תנאי עם timeout.</p>
+<p>Unlike a sleep, it returns as soon as the condition holds, so the 10 seconds are only paid when something is really wrong.</p>
+<p>Now decide what to check. For a consumer, the happy path is the smallest part:</p>
+<ul>
+<li><strong>Duplicate delivery:</strong> send the same message twice, and the effect must happen once (see <a href="#/lesson/pr-idempotency">idempotency</a>).</li>
+<li><strong>Poison message:</strong> after N attempts it goes to the DLQ (dead-letter queue).</li>
+<li><strong>Order:</strong> events that arrive out of order.</li>
+<li><strong>Restart mid-batch:</strong> the offset must be committed only after processing.</li>
+</ul>
+<p>Use a real broker in Testcontainers: Kafka, RabbitMQ, or LocalStack for SQS (since March 2026 its image needs an auth token). In-memory brokers skip the rebalance, ack and serialization behavior that you came to test.</p>
+<blockquote>💡 Real world: give every test its own topic/queue name (suffix with a UUID), so parallel tests don't consume each other's messages. That's the #1 cause of flaky Kafka tests.</blockquote>
+<p>Each seam is now covered on its own. Does the whole journey work for a user?</p>`,
+        he: `<p>אז הקצב של "קריאה ← assert" נשבר. אתה מפרסם הודעה, וההשפעה קורית <em>אחר כך</em>, ב-thread אחר או בשירות אחר. יש מי שכותב <code>sleep(5)</code>, וזה איטי ועדיין flaky, ויש מי שלא בודק בכלל. התשובה הטובה היא <strong>assertion מסוג "eventually"</strong>: בודקים תנאי שוב ושוב, עד timeout. הנה זה עם ספרייה ב-Java, ובעשר שורות ב-Python:</p>
 <pre>${C.await}</pre>
-<p>מה לכסות ב-consumer: המסלול השמח; <strong>מסירה כפולה</strong> (שולחים את אותה הודעה פעמיים — ההשפעה חייבת לקרות פעם אחת, ראה אידמפוטנטיות); poison message הולכת ל-DLQ אחרי N ניסיונות; events לא לפי הסדר; restart של ה-consumer באמצע batch (commit של ה-offset אחרי העיבוד). מריצים broker אמיתי ב-Testcontainers (Kafka, RabbitMQ, LocalStack ל-SQS) — brokers בזיכרון מדלגים בדיוק על התנהגות ה-rebalance, ה-ack וה-serialization שצריך לבדוק.</p>
-<blockquote>💡 מהשטח: תן לכל בדיקה topic/queue משלה (עם סיומת UUID) כדי שבדיקות מקביליות לא יצרכו הודעות אחת של השנייה — הסיבה מס' 1 לבדיקות Kafka flaky.</blockquote>`
+<p>בניגוד ל-sleep, הבדיקה חוזרת ברגע שהתנאי מתקיים, אז על 10 השניות משלמים רק כשמשהו באמת לא תקין.</p>
+<p>עכשיו צריך להחליט מה לבדוק. אצל consumer, המסלול התקין הוא החלק הקטן:</p>
+<ul>
+<li><strong>מסירה כפולה:</strong> שולחים את אותה הודעה פעמיים, וההשפעה חייבת לקרות פעם אחת (ראה <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a>).</li>
+<li><strong>Poison message:</strong> אחרי N ניסיונות ההודעה עוברת ל-DLQ (dead-letter queue).</li>
+<li><strong>סדר:</strong> events שמגיעים לא לפי הסדר.</li>
+<li><strong>Restart באמצע batch:</strong> עושים commit ל-offset רק אחרי העיבוד.</li>
+</ul>
+<p>השתמש ב-broker אמיתי ב-Testcontainers: Kafka, RabbitMQ, או LocalStack בשביל SQS (ממרץ 2026 ה-image שלו דורש auth token). brokers בזיכרון מדלגים בדיוק על ההתנהגות שבאת לבדוק: rebalance, ack ו-serialization.</p>
+<blockquote>💡 מהשטח: תן לכל בדיקה topic או queue משלה (עם סיומת UUID), כדי שבדיקות מקביליות לא יצרכו הודעות אחת של השנייה. זאת הסיבה מספר 1 לבדיקות Kafka שהן flaky.</blockquote>
+<p>כל תפר מכוסה עכשיו בנפרד. האם המסע כולו עובד למשתמש?</p>`
       }
     },
     {
-      h: { en: "E2E with Playwright and ephemeral preview environments", he: "E2E עם Playwright וסביבות preview זמניות" },
+      h: { en: "A few browser journeys, each PR in its own environment", he: "כמה מסעות בדפדפן, וסביבה משלו לכל PR" },
       body: {
-        en: `<p>Keep e2e tests <strong>few and valuable</strong>: the 5–20 journeys that make money or would make the news (sign up, log in, checkout, password reset). Use user-facing locators (<code>getByRole</code>, <code>getByLabel</code>) — they survive CSS refactors and double as an accessibility check. Playwright auto-waits for elements, so explicit sleeps are a smell.</p>
+        en: `<p>That's the job of e2e (end-to-end) tests, and they're expensive, so keep them <strong>few and valuable</strong>: the 5–20 journeys that make money or would make the news (sign up, log in, checkout, password reset). In this Playwright test, look at how elements are found, and at what is missing:</p>
 <pre>${C.pw}</pre>
-<p><strong>Page objects</strong> (a <code>CheckoutPage</code> class with <code>addToCart()</code>, <code>pay(card)</code>) keep selectors in one place. <strong>Traces</strong> (<code>trace: "on-first-retry"</code>) record DOM snapshots, network and console for every step — open them with <code>npx playwright show-trace</code> instead of guessing why CI failed.</p>
-<p><strong>Ephemeral preview environments</strong>: every PR gets its own namespace (<code>pr-1234</code>) via Helm or an Argo CD ApplicationSet PR generator, with seeded test data and a URL; e2e runs against it and it's destroyed on merge. Test data: create what each test needs through the API (fast, isolated), use factories, never depend on "the user Dana that exists in staging".</p>`,
-        he: `<p>שומרים על e2e <strong>מעטים ושווים</strong>: 5–20 המסעות שמכניסים כסף או שהיו מגיעים לחדשות (הרשמה, התחברות, checkout, איפוס סיסמה). משתמשים ב-locators מכווני משתמש (<code>getByRole</code>, <code>getByLabel</code>) — הם שורדים refactor של CSS ומשמשים גם בדיקת נגישות. Playwright מחכה אוטומטית לאלמנטים, אז sleep מפורש הוא סימן רע.</p>
+<p>It finds a button by its role and name (<code>getByRole</code>, <code>getByLabel</code>), the way a user does. Such locators survive CSS refactors and double as an accessibility check. What's missing is any sleep: Playwright waits for elements by itself, so an explicit sleep is a bad sign.</p>
+<p>Two habits keep the suite maintainable. <strong>Page objects</strong>, for example a <code>CheckoutPage</code> class with <code>addToCart()</code> and <code>pay(card)</code>, keep the selectors in one place. <strong>Traces</strong> (<code>trace: "on-first-retry"</code>) record DOM snapshots, network and console for every step. When CI fails, open one with <code>npx playwright show-trace</code> instead of guessing.</p>
+<p>Where does the suite run? In an <strong>ephemeral preview environment</strong>: every PR gets its own namespace (<code>pr-1234</code>) through Helm or an Argo CD ApplicationSet PR generator, with seeded test data and a URL, and it's destroyed on merge. Each test creates the data it needs through the API, with factories, and never depends on "the user Dana that exists in staging".</p>
+<p>Now there are four kinds of tests, and a new danger: a suite that nobody believes.</p>`,
+        he: `<p>זה התפקיד של בדיקות e2e (end-to-end), והן יקרות, אז שומרים אותן <strong>מעטות ושוות</strong>: בין 5 ל-20 המסעות שמכניסים כסף או שהיו מגיעים לחדשות (הרשמה, התחברות, checkout, איפוס סיסמה). בבדיקת Playwright הזאת שים לב איך מוצאים אלמנטים, ומה חסר:</p>
 <pre>${C.pw}</pre>
-<p><strong>Page objects</strong> (מחלקת <code>CheckoutPage</code> עם <code>addToCart()</code>, <code>pay(card)</code>) שומרים את ה-selectors במקום אחד. <strong>Traces</strong> (<code>trace: "on-first-retry"</code>) מקליטים snapshots של ה-DOM, רשת ו-console לכל צעד — פותחים עם <code>npx playwright show-trace</code> במקום לנחש למה ה-CI נכשל.</p>
-<p><strong>סביבות preview זמניות</strong>: כל PR מקבל namespace משלו (<code>pr-1234</code>) דרך Helm או PR generator של Argo CD ApplicationSet, עם דאטה בדיקה מוזרע ו-URL; ה-e2e רץ מולו והוא נמחק ב-merge. דאטה לבדיקות: יוצרים את מה שכל בדיקה צריכה דרך ה-API (מהיר, מבודד), משתמשים ב-factories, ואף פעם לא תלויים ב-"המשתמשת דנה שקיימת ב-staging".</p>`
+<p>הבדיקה מוצאת כפתור לפי התפקיד והשם שלו (<code>getByRole</code>, <code>getByLabel</code>), כמו שמשתמש עושה. locators כאלה שורדים refactor של CSS, ומשמשים גם בדיקת נגישות. מה שחסר הוא sleep: ב-Playwright ההמתנה לאלמנטים אוטומטית, ולכן sleep מפורש הוא סימן רע.</p>
+<p>שני הרגלים שומרים על החבילה קלה לתחזוקה. <strong>Page objects</strong>, למשל מחלקת <code>CheckoutPage</code> עם <code>addToCart()</code> ו-<code>pay(card)</code>, שומרים את ה-selectors במקום אחד. <strong>Traces</strong> (<code>trace: "on-first-retry"</code>) מקליטים snapshots של ה-DOM, רשת ו-console לכל צעד. כשה-CI נכשל, פתח אחד עם <code>npx playwright show-trace</code> במקום לנחש.</p>
+<p>איפה החבילה רצה? ב<strong>סביבת preview זמנית</strong>: כל PR מקבל namespace משלו (<code>pr-1234</code>) דרך Helm או דרך PR generator של Argo CD ApplicationSet, עם נתוני בדיקה מוכנים ו-URL, והכול נמחק ב-merge. כל בדיקה יוצרת את הנתונים שלה דרך ה-API, בעזרת factories, ואף פעם לא תלויה ב"משתמשת דנה שקיימת ב-staging".</p>
+<p>יש לנו עכשיו ארבעה סוגי בדיקות, וסכנה חדשה: חבילה שאף אחד לא מאמין לה.</p>`
       }
     },
     {
       h: { en: "Flaky tests and a CI pipeline that stays fast", he: "בדיקות flaky ו-pipeline של CI שנשאר מהיר" },
       body: {
-        en: `<p>A flaky test is worse than no test: it trains everyone to click "re-run". Treat flakiness as a bug with an owner.</p>
+        en: `<p>A flaky test is worse than no test, because it trains everyone to click "re-run". Treat it as a bug with an owner. The symptom usually points at the cause, so start from the middle column:</p>
 <table><tr><th>Root cause</th><th>Symptom</th><th>Fix</th></tr>
 <tr><td>Fixed sleeps / races</td><td>Fails under load</td><td>Eventually-assertions, auto-waiting locators</td></tr>
 <tr><td>Shared state / order dependence</td><td>Fails only with other tests</td><td>Per-test data, unique names, random order runs</td></tr>
 <tr><td>Real time / time zone</td><td>Fails at midnight, month end</td><td>Injected clock, pinned TZ</td></tr>
 <tr><td>Network / third parties</td><td>Fails when sandbox is slow</td><td>Fakes/WireMock; contract tests for the real API</td></tr>
 <tr><td>Resource limits</td><td>Fails only in CI</td><td>Right-size runners, fewer parallel containers</td></tr></table>
-<p><strong>Policy</strong>: auto-detect (a test that fails then passes on retry is <em>flaky</em>, report it), quarantine with a ticket and owner within a day, fix or delete within two weeks. Retries are a reporting tool, not a fix.</p>
+<p>Then agree on a <strong>policy</strong>. A test that fails and passes on retry is reported as <em>flaky</em> automatically. Within a day it's in quarantine, with a ticket and an owner, and within two weeks it's fixed or deleted. Retries are a reporting tool, not a fix.</p>
+<p>The other way to lose trust is to be slow. Here is a pipeline with everything from this lesson. Add up the PR stages while you read:</p>
 <pre>${C.ci}</pre>
-<blockquote>⚠️ Production tip: a PR pipeline over ~15 minutes changes behavior — people batch changes and skip running tests. Shard, cache dependencies and Docker layers, run only affected modules (Nx/Bazel/Gradle), and push slow suites to nightly.</blockquote>`,
-        he: `<p>בדיקה flaky גרועה מאין בדיקה: היא מאמנת את כולם ללחוץ "re-run". מתייחסים ל-flakiness כמו לבאג עם בעלים.</p>
+<p>One after another they take 21 minutes. If the test stages run side by side after lint, while the preview environment is being built, the result arrives after about 13 (1 + 6 + 6).</p>
+<blockquote>⚠️ Production tip: a PR pipeline over ~15 minutes changes behavior: people batch changes and skip running tests. Shard, cache dependencies and Docker layers, run only affected modules (Nx/Bazel/Gradle), and push slow suites to nightly.</blockquote>
+<p>Go back to the release from the opening. The SQL bug would fail in the integration stage, and the renamed field in <code>can-i-deploy</code>, both before the merge. Remember one question for each seam: do I test against the real thing, or against a contract that the other side also checks? To decide how much of each kind you need, read <a href="#/lesson/pr-test-strategy">test strategy</a>.</p>`,
+        he: `<p>בדיקה flaky גרועה מאין בדיקה, כי היא מאמנת את כולם ללחוץ "re-run". התייחס אליה כמו לבאג עם בעלים. הסימפטום בדרך כלל מצביע על הסיבה, אז התחל מהעמודה האמצעית:</p>
 <table><tr><th>סיבת שורש</th><th>סימפטום</th><th>תיקון</th></tr>
 <tr><td>sleep קבוע / races</td><td>נכשל תחת עומס</td><td>Eventually-assertions, locators שמחכים אוטומטית</td></tr>
 <tr><td>State משותף / תלות בסדר</td><td>נכשל רק יחד עם בדיקות אחרות</td><td>דאטה לכל בדיקה, שמות ייחודיים, הרצות בסדר אקראי</td></tr>
 <tr><td>זמן אמיתי / אזור זמן</td><td>נכשל בחצות, בסוף חודש</td><td>שעון מוזרק, TZ מקובע</td></tr>
 <tr><td>רשת / צדדים שלישיים</td><td>נכשל כשה-sandbox איטי</td><td>Fakes/WireMock; contract tests ל-API האמיתי</td></tr>
 <tr><td>מגבלות משאבים</td><td>נכשל רק ב-CI</td><td>Runners בגודל נכון, פחות קונטיינרים במקביל</td></tr></table>
-<p><strong>מדיניות</strong>: זיהוי אוטומטי (בדיקה שנכשלת ואז עוברת ב-retry היא <em>flaky</em> — מדווחים), quarantine עם טיקט ובעלים תוך יום, תיקון או מחיקה תוך שבועיים. Retries הם כלי דיווח, לא תיקון.</p>
+<p>אחר כך קובעים <strong>מדיניות</strong>. בדיקה שנכשלת ואז עוברת ב-retry מדווחת אוטומטית כ-<em>flaky</em>. תוך יום היא ב-quarantine, עם טיקט ובעלים, ותוך שבועיים מתקנים אותה או מוחקים. Retries הם כלי דיווח, לא תיקון.</p>
+<p>הדרך השנייה לאבד אמון היא להיות איטי. הנה pipeline עם כל מה שהיה בשיעור. חבר את זמני השלבים של ה-PR תוך כדי קריאה:</p>
 <pre>${C.ci}</pre>
-<blockquote>⚠️ טיפ לפרודקשן: pipeline של PR מעל ~15 דקות משנה התנהגות — אנשים מאגדים שינויים ומדלגים על הרצת בדיקות. עושים sharding, cache לתלויות ולשכבות Docker, מריצים רק מודולים מושפעים (Nx/Bazel/Gradle), ודוחפים suites איטיים ל-nightly.</blockquote>`
+<p>אחד אחרי השני הם לוקחים 21 דקות. אם שלבי הבדיקות רצים במקביל אחרי ה-lint, ובזמן הזה סביבת ה-preview נבנית, התוצאה מגיעה אחרי בערך 13 דקות (<code>1 + 6 + 6</code>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: pipeline של PR מעל 15 דקות בערך משנה התנהגות: אנשים מאגדים שינויים ומדלגים על הרצת בדיקות. עושים sharding, שומרים ב-cache תלויות ושכבות Docker, מריצים רק מודולים מושפעים (Nx/Bazel/Gradle), ומעבירים חבילות איטיות ל-nightly.</blockquote>
+<p>נחזור ל-release מהפתיחה. באג ה-SQL היה נכשל בשלב ה-integration, והשדה ששינה שם היה נעצר ב-<code>can-i-deploy</code>, שניהם לפני ה-merge. זכור שאלה אחת לכל תפר: האם אני בודק מול הדבר האמיתי, או מול חוזה שגם הצד השני בודק? כדי להחליט כמה צריך מכל סוג, קרא על <a href="#/lesson/pr-test-strategy">אסטרטגיית הבדיקות</a>.</p>`
       }
     }
   ],
@@ -694,8 +795,8 @@ export default function () {
 k6out: `$ k6 run -e BASE=https://staging.shop.internal load.js
   http_req_duration.....: avg=88ms  p(50)=61ms  p(95)=212ms
                           p(99)=540ms max=3.1s
-  http_req_failed.......: 0.04%   ✓ 412  ✗ 1031288
-  http_reqs.............: 1031700 487.3/s
+    http_req_failed.......: 0.04%   285 out of 712500
+  http_reqs.............: 712500  439.8/s
   dropped_iterations....: 0
   ✓ http_req_duration p(95)&lt;250   ✓ p(99)&lt;600   ✓ failed&lt;0.1%`,
 prof: `# Python: sample a running process, no restart needed
@@ -804,6 +905,12 @@ INFRA.lessons.push({
     en: "Pick the test type by the question (load, stress, soak, spike, breakpoint), generate load with an open model so slowness isn't hidden, judge by p95/p99 and errors at a target rate, then profile with flame graphs to find the one bottleneck — fix it, re-run, and feed the measured capacity back into sizing.",
     he: "בוחרים את סוג הבדיקה לפי השאלה (load, stress, soak, spike, breakpoint), מייצרים עומס במודל פתוח כדי שאיטיות לא תוסתר, שופטים לפי p95/p99 ושגיאות בקצב יעד, ואז עושים profiling עם flame graphs כדי למצוא את צוואר הבקבוק האחד — מתקנים, מריצים שוב, ומחזירים את הקיבולת שנמדדה ל-sizing."
   },
+  intro: {
+    en: `<p>The campaign starts on Sunday, and somebody asks: "Will checkout hold?" You ran a load test with 50 users last month, the average was fine and the CPU was at 35%. Then on Sunday the site crawls at 300 requests per second, and the CPU is still at 35%.</p>
+<p>That test answered a question that nobody asked. In this lesson you'll choose a test by the question, write one that doesn't hide slowness, and find the one thing that limits the system. By the end you'll be able to answer with a number, and explain where it comes from.</p>`,
+    he: `<p>הקמפיין מתחיל ביום ראשון, ומישהו שואל: "ה-checkout יחזיק?" הרצת load test עם 50 משתמשים בחודש שעבר, הממוצע היה בסדר וה-CPU עמד על 35%. ואז ביום ראשון האתר זוחל ב-300 בקשות לשנייה, וה-CPU עדיין על 35%.</p>
+<p>הבדיקה ההיא ענתה על שאלה שאף אחד לא שאל. בשיעור הזה תבחר בדיקה לפי השאלה, תכתוב בדיקה שלא מסתירה איטיות, ותמצא את הדבר האחד שמגביל את המערכת. בסוף תדע לענות עם מספר, ולהסביר מאיפה הוא בא.</p>`
+  },
   analogy: {
     en: "A load test is a fire drill for a stadium. You don't learn much by sending 10 people through the gates; you send the expected crowd at the expected rate and time how long the queues get. A closed-model test is like only letting the next fan in after someone sits down — the queue never forms, so you never see the crush. And a flame graph is the CCTV from above: it shows exactly which gate everyone is stuck at.",
     he: "Load test זה תרגיל חירום באצטדיון. לא לומדים הרבה משליחת 10 אנשים דרך השערים; שולחים את הקהל הצפוי בקצב הצפוי ומודדים כמה התורים מתארכים. בדיקה במודל סגור היא כמו להכניס אוהד הבא רק אחרי שמישהו התיישב — התור אף פעם לא נוצר, אז אף פעם לא רואים את הדוחק. ו-flame graph זה מצלמת האבטחה מלמעלה: היא מראה בדיוק באיזה שער כולם תקועים."
@@ -812,59 +919,83 @@ INFRA.lessons.push({
     {
       h: { en: "Choose the test by the question", he: "בוחרים את הבדיקה לפי השאלה" },
       body: {
-        en: `<p>"Run a load test" is not a plan. Start from the question and the number you need to defend:</p>
+        en: `<p>"Run a load test" is not a plan. Each kind of test pushes the system in a different shape and answers a different question. Find our Sunday question in the third column:</p>
 <pre>${P.kinds}</pre>
-<p>Write the target first: <em>"At 500 RPS of the production mix, p95 &lt; 250 ms, p99 &lt; 600 ms, errors &lt; 0.1%, for 20 minutes, with 30% headroom on CPU."</em> Use a realistic <strong>traffic mix</strong> (from access logs: 70% reads, 20% search, 10% writes), realistic <strong>data volume</strong> (a 10k-row table hides the missing index that a 400M-row table exposes) and production-like instance types. Decide what's stubbed: hitting the real payment sandbox at 500 RPS gets you rate-limited, not informed.</p>
-<blockquote>💡 Real world: the most valuable soak tests find slow leaks — a connection pool that grows by one per hour, a cache without TTL, logs filling a disk at 3 GB/hour. They only show up after hours, never in a 10-minute run.</blockquote>`,
-        he: `<p>"תריץ load test" זו לא תוכנית. מתחילים מהשאלה ומהמספר שצריך להגן עליו:</p>
+<p>"Will checkout hold?" is a load test, and if the campaign opens with a push notification to everyone, also a spike test. Before running anything, write the target down: <em>"At 500 RPS of the production mix, p95 &lt; 250 ms, p99 &lt; 600 ms, errors &lt; 0.1%, for 20 minutes, with 30% headroom on CPU."</em></p>
+<p>The answer is only as good as the test is realistic. Take the <strong>traffic mix</strong> from the access logs (for example 70% reads, 20% search, 10% writes). Use a real <strong>data volume</strong>, because a 10k-row table hides the missing index that a 400M-row table exposes, and the instance types of production. Decide what to stub too: hitting the real payment sandbox at 500 RPS gets you rate-limited, not informed.</p>
+<blockquote>💡 Real world: the most valuable soak tests find slow leaks: a connection pool that grows by one per hour, a cache without TTL, logs filling a disk at 3 GB/hour. They only show up after hours, never in a 10-minute run.</blockquote>
+<p>The target is clear. How do you generate 500 requests per second honestly?</p>`,
+        he: `<p>"תריץ load test" זו לא תוכנית. כל סוג בדיקה לוחץ על המערכת בצורה אחרת ועונה על שאלה אחרת. מצא את השאלה של יום ראשון בעמודה השלישית:</p>
 <pre>${P.kinds}</pre>
-<p>קודם כותבים את היעד: <em>"ב-500 RPS עם תמהיל הפרודקשן, p95 &lt; 250ms, p99 &lt; 600ms, שגיאות &lt; 0.1%, למשך 20 דקות, עם 30% headroom ב-CPU."</em> משתמשים ב<strong>תמהיל תעבורה</strong> ריאלי (מה-access logs: 70% קריאות, 20% חיפוש, 10% כתיבות), <strong>נפח דאטה</strong> ריאלי (טבלה של 10k שורות מסתירה את ה-index החסר שטבלה של 400M שורות חושפת) וסוגי instances כמו בפרודקשן. מחליטים מה מוחלף ב-stub: לפגוע ב-sandbox של התשלומים ב-500 RPS יביא לך rate limit, לא מידע.</p>
-<blockquote>💡 מהשטח: ה-soak tests הכי שווים מוצאים דליפות איטיות — connection pool שגדל באחד כל שעה, cache בלי TTL, לוגים שממלאים דיסק ב-3GB לשעה. הם מופיעים רק אחרי שעות, אף פעם לא בריצה של 10 דקות.</blockquote>`
+<p>"ה-checkout יחזיק?" זה load test, ואם הקמפיין נפתח בהתראה לכל המשתמשים, גם spike test. לפני שמריצים משהו, כותבים את היעד: <em>"ב-500 RPS עם תמהיל הפרודקשן, p95 &lt; 250 ms, p99 &lt; 600 ms, שגיאות &lt; 0.1%, למשך 20 דקות, עם 30% headroom ב-CPU."</em></p>
+<p>התשובה טובה רק כמו שהבדיקה מציאותית. קח את <strong>תמהיל התעבורה</strong> מה-access logs (למשל 70% קריאות, 20% חיפוש, 10% כתיבות). השתמש ב<strong>נפח נתונים</strong> אמיתי, כי טבלה של 10k שורות מסתירה את ה-index החסר שטבלה של 400M שורות חושפת, ובסוגי ה-instances של פרודקשן. החלט גם מה להחליף ב-stub: אם תפגע ב-sandbox של התשלומים ב-500 RPS תקבל rate limit, לא מידע.</p>
+<blockquote>💡 מהשטח: ה-soak tests הכי שווים מוצאים דליפות איטיות: connection pool שגדל באחד כל שעה, cache בלי TTL, לוגים שממלאים דיסק ב-3 GB לשעה. הן מופיעות רק אחרי שעות, אף פעם לא בריצה של 10 דקות.</blockquote>
+<p>היעד ברור. איך מייצרים 500 בקשות לשנייה בצורה הוגנת?</p>`
       }
     },
     {
-      h: { en: "A real k6 script: open model, thresholds, coordinated omission", he: "סקריפט k6 אמיתי: מודל פתוח, thresholds ו-coordinated omission" },
+      h: { en: "A k6 test that doesn't hide slowness", he: "בדיקת k6 שלא מסתירה איטיות" },
       body: {
-        en: `<pre>${P.k6}</pre>
-<p><strong>Open vs closed model.</strong> A closed model (N virtual users in a loop: request → wait for response → next) automatically slows down when the system slows down — so the load drops exactly when you wanted to see what happens under it. That's <strong>coordinated omission</strong>: the slow responses suppress the requests that would have measured the queueing. Real users don't wait for each other; use an <em>arrival-rate</em> executor (open model) so 500 requests/second arrive regardless.</p>
+        en: `<p>Here is the target from the previous section as a k6 script. Two parts matter most: the <code>executor</code>, which decides how load is created, and <code>thresholds</code>, which turn the target into pass or fail:</p>
+<pre>${P.k6}</pre>
+<p>Why this executor? The test with 50 users was a <strong>closed model</strong>: each virtual user sends a request, waits for the response and only then sends the next. When the system slows down, the users slow down with it, so the load drops exactly when you wanted to see what happens under it. The requests that would have waited in the queue are never sent and never measured. That's called <strong>coordinated omission</strong>.</p>
+<p>Real users don't wait for each other. An <em>arrival-rate</em> executor is an <strong>open model</strong>: at the peak, 500 requests arrive every second no matter what. This is what a run gives you:</p>
 <pre>${P.k6out}</pre>
-<p>Read it like this: throughput hit the target (487/s ≈ 500 with ramps), <code>dropped_iterations=0</code> means k6 had enough VUs to keep the rate, and every threshold passed. Look at the <strong>max</strong> and at p99 over time, not just the summary — a 3.1 s max with a fine p99 is often GC or a cold cache. Exclude the warm-up (JIT, connection pools, caches) or report it separately.</p>
-<blockquote>⚠️ Production tip: always graph latency <em>against</em> throughput while ramping. The curve is flat, then bends sharply at the <strong>knee</strong> — that's your real capacity. Plan to run at ~60–70% of it (queueing theory: latency explodes as utilization approaches 100%).</blockquote>`,
-        he: `<pre>${P.k6}</pre>
-<p><strong>מודל פתוח מול סגור.</strong> מודל סגור (N משתמשים וירטואליים בלולאה: בקשה ← מחכים לתשובה ← הבאה) מאט אוטומטית כשהמערכת מאטה — אז העומס יורד בדיוק כשרצית לראות מה קורה תחתיו. זה <strong>coordinated omission</strong>: התשובות האיטיות מדכאות את הבקשות שהיו מודדות את התור. משתמשים אמיתיים לא מחכים אחד לשני; משתמשים ב-executor של <em>arrival-rate</em> (מודל פתוח) כך ש-500 בקשות לשנייה מגיעות לא משנה מה.</p>
+<p>The average rate is 440/s and not 500, because it includes the ramps. <code>dropped_iterations=0</code> says that k6 had enough VUs (virtual users) to keep the rate, and all the thresholds passed.</p>
+<p>Don't stop at the summary. Look at p99 over time and at the <strong>max</strong>: 3.1 s next to a good p99 is often GC or a cold cache. Leave the warm-up out (JIT, connection pools, caches), or report it separately.</p>
+<blockquote>⚠️ Production tip: always graph latency <em>against</em> throughput while ramping. The curve is flat, then bends sharply at the <strong>knee</strong>, and that's your real capacity. Plan to run at ~60–70% of it, because <a href="#/lesson/staff-queueing-tail-latency">latency explodes as utilization approaches 100%</a>.</blockquote>
+<p>Now you know when the system becomes slow. The next question is where the time goes.</p>`,
+        he: `<p>הנה היעד מהסעיף הקודם כסקריפט k6. שני חלקים חשובים במיוחד: ה-<code>executor</code>, שקובע איך העומס נוצר, ו-<code>thresholds</code>, שהופכים את היעד ל"עבר" או "נכשל":</p>
+<pre>${P.k6}</pre>
+<p>למה דווקא ה-executor הזה? הבדיקה עם 50 המשתמשים הייתה <strong>מודל סגור</strong>: כל משתמש וירטואלי שולח בקשה, מחכה לתשובה ורק אז שולח את הבאה. כשהמערכת מאטה, המשתמשים מאטים איתה, והעומס יורד בדיוק כשרצית לראות מה קורה תחתיו. הבקשות שהיו מחכות בתור אף פעם לא נשלחות ולא נמדדות. לזה קוראים <strong>coordinated omission</strong>.</p>
+<p>משתמשים אמיתיים לא מחכים אחד לשני. executor מסוג <em>arrival-rate</em> הוא <strong>מודל פתוח</strong>: בשיא מגיעות 500 בקשות כל שנייה, לא משנה מה. זה מה שמקבלים מריצה:</p>
 <pre>${P.k6out}</pre>
-<p>קוראים את זה כך: ה-throughput הגיע ליעד (487/s ≈ 500 עם ה-ramps), <code>dropped_iterations=0</code> אומר של-k6 היו מספיק VUs לשמור על הקצב, וכל ה-thresholds עברו. מסתכלים על ה-<strong>max</strong> ועל p99 לאורך זמן, לא רק על הסיכום — max של 3.1 שניות עם p99 תקין זה לרוב GC או cache קר. מוציאים את ה-warm-up (JIT, connection pools, caches) או מדווחים עליו בנפרד.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תצייר latency <em>מול</em> throughput בזמן ה-ramp. העקומה שטוחה ואז מתכופפת בחדות ב-<strong>knee</strong> — זו הקיבולת האמיתית שלך. מתכננים לרוץ ב-~60–70% ממנה (תורת התורים: ה-latency מתפוצץ כשהניצולת מתקרבת ל-100%).</blockquote>`
+<p>הקצב הממוצע הוא 440 בקשות לשנייה ולא 500, כי הוא כולל את העלייה והירידה. <code>dropped_iterations=0</code> אומר של-k6 היו מספיק VUs (משתמשים וירטואליים) כדי לשמור על הקצב, וכל ה-thresholds עברו.</p>
+<p>אל תעצור בסיכום. הסתכל על p99 לאורך זמן ועל ה-<strong>max</strong>: 3.1 שניות ליד p99 תקין זה הרבה פעמים GC או cache קר. השאר בחוץ את ה-warm-up (JIT, connection pools, caches), או דווח עליו בנפרד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: צייר תמיד latency <em>מול</em> throughput בזמן העלייה. העקומה שטוחה ואז מתכופפת בחדות ב-<strong>knee</strong>, וזאת הקיבולת האמיתית שלך. מתכננים לרוץ בערך ב-60–70% ממנה, כי <a href="#/lesson/staff-queueing-tail-latency">ה-latency מתפוצץ כשהניצולת מתקרבת ל-100%</a>.</blockquote>
+<p>עכשיו אתה יודע מתי המערכת נהיית איטית. השאלה הבאה היא לאן הולך הזמן.</p>`
       }
     },
     {
-      h: { en: "Profiling: flame graphs and honest benchmarks", he: "Profiling: flame graphs ו-benchmarks כנים" },
+      h: { en: "Where the time goes: flame graphs and honest benchmarks", he: "לאן הולך הזמן: flame graphs ו-benchmarks כנים" },
       body: {
-        en: `<p>A load test tells you <em>that</em> you're slow; a profiler tells you <em>where</em>. A <strong>flame graph</strong> stacks sampled call stacks: width = share of samples (time), y-axis = call depth. Look for wide plateaus at the top — that's where CPU is actually spent. Profile <em>during</em> the load test, in a production-like environment; sampling profilers cost ~1–5% overhead and are safe to attach to a live process.</p>
+        en: `<p>A profiler answers that. It samples the call stack many times a second, and a <strong>flame graph</strong> draws the samples one on top of the other: width is the share of samples (time), height is call depth. Look for wide plateaus at the top, because that's where the CPU is really spent.</p>
+<p>Profile <em>during</em> the load test, in an environment like production. Sampling profilers cost ~1–5% overhead and are safe to attach to a live process. This is how to get a flame graph in four languages:</p>
 <pre>${P.prof}</pre>
-<p>CPU flame graphs miss time spent <em>waiting</em> (locks, I/O, pool acquisition). Use off-CPU/lock profiles (<code>-e lock</code>, <code>-e wall</code>) or your tracing spans for those.</p>
-<p><strong>Micro vs macro benchmarks.</strong> A micro-benchmark (JMH, BenchmarkDotNet, Go <code>testing.B</code>, pytest-benchmark) measures one function in isolation — useful for a parser or a hash function, dangerous for decisions about the whole system. Pitfalls: no warm-up (JIT not compiled yet), dead-code elimination (the result is unused so the compiler removes the work), a noisy laptop on battery, and measuring with a cache that's warmer than production.</p>
-<pre>${P.jmh}</pre>`,
-        he: `<p>Load test אומר לך <em>שאתה</em> איטי; profiler אומר לך <em>איפה</em>. <strong>Flame graph</strong> מערם call stacks שנדגמו: רוחב = חלק מהדגימות (זמן), ציר y = עומק הקריאות. מחפשים מישורים רחבים למעלה — שם ה-CPU באמת נשרף. עושים profiling <em>במהלך</em> ה-load test, בסביבה דמוית פרודקשן; profilers מבוססי דגימה עולים ~1–5% overhead ובטוחים לחיבור ל-process חי.</p>
+<p>These commands show CPU time by default, so they miss time spent <em>waiting</em> for locks, I/O or a connection from the pool. For our Sunday problem, with the CPU at 35%, that's the interesting part. Use off-CPU, lock or wall-clock profiles (<code>-e lock</code>, <code>-e wall</code>), or your tracing spans.</p>
+<p>When the graph points at a single function, you may want to measure it alone. That's a <strong>micro-benchmark</strong> (JMH, BenchmarkDotNet, Go <code>testing.B</code>, pytest-benchmark). It suits a parser or a hash function, and it's dangerous for decisions about the whole system, which need a macro benchmark like our load test. Notice how much of this one is there only to keep the measurement honest:</p>
+<pre>${P.jmh}</pre>
+<p>Without the warm-up you'd measure code that the JIT hasn't compiled yet. Without the <code>Blackhole</code> the compiler may see that nobody uses the result and delete the work. Two more traps are outside the code: a noisy laptop on battery, and a cache that's warmer than in production.</p>
+<p>Enough tools. Let's find out what happened on Sunday.</p>`,
+        he: `<p>על זה עונה profiler. הוא דוגם את ה-call stack הרבה פעמים בשנייה, ו-<strong>flame graph</strong> מצייר את הדגימות זו על זו: הרוחב הוא החלק מהדגימות (זמן), והגובה הוא עומק הקריאות. חפש מישורים רחבים למעלה, כי שם ה-CPU באמת נשרף.</p>
+<p>עושים profiling <em>במהלך</em> ה-load test, בסביבה שדומה לפרודקשן. ה-overhead של profilers מבוססי דגימה הוא בערך 1–5%, ובטוח לחבר אותם ל-process חי. כך מקבלים flame graph בארבע שפות:</p>
 <pre>${P.prof}</pre>
-<p>Flame graphs של CPU מפספסים זמן של <em>המתנה</em> (נעילות, I/O, השגת connection מה-pool). בשביל זה משתמשים בפרופילים off-CPU/lock (<code>-e lock</code>, <code>-e wall</code>) או ב-spans של ה-tracing.</p>
-<p><strong>Micro מול macro benchmarks.</strong> Micro-benchmark (JMH, BenchmarkDotNet, <code>testing.B</code> ב-Go, pytest-benchmark) מודד פונקציה אחת בבידוד — שימושי ל-parser או לפונקציית hash, מסוכן להחלטות על המערכת כולה. מלכודות: בלי warm-up (ה-JIT עוד לא קימפל), dead-code elimination (התוצאה לא בשימוש אז הקומפיילר מוחק את העבודה), לפטופ רועש על סוללה, ומדידה עם cache חם יותר מבפרודקשן.</p>
-<pre>${P.jmh}</pre>`
+<p>הפקודות האלה מראות כברירת מחדל זמן CPU, ולכן מפספסות זמן של <em>המתנה</em> לנעילות, ל-I/O או ל-connection מה-pool. בבעיה שלנו מיום ראשון, עם CPU על 35%, זה החלק המעניין. השתמש בפרופילים של off-CPU, של נעילות או של זמן קיר (<code>-e lock</code>, <code>-e wall</code>), או ב-spans של ה-tracing.</p>
+<p>כשהגרף מצביע על פונקציה אחת, אולי תרצה למדוד רק אותה. זה <strong>micro-benchmark</strong> (JMH, BenchmarkDotNet, <code>testing.B</code> ב-Go, pytest-benchmark). הוא מתאים ל-parser או לפונקציית hash, ומסוכן להחלטות על המערכת כולה, שבשבילן צריך macro benchmark כמו ה-load test שלנו. שים לב כמה מהקוד כאן קיים רק כדי שהמדידה תהיה הוגנת:</p>
+<pre>${P.jmh}</pre>
+<p>בלי ה-warmup היית מודד קוד שה-JIT עוד לא קימפל. בלי ה-<code>Blackhole</code> הקומפיילר עלול לראות שאף אחד לא משתמש בתוצאה ולמחוק את העבודה. עוד שתי מלכודות נמצאות מחוץ לקוד: לפטופ רועש על סוללה, ו-cache חם יותר מאשר בפרודקשן.</p>
+<p>מספיק כלים. בוא נגלה מה קרה ביום ראשון.</p>`
       }
     },
     {
-      h: { en: "Worked example: the connection-pool knee", he: "דוגמה מלאה: ה-knee של ה-connection pool" },
+      h: { en: "What happened on Sunday: the connection-pool knee", he: "מה קרה ביום ראשון: ה-knee של ה-connection pool" },
       body: {
-        en: `<p>A checkout API meets its SLO at 200 RPS and collapses at 300 RPS. CPU is low everywhere. Classic signs of a <strong>pool</strong> (DB connections, threads, HTTP client connections) rather than compute:</p>
+        en: `<p>The checkout API meets its SLO at 200 RPS and collapses at 300, with low CPU everywhere. That's the classic sign of a <strong>pool</strong> (DB connections, threads, HTTP client connections) and not of compute. Before you read the "Why" part, look at the two pool metrics and try to guess:</p>
 <pre>${P.pool}</pre>
-<p>The general law behind it is <strong>Little's Law</strong>: concurrency = throughput × time held. A pool of 10 can sustain at most 10 / hold-time requests per second. You raise capacity by <em>holding the resource for less time</em> (move slow calls out of transactions, add indexes) far more cheaply than by raising the pool — a bigger pool on every pod multiplies connections on the database (6 pods × 50 = 300 connections ≈ Postgres falling over).</p>
-<p>Then <strong>close the loop</strong>: measured capacity per pod (333 RPS at the SLO) replaces the guess in your sizing doc, sets the HPA target, and becomes a CI <strong>performance budget</strong> so the next change can't silently give it back.</p>
-<pre>${P.budget}</pre>`,
-        he: `<p>API של checkout עומד ב-SLO ב-200 RPS וקורס ב-300 RPS. ה-CPU נמוך בכל מקום. סימנים קלאסיים ל-<strong>pool</strong> (DB connections, threads, connections של HTTP client) ולא לחישוב:</p>
+<p>Requests stood in line for a database connection, while the connections were held by code that waited for another service. Moving one call out of the transaction gave 3.3× the capacity.</p>
+<p>The law behind the arithmetic is <strong>Little's Law</strong>: concurrency = throughput × time held. So a pool of 10 can serve at most 10 / hold-time requests per second. The cheap way to raise that is to <em>hold the resource for less time</em>: take slow calls out of transactions, add indexes. A bigger pool on every pod multiplies connections on the database instead (6 pods × 50 = 300 connections, which can bring Postgres down).</p>
+<p>Then <strong>close the loop</strong>. The measured capacity per pod (333 RPS) replaces the guess in your sizing doc and sets the HPA target. It also becomes a <strong>performance budget</strong> in CI, so the next change can't silently give the gain back:</p>
+<pre>${P.budget}</pre>
+<p>A PR that makes p95 more than 10% slower now fails the build, just like a broken test.</p>
+<p>So "will checkout hold?" has an answer: 300 RPS was the limit, after the fix it's about 950, and the next bottleneck is the database CPU. Remember the order: a question, an open-model load, p99 at the target rate, a profile, one fix, and the same test again. To turn capacity into a number of machines, continue to <a href="#/lesson/pr-sizing">sizing</a>.</p>`,
+        he: `<p>ה-API של ה-checkout עומד ב-SLO ב-200 RPS וקורס ב-300, עם CPU נמוך בכל מקום. זה הסימן הקלאסי ל-<strong>pool</strong> (DB connections, threads, connections של HTTP client) ולא לחישוב. לפני שאתה קורא את החלק "Why", הסתכל על שתי המטריקות של ה-pool ונסה לנחש:</p>
 <pre>${P.pool}</pre>
-<p>החוק הכללי מאחורי זה הוא <strong>Little's Law</strong>: מקביליות = throughput × זמן ההחזקה. Pool של 10 יכול להחזיק לכל היותר 10 / hold-time בקשות לשנייה. מעלים קיבולת ע"י <em>החזקת המשאב לפחות זמן</em> (מוציאים קריאות איטיות מטרנזקציות, מוסיפים indexes) בזול הרבה יותר מהגדלת ה-pool — pool גדול יותר בכל pod מכפיל connections על ה-DB (6 pods × 50 = 300 connections ≈ Postgres נופל).</p>
-<p>ואז <strong>סוגרים את הלולאה</strong>: הקיבולת שנמדדה ל-pod (333 RPS ב-SLO) מחליפה את הניחוש במסמך ה-sizing, קובעת את ה-target של ה-HPA, והופכת ל-<strong>performance budget</strong> ב-CI כדי שהשינוי הבא לא יחזיר אותה בשקט.</p>
-<pre>${P.budget}</pre>`
+<p>הבקשות עמדו בתור ל-connection ל-DB, בזמן שאת ה-connections החזיק קוד שחיכה לשירות אחר. הוצאה של קריאה אחת מהטרנזקציה נתנה פי 3.3 קיבולת.</p>
+<p>החוק שמאחורי החישוב הוא <strong>Little's Law</strong>: המקביליות שווה ל-throughput כפול זמן ההחזקה. לכן pool של 10 משרת לכל היותר 10 חלקי זמן ההחזקה בקשות לשנייה. הדרך הזולה להעלות את זה היא <em>להחזיק את המשאב פחות זמן</em>: להוציא קריאות איטיות מטרנזקציות, להוסיף indexes. pool גדול יותר בכל pod רק מכפיל את ה-connections על ה-DB (<code>6 pods × 50 = 300</code>, וזה כבר יכול להפיל את Postgres).</p>
+<p>ואז <strong>סוגרים את הלולאה</strong>. הקיבולת שנמדדה ל-pod (333 RPS) מחליפה את הניחוש במסמך ה-sizing וקובעת את ה-target של ה-HPA. היא גם הופכת ל-<strong>performance budget</strong> ב-CI, כדי שהשינוי הבא לא יבזבז את השיפור בשקט:</p>
+<pre>${P.budget}</pre>
+<p>PR שמאט את p95 ביותר מ-10% מפיל עכשיו את ה-build, בדיוק כמו בדיקה שבורה.</p>
+<p>אז לשאלה "ה-checkout יחזיק?" יש תשובה: הגבול היה 300 RPS, אחרי התיקון הוא בערך 950, וצוואר הבקבוק הבא הוא ה-CPU של ה-DB. זכור את הסדר: שאלה, עומס במודל פתוח, p99 בקצב היעד, profile, תיקון אחד, ואותה בדיקה שוב. כדי להפוך קיבולת למספר מכונות, המשך אל <a href="#/lesson/pr-sizing">sizing</a>.</p>`
       }
     }
   ],
@@ -930,87 +1061,123 @@ INFRA.lessons.push({
     en: "Automate everything a machine can check (format, lint, types, SAST, dependencies, secrets, coverage delta) as CI gates, keep PRs small, and spend human review on what machines can't see — correctness under failure, design, security of the logic, operability and compatibility — with clearly labeled, kind comments.",
     he: "מאטמטים כל מה שמכונה יכולה לבדוק (format, lint, types, SAST, תלויות, סודות, coverage delta) כשערים ב-CI, שומרים על PRs קטנים, ומשקיעים את ה-review האנושי במה שמכונה לא רואה — נכונות תחת כשלים, design, אבטחת הלוגיקה, operability ותאימות — עם הערות מתויגות וברורות."
   },
+  intro: {
+    en: `<p>A PR with 1,800 changed lines waits for you since Tuesday. Someone already left 14 comments, all about names and spacing. You approve it because the team is stuck, and two weeks later it turns out that one endpoint never checked which customer the order belongs to.</p>
+<p>Nobody was careless. People did the work of a linter, and nobody had attention left for the question that only a person can ask. This lesson splits the work: what a reviewer should look for, how to make a PR that can be reviewed, and what to hand over to CI. By the end you'll be able to raise the quality of a team without every PR waiting for you.</p>`,
+    he: `<p>PR עם 1,800 שורות ששונו מחכה לך מיום שלישי. מישהו כבר השאיר בו 14 הערות, כולן על שמות ורווחים. אתה מאשר כי הצוות תקוע, ושבועיים אחר כך מתברר ש-endpoint אחד אף פעם לא בדק לאיזה לקוח ההזמנה שייכת.</p>
+<p>אף אחד לא התרשל. אנשים עשו את העבודה של linter, ולאף אחד לא נשאר קשב לשאלה שרק אדם יכול לשאול. השיעור הזה מחלק את העבודה: מה reviewer צריך לחפש, איך מכינים PR שאפשר לעשות לו review, ומה מעבירים ל-CI. בסוף תדע להעלות את האיכות של צוות בלי שכל PR יחכה לך.</p>`
+  },
   analogy: {
     en: "Airport security has two layers. The X-ray machine and metal detector (CI gates) check every bag the same way, fast and without opinions. The trained officer (the reviewer) doesn't re-scan bags — they watch for what machines can't see: someone behaving strangely, a story that doesn't add up. A good officer also doesn't make every passenger wait for them personally; they train the staff and tune the machines so the line keeps moving.",
     he: "באבטחה בשדה תעופה יש שתי שכבות. מכונת השיקוף וגלאי המתכות (שערי ה-CI) בודקים כל תיק באותה צורה, מהר ובלי דעות. המאבטח המיומן (ה-reviewer) לא סורק שוב את התיקים — הוא מחפש את מה שמכונות לא רואות: מישהו שמתנהג מוזר, סיפור שלא מסתדר. ומאבטח טוב גם לא גורם לכל נוסע לחכות לו אישית; הוא מאמן את הצוות ומכייל את המכונות כדי שהתור ימשיך לזוז."
   },
   sections: [
     {
-      h: { en: "What a principal actually looks for", he: "על מה Principal באמת מסתכל" },
+      h: { en: "What only a person can check", he: "מה רק אדם יכול לבדוק" },
       body: {
-        en: `<p>Style is the machine's job. Human review is for the questions that need context:</p>
+        en: `<p>Style is the machine's job. Human review is for questions that need context, and this is the list a principal has in mind. Look for the line that would have caught our missing check:</p>
 <pre>${P.rvList}</pre>
-<p>The most valuable habit: <strong>review for failure modes</strong>. For every external call, ask "what if it's down, slow (30 s), returns garbage, or this code runs twice?" For every write, "what if we crash halfway?" For every list, "what if it has 10 million items?" For every new field in an API/event, "what does a client that doesn't know it do?"</p>
-<blockquote>💡 Real world: read the tests first. They tell you what the author thinks the code does; then read the code and look for behavior the tests don't pin down. Missing failure-path tests are the most common real finding.</blockquote>`,
-        he: `<p>סגנון זה התפקיד של המכונה. Review אנושי הוא לשאלות שצריכות הקשר:</p>
+<p>It's under Security: "authz on every path". Nobody goes over the whole list in every PR. The habit worth building is to <strong>review for failure modes</strong>, with one question for each kind of line you meet:</p>
+<ul>
+<li>An external call: what if it's down, slow (30 s) or returns garbage, or if this code runs twice?</li>
+<li>A write: what if we crash halfway?</li>
+<li>A list: what if it has 10 million items?</li>
+<li>A new field in an API or event: what does a client that doesn't know it do?</li>
+</ul>
+<blockquote>💡 Real world: read the tests first. They tell you what the author thinks the code does. Then read the code and look for behavior the tests don't pin down. Missing failure-path tests are the most common real finding.</blockquote>
+<p>These questions take attention, and nobody has enough of it for 1,800 lines.</p>`,
+        he: `<p>סגנון הוא התפקיד של המכונה. review אנושי נועד לשאלות שצריכות הקשר, וזאת הרשימה ש-Principal מחזיק בראש. חפש את השורה שהייתה תופסת את הבדיקה שחסרה לנו:</p>
 <pre>${P.rvList}</pre>
-<p>ההרגל הכי שווה: <strong>review לפי failure modes</strong>. לכל קריאה חיצונית שואלים "מה אם הוא נפל, איטי (30 שניות), מחזיר זבל, או שהקוד הזה רץ פעמיים?" לכל כתיבה, "מה אם קרסנו באמצע?" לכל רשימה, "מה אם יש בה 10 מיליון פריטים?" לכל שדה חדש ב-API/event, "מה עושה client שלא מכיר אותו?"</p>
-<blockquote>💡 מהשטח: קרא קודם את הבדיקות. הן אומרות לך מה הכותב חושב שהקוד עושה; ואז קרא את הקוד וחפש התנהגות שהבדיקות לא מקבעות. בדיקות חסרות למסלולי כשל הן הממצא האמיתי הכי נפוץ.</blockquote>`
+<p>היא תחת Security: "authz on every path". אף אחד לא עובר על כל הרשימה בכל PR. ההרגל ששווה לפתח הוא <strong>review לפי failure modes</strong>, עם שאלה אחת לכל סוג של שורה שפוגשים:</p>
+<ul>
+<li>קריאה חיצונית: מה אם השירות נפל, איטי (30 שניות) או מחזיר זבל, ומה אם הקוד הזה רץ פעמיים?</li>
+<li>כתיבה: מה אם קרסנו באמצע?</li>
+<li>רשימה: מה אם יש בה 10 מיליון פריטים?</li>
+<li>שדה חדש ב-API או ב-event: מה עושה client שלא מכיר אותו?</li>
+</ul>
+<blockquote>💡 מהשטח: קרא קודם את הבדיקות. הן אומרות לך מה הכותב חושב שהקוד עושה. אחר כך קרא את הקוד וחפש התנהגות שהבדיקות לא מקבעות. בדיקות חסרות למסלולי כשל הן הממצא האמיתי הכי נפוץ.</blockquote>
+<p>השאלות האלה דורשות קשב, ולאף אחד אין מספיק ממנו בשביל 1,800 שורות.</p>`
       }
     },
     {
-      h: { en: "Small PRs, stacked diffs and comments people can act on", he: "PRs קטנים, stacked diffs והערות שאפשר לפעול לפיהן" },
+      h: { en: "Small PRs, and comments people can act on", he: "PRs קטנים, והערות שאפשר לפעול לפיהן" },
       body: {
-        en: `<p>Review quality falls off a cliff with size: past roughly 400 changed lines, reviewers skim and approve. Keep PRs to <strong>one logical change</strong> (often 50–300 lines) and separate mechanical changes (renames, formatting, moves) from behavior changes. For a large feature, use <strong>stacked diffs</strong>: PR 1 adds the schema (expand), PR 2 the repository, PR 3 the endpoint behind a flag — each reviewable in minutes, merged in order (Graphite, ghstack, or <code>git rebase --update-refs</code>).</p>
-<p>A PR description answers: <em>why</em> (link the ticket/design), <em>what</em> changed, <em>how it was tested</em>, <em>risk and rollback</em> (flag? migration order?), and screenshots for UI.</p>
-<p>Label every comment so the author knows what's required (<strong>Conventional Comments</strong>):</p>
+        en: `<p>Past roughly 400 changed lines, reviewers skim and approve. So keep a PR to <strong>one logical change</strong>, often 50–300 lines, and separate mechanical changes (renames, formatting, moves) from changes in behavior.</p>
+<p>A large feature is split into <strong>stacked diffs</strong>, a chain of small PRs that depend on each other. PR 1 adds the schema (expand), PR 2 the repository, PR 3 the endpoint behind a flag. Each is reviewed in minutes and they are merged in order (with Graphite, ghstack, or <code>git rebase --update-refs</code>).</p>
+<p>The description saves the reviewer from guessing. It says <em>why</em> (a link to the ticket or design), <em>what</em> changed, <em>how it was tested</em>, <em>risk and rollback</em> (is there a flag? a migration order?), with screenshots for UI.</p>
+<p>On the other side, the reviewer should make clear what is required. <strong>Conventional Comments</strong> do it with a label at the start of each comment. Which of these must be fixed before the merge?</p>
 <pre>${P.comments}</pre>
-<p>Critique the code, not the person ("this loop", not "you"), ask questions when unsure, explain the <em>why</em>, and approve with optional nits rather than blocking on taste. Set a team norm for response time (e.g. first response within 4 working hours) — slow reviews cause bigger PRs, which cause slower reviews.</p>`,
-        he: `<p>איכות ה-review צונחת עם הגודל: מעבר ל-~400 שורות ששונו, reviewers מרפרפים ומאשרים. שומרים PRs על <strong>שינוי לוגי אחד</strong> (לרוב 50–300 שורות) ומפרידים שינויים מכניים (שינויי שמות, format, הזזות) משינויי התנהגות. לפיצ'ר גדול משתמשים ב-<strong>stacked diffs</strong>: PR 1 מוסיף את הסכמה (expand), PR 2 את ה-repository, PR 3 את ה-endpoint מאחורי flag — כל אחד נבדק בדקות ונכנס לפי הסדר (Graphite, ghstack או <code>git rebase --update-refs</code>).</p>
-<p>תיאור PR עונה על: <em>למה</em> (קישור לטיקט/design), <em>מה</em> השתנה, <em>איך זה נבדק</em>, <em>סיכון ו-rollback</em> (flag? סדר מיגרציה?), וצילומי מסך ל-UI.</p>
-<p>מתייגים כל הערה כדי שהכותב יידע מה חובה (<strong>Conventional Comments</strong>):</p>
+<p>Only the one marked <code>issue (blocking)</code>, which is also our bug: loading an object by ID without checking who owns it is called IDOR. Without labels it would drown among the nits.</p>
+<p>Criticize the code and not the person ("this loop", not "you"), ask when you aren't sure, and explain the <em>why</em>. Approve with optional nits instead of blocking on taste. And agree on a response time, for example a first response within 4 working hours, because slow reviews cause bigger PRs, which cause slower reviews.</p>
+<p>The 14 comments about names and spacing are still there. Who should write those?</p>`,
+        he: `<p>מעבר ל-400 שורות ששונו בערך, reviewers מרפרפים ומאשרים. לכן שומרים PR על <strong>שינוי לוגי אחד</strong>, לרוב בין 50 ל-300 שורות, ומפרידים שינויים מכניים (שינויי שמות, format, הזזות) משינויי התנהגות.</p>
+<p>פיצ'ר גדול מפצלים ל-<strong>stacked diffs</strong>, שרשרת של PRs קטנים שתלויים זה בזה. PR 1 מוסיף את הסכמה (expand), PR 2 את ה-repository, ו-PR 3 את ה-endpoint מאחורי flag. כל אחד נבדק בדקות, והם נכנסים לפי הסדר (עם Graphite, ghstack או <code>git rebase --update-refs</code>).</p>
+<p>התיאור חוסך ל-reviewer ניחושים. הוא אומר <em>למה</em> (קישור לטיקט או ל-design), <em>מה</em> השתנה, <em>איך זה נבדק</em>, ומה <em>הסיכון ודרך ה-rollback</em> (יש flag? יש סדר מיגרציה?), עם צילומי מסך ל-UI.</p>
+<p>מהצד השני, ה-reviewer צריך להבהיר מה חובה. ב-<strong>Conventional Comments</strong> עושים את זה עם תווית בתחילת כל הערה. מה מכל אלה חייבים לתקן לפני ה-merge?</p>
 <pre>${P.comments}</pre>
-<p>מבקרים את הקוד, לא את האדם ("הלולאה הזו", לא "אתה"), שואלים כשלא בטוחים, מסבירים את ה-<em>למה</em>, ומאשרים עם nits אופציונליים במקום לחסום על טעם אישי. קובעים נורמה צוותית לזמן תגובה (למשל תגובה ראשונה תוך 4 שעות עבודה) — reviews איטיים גורמים ל-PRs גדולים יותר, שגורמים ל-reviews איטיים יותר.</p>`
+<p>רק את זו שמסומנת <code>issue (blocking)</code>, והיא גם הבאג שלנו: טעינה של אובייקט לפי ID בלי לבדוק למי הוא שייך נקראת IDOR. בלי תוויות היא הייתה טובעת בין ה-nits.</p>
+<p>בקר את הקוד ולא את האדם ("הלולאה הזאת", לא "אתה"), שאל כשאתה לא בטוח, והסבר את ה-<em>למה</em>. אשר עם nits אופציונליים במקום לחסום על טעם אישי. וקבעו בצוות זמן תגובה, למשל תגובה ראשונה תוך 4 שעות עבודה, כי reviews איטיים גורמים ל-PRs גדולים יותר, ואלה גורמים ל-reviews איטיים יותר.</p>
+<p>נשארו 14 ההערות על שמות ורווחים. מי צריך לכתוב אותן?</p>`
       }
     },
     {
       h: { en: "Quality gates: let machines say no", he: "שערי איכות: לתת למכונות להגיד לא" },
       body: {
-        en: `<pre>${P.gates}</pre>
+        en: `<p>A machine should: it's fast, consistent and nobody takes it personally. A <strong>quality gate</strong> is a CI check that blocks the merge when a rule fails. But not every measurement should block, so notice what sits on each side of this list:</p>
+<pre>${P.gates}</pre>
+<p>On the left are checks with a clear yes or no. On the right are trends, which are useful to watch and too noisy to stop a PR. The tools for the left side depend on the language:</p>
 <table><tr><th>Language</th><th>Lint / format</th><th>Types</th><th>Security / bugs</th></tr>
 <tr><td>Python</td><td>ruff, ruff format</td><td>mypy / pyright</td><td>bandit, Semgrep, pip-audit</td></tr>
 <tr><td>JS/TS</td><td>ESLint, Prettier / Biome</td><td>tsc --noEmit</td><td>Semgrep, npm audit, CodeQL</td></tr>
 <tr><td>Java/Kotlin</td><td>Checkstyle, Spotless, ktlint</td><td>compiler</td><td>Error Prone, SpotBugs, CodeQL</td></tr>
 <tr><td>Go</td><td>gofmt, golangci-lint</td><td>compiler</td><td>govulncheck, gosec</td></tr>
 <tr><td>C#</td><td>dotnet format</td><td>compiler + nullable</td><td>Roslyn analyzers, CodeQL</td></tr></table>
-<p>Run the cheap checks locally with <strong>pre-commit</strong> hooks so CI failures are rare:</p>
+<p>The cheap checks can run even before CI, on the developer's machine, with <strong>pre-commit</strong> hooks. This file runs format, lint, types and a secret scan on every commit:</p>
 <pre>${P.precommit}</pre>
-<blockquote>⚠️ Production tip: gate on the <em>delta</em>, not the backlog. "No new high-severity SAST findings and coverage on changed lines ≥ 80%" is achievable today; "fix all 2,400 legacy findings first" means the gate gets disabled next week.</blockquote>`,
-        he: `<pre>${P.gates}</pre>
+<blockquote>⚠️ Production tip: gate on the <em>delta</em>, not the backlog. "No new high-severity SAST findings and coverage on changed lines ≥ 80%" is achievable today. "Fix all 2,400 legacy findings first" means the gate gets disabled next week.</blockquote>
+<p>Machines catch the small things and reviewers the failure modes. One kind of problem is still found too late.</p>`,
+        he: `<p>מכונה: היא מהירה ועקבית, ואף אחד לא לוקח אותה אישית. <strong>שער איכות</strong> הוא בדיקת CI שחוסמת את ה-merge כשכלל נכשל. אבל לא כל מדידה צריכה לחסום, אז שים לב מה נמצא בכל צד של הרשימה:</p>
+<pre>${P.gates}</pre>
+<p>בצד שמאל נמצאות בדיקות עם תשובה ברורה, כן או לא. בצד ימין נמצאות מגמות, ששווה לעקוב אחריהן אבל הן רועשות מכדי לעצור PR. הכלים לצד השמאלי תלויים בשפה:</p>
 <table><tr><th>שפה</th><th>Lint / format</th><th>Types</th><th>אבטחה / באגים</th></tr>
 <tr><td>Python</td><td>ruff, ruff format</td><td>mypy / pyright</td><td>bandit, Semgrep, pip-audit</td></tr>
 <tr><td>JS/TS</td><td>ESLint, Prettier / Biome</td><td>tsc --noEmit</td><td>Semgrep, npm audit, CodeQL</td></tr>
 <tr><td>Java/Kotlin</td><td>Checkstyle, Spotless, ktlint</td><td>קומפיילר</td><td>Error Prone, SpotBugs, CodeQL</td></tr>
 <tr><td>Go</td><td>gofmt, golangci-lint</td><td>קומפיילר</td><td>govulncheck, gosec</td></tr>
 <tr><td>C#</td><td>dotnet format</td><td>קומפיילר + nullable</td><td>Roslyn analyzers, CodeQL</td></tr></table>
-<p>מריצים את הבדיקות הזולות מקומית עם hooks של <strong>pre-commit</strong>, כדי שכשלים ב-CI יהיו נדירים:</p>
+<p>את הבדיקות הזולות אפשר להריץ עוד לפני ה-CI, על המחשב של המפתח, עם hooks של <strong>pre-commit</strong>. הקובץ הזה מריץ format, lint, types וסריקת סודות בכל commit:</p>
 <pre>${P.precommit}</pre>
-<blockquote>⚠️ טיפ לפרודקשן: חוסמים לפי ה-<em>delta</em>, לא לפי ה-backlog. "אין ממצאי SAST חדשים בחומרה גבוהה, ו-coverage על השורות ששונו ≥ 80%" זה בר-השגה היום; "קודם לתקן את כל 2,400 הממצאים הישנים" אומר שהשער יכובה בשבוע הבא.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: חוסמים לפי ה-<em>delta</em>, לא לפי ה-backlog. "אין ממצאי SAST חדשים בחומרה גבוהה, ו-coverage של לפחות 80% על השורות ששונו" אפשר להשיג היום. "קודם לתקן את כל 2,400 הממצאים הישנים" אומר שהשער יכובה בשבוע הבא.</blockquote>
+<p>מכונות תופסות את הדברים הקטנים, ו-reviewers את ה-failure modes. סוג אחד של בעיה עדיין מתגלה מאוחר מדי.</p>`
       }
     },
     {
-      h: { en: "Design review vs code review — and measuring quality", he: "Design review מול code review — ומדידת איכות" },
+      h: { en: "Design before code, and measuring if it works", he: "Design לפני קוד, ואיך מודדים שזה עובד" },
       body: {
-        en: `<p>Code review is the <strong>worst</strong> place to discover that the design is wrong — the code is written, the author is invested, and the change is expensive. Big decisions belong in a short design doc or <strong>ADR</strong> reviewed <em>before</em> coding; code review then checks the implementation matches. A principal spends more time in design reviews and less in line-by-line review.</p>
-<p>Measure the system, not individuals:</p>
+        en: `<p>That's a wrong design. Code review is the <strong>worst</strong> place to discover it: the code is written, the author is invested, and the change is expensive. Big decisions belong in a short design doc or an <strong>ADR</strong> (architecture decision record), reviewed <em>before</em> coding. Code review then only checks that the implementation matches. That's why a principal spends more time in <a href="#/lesson/staff-design-docs">design reviews</a> and less on reading line by line.</p>
+<p>How do you know that all this helps? Measure the system, not individuals. Four of the <strong>DORA</strong> metrics describe delivery, and the last two rows tell you about defects and reviews:</p>
 <table><tr><th>Metric</th><th>Healthy signal</th></tr>
 <tr><td>DORA: deployment frequency</td><td>daily or more for active services</td></tr>
 <tr><td>DORA: lead time for changes</td><td>&lt; 1 day from commit to production</td></tr>
 <tr><td>DORA: change failure rate</td><td>&lt; 15% of deploys cause a rollback/incident</td></tr>
-<tr><td>DORA: time to restore</td><td>&lt; 1 hour</td></tr>
+<tr><td>DORA: failed deployment recovery time</td><td>&lt; 1 hour</td></tr>
 <tr><td>Escaped defects</td><td>bugs found in prod per release, trending down</td></tr>
 <tr><td>Review latency / PR size</td><td>median first response &lt; 4 h, median PR &lt; 300 lines</td></tr></table>
-<p><strong>Raising the bar without being the bottleneck:</strong> if you write the same comment three times, turn it into a lint rule, a template or a guide; use CODEOWNERS to spread review across trusted owners; review designs early and pair on risky changes; teach in comments ("here's why…") so the next PR doesn't need you.</p>`,
-        he: `<p>Code review הוא המקום <strong>הכי גרוע</strong> לגלות שה-design שגוי — הקוד כבר כתוב, הכותב מושקע, והשינוי יקר. החלטות גדולות שייכות למסמך design קצר או ל-<strong>ADR</strong> שעובר review <em>לפני</em> כתיבת קוד; ה-code review אז בודק שהמימוש תואם. Principal משקיע יותר זמן ב-design reviews ופחות ב-review שורה אחר שורה.</p>
-<p>מודדים את המערכת, לא אנשים:</p>
+<p>DORA has since added a fifth metric, deployment rework rate: unplanned deployments caused by an incident.</p>
+<p>And don't become the bottleneck yourself. If you wrote the same comment three times, turn it into a lint rule, a template or a guide. Use CODEOWNERS to spread reviews among trusted owners. Review designs early, pair on risky changes, and explain in comments ("here's why…"), so the next PR doesn't need you.</p>
+<p>What would have happened to the PR from the opening? CI would have handled names and spacing, the 1,800 lines would have been a stack of small PRs, and the reviewer would have had time to ask "who is allowed to read this order?". Remember the split: machines check rules, people check failure. To check your own work before others see it, read <a href="#/lesson/pr-validate-yourself">validating a design yourself</a>.</p>`,
+        he: `<p>וזה design שגוי. ה-code review הוא המקום <strong>הכי גרוע</strong> לגלות אותו: הקוד כבר כתוב, הכותב מושקע, והשינוי יקר. החלטות גדולות שייכות למסמך design קצר או ל-<strong>ADR</strong> (architecture decision record), שעובר review <em>לפני</em> כתיבת הקוד. ה-code review רק בודק שהמימוש תואם. לכן Principal משקיע יותר זמן ב-<a href="#/lesson/staff-design-docs">design reviews</a> ופחות בקריאה שורה אחר שורה.</p>
+<p>איך יודעים שכל זה עוזר? מודדים את המערכת, לא אנשים. ארבעה ממדדי <strong>DORA</strong> מתארים את ה-delivery, ושתי השורות האחרונות מספרות על באגים ועל reviews:</p>
 <table><tr><th>מדד</th><th>אות בריא</th></tr>
 <tr><td>DORA: תדירות deploy</td><td>יומי או יותר לשירותים פעילים</td></tr>
 <tr><td>DORA: lead time לשינוי</td><td>&lt; יום מ-commit לפרודקשן</td></tr>
 <tr><td>DORA: change failure rate</td><td>&lt; 15% מה-deploys גורמים ל-rollback/תקלה</td></tr>
-<tr><td>DORA: זמן התאוששות</td><td>&lt; שעה</td></tr>
+<tr><td>DORA: זמן התאוששות מ-deploy שנכשל</td><td>&lt; שעה</td></tr>
 <tr><td>Escaped defects</td><td>באגים שנמצאו בפרודקשן לכל release, במגמת ירידה</td></tr>
 <tr><td>Review latency / גודל PR</td><td>חציון תגובה ראשונה &lt; 4 שעות, חציון PR &lt; 300 שורות</td></tr></table>
-<p><strong>להרים את הרף בלי להיות צוואר הבקבוק:</strong> אם כתבת את אותה הערה שלוש פעמים, הפוך אותה לחוק lint, לתבנית או למדריך; השתמש ב-CODEOWNERS כדי לפזר review בין בעלים מהימנים; עשה review ל-designs מוקדם ו-pairing על שינויים מסוכנים; ולמד דרך ההערות ("הנה למה…") כדי שה-PR הבא כבר לא יצטרך אותך.</p>`
+<p>ב-DORA הוסיפו מאז מדד חמישי, deployment rework rate: שיעור ה-deploys שלא תוכננו ונעשו בגלל תקלה.</p>
+<p>ואל תהפוך לצוואר הבקבוק בעצמך. אם כתבת את אותה הערה שלוש פעמים, הפוך אותה לכלל lint, לתבנית או למדריך. השתמש ב-CODEOWNERS כדי לפזר reviews בין בעלים שסומכים עליהם. עשה review ל-designs מוקדם, עבוד ב-pairing על שינויים מסוכנים, והסבר בהערות ("הנה למה…"), כדי שה-PR הבא כבר לא יצטרך אותך.</p>
+<p>מה היה קורה ל-PR מהפתיחה? ה-CI היה מטפל בשמות וברווחים, 1,800 השורות היו שרשרת של PRs קטנים, ול-reviewer היה נשאר זמן לשאול "למי מותר לקרוא את ההזמנה הזאת?". זכור את החלוקה: מכונות בודקות כללים, אנשים בודקים כשלים. כדי לבדוק את העבודה שלך לפני שאחרים רואים אותה, קרא על <a href="#/lesson/pr-validate-yourself">בדיקה עצמית של design</a>.</p>`
       }
     }
   ],
@@ -1032,7 +1199,7 @@ INFRA.lessons.push({
   handsOn: [
     { cmd: "pre-commit install && pre-commit run --all-files", what: { en: "Install the hooks and run them on the whole repo once — fix the baseline before turning on the CI gate.", he: "מתקינים את ה-hooks ומריצים פעם אחת על כל ה-repo — מתקנים את ה-baseline לפני שמדליקים את השער ב-CI." } },
     { cmd: "semgrep scan --config p/owasp-top-ten --baseline-commit origin/main", what: { en: "SAST that reports only findings introduced since main — the 'gate on the delta' approach.", he: "SAST שמדווח רק על ממצאים שנוספו מאז main — גישת 'חוסמים לפי ה-delta'." } },
-    { cmd: "osv-scanner --recursive . && gitleaks detect --source . --redact", what: { en: "Known-vulnerable dependencies and committed secrets in one pass.", he: "תלויות עם חולשות ידועות וסודות שנכנסו ל-commit — במעבר אחד." } },
+    { cmd: "osv-scanner --recursive . && gitleaks git --redact .", what: { en: "Known-vulnerable dependencies and committed secrets in one pass.", he: "תלויות עם חולשות ידועות וסודות שנכנסו ל-commit — במעבר אחד." } },
     { cmd: "gh pr list --state merged --limit 100 --json additions,deletions,createdAt,mergedAt", what: { en: "Pull PR size and time-to-merge for the last 100 PRs to see whether reviews are a bottleneck.", he: "שולפים גודל PR וזמן עד merge ל-100 ה-PRs האחרונים כדי לראות אם ה-review הוא צוואר בקבוק." } }
   ],
   mnemonic: {
