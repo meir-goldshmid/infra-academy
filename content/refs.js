@@ -5,7 +5,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "ai-agent-evals": [
     {"t":"Anthropic docs: Define success criteria and build evaluations","u":"https://docs.anthropic.com/en/docs/test-and-evaluate/develop-tests"},
     {"t":"Anthropic: Demystifying evals for AI agents","u":"https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents"},
-    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"}
+    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://github.com/open-telemetry/semantic-conventions-genai"}
   ],
   "ai-agent-infra-mcp": [
     {"t":"Model Context Protocol specification","u":"https://modelcontextprotocol.io/specification/latest"},
@@ -42,7 +42,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"LiteLLM docs: Proxy","u":"https://docs.litellm.ai/docs/simple_proxy"},
     {"t":"Anthropic docs: Rate limits","u":"https://docs.anthropic.com/en/api/rate-limits"},
     {"t":"Anthropic docs: Prompt caching","u":"https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching"},
-    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"}
+    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://github.com/open-telemetry/semantic-conventions-genai"}
   ],
   "ai-gpu-clusters": [
     {"t":"Paper: ZeRO memory optimizations","u":"https://arxiv.org/abs/1910.02054"},
@@ -55,7 +55,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Dao et al.: FlashAttention (paper)","u":"https://arxiv.org/abs/2205.14135"}
   ],
   "ai-llmops": [
-    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"},
+    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://github.com/open-telemetry/semantic-conventions-genai"},
     {"t":"Anthropic docs: Develop tests (evals)","u":"https://platform.claude.com/docs/en/test-and-evaluate/develop-tests"},
     {"t":"LiteLLM docs: Proxy server","u":"https://docs.litellm.ai/docs/simple_proxy"}
   ],
@@ -2566,7 +2566,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
       { t: "Claude Docs: Models overview (model IDs, snapshots and aliases)", u: "https://docs.claude.com/en/docs/about-claude/models/overview" }
     ],
     "agents-prod-operations": [
-      { t: "OpenTelemetry: Semantic conventions for generative AI systems", u: "https://opentelemetry.io/docs/specs/semconv/gen-ai/" },
+      { t: "OpenTelemetry: Semantic conventions for generative AI systems", u: "https://github.com/open-telemetry/semantic-conventions-genai" },
       { t: "Model Context Protocol specification: Authorization", u: "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization" },
       { t: "OWASP Non-Human Identities Top 10", u: "https://owasp.org/www-project-non-human-identities-top-10/" }
     ],
@@ -3213,7 +3213,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "ai-build-llm-tool-interview": [
     {"t":"Claude docs: Tool use overview","u":"https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"},
     {"t":"LangGraph docs: Overview","u":"https://docs.langchain.com/oss/python/langgraph/overview"},
-    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/"}
+    {"t":"OpenTelemetry: GenAI semantic conventions","u":"https://github.com/open-telemetry/semantic-conventions-genai"}
   ]
 });
 INFRA.refs = Object.assign(INFRA.refs || {}, {
@@ -3366,7 +3366,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "py-llm-agent-service": [
     {"t":"HTTPX: Timeouts (connect, read, write, pool)","u":"https://www.python-httpx.org/advanced/timeouts/"},
     {"t":"Pydantic: JSON Schema","u":"https://docs.pydantic.dev/latest/concepts/json_schema/"},
-    {"t":"OpenTelemetry: Semantic conventions for generative AI spans","u":"https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-spans/"}
+    {"t":"OpenTelemetry: Semantic conventions for generative AI spans","u":"https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md"}
   ]
 });
 

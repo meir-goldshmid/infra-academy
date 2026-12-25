@@ -100,7 +100,7 @@ const OTEL_GENAI = `<pre>span: "chat chat"                        kind: CLIENT
   gen_ai.usage.input_tokens  = 1834
   gen_ai.usage.output_tokens = 212
   server.address             = "vllm.ai.svc"
-metric: gen_ai.client.token.usage (histogram), gen_ai.client.operation.duration</pre>`;
+metric: gen_ai.client.inference.usage.input_tokens, gen_ai.client.inference.duration</pre>`;
 
 const DOCKERFILE = `<pre># syntax=docker/dockerfile:1
 # ---- build: resolve wheels into a venv (pinned + hashed) ----
