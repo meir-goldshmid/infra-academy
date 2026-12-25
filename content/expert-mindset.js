@@ -16,6 +16,12 @@ INFRA.lessons.push({
     en: "Reproduce, observe before you touch, ask what changed, write a hypothesis that a single check can kill, then binary-search the system (time, layers, hosts, versions) changing one thing at a time and writing every step down. Guessing feels fast; the method is faster.",
     he: "משחזרים, מסתכלים לפני שנוגעים, שואלים מה השתנה, כותבים השערה שבדיקה אחת יכולה להפיל, ואז עושים חיפוש בינארי על המערכת (זמן, שכבות, שרתים, גרסאות), משנים דבר אחד בכל פעם ורושמים כל צעד. ניחושים מרגישים מהירים; השיטה מהירה יותר."
   },
+  intro: {
+    en: `<p>It's 14:09 and your phone buzzes: checkout is slow. In the incident channel three people already have theories. One wants to restart the Pods, one wants to double the replicas, and one is sure it's the network. All three sound reasonable, and none of them has looked at anything yet.</p>
+<p>What you need at this moment isn't a better guess. It's an order of work that brings you closer to the cause with every step, even in a system you've never seen. In this lesson we'll build that order step by step, and at the end we'll run it on this exact page, minute by minute. After that you'll be able to do the same on your own incidents.</p>`,
+    he: `<p>השעה 14:09 והטלפון רוטט: ה-checkout איטי. בערוץ התקלה כבר יש שלושה אנשים עם תיאוריות. אחד רוצה לעשות restart ל-Pods, אחד רוצה להכפיל את ה-replicas, ואחד בטוח שזאת הרשת. שלושתם נשמעים הגיוניים, ואף אחד מהם עוד לא הסתכל על שום דבר.</p>
+<p>מה שצריך ברגע הזה הוא לא ניחוש טוב יותר, אלא סדר עבודה שכל צעד בו מקרב אותך לסיבה, גם במערכת שלא ראית אף פעם. בשיעור הזה נבנה את הסדר הזה צעד אחרי צעד, ובסוף נריץ אותו בדיוק על ה-page הזה, דקה אחרי דקה. אחרי זה תוכל לעשות את אותו דבר בתקלות שלך.</p>`
+  },
   analogy: {
     en: "A good detective doesn't arrest the first suspect who looks nervous. She secures the crime scene before anyone moves the furniture (observe before touching), asks who came and went that night (what changed), and eliminates suspects with alibis one by one (falsifiable hypotheses). The junior detective who 'has a feeling' sometimes gets lucky; the method closes every case, including the weird ones.",
     he: "בלש טוב לא עוצר את החשוד הראשון שנראה לחוץ. הוא סוגר את זירת הפשע לפני שמישהו מזיז רהיטים (מסתכלים לפני שנוגעים), שואל מי נכנס ויצא באותו לילה (מה השתנה), ומוריד חשודים עם אליבי אחד אחרי השני (השערות שאפשר להפריך). הבלש הצעיר שיש לו 'תחושה' לפעמים מצליח במזל; השיטה סוגרת כל תיק, כולל המוזרים."
@@ -24,43 +30,45 @@ INFRA.lessons.push({
     {
       h: { en: "Step 0: reproduce, scope, and observe before you touch", he: "שלב 0: לשחזר, לתחום, ולהסתכל לפני שנוגעים" },
       body: {
-        en: `<p>The first instinct under pressure is to <em>do</em> something: restart the Pod, scale up, roll back. Experts spend the first 2-5 minutes doing the opposite: they <strong>look</strong>. A restart destroys evidence: heap state, stuck threads, open connections, the exact log lines before the crash.</p>
-<p>Three questions define the problem before anyone types a fix:</p>
+        en: `<p>The first instinct under pressure is to <em>do</em> something: restart the Pod, scale up, roll back. Experts spend the first 2-5 minutes doing the opposite: they <strong>look</strong>. The reason is that a restart destroys evidence. The heap state, the stuck threads, the open connections and the exact log lines before the crash are all gone once the process is replaced.</p>
+<p>Looking starts with defining the problem. Three questions do that, and they come before anyone types a fix:</p>
 <ul>
-<li><strong>What exactly is wrong?</strong> "Checkout is slow" is not a symptom. "p99 of <code>POST /checkout</code> went from 180 ms to 2.4 s, error rate flat" is.</li>
-<li><strong>Who is affected?</strong> All users or one tenant? One region, one AZ, one Pod, one browser? Scope cuts the search space more than any tool.</li>
-<li><strong>Since when?</strong> An exact start time (14:05, not "this afternoon") is the key that unlocks "what changed?".</li>
+<li><strong>What exactly is wrong?</strong> "Checkout is slow" is a feeling. "p99 of <code>POST /checkout</code> went from 180 ms to 2.4 s, and the error rate is flat" is a symptom you can measure, and later prove fixed.</li>
+<li><strong>Who is affected?</strong> It may be all users or one tenant, one region, one AZ, one Pod or even one browser. Scope cuts the search space more than any tool.</li>
+<li><strong>Since when?</strong> You want an exact start time (14:05, not "this afternoon"), because the next step depends on it.</li>
 </ul>
-<p>Then capture evidence <em>before</em> mitigating, as long as it costs seconds and not user pain:</p>
+<p>Then capture evidence <em>before</em> you mitigate, as long as it costs seconds and not user pain. These commands save the state of the Pods, the logs and the resource usage into files, and the last one takes the stacks of a stuck process:</p>
 <pre>kubectl get pods -o wide -l app=checkout &gt; /tmp/inc/pods.txt
 kubectl logs deploy/checkout --since=30m --all-containers &gt; /tmp/inc/logs.txt
 kubectl top pods -l app=checkout &gt; /tmp/inc/top.txt
 # one stuck process? grab its stacks first (Python / JVM / Go)
 py-spy dump --pid 1            # or: jcmd 1 Thread.print / curl :6060/debug/pprof/goroutine?debug=2</pre>
-<p>Can you reproduce it on demand? A single <code>curl</code> that shows the slow response is worth more than ten graphs, because you can now test every hypothesis in seconds.</p>
-<blockquote>⚠️ Production tip: "observe first" never means "let users bleed while you investigate". If the impact is big and a safe mitigation exists (rollback, failover, drain one bad node), grab 60 seconds of evidence and mitigate. Root cause can wait; customers can't.</blockquote>`,
-        he: `<p>האינסטינקט הראשון תחת לחץ הוא <em>לעשות</em> משהו: restart ל-Pod, להגדיל replicas, rollback. מומחים מבלים את 2-5 הדקות הראשונות בדיוק בהפך: הם <strong>מסתכלים</strong>. restart מוחק ראיות: מצב ה-heap, threads תקועים, חיבורים פתוחים, שורות הלוג המדויקות לפני הקריסה.</p>
-<p>שלוש שאלות מגדירות את הבעיה לפני שמישהו מקליד תיקון:</p>
+<p>Now, whatever happens to the Pods, you still have a picture of the bad moment. One more thing is worth a minute here: can you reproduce the problem on demand? A single <code>curl</code> that shows the slow response is worth more than ten graphs, because from now on you can test every idea in seconds.</p>
+<blockquote>⚠️ Production tip: "observe first" never means "let users bleed while you investigate". If the impact is big and a safe mitigation exists (rollback, failover, drain one bad node), grab 60 seconds of evidence and mitigate. Root cause can wait; customers can't.</blockquote>
+<p>You now know what is wrong, for whom, and since 14:05. What happened at 14:05?</p>`,
+        he: `<p>האינסטינקט הראשון תחת לחץ הוא <em>לעשות</em> משהו: restart ל-Pod, להגדיל replicas, rollback. מומחים מבלים את 2-5 הדקות הראשונות בדיוק בהפך: הם <strong>מסתכלים</strong>. הסיבה היא ש-restart מוחק ראיות. מצב ה-heap, ה-threads התקועים, החיבורים הפתוחים ושורות הלוג המדויקות שלפני הקריסה נעלמים ברגע שהתהליך מוחלף.</p>
+<p>ההסתכלות מתחילה בהגדרת הבעיה. שלוש שאלות עושות את זה, והן באות לפני שמישהו מקליד תיקון:</p>
 <ul>
-<li><strong>מה בדיוק שבור?</strong> "ה-checkout איטי" זה לא סימפטום. "ה-p99 של <code>POST /checkout</code> עלה מ-180 ms ל-2.4 s, שיעור השגיאות לא זז" זה כן.</li>
-<li><strong>מי מושפע?</strong> כל המשתמשים או tenant אחד? region אחד, AZ אחד, Pod אחד, דפדפן אחד? תיחום מקטין את מרחב החיפוש יותר מכל כלי.</li>
-<li><strong>ממתי?</strong> שעת התחלה מדויקת (14:05, לא "אחר הצהריים") היא המפתח שפותח את השאלה "מה השתנה?".</li>
+<li><strong>מה בדיוק שבור?</strong> "ה-checkout איטי" זו תחושה. "ה-p99 של <code>POST /checkout</code> עלה מ-180 ms ל-2.4 s, ושיעור השגיאות לא זז" זה סימפטום שאפשר למדוד, ואחר כך גם להוכיח שתוקן.</li>
+<li><strong>מי מושפע?</strong> אולי כל המשתמשים ואולי tenant אחד, region אחד, AZ אחד, Pod אחד או אפילו דפדפן אחד. תיחום מקטין את מרחב החיפוש יותר מכל כלי.</li>
+<li><strong>ממתי?</strong> אתה רוצה שעת התחלה מדויקת (14:05, לא "אחר הצהריים"), כי הצעד הבא תלוי בה.</li>
 </ul>
-<p>ואז אוספים ראיות <em>לפני</em> שמתקנים, כל עוד זה עולה שניות ולא כאב למשתמשים:</p>
+<p>אחר כך אוספים ראיות <em>לפני</em> שעוצרים את הדימום, כל עוד זה עולה שניות ולא כאב למשתמשים. הפקודות האלה שומרות לקבצים את מצב ה-Pods, את הלוגים ואת צריכת המשאבים, והאחרונה לוקחת את ה-stacks של תהליך תקוע:</p>
 <pre>kubectl get pods -o wide -l app=checkout &gt; /tmp/inc/pods.txt
 kubectl logs deploy/checkout --since=30m --all-containers &gt; /tmp/inc/logs.txt
 kubectl top pods -l app=checkout &gt; /tmp/inc/top.txt
 # one stuck process? grab its stacks first (Python / JVM / Go)
 py-spy dump --pid 1            # or: jcmd 1 Thread.print / curl :6060/debug/pprof/goroutine?debug=2</pre>
-<p>אפשר לשחזר את זה לפי דרישה? <code>curl</code> אחד שמראה את התגובה האיטית שווה יותר מעשרה גרפים, כי עכשיו אפשר לבדוק כל השערה תוך שניות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "להסתכל קודם" אף פעם לא אומר לתת למשתמשים לדמם בזמן שאתה חוקר. אם ההשפעה גדולה ויש mitigation בטוח (rollback, failover, להוציא node אחד רע), תאסוף 60 שניות של ראיות ותעצור את הדימום. ה-root cause יכול לחכות; הלקוחות לא.</blockquote>`
+<p>עכשיו, מה שלא יקרה ל-Pods, יש לך תמונה של הרגע הרע. עוד דבר אחד ששווה כאן דקה: אפשר לשחזר את הבעיה לפי דרישה? <code>curl</code> אחד שמראה את התגובה האיטית שווה יותר מעשרה גרפים, כי מעכשיו אפשר לבדוק כל רעיון תוך שניות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "להסתכל קודם" אף פעם לא אומר לתת למשתמשים לדמם בזמן שאתה חוקר. אם ההשפעה גדולה ויש mitigation בטוח (rollback, failover, להוציא node אחד רע), תאסוף 60 שניות של ראיות ותעצור את הדימום. ה-root cause יכול לחכות; הלקוחות לא.</blockquote>
+<p>אתה כבר יודע מה שבור, למי, ושזה התחיל ב-14:05. אז מה קרה ב-14:05?</p>`
       }
     },
     {
       h: { en: "\"What changed?\": the question that solves most incidents", he: "\"מה השתנה?\": השאלה שפותרת את רוב התקלות" },
       body: {
-        en: `<p>Google's SRE book puts it bluntly: roughly <strong>70% of outages are caused by changes to a live system</strong>. A system that worked yesterday and is broken today almost always had something change in between. Experts ask "what changed at 14:05?" before they ask "what's wrong with the code?".</p>
-<p>Changes hide in more places than the deploy log. Walk the list:</p>
+        en: `<p>Google's SRE book puts it bluntly: roughly <strong>70% of outages are caused by changes to a live system</strong>. A system that worked yesterday and is broken today almost always had something change in between. So experts ask "what changed at 14:05?" before they ask "what's wrong with the code?".</p>
+<p>The deploy log is the obvious place to look, but changes hide in many others. Go over this list from top to bottom, and notice that the last two rows don't involve anyone on your team touching anything:</p>
 <table>
 <tr><th>Kind of change</th><th>Where to look</th></tr>
 <tr><td>Code deploys</td><td><code>kubectl rollout history deploy/checkout</code>, <code>helm history checkout</code>, Argo CD app history, CI pipeline log</td></tr>
@@ -70,10 +78,11 @@ py-spy dump --pid 1            # or: jcmd 1 Thread.print / curl :6060/debug/ppro
 <tr><td>Traffic & data</td><td>A marketing push, one big customer importing 2 M rows, a bot, a new query shape</td></tr>
 <tr><td>Time itself</td><td>A cert expired, a cron job started, a cache TTL expired everywhere at once, DST, end of month batch, disk finally filled</td></tr>
 </table>
-<p>The quickest trick: put deploy annotations on every dashboard. When the latency line jumps exactly on a vertical "deploy checkout v412" marker, you have your first suspect in two seconds.</p>
-<blockquote>💡 Real world: "nothing changed" is the most common false statement in incidents. Someone rotated a secret, a dependency rolled out, a node pool auto-upgraded overnight. If the timeline shows nothing, widen the search to the teams you depend on, not just your own repo.</blockquote>`,
-        he: `<p>ספר ה-SRE של Google אומר את זה ישר: בערך <strong>70% מההשבתות נגרמות משינויים במערכת חיה</strong>. מערכת שעבדה אתמול ושבורה היום כמעט תמיד עברה שינוי באמצע. מומחים שואלים "מה השתנה ב-14:05?" לפני שהם שואלים "מה לא בסדר בקוד?".</p>
-<p>שינויים מסתתרים ביותר מקומות מאשר ה-deploy log. עוברים על הרשימה:</p>
+<p>You can save yourself most of this walk in advance by drawing deploy annotations on every dashboard. When the latency line jumps exactly on a vertical "deploy checkout v412" marker, you have your first suspect in two seconds.</p>
+<blockquote>💡 Real world: "nothing changed" is the most common false statement in incidents. Someone rotated a secret, a dependency rolled out, a node pool auto-upgraded overnight. If the timeline shows nothing, widen the search to the teams you depend on, not just your own repo.</blockquote>
+<p>At this point you usually have a suspect or two. A suspect isn't a culprit yet, so the next step is to try to clear it.</p>`,
+        he: `<p>ספר ה-SRE של Google אומר את זה ישר: בערך <strong>70% מההשבתות נגרמות משינויים במערכת חיה</strong>. מערכת שעבדה אתמול ושבורה היום כמעט תמיד עברה שינוי באמצע. לכן מומחים שואלים "מה השתנה ב-14:05?" לפני שהם שואלים "מה לא בסדר בקוד?".</p>
+<p>המקום הברור לחפש בו הוא ה-deploy log, אבל שינויים מסתתרים בעוד הרבה מקומות. עבור על הרשימה מלמעלה למטה, ושים לב שבשתי השורות האחרונות אף אחד בצוות שלך לא נגע בכלום:</p>
 <table>
 <tr><th>סוג שינוי</th><th>איפה מחפשים</th></tr>
 <tr><td>Deploy של קוד</td><td><code>kubectl rollout history deploy/checkout</code>, <code>helm history checkout</code>, ה-history של Argo CD, הלוג של ה-CI</td></tr>
@@ -83,14 +92,15 @@ py-spy dump --pid 1            # or: jcmd 1 Thread.print / curl :6060/debug/ppro
 <tr><td>Traffic ונתונים</td><td>קמפיין שיווקי, לקוח גדול שמייבא 2 מיליון שורות, bot, צורת query חדשה</td></tr>
 <tr><td>הזמן עצמו</td><td>תעודה שפגה, cron שהתחיל, TTL של cache שפג בכל המקומות בבת אחת, מעבר שעון, batch של סוף חודש, דיסק שסוף סוף התמלא</td></tr>
 </table>
-<p>הטריק הכי מהיר: annotations של deploy על כל דשבורד. כשקו ה-latency קופץ בדיוק על הסימון האנכי של "deploy checkout v412", יש לך חשוד ראשון תוך שתי שניות.</p>
-<blockquote>💡 מהשטח: "שום דבר לא השתנה" הוא המשפט השגוי הנפוץ ביותר בתקלות. מישהו החליף secret, תלות עשתה rollout, node pool התעדכן אוטומטית בלילה. אם ציר הזמן שלך ריק, תרחיב את החיפוש לצוותים שאתה תלוי בהם, לא רק ל-repo שלך.</blockquote>`
+<p>אפשר לחסוך את רוב הסיבוב הזה מראש, אם מציירים annotations של deploy על כל דשבורד. כשקו ה-latency קופץ בדיוק על הסימון האנכי של "deploy checkout v412", יש לך חשוד ראשון תוך שתי שניות.</p>
+<blockquote>💡 מהשטח: "שום דבר לא השתנה" הוא המשפט השגוי הנפוץ ביותר בתקלות. מישהו החליף secret, תלות עשתה rollout, node pool התעדכן אוטומטית בלילה. אם ציר הזמן שלך ריק, תרחיב את החיפוש לצוותים שאתה תלוי בהם, לא רק ל-repo שלך.</blockquote>
+<p>בשלב הזה יש לך בדרך כלל חשוד או שניים. חשוד הוא עוד לא אשם, ולכן הצעד הבא הוא לנסות לנקות אותו מאשמה.</p>`
       }
     },
     {
       h: { en: "Hypotheses you can kill, one change at a time, all written down", he: "השערות שאפשר להפיל, שינוי אחד בכל פעם, והכול כתוב" },
       body: {
-        en: `<p>A hypothesis is only useful if a single check can prove it <strong>wrong</strong>. "Something's off with the database" can never be disproved. Compare:</p>
+        en: `<p>We do that with a hypothesis, and a hypothesis is only useful if a single check can prove it <strong>wrong</strong>. "Something's off with the database" can never be disproved, so it never leaves the table. Compare it with these two. Each one names a mechanism, says what you should see if it's true, and says what would kill it:</p>
 <pre>H1: The connection pool is exhausted.
     Predicts: pool_active == pool_max (20) and pool_waiting &gt; 0 since 14:05.
     Check:    the hikaricp_connections_pending metric, or the app's /metrics.
@@ -99,15 +109,13 @@ py-spy dump --pid 1            # or: jcmd 1 Thread.print / curl :6060/debug/ppro
 H2: A slow query from the new release.
     Predicts: pg_stat_statements shows a query whose mean_exec_time jumped at 14:05.
     Kill if:  top queries look the same as yesterday.</pre>
-<p>Experts keep <strong>two or three hypotheses alive</strong> at once (like a doctor's differential diagnosis) and look for the check that splits them. Pool waiting high + DB queries fast = the pool is too small or connections are leaking. Pool waiting high + one query 40x slower = the query holds connections longer. One check, two hypotheses resolved.</p>
-<p>Then the discipline rules:</p>
-<ul>
-<li><strong>Change one thing at a time.</strong> Bumping the pool size and rolling back and adding replicas together means you'll never know what helped, and you can't safely undo.</li>
-<li><strong>Predict before you act.</strong> "If I roll back, p99 should drop below 300 ms within 3 minutes." If it doesn't, your model of the system is wrong: that's information.</li>
-<li><strong>Write it down</strong> in the incident channel with timestamps: <code>14:22 H1 killed: pending=0. 14:26 H2: query X mean 12ms → 480ms since 14:05.</code> This stops the team from re-checking the same thing, lets new people join in 30 seconds, and writes your postmortem timeline for free.</li>
-</ul>
-<blockquote>💡 Real world: when you're stuck for 20+ minutes, list your assumptions out loud ("the config is what Git says", "all Pods run the same image", "DNS returns the new IP"). Verify each with a command. The bug usually lives inside the assumption nobody checked.</blockquote>`,
-        he: `<p>השערה שווה משהו רק אם בדיקה אחת יכולה להוכיח שהיא <strong>שגויה</strong>. את "משהו לא בסדר עם ה-DB" אי אפשר להפריך אף פעם. תשווה:</p>
+<p>Notice that there are two of them. Experts keep <strong>two or three hypotheses alive</strong> at once, like a doctor's differential diagnosis, and look for the check that splits them. If many requests wait for the pool while the DB queries are fast, the pool is too small or connections are leaking. If they wait and one query became 40x slower, that query is holding the connections longer. One look at the data resolves both hypotheses.</p>
+<p>Three rules keep this process honest. The first is to <strong>change one thing at a time</strong>. If you bump the pool size, roll back and add replicas together, you'll never know what helped, and you can't safely undo any of it.</p>
+<p>The second is to <strong>predict before you act</strong>: "if I roll back, p99 should drop below 300 ms within 3 minutes". If it doesn't, your model of the system is wrong, and that's valuable information too.</p>
+<p>The third is to <strong>write it down</strong> in the incident channel, with timestamps: <code>14:22 H1 killed: pending=0. 14:26 H2: query X mean 12ms → 480ms since 14:05.</code> The team stops re-checking the same thing, new people can join in 30 seconds, and the timeline of your postmortem writes itself.</p>
+<blockquote>💡 Real world: when you're stuck for 20+ minutes, list your assumptions out loud ("the config is what Git says", "all Pods run the same image", "DNS returns the new IP"). Verify each with a command. The bug usually lives inside the assumption nobody checked.</blockquote>
+<p>All this works when you have a hypothesis. What do you do when you have no idea where to begin?</p>`,
+        he: `<p>עושים את זה עם השערה, והשערה שווה משהו רק אם בדיקה אחת יכולה להוכיח שהיא <strong>שגויה</strong>. את "משהו לא בסדר עם ה-DB" אי אפשר להפריך אף פעם, ולכן היא לעולם לא יורדת מהשולחן. השווה אותה לשתי אלה. כל אחת נוקבת במנגנון, אומרת מה אמורים לראות אם היא נכונה, ואומרת מה יפיל אותה:</p>
 <pre>H1: The connection pool is exhausted.
     Predicts: pool_active == pool_max (20) and pool_waiting &gt; 0 since 14:05.
     Check:    the hikaricp_connections_pending metric, or the app's /metrics.
@@ -116,20 +124,18 @@ H2: A slow query from the new release.
 H2: A slow query from the new release.
     Predicts: pg_stat_statements shows a query whose mean_exec_time jumped at 14:05.
     Kill if:  top queries look the same as yesterday.</pre>
-<p>מומחים מחזיקים <strong>שתיים או שלוש השערות בחיים</strong> בו זמנית (כמו אבחנה מבדלת של רופא) ומחפשים את הבדיקה שמפרידה ביניהן. הרבה ממתינים ב-pool ו-queries מהירים ב-DB? ה-pool קטן מדי או שיש דליפת חיבורים. הרבה ממתינים ו-query אחד איטי פי 40? ה-query מחזיק חיבורים יותר זמן. בדיקה אחת, שתי השערות הוכרעו.</p>
-<p>ואז כללי המשמעת:</p>
-<ul>
-<li><strong>משנים דבר אחד בכל פעם.</strong> להגדיל את ה-pool, לעשות rollback ולהוסיף replicas ביחד אומר שלעולם לא תדע מה עזר, ושאי אפשר לבטל בבטחה.</li>
-<li><strong>מנבאים לפני שפועלים.</strong> "אם אעשה rollback, ה-p99 אמור לרדת מתחת ל-300 ms תוך 3 דקות." אם זה לא קורה, המודל שלך של המערכת שגוי: גם זה מידע.</li>
-<li><strong>כותבים הכול</strong> בערוץ התקלה עם שעות: <code>14:22 H1 killed: pending=0. 14:26 H2: query X mean 12ms → 480ms since 14:05.</code> זה מונע מהצוות לבדוק את אותו דבר פעמיים, מאפשר לאנשים חדשים להצטרף תוך 30 שניות, וכותב לך את ה-timeline של ה-postmortem בחינם.</li>
-</ul>
-<blockquote>💡 מהשטח: כשאתה תקוע יותר מ-20 דקות, תגיד בקול את ההנחות שלך ("ה-config הוא מה שכתוב ב-Git", "כל ה-Pods מריצים את אותו image", "ה-DNS מחזיר את ה-IP החדש"). תאמת כל אחת עם פקודה. הבאג בדרך כלל גר בתוך ההנחה שאף אחד לא בדק.</blockquote>`
+<p>שים לב שיש כאן שתיים. מומחים מחזיקים <strong>שתיים או שלוש השערות בחיים</strong> בו זמנית, כמו אבחנה מבדלת של רופא, ומחפשים את הבדיקה שמפרידה ביניהן. אם הרבה בקשות ממתינות ל-pool וה-queries ב-DB מהירים, ה-pool קטן מדי או שיש דליפת חיבורים. אם הן ממתינות ו-query אחד נהיה איטי פי 40, הוא זה שמחזיק את החיבורים יותר זמן. מבט אחד בנתונים מכריע את שתי ההשערות.</p>
+<p>שלושה כללים שומרים על התהליך הזה ישר. הראשון: <strong>משנים דבר אחד בכל פעם</strong>. אם תגדיל את ה-pool, תעשה rollback ותוסיף replicas ביחד, לעולם לא תדע מה עזר, ולא תוכל לבטל בבטחה אף אחד מהם.</p>
+<p>השני: <strong>מנבאים לפני שפועלים</strong>. "אם אעשה rollback, ה-p99 אמור לרדת מתחת ל-300 ms תוך 3 דקות." אם זה לא קורה, המודל שלך של המערכת שגוי, וגם זה מידע יקר.</p>
+<p>השלישי: <strong>כותבים הכול</strong> בערוץ התקלה, עם שעות: <code>14:22 H1 killed: pending=0. 14:26 H2: query X mean 12ms → 480ms since 14:05.</code> הצוות מפסיק לבדוק את אותו דבר פעמיים, אנשים חדשים מצטרפים תוך 30 שניות, וה-timeline של ה-postmortem נכתב מעצמו.</p>
+<blockquote>💡 מהשטח: כשאתה תקוע יותר מ-20 דקות, תגיד בקול את ההנחות שלך ("ה-config הוא מה שכתוב ב-Git", "כל ה-Pods מריצים את אותו image", "ה-DNS מחזיר את ה-IP החדש"). תאמת כל אחת עם פקודה. הבאג בדרך כלל גר בתוך ההנחה שאף אחד לא בדק.</blockquote>
+<p>כל זה עובד כשיש השערה. מה עושים כשאין לך מושג מאיפה להתחיל?</p>`
       }
     },
     {
       h: { en: "Binary search the system: time, layers, hosts, versions", he: "חיפוש בינארי על המערכת: זמן, שכבות, שרתים, גרסאות" },
       body: {
-        en: `<p>When you have no idea where the bug is, don't read everything: <strong>cut the space in half</strong> and ask which half is broken. 1,000 commits take 10 halvings; 64 Pods take 6. Every axis of the system can be bisected:</p>
+        en: `<p>You don't read everything. You <strong>cut the space in half</strong>, ask which half is broken, and repeat. It converges quickly: 1,000 commits take 10 halvings, and 64 Pods take 6. The nice part is that you can cut a system along several axes, and each one has its own question and its own tool:</p>
 <table>
 <tr><th>Axis</th><th>The halving question</th><th>Tool</th></tr>
 <tr><td>Time / commits</td><td>Was it good at commit A and bad at B?</td><td><code>git bisect run ./repro.sh</code></td></tr>
@@ -138,7 +144,7 @@ H2: A slow query from the new release.
 <tr><td>Versions</td><td>Canary bad, stable good?</td><td>split metrics by <code>version</code> label</td></tr>
 <tr><td>Inputs</td><td>One tenant, one endpoint, one payload size?</td><td>group logs by field with <code>jq</code></td></tr>
 </table>
-<p><strong>The layer walk.</strong> For "the service is broken", walk the request path from the bottom, one command per layer. The first layer that fails is where you dig:</p>
+<p>The layers axis deserves a closer look, because it's the one you'll use when all you have is "the service is broken". It's called the <strong>layer walk</strong>: follow the request path from the bottom, one command per layer, and dig at the first layer that fails.</p>
 <pre># 1. DNS: does the name resolve, to the IP you expect?
 dig +short api.shop.com
 # 2. TCP: does the port accept connections?
@@ -149,18 +155,19 @@ openssl s_client -connect api.shop.com:443 -servername api.shop.com &lt;/dev/nul
 curl -s -o /dev/null -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n' https://api.shop.com/health
 # 5. App: logs and metrics of the handler
 # 6. DB: the slow query itself (pg_stat_statements, EXPLAIN ANALYZE)</pre>
-<p>Read step 4 carefully: if <code>ttfb</code> is 2.3 s but <code>tls</code> is 0.04 s, the network is fine and the time is spent inside the app or below it. One line of <code>curl</code> just eliminated three layers.</p>
-<blockquote>💡 Real world: "one Pod out of 30 is bad" is the most valuable finding in an incident. It means the code is fine (the other 29 run it) and the problem is local: that node, that AZ, that Pod's warm cache, or that Pod's stuck connection. Compare the bad one with a good one, field by field.</blockquote>`,
-        he: `<p>כשאין לך מושג איפה הבאג, לא קוראים הכול: <strong>חוצים את המרחב לשניים</strong> ושואלים איזה חצי שבור. 1,000 commits נגמרים ב-10 חציות; 64 Pods ב-6. כל ציר של המערכת אפשר לחצות:</p>
+<p>Read step 4 carefully. If <code>ttfb</code> (time to first byte) is 2.3 s but <code>tls</code> is 0.04 s, then the name, the connection and the handshake were all quick, and the time is spent inside the app or below it. One line of <code>curl</code> has just eliminated three layers.</p>
+<blockquote>💡 Real world: "one Pod out of 30 is bad" is the most valuable finding in an incident. It means the code is fine (the other 29 run it) and the problem is local: that node, that AZ, that Pod's warm cache, or that Pod's stuck connection. Compare the bad one with a good one, field by field.</blockquote>
+<p>These are all the parts: observe, ask what changed, write hypotheses you can kill, and halve the space. Let's go back to 14:09 and put them together.</p>`,
+        he: `<p>לא קוראים הכול. <strong>חוצים את המרחב לשניים</strong>, שואלים איזה חצי שבור, וחוזרים על זה. זה מתכנס מהר: 1,000 commits נגמרים ב-10 חציות, ו-64 Pods ב-6. היופי הוא שאפשר לחתוך מערכת לאורך כמה צירים, ולכל אחד יש שאלה משלו וכלי משלו:</p>
 <table>
 <tr><th>ציר</th><th>שאלת החצייה</th><th>כלי</th></tr>
 <tr><td>זמן / commits</td><td>זה היה טוב ב-commit A ורע ב-B?</td><td><code>git bisect run ./repro.sh</code></td></tr>
-<tr><td>שכבות</td><td>זה נכשל מתחת ל-TLS או מעליו?</td><td>ה-layer walk למטה</td></tr>
+<tr><td>שכבות</td><td>זה נכשל מתחת ל-TLS או מעליו?</td><td>ה-layer walk שבהמשך</td></tr>
 <tr><td>שרתים</td><td>כל ה-Pods או אחד? node אחד? AZ אחד?</td><td><code>sum by (pod)</code> / <code>by (zone)</code> ב-PromQL</td></tr>
 <tr><td>גרסאות</td><td>ה-canary רע וה-stable טוב?</td><td>פיצול מטריקות לפי label של <code>version</code></td></tr>
 <tr><td>קלטים</td><td>tenant אחד, endpoint אחד, גודל payload אחד?</td><td>קיבוץ לוגים לפי שדה עם <code>jq</code></td></tr>
 </table>
-<p><strong>ה-layer walk.</strong> כשאומרים "השירות שבור", הולכים במסלול הבקשה מלמטה, פקודה אחת לכל שכבה. השכבה הראשונה שנכשלת היא המקום לחפור בו:</p>
+<p>ציר השכבות שווה מבט קרוב, כי בו תשתמש כשכל מה שיש לך הוא "השירות שבור". קוראים לזה <strong>layer walk</strong>: הולכים במסלול הבקשה מלמטה, פקודה אחת לכל שכבה, וחופרים בשכבה הראשונה שנכשלת.</p>
 <pre># 1. DNS: does the name resolve, to the IP you expect?
 dig +short api.shop.com
 # 2. TCP: does the port accept connections?
@@ -171,39 +178,44 @@ openssl s_client -connect api.shop.com:443 -servername api.shop.com &lt;/dev/nul
 curl -s -o /dev/null -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\\n' https://api.shop.com/health
 # 5. App: logs and metrics of the handler
 # 6. DB: the slow query itself (pg_stat_statements, EXPLAIN ANALYZE)</pre>
-<p>תקרא את שלב 4 בעיון: אם ה-<code>ttfb</code> הוא 2.3 s אבל ה-<code>tls</code> הוא 0.04 s, הרשת בסדר והזמן הולך בתוך האפליקציה או מתחתיה. שורה אחת של <code>curl</code> בדיוק פסלה שלוש שכבות.</p>
-<blockquote>💡 מהשטח: "Pod אחד מתוך 30 רע" הוא הממצא הכי שווה בתקלה. זה אומר שהקוד בסדר (29 האחרים מריצים אותו) והבעיה מקומית: ה-node הזה, ה-AZ הזה, ה-cache החם של ה-Pod הזה, או חיבור תקוע שלו. משווים את הרע לטוב, שדה אחרי שדה.</blockquote>`
+<p>קרא את שלב 4 בעיון. אם ה-<code>ttfb</code> (הזמן עד הבייט הראשון) הוא 2.3 s אבל ה-<code>tls</code> הוא 0.04 s, אז השם, החיבור וה-handshake היו מהירים, והזמן הולך בתוך האפליקציה או מתחתיה. שורה אחת של <code>curl</code> פסלה עכשיו שלוש שכבות.</p>
+<blockquote>💡 מהשטח: "Pod אחד מתוך 30 רע" הוא הממצא הכי שווה בתקלה. זה אומר שהקוד בסדר (29 האחרים מריצים אותו) והבעיה מקומית: ה-node הזה, ה-AZ הזה, ה-cache החם של ה-Pod הזה, או חיבור תקוע שלו. משווים את הרע לטוב, שדה אחרי שדה.</blockquote>
+<p>אלה כל החלקים: להסתכל, לשאול מה השתנה, לכתוב השערות שאפשר להפיל, ולחצות את המרחב. בוא נחזור ל-14:09 ונחבר אותם.</p>`
       }
     },
     {
       h: { en: "A worked example: checkout p99 from 180 ms to 2.4 s", he: "דוגמה מלאה: ה-p99 של checkout מ-180 ms ל-2.4 s" },
       body: {
-        en: `<p><strong>14:09</strong> page: checkout SLO burn rate 14x. Error rate is flat, latency isn't. Scope: all regions? Only <code>eu-west-1</code>. All Pods? Let's look:</p>
+        en: `<p><strong>14:09.</strong> The page says that the checkout SLO is burning at 14x. The error rate is flat, the latency isn't. We start with scope. Is it all regions? No, only <code>eu-west-1</code>. Is it all the Pods there? This query shows, for each Pod, the share of requests that finished within one second:</p>
 <pre>sum by (pod) (rate(http_server_duration_seconds_bucket{route="/checkout",le="1"}[5m]))
   / sum by (pod) (rate(http_server_duration_seconds_count{route="/checkout"}[5m]))
 # result: every Pod is slow, not just one  -&gt; not a node problem</pre>
-<p><strong>14:12</strong> What changed? <code>kubectl rollout history</code>: last checkout deploy was yesterday. Argo CD: nothing. But the payments team's channel shows "payments-api v88 rolled out 14:03 in eu-west-1". Suspect.</p>
-<p><strong>14:14</strong> Layer walk from inside a checkout Pod, toward payments:</p>
+<p>Every Pod is equally bad, so we can drop "one sick node" and move on.</p>
+<p><strong>14:12.</strong> What changed? <code>kubectl rollout history</code> shows that the last checkout deploy was yesterday, and Argo CD shows nothing. But the payments team's channel says "payments-api v88 rolled out 14:03 in eu-west-1". That's a suspect, and it's in somebody else's repo.</p>
+<p><strong>14:14.</strong> We do a layer walk from inside a checkout Pod toward payments. Look at which of the three numbers is large:</p>
 <pre>$ kubectl debug -it checkout-6c8f-x2 --image=nicolaka/netshoot --target=app -- \\
     curl -s -o /dev/null -w 'tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer}\\n' \\
     https://payments-api.payments.svc.cluster.local/v1/health
 tcp=0.001 tls=0.009 ttfb=2.210</pre>
-<p>Network and TLS are fast; payments takes 2.2 s to answer. Hypothesis H3: "payments v88 is slow". Prediction: payments' own p99 jumped at 14:03 and rolling back v88 fixes checkout within 5 minutes. Kill if: payments' p99 was flat.</p>
-<p><strong>14:17</strong> Payments' dashboard: p99 from 90 ms to 2.1 s at 14:04. Confirmed. Payments team rolls back. <strong>14:22</strong> checkout p99 back to 190 ms. Written in the channel with timestamps; root cause (a missing index in v88's new query) is found the next morning, calmly.</p>
-<blockquote>💡 Real world: notice what didn't happen. Nobody restarted checkout, nobody scaled it to 60 replicas (which would have <em>added</em> load on the slow payments service), and nobody spent an hour reading checkout's code. Scope, "what changed", one layer walk and one falsifiable prediction: 13 minutes.</blockquote>`,
-        he: `<p><strong>14:09</strong> page: burn rate של 14x על ה-SLO של checkout. שיעור השגיאות לא זז, ה-latency כן. תיחום: כל ה-regions? רק <code>eu-west-1</code>. כל ה-Pods? בודקים:</p>
+<p>The network and TLS are fast, and payments takes 2.2 s to answer. So we write hypothesis H3: "payments v88 is slow". The prediction is that payments' own p99 jumped at 14:03, and that rolling back v88 fixes checkout within 5 minutes. We'll kill it if payments' p99 was flat.</p>
+<p><strong>14:17.</strong> The payments dashboard shows p99 going from 90 ms to 2.1 s at 14:04. The hypothesis survived, and the payments team rolls back. At <strong>14:22</strong> checkout's p99 is back to 190 ms. Everything is in the channel with timestamps, and the root cause (a missing index for a new query in v88) is found the next morning, calmly.</p>
+<blockquote>💡 Real world: notice what didn't happen. Nobody restarted checkout, nobody scaled it to 60 replicas (which would have <em>added</em> load on the slow payments service), and nobody spent an hour reading checkout's code. The three theories from the beginning were never needed: scope, "what changed", one layer walk and one falsifiable prediction took 13 minutes.</blockquote>
+<p>If you remember one thing, let it be the order: look before you touch, and make every step rule something out. Next, see <a href="#/lesson/mind-debugging-toolbox">the debugging toolbox</a> for the tool that answers each question, and <a href="#/lesson/rel-incident-management">incident management</a> for running this with a whole team.</p>`,
+        he: `<p><strong>14:09.</strong> ה-page אומר שה-SLO של checkout נשרף בקצב של 14x. שיעור השגיאות לא זז, ה-latency כן. מתחילים בתיחום. זה בכל ה-regions? לא, רק ב-<code>eu-west-1</code>. זה בכל ה-Pods שם? השאילתה הזאת מראה, לכל Pod, איזה חלק מהבקשות הסתיים תוך שנייה:</p>
 <pre>sum by (pod) (rate(http_server_duration_seconds_bucket{route="/checkout",le="1"}[5m]))
   / sum by (pod) (rate(http_server_duration_seconds_count{route="/checkout"}[5m]))
 # result: every Pod is slow, not just one  -&gt; not a node problem</pre>
-<p><strong>14:12</strong> מה השתנה? <code>kubectl rollout history</code>: ה-deploy האחרון של checkout היה אתמול. Argo CD: כלום. אבל בערוץ של צוות התשלומים כתוב "payments-api v88 rolled out 14:03 in eu-west-1". חשוד.</p>
-<p><strong>14:14</strong> layer walk מתוך Pod של checkout לכיוון payments:</p>
+<p>כל ה-Pods גרועים באותה מידה, ולכן אפשר לוותר על "node אחד חולה" ולהמשיך.</p>
+<p><strong>14:12.</strong> מה השתנה? <code>kubectl rollout history</code> מראה שה-deploy האחרון של checkout היה אתמול, וב-Argo CD אין כלום. אבל בערוץ של צוות התשלומים כתוב "payments-api v88 rolled out 14:03 in eu-west-1". זה חשוד, והוא נמצא ב-repo של מישהו אחר.</p>
+<p><strong>14:14.</strong> עושים layer walk מתוך Pod של checkout לכיוון payments. הסתכל איזה משלושת המספרים גדול:</p>
 <pre>$ kubectl debug -it checkout-6c8f-x2 --image=nicolaka/netshoot --target=app -- \\
     curl -s -o /dev/null -w 'tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer}\\n' \\
     https://payments-api.payments.svc.cluster.local/v1/health
 tcp=0.001 tls=0.009 ttfb=2.210</pre>
-<p>הרשת וה-TLS מהירים; payments לוקח 2.2 s לענות. השערה H3: "גרסה v88 של payments איטית". ניבוי: ה-p99 של payments עצמו קפץ ב-14:03, ו-rollback של v88 יתקן את checkout תוך 5 דקות. מפילים אם: ה-p99 של payments היה שטוח.</p>
-<p><strong>14:17</strong> הדשבורד של payments: ה-p99 עלה מ-90 ms ל-2.1 s ב-14:04. מאומת. צוות התשלומים עושה rollback. <strong>14:22</strong> ה-p99 של checkout חזר ל-190 ms. הכול כתוב בערוץ עם שעות; ה-root cause (index חסר ל-query חדש ב-v88) נמצא למחרת בבוקר, בנחת.</p>
-<blockquote>💡 מהשטח: שים לב מה לא קרה. אף אחד לא עשה restart ל-checkout, אף אחד לא הגדיל אותו ל-60 replicas (מה שהיה <em>מוסיף</em> עומס על payments האיטי), ואף אחד לא בילה שעה בקריאת הקוד של checkout. תיחום, "מה השתנה", layer walk אחד וניבוי אחד שאפשר להפריך: 13 דקות.</blockquote>`
+<p>הרשת וה-TLS מהירים, ול-payments לוקח 2.2 s לענות. אז כותבים את השערה H3: "גרסה v88 של payments איטית". הניבוי הוא שה-p99 של payments עצמו קפץ ב-14:03, וש-rollback של v88 יתקן את checkout תוך 5 דקות. נפיל אותה אם ה-p99 של payments היה שטוח.</p>
+<p><strong>14:17.</strong> בדשבורד של payments רואים שה-p99 עלה מ-90 ms ל-2.1 s ב-14:04. ההשערה שרדה, וצוות התשלומים עושה rollback. ב-<strong>14:22</strong> ה-p99 של checkout חזר ל-190 ms. הכול כתוב בערוץ עם שעות, וה-root cause (index חסר ל-query חדש ב-v88) נמצא למחרת בבוקר, בנחת.</p>
+<blockquote>💡 מהשטח: שים לב מה לא קרה. אף אחד לא עשה restart ל-checkout, אף אחד לא הגדיל אותו ל-60 replicas (מה שהיה <em>מוסיף</em> עומס על payments האיטי), ואף אחד לא בילה שעה בקריאת הקוד של checkout. שלוש התיאוריות מההתחלה בכלל לא נדרשו: תיחום, "מה השתנה", layer walk אחד וניבוי אחד שאפשר להפריך לקחו 13 דקות.</blockquote>
+<p>אם תזכור דבר אחד, שיהיה זה הסדר: מסתכלים לפני שנוגעים, ודואגים שכל צעד יפסול משהו. משם המשך אל <a href="#/lesson/mind-debugging-toolbox">ארגז הכלים לדיבאג</a>, שמראה איזה כלי עונה על כל שאלה, ואל <a href="#/lesson/rel-incident-management">ניהול תקלות</a>, כדי לעשות את זה עם צוות שלם.</p>`
       }
     }
   ],
@@ -279,6 +291,12 @@ INFRA.lessons.push({
     en: "Experts don't know more tools, they know which question each tool answers: dig for names, ss for sockets, curl -w for where the time goes, openssl s_client for certs, tcpdump for what's really on the wire, strace and lsof for what a process is doing, perf for where CPU goes, kubectl debug to bring all of these into a distroless Pod, and jq plus trace ids to read logs as data.",
     he: "מומחים לא מכירים יותר כלים, הם יודעים על איזו שאלה כל כלי עונה: dig לשמות, ss ל-sockets, curl -w כדי לראות לאן הולך הזמן, openssl s_client לתעודות, tcpdump למה שבאמת עובר על החוט, strace ו-lsof למה שתהליך עושה, perf ללאן הולך ה-CPU, kubectl debug כדי להכניס את כל אלה ל-Pod מסוג distroless, ו-jq עם trace ids כדי לקרוא לוגים כמו נתונים."
   },
+  intro: {
+    en: `<p>A teammate asks for help: "the API sometimes times out". Their terminal is full. They ran <code>ping</code>, they restarted a Pod, and they have a 2 GB packet capture that nobody has opened. They know plenty of tools. What's missing is the question each of those tools was supposed to answer.</p>
+<p>In this lesson we'll go layer by layer, from names and sockets through packets and processes to Pods and logs. For each layer we'll see which tool answers which question, what its output looks like, and what it costs to run in production. By the end you'll be able to turn "it sometimes times out" into a short list of questions, and pick the cheapest tool for each one.</p>`,
+    he: `<p>חבר לצוות מבקש עזרה: "ה-API לפעמים נופל ב-timeout". הטרמינל שלו מלא. הוא הריץ <code>ping</code>, עשה restart ל-Pod, ויש לו הקלטת פקטות של 2 GB שאף אחד לא פתח. הוא מכיר הרבה כלים. מה שחסר הוא השאלה שכל אחד מהם היה אמור לענות עליה.</p>
+<p>בשיעור הזה נלך שכבה אחרי שכבה: משמות ו-sockets, דרך פקטות ותהליכים, ועד Pods ולוגים. בכל שכבה נראה איזה כלי עונה על איזו שאלה, איך נראה הפלט שלו, וכמה עולה להריץ אותו בפרודקשן. בסוף תוכל להפוך "לפעמים יש timeout" לרשימה קצרה של שאלות, ולבחור לכל אחת את הכלי הזול ביותר.</p>`
+  },
   analogy: {
     en: "A mechanic's toolbox isn't impressive because it's big; it's useful because each tool answers one question fast. The tire gauge answers 'pressure?', the multimeter answers 'is current reaching the starter?', the stethoscope answers 'is that knock in the engine or the gearbox?'. A junior grabs the biggest wrench for everything. An expert asks the question first, then reaches for the one tool that answers it.",
     he: "ארגז כלים של מכונאי לא מרשים בגלל שהוא גדול; הוא שימושי כי כל כלי עונה מהר על שאלה אחת. מד הלחץ עונה על 'כמה לחץ באוויר?', המולטימטר על 'הזרם מגיע למתנע?', הסטטוסקופ על 'הדפיקה הזו מהמנוע או מתיבת ההילוכים?'. ג'וניור תופס את המפתח הכי גדול לכל דבר. מומחה שואל קודם את השאלה, ואז שולף את הכלי האחד שעונה עליה."
@@ -287,7 +305,7 @@ INFRA.lessons.push({
     {
       h: { en: "Which tool answers which question", he: "איזה כלי עונה על איזו שאלה" },
       body: {
-        en: `<p>Start from the question, not from the tool. This is the map most senior SREs carry in their head:</p>
+        en: `<p>Start from the question, not from the tool. This is the map most senior SREs carry in their head. Read only the left column first, and try to guess the tool before you look at the right one:</p>
 <table>
 <tr><th>Question</th><th>Layer</th><th>Tool</th></tr>
 <tr><td>Does the name resolve, to what, from where?</td><td>DNS</td><td><code>dig</code>, <code>dig @10.96.0.10</code>, <code>dig +trace</code></td></tr>
@@ -302,8 +320,10 @@ INFRA.lessons.push({
 <tr><td>How do I run all this inside a distroless Pod or on a node?</td><td>Kubernetes</td><td><code>kubectl debug</code></td></tr>
 <tr><td>Which requests failed, for whom, along which path?</td><td>App</td><td>logs + <code>jq</code>, traces by trace id</td></tr>
 </table>
-<p>Two rules make the table work. First, <strong>run the tool from where the problem is</strong>: <code>dig</code> on your laptop tells you nothing about what a Pod resolves. Second, <strong>prefer the cheap, read-only tool first</strong>: <code>ss</code> before <code>tcpdump</code>, <code>perf</code> before <code>strace</code>, metrics before attaching anything to a production process.</p>`,
-        he: `<p>מתחילים מהשאלה, לא מהכלי. זו המפה שרוב ה-SRE-ים הבכירים מחזיקים בראש:</p>
+<p>You don't need to memorize the flags. What matters is that every question has a layer, and that a tool from another layer can't answer it. Two rules make the table work in practice.</p>
+<p>First, <strong>run the tool from where the problem is</strong>. <code>dig</code> on your laptop tells you nothing about what a Pod resolves, because the laptop asks a different DNS server. Second, <strong>start with the cheap, read-only tool</strong>: <code>ss</code> before <code>tcpdump</code>, <code>perf</code> before <code>strace</code>, and metrics before you attach anything to a production process.</p>
+<p>Let's open the top half of the table, the part between two machines.</p>`,
+        he: `<p>מתחילים מהשאלה, לא מהכלי. זו המפה שרוב ה-SRE-ים הבכירים מחזיקים בראש. קרא קודם רק את העמודה של השאלות, ונסה לנחש את הכלי לפני שאתה מסתכל עליו:</p>
 <table>
 <tr><th>שאלה</th><th>שכבה</th><th>כלי</th></tr>
 <tr><td>השם מתפענח? לאיזו כתובת? ממקום הזה?</td><td>DNS</td><td><code>dig</code>, <code>dig @10.96.0.10</code>, <code>dig +trace</code></td></tr>
@@ -318,13 +338,15 @@ INFRA.lessons.push({
 <tr><td>איך מריצים את כל זה בתוך Pod מסוג distroless או על node?</td><td>Kubernetes</td><td><code>kubectl debug</code></td></tr>
 <tr><td>אילו בקשות נכשלו, למי, ובאיזה מסלול?</td><td>אפליקציה</td><td>לוגים עם <code>jq</code>, traces לפי trace id</td></tr>
 </table>
-<p>שני כללים גורמים לטבלה לעבוד. ראשון, <strong>מריצים את הכלי מהמקום שבו הבעיה נמצאת</strong>: <code>dig</code> מהלפטופ לא אומר כלום על מה ש-Pod מפענח. שני, <strong>מעדיפים קודם את הכלי הזול שרק קורא</strong>: <code>ss</code> לפני <code>tcpdump</code>, <code>perf</code> לפני <code>strace</code>, מטריקות לפני שמחברים משהו לתהליך בפרודקשן.</p>`
+<p>אין צורך לזכור את ה-flags. מה שחשוב הוא שלכל שאלה יש שכבה, וכלי משכבה אחרת לא יכול לענות עליה. שני כללים גורמים לטבלה לעבוד בפועל.</p>
+<p>ראשון, <strong>מריצים את הכלי מהמקום שבו הבעיה נמצאת</strong>. <code>dig</code> מהלפטופ לא אומר כלום על מה ש-Pod מפענח, כי הלפטופ שואל שרת DNS אחר. שני, <strong>מתחילים מהכלי הזול שרק קורא</strong>: <code>ss</code> לפני <code>tcpdump</code>, <code>perf</code> לפני <code>strace</code>, ומטריקות לפני שמחברים משהו לתהליך בפרודקשן.</p>
+<p>בוא נפתח את החצי העליון של הטבלה, החלק שבין שתי מכונות.</p>`
       }
     },
     {
       h: { en: "Network and HTTP: dig, ss, curl, openssl", he: "רשת ו-HTTP: dig, ss, curl, openssl" },
       body: {
-        en: `<p><strong>curl is the Swiss army knife.</strong> Three flags do most of the work:</p>
+        en: `<p>For anything that speaks HTTP, begin with <code>curl</code>. Three of its flags do most of the work: one shows the conversation, one lets you choose the server, and one measures the time. The last line of the sample is the output of <code>-w</code>:</p>
 <pre># -v: see the resolved IP, TLS version, cert subject, request and response headers
 curl -v https://api.shop.com/health
 
@@ -335,22 +357,25 @@ curl --resolve api.shop.com:443:10.0.4.17 https://api.shop.com/health
 # -w: a timing breakdown (all values are cumulative seconds from the start)
 curl -s -o /dev/null -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code} ip=%{remote_ip}\\n' https://api.shop.com/
 dns=0.012 tcp=0.031 tls=0.074 ttfb=0.412 total=0.415 code=200 ip=203.0.113.20</pre>
-<p><strong>dig</strong> answers DNS questions precisely: <code>dig +short api.shop.com</code> for the answer, <code>dig @10.96.0.10 payments.payments.svc.cluster.local</code> to ask CoreDNS directly, <code>dig +trace</code> to walk from the root and find which server lies. Look at the TTL in the answer section: it tells you how long the old record will keep being served after a change.</p>
-<p><strong>ss</strong> is the modern <code>netstat</code>:</p>
+<p>The numbers are cumulative, so you read the gaps between them. Here TLS was done after 0.074 s and the first byte came at 0.412 s, so about a third of a second passed inside the server. <code>--resolve</code> is the flag people forget: it lets you test one backend, or a new cluster, exactly as a real client would, before DNS points there.</p>
+<p>When the question is about the name itself, use <code>dig</code>. <code>dig +short api.shop.com</code> gives only the answer, <code>dig @10.96.0.10 payments.payments.svc.cluster.local</code> asks CoreDNS directly, and <code>dig +trace</code> walks from the root and finds which server lies. Look at the TTL in the answer section too: it tells you how long the old record will keep being served after a change.</p>
+<p>When the name is right and the connection is the problem, look at the sockets. <code>ss</code> is the modern <code>netstat</code>:</p>
 <pre>ss -tlnp                 # who listens on which port (is the app bound to 127.0.0.1 instead of 0.0.0.0?)
 ss -s                    # summary: thousands of TIME-WAIT or CLOSE-WAIT is a story by itself
 ss -tni dst 10.0.7.12    # per-connection rtt, cwnd and retrans counters to one peer</pre>
-<p>A pile of <code>CLOSE-WAIT</code> means <em>your</em> app isn't closing connections the peer already closed (a leak). Lots of <code>SYN-SENT</code> means the other side isn't answering (firewall, dead backend).</p>
-<p><strong>openssl s_client</strong> shows exactly what the server presents:</p>
+<p>The states tell a story. A pile of <code>CLOSE-WAIT</code> means that <em>your</em> app isn't closing connections the peer already closed, which is a leak. Lots of <code>SYN-SENT</code> means that the other side isn't answering, because of a firewall or a dead backend.</p>
+<p>The last thing that can go wrong before HTTP starts is the certificate. <code>openssl s_client</code> shows exactly what the server presents. Check three things in the output: the names at the bottom, the issuer and the expiry date.</p>
 <pre>openssl s_client -connect api.shop.com:443 -servername api.shop.com &lt;/dev/null 2&gt;/dev/null \\
   | openssl x509 -noout -subject -issuer -enddate -ext subjectAltName
 subject=CN=api.shop.com
-issuer=C=US, O=Let's Encrypt, CN=R11
+issuer=C=US, O=Let's Encrypt, CN=YR1
 notAfter=Feb 14 09:12:03 2027 GMT
 X509v3 Subject Alternative Name:
     DNS:api.shop.com, DNS:www.shop.com</pre>
-<blockquote>⚠️ Production tip: always pass <code>-servername</code>. Without SNI many load balancers serve a default certificate, and you'll "prove" the cert is wrong when it isn't.</blockquote>`,
-        he: `<p><strong>curl הוא האולר השוויצרי.</strong> שלושה flags עושים את רוב העבודה:</p>
+<p>This certificate covers both <code>api.shop.com</code> and <code>www.shop.com</code>, so a client that uses any other name will reject it.</p>
+<blockquote>⚠️ Production tip: always pass <code>-servername</code>. Without SNI many load balancers serve a default certificate, and you'll "prove" the cert is wrong when it isn't.</blockquote>
+<p>These tools tell you that something is slow or closed between two machines. Sometimes you have to see who closed it, or what the process was doing at that moment.</p>`,
+        he: `<p>לכל מה שמדבר HTTP, התחל מ-<code>curl</code>. שלושה flags שלו עושים את רוב העבודה: אחד מראה את השיחה, אחד מאפשר לבחור את השרת, ואחד מודד את הזמן. השורה האחרונה בדוגמה היא הפלט של <code>-w</code>:</p>
 <pre># -v: see the resolved IP, TLS version, cert subject, request and response headers
 curl -v https://api.shop.com/health
 
@@ -361,58 +386,63 @@ curl --resolve api.shop.com:443:10.0.4.17 https://api.shop.com/health
 # -w: a timing breakdown (all values are cumulative seconds from the start)
 curl -s -o /dev/null -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code} ip=%{remote_ip}\\n' https://api.shop.com/
 dns=0.012 tcp=0.031 tls=0.074 ttfb=0.412 total=0.415 code=200 ip=203.0.113.20</pre>
-<p><strong>dig</strong> עונה על שאלות DNS בדיוק: <code>dig +short api.shop.com</code> בשביל התשובה, <code>dig @10.96.0.10 payments.payments.svc.cluster.local</code> כדי לשאול את CoreDNS ישירות, ו-<code>dig +trace</code> כדי ללכת מה-root ולמצוא איזה שרת משקר. תסתכל על ה-TTL בתשובה: הוא אומר לך כמה זמן הרשומה הישנה תמשיך להיות מוגשת אחרי שינוי.</p>
-<p><strong>ss</strong> הוא ה-<code>netstat</code> המודרני:</p>
+<p>המספרים מצטברים, ולכן קוראים את הפערים ביניהם. כאן ה-TLS הסתיים אחרי 0.074 s והבייט הראשון הגיע ב-0.412 s, כלומר בערך שליש שנייה עבר בתוך השרת. <code>--resolve</code> הוא ה-flag ששוכחים: הוא מאפשר לבדוק backend אחד, או cluster חדש, בדיוק כמו לקוח אמיתי, עוד לפני שה-DNS מצביע לשם.</p>
+<p>כשהשאלה היא על השם עצמו, משתמשים ב-<code>dig</code>. <code>dig +short api.shop.com</code> נותן רק את התשובה, <code>dig @10.96.0.10 payments.payments.svc.cluster.local</code> שואל את CoreDNS ישירות, ו-<code>dig +trace</code> הולך מה-root ומוצא איזה שרת משקר. הסתכל גם על ה-TTL בתשובה: הוא אומר כמה זמן הרשומה הישנה תמשיך להיות מוגשת אחרי שינוי.</p>
+<p>כשהשם נכון והבעיה היא בחיבור, מסתכלים על ה-sockets. <code>ss</code> הוא ה-<code>netstat</code> המודרני:</p>
 <pre>ss -tlnp                 # who listens on which port (is the app bound to 127.0.0.1 instead of 0.0.0.0?)
 ss -s                    # summary: thousands of TIME-WAIT or CLOSE-WAIT is a story by itself
 ss -tni dst 10.0.7.12    # per-connection rtt, cwnd and retrans counters to one peer</pre>
-<p>ערימה של <code>CLOSE-WAIT</code> אומרת שה-app <em>שלך</em> לא סוגר חיבורים שהצד השני כבר סגר (דליפה). הרבה <code>SYN-SENT</code> אומר שהצד השני לא עונה (firewall, backend מת).</p>
-<p><strong>openssl s_client</strong> מראה בדיוק מה השרת מציג:</p>
+<p>המצבים מספרים סיפור. ערימה של <code>CLOSE-WAIT</code> אומרת שהאפליקציה <em>שלך</em> לא סוגרת חיבורים שהצד השני כבר סגר, וזאת דליפה. הרבה <code>SYN-SENT</code> אומר שהצד השני לא עונה, בגלל firewall או backend מת.</p>
+<p>הדבר האחרון שיכול להשתבש לפני שה-HTTP מתחיל הוא התעודה. <code>openssl s_client</code> מראה בדיוק מה השרת מציג. בדוק בפלט שלושה דברים: את השמות שבתחתית, את המנפיק ואת תאריך התפוגה.</p>
 <pre>openssl s_client -connect api.shop.com:443 -servername api.shop.com &lt;/dev/null 2&gt;/dev/null \\
   | openssl x509 -noout -subject -issuer -enddate -ext subjectAltName
 subject=CN=api.shop.com
-issuer=C=US, O=Let's Encrypt, CN=R11
+issuer=C=US, O=Let's Encrypt, CN=YR1
 notAfter=Feb 14 09:12:03 2027 GMT
 X509v3 Subject Alternative Name:
     DNS:api.shop.com, DNS:www.shop.com</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תעביר <code>-servername</code>. בלי SNI הרבה load balancers מגישים תעודת ברירת מחדל, ואתה "תוכיח" שהתעודה שגויה כשהיא בכלל לא.</blockquote>`
+<p>התעודה הזאת מכסה גם את <code>api.shop.com</code> וגם את <code>www.shop.com</code>, ולכן לקוח שמשתמש בכל שם אחר ידחה אותה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תמיד תעביר <code>-servername</code>. בלי SNI הרבה load balancers מגישים תעודת ברירת מחדל, ואתה "תוכיח" שהתעודה שגויה כשהיא בכלל לא.</blockquote>
+<p>הכלים האלה אומרים שמשהו איטי או נסגר בין שתי מכונות. לפעמים צריך לראות מי סגר, או מה התהליך עשה באותו רגע.</p>`
       }
     },
     {
       h: { en: "On the wire and inside the process: tcpdump, strace, lsof, perf", he: "על החוט ובתוך התהליך: tcpdump, strace, lsof, perf" },
       body: {
-        en: `<p>When logs and metrics disagree, <strong>packets don't lie</strong>. Capture narrowly, to a file, for a bounded time:</p>
+        en: `<p>When logs and metrics disagree, <strong>packets don't lie</strong>. They do pile up quickly, though, which is how our teammate got a 2 GB file. So capture narrowly, into a file and with a limit, and filter again when you read:</p>
 <pre>tcpdump -i any -nn -s 0 -c 2000 -w /tmp/pg.pcap 'host 10.0.7.12 and port 5432'
 tcpdump -nn -r /tmp/pg.pcap 'tcp[tcpflags] &amp; (tcp-rst) != 0'   # who sends the resets?</pre>
-<p>Classic findings: a <code>RST</code> from an LB that idles connections out after 350 s while your pool keeps them for 10 minutes; SYNs with no SYN-ACK (security group); the 3-way handshake is fast but the first response byte takes 2 s (server think-time, not network).</p>
-<p><strong>Inside a process</strong>, ask "what is it waiting on?":</p>
+<p>The first command stops after 2,000 packets of one conversation. The second shows only the resets, and the source address on each line tells you who sent them. A classic finding is a <code>RST</code> from an LB that drops idle connections after 350 s, while your pool keeps them for 10 minutes. Two others are SYNs with no SYN-ACK (a security group), and a fast 3-way handshake followed by 2 s until the first response byte, which is server think-time and not network.</p>
+<p>That last case sends you <strong>inside the process</strong>, with the question "what is it waiting on?". These are the usual ways to ask, from system calls to CPU:</p>
 <pre>strace -f -tt -T -p 4123 -e trace=network,read,write -o /tmp/st.txt   # each syscall with its duration
 strace -c -f -p 4123            # Ctrl-C after 10 s: a table of which syscalls ate the time
 lsof -p 4123 | wc -l            # file descriptor count: climbing forever = fd leak
 lsof -iTCP:8080 -sTCP:LISTEN    # who holds port 8080
 cat /proc/4123/status | grep -E 'Threads|VmRSS'
 perf top -p 4123                # live: which functions burn CPU (sampling, low overhead)</pre>
-<p>Typical "aha" moments: <code>strace</code> shows a <code>connect()</code> to an IP taking 3.0 s (a SYN retry: something dropped the first SYN); every request does a <code>stat()</code> on 400 files (a misconfigured template cache); a <code>futex</code> wait dominating <code>strace -c</code> (lock contention, go to the profiler).</p>
-<blockquote>⚠️ Production tip: <code>strace</code> uses ptrace and can slow a busy process 10x or more, enough to trigger its own timeouts. On a hot production service prefer <code>perf</code>, eBPF tools (<code>bpftrace</code>, <code>opensnoop</code>, <code>tcpretrans</code>) or the language profiler, and limit strace to seconds with <code>-e</code> filters.</blockquote>`,
-        he: `<p>כשהלוגים והמטריקות לא מסכימים, <strong>הפקטות לא משקרות</strong>. מקליטים בצמצום, לקובץ, לזמן מוגבל:</p>
+<p>What do the answers look like? In <code>strace</code> you may see a <code>connect()</code> to one IP that takes 3.0 s, which is a SYN retry: something dropped the first SYN. You may see every request do a <code>stat()</code> on 400 files, because a template cache is misconfigured. And if <code>futex</code> waits dominate <code>strace -c</code>, threads are fighting over a lock, and it's time for the profiler.</p>
+<blockquote>⚠️ Production tip: <code>strace</code> uses ptrace and can slow a busy process 10x or more, enough to trigger its own timeouts. On a hot production service prefer <code>perf</code>, eBPF tools (<code>bpftrace</code>, <code>opensnoop</code>, <code>tcpretrans</code>) or the language profiler, and limit strace to seconds with <code>-e</code> filters.</blockquote>
+<p>All of this assumes that the tools exist where the process runs. In a modern container they usually don't.</p>`,
+        he: `<p>כשהלוגים והמטריקות לא מסכימים, <strong>הפקטות לא משקרות</strong>. הן כן נערמות מהר, וככה החבר שלנו הגיע לקובץ של 2 GB. לכן מקליטים בצמצום, לקובץ ועם מגבלה, ומסננים שוב בזמן הקריאה:</p>
 <pre>tcpdump -i any -nn -s 0 -c 2000 -w /tmp/pg.pcap 'host 10.0.7.12 and port 5432'
 tcpdump -nn -r /tmp/pg.pcap 'tcp[tcpflags] &amp; (tcp-rst) != 0'   # who sends the resets?</pre>
-<p>ממצאים קלאסיים: <code>RST</code> מ-LB שסוגר חיבורים שקטים אחרי 350 שניות בזמן שה-pool שלך מחזיק אותם 10 דקות; SYN-ים בלי SYN-ACK (security group); ה-handshake מהיר אבל הבייט הראשון של התגובה לוקח 2 שניות (זמן חשיבה של השרת, לא רשת).</p>
-<p><strong>בתוך תהליך</strong> שואלים "על מה הוא מחכה?":</p>
+<p>הפקודה הראשונה נעצרת אחרי 2,000 פקטות של שיחה אחת. השנייה מראה רק את ה-resets, וכתובת המקור בכל שורה אומרת מי שלח אותם. ממצא קלאסי הוא <code>RST</code> מ-LB שמפיל חיבורים שקטים אחרי 350 שניות, בזמן שה-pool שלך מחזיק אותם 10 דקות. שניים נוספים הם SYN-ים בלי SYN-ACK (בגלל security group), ו-handshake מהיר שאחריו עוברות 2 שניות עד הבייט הראשון של התגובה, וזה זמן חשיבה של השרת ולא רשת.</p>
+<p>המקרה האחרון שולח אותך אל <strong>תוך התהליך</strong>, עם השאלה "על מה הוא מחכה?". אלה הדרכים הרגילות לשאול, מקריאות מערכת ועד CPU:</p>
 <pre>strace -f -tt -T -p 4123 -e trace=network,read,write -o /tmp/st.txt   # each syscall with its duration
 strace -c -f -p 4123            # Ctrl-C after 10 s: a table of which syscalls ate the time
 lsof -p 4123 | wc -l            # file descriptor count: climbing forever = fd leak
 lsof -iTCP:8080 -sTCP:LISTEN    # who holds port 8080
 cat /proc/4123/status | grep -E 'Threads|VmRSS'
 perf top -p 4123                # live: which functions burn CPU (sampling, low overhead)</pre>
-<p>רגעי "אהה" טיפוסיים: <code>strace</code> מראה <code>connect()</code> ל-IP שלוקח 3.0 שניות (ניסיון חוזר של SYN: משהו זרק את ה-SYN הראשון); כל בקשה עושה <code>stat()</code> על 400 קבצים (cache של templates שמוגדר לא נכון); המתנת <code>futex</code> ששולטת ב-<code>strace -c</code> (תחרות על lock, עוברים ל-profiler).</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>strace</code> עובד עם ptrace ויכול להאט תהליך עמוס פי 10 ויותר, מספיק כדי להפעיל לו timeouts משלו. על שירות חם בפרודקשן עדיף <code>perf</code>, כלי eBPF (<code>bpftrace</code>, <code>opensnoop</code>, <code>tcpretrans</code>) או ה-profiler של השפה, ואם כבר strace, אז לשניות ספורות עם פילטרים של <code>-e</code>.</blockquote>`
+<p>איך נראות התשובות? ב-<code>strace</code> אפשר לראות <code>connect()</code> ל-IP אחד שלוקח 3.0 שניות, וזה ניסיון חוזר של SYN: משהו זרק את הראשון. אפשר לראות שכל בקשה עושה <code>stat()</code> על 400 קבצים, כי ה-cache של ה-templates מוגדר לא נכון. ואם המתנות <code>futex</code> שולטות ב-<code>strace -c</code>, ה-threads נלחמים על lock, וזה הזמן לעבור ל-profiler.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>strace</code> עובד עם ptrace ויכול להאט תהליך עמוס פי 10 ויותר, מספיק כדי להפעיל לו timeouts משלו. על שירות חם בפרודקשן עדיף <code>perf</code>, כלי eBPF (<code>bpftrace</code>, <code>opensnoop</code>, <code>tcpretrans</code>) או ה-profiler של השפה, ואם כבר strace, אז לשניות ספורות עם פילטרים של <code>-e</code>.</blockquote>
+<p>כל זה מניח שהכלים קיימים במקום שבו התהליך רץ. בקונטיינר מודרני הם בדרך כלל לא שם.</p>`
       }
     },
     {
       h: { en: "Kubernetes: kubectl debug, ephemeral containers and node shells", he: "Kubernetes: kubectl debug, ephemeral containers ו-shell על ה-node" },
       body: {
-        en: `<p>Modern images are distroless: no shell, no curl, no dig. Experts don't rebuild the image to debug; they <strong>attach a toolbox next to the process</strong>:</p>
+        en: `<p>Many modern images are distroless: no shell, no curl, no dig. That's good for security and annoying at 3 AM. Experts don't rebuild the image to debug. They <strong>attach a toolbox next to the process</strong>, with <code>kubectl debug</code>. It has three forms, for a running Pod, for a Pod that crashes too fast, and for the node itself:</p>
 <pre># Ephemeral container in the running Pod, sharing the app container's process namespace
 kubectl debug -it checkout-6c8f-x2 --image=nicolaka/netshoot --target=app -- bash
   # now: ps aux shows the app's processes; ss, dig, curl, tcpdump see the Pod's network
@@ -424,12 +454,15 @@ kubectl debug checkout-6c8f-x2 -it --copy-to=checkout-dbg --container=app -- sh
 # A shell on the node itself (host filesystem mounted at /host)
 kubectl debug node/ip-10-0-3-41.eu-west-1.compute.internal -it --image=busybox:1.36
   chroot /host            # now you're effectively on the node: journalctl -u kubelet, crictl ps</pre>
-<p>Ephemeral containers live as long as the Pod and can't be removed, so they're for debugging, not for adding sidecars. They also bypass nothing: if your PodSecurity level is <code>restricted</code>, a debug container asking for <code>NET_ADMIN</code> (for tcpdump) may be rejected; <code>kubectl debug</code> has <code>--profile=netadmin</code> / <code>sysadmin</code> for exactly that.</p>
-<p>From the node, <code>nsenter</code> enters only the Pod's network namespace while you keep the node's tools:</p>
+<p>The first form adds an <strong>ephemeral container</strong>, a temporary container inside a Pod that is already running. It shares the Pod's network, and because of <code>--target</code> it also sees the app's processes. From there you can use everything we've seen so far, and the answers will be the ones the app gets.</p>
+<p>Ephemeral containers live as long as the Pod and can't be removed, so use them for debugging and not for adding sidecars. They also don't bypass any policy. If your PodSecurity level is <code>restricted</code>, a debug container that asks for <code>NET_ADMIN</code> (for tcpdump) may be rejected. <code>kubectl debug</code> has <code>--profile=netadmin</code> and <code>sysadmin</code> for requesting exactly these permissions, where the policy allows them.</p>
+<p>If you're already on the node, there is another way. <code>nsenter</code> enters only the Pod's network namespace, while you keep the node's own tools:</p>
 <pre>PID=$(crictl inspect --output go-template --template '{{.info.pid}}' CONTAINER_ID)
 nsenter -t "$PID" -n tcpdump -i eth0 -nn port 5432</pre>
-<blockquote>💡 Real world: teams that pre-approve a debug image (netshoot or an internal one) and a <code>kubectl debug</code> RBAC role for on-call cut minutes from every incident. Doing it at 3 AM while the security team is asleep is the wrong time to discover the policy blocks it.</blockquote>`,
-        he: `<p>images מודרניים הם distroless: אין shell, אין curl, אין dig. מומחים לא בונים image מחדש כדי לדבג; הם <strong>מצמידים ארגז כלים ליד התהליך</strong>:</p>
+<p>Here <code>tcpdump</code> comes from the node, and it captures on the Pod's <code>eth0</code>. Nothing was added to the Pod.</p>
+<blockquote>💡 Real world: teams that pre-approve a debug image (netshoot or an internal one) and a <code>kubectl debug</code> RBAC role for on-call cut minutes from every incident. Doing it at 3 AM while the security team is asleep is the wrong time to discover the policy blocks it.</blockquote>
+<p>We can now look at any process anywhere. But with thousands of requests per second, which one should we look at?</p>`,
+        he: `<p>הרבה images מודרניים הם distroless: אין shell, אין curl, אין dig. זה טוב לאבטחה ומעצבן ב-3 בלילה. מומחים לא בונים image מחדש כדי לדבג. הם <strong>מצמידים ארגז כלים ליד התהליך</strong>, עם <code>kubectl debug</code>. יש לו שלוש צורות: ל-Pod שרץ, ל-Pod שקורס מהר מדי, ול-node עצמו:</p>
 <pre># Ephemeral container in the running Pod, sharing the app container's process namespace
 kubectl debug -it checkout-6c8f-x2 --image=nicolaka/netshoot --target=app -- bash
   # now: ps aux shows the app's processes; ss, dig, curl, tcpdump see the Pod's network
@@ -441,17 +474,20 @@ kubectl debug checkout-6c8f-x2 -it --copy-to=checkout-dbg --container=app -- sh
 # A shell on the node itself (host filesystem mounted at /host)
 kubectl debug node/ip-10-0-3-41.eu-west-1.compute.internal -it --image=busybox:1.36
   chroot /host            # now you're effectively on the node: journalctl -u kubelet, crictl ps</pre>
-<p>Ephemeral containers חיים כל עוד ה-Pod חי ואי אפשר להסיר אותם, אז הם לדיבאג, לא להוספת sidecars. הם גם לא עוקפים כלום: אם רמת ה-PodSecurity שלך היא <code>restricted</code>, קונטיינר דיבאג שמבקש <code>NET_ADMIN</code> (בשביל tcpdump) עלול להידחות; ל-<code>kubectl debug</code> יש <code>--profile=netadmin</code> ו-<code>sysadmin</code> בדיוק בשביל זה.</p>
-<p>מה-node עצמו, <code>nsenter</code> נכנס רק ל-network namespace של ה-Pod בזמן שאתה נשאר עם הכלים של ה-node:</p>
+<p>הצורה הראשונה מוסיפה <strong>ephemeral container</strong>, קונטיינר זמני בתוך Pod שכבר רץ. הוא חולק את הרשת של ה-Pod, ובזכות <code>--target</code> הוא רואה גם את התהליכים של האפליקציה. משם אפשר להשתמש בכל מה שראינו עד עכשיו, והתשובות יהיו אלה שהאפליקציה מקבלת.</p>
+<p>Ephemeral containers חיים כל עוד ה-Pod חי ואי אפשר להסיר אותם, אז השתמש בהם לדיבאג ולא להוספת sidecars. הם גם לא עוקפים שום policy. אם רמת ה-PodSecurity שלך היא <code>restricted</code>, קונטיינר דיבאג שמבקש <code>NET_ADMIN</code> (בשביל tcpdump) עלול להידחות. ל-<code>kubectl debug</code> יש <code>--profile=netadmin</code> וגם <code>sysadmin</code>, כדי לבקש בדיוק את ההרשאות האלה במקום שה-policy מתיר אותן.</p>
+<p>אם אתה כבר על ה-node, יש דרך נוספת. <code>nsenter</code> נכנס רק ל-network namespace של ה-Pod, ואתה נשאר עם הכלים של ה-node:</p>
 <pre>PID=$(crictl inspect --output go-template --template '{{.info.pid}}' CONTAINER_ID)
 nsenter -t "$PID" -n tcpdump -i eth0 -nn port 5432</pre>
-<blockquote>💡 מהשטח: צוותים שמאשרים מראש image לדיבאג (netshoot או פנימי) ותפקיד RBAC של <code>kubectl debug</code> ל-on-call חוסכים דקות בכל תקלה. ב-3 בלילה, כשצוות האבטחה ישן, זה הזמן הלא נכון לגלות שה-policy חוסם את זה.</blockquote>`
+<p>כאן <code>tcpdump</code> מגיע מה-node, והוא מקליט על ה-<code>eth0</code> של ה-Pod. שום דבר לא נוסף ל-Pod.</p>
+<blockquote>💡 מהשטח: צוותים שמאשרים מראש image לדיבאג (netshoot או פנימי) ותפקיד RBAC של <code>kubectl debug</code> ל-on-call חוסכים דקות בכל תקלה. ב-3 בלילה, כשצוות האבטחה ישן, זה הזמן הלא נכון לגלות שה-policy חוסם את זה.</blockquote>
+<p>עכשיו אפשר להסתכל על כל תהליך בכל מקום. אבל כשיש אלפי בקשות בשנייה, על איזו מהן כדאי להסתכל?</p>`
       }
     },
     {
       h: { en: "Logs as data, traces as a map", he: "לוגים כנתונים, traces כמפה" },
       body: {
-        en: `<p>Experts don't scroll logs; they <strong>query them</strong>. With structured JSON logs, <code>jq</code> turns <code>kubectl logs</code> into a tiny database:</p>
+        en: `<p>The logs know, if you ask them properly. Experts don't scroll logs; they <strong>query them</strong>. When the app writes structured JSON logs, <code>jq</code> turns <code>kubectl logs</code> into a tiny database. The three queries below filter, group and sort:</p>
 <pre># only 5xx, only the fields that matter
 kubectl logs deploy/checkout --since=15m | jq -c 'select(.status &gt;= 500) | {ts, route, status, dur_ms, trace_id}'
 
@@ -461,15 +497,17 @@ kubectl logs deploy/checkout --since=15m \\
 
 # slowest 5 requests with their trace ids
 kubectl logs deploy/checkout --since=15m | jq -s 'sort_by(-.dur_ms) | .[:5] | .[] | {route, dur_ms, trace_id}'</pre>
-<p>Note that <code>kubectl logs deploy/X</code> reads <em>one</em> Pod; for all of them use a label selector (<code>-l app=checkout --prefix</code>) or, better, your log backend.</p>
-<p><strong>Traces answer "where in the chain?"</strong> Take the <code>trace_id</code> of a slow request and open it: the waterfall shows checkout 2.3 s, of which payments 2.2 s, of which one SQL span 2.1 s. That's three layers of bisection in one click. Good habits that make this possible:</p>
+<p>In less than a minute you know which route fails most, and you hold the ids of the five slowest requests. One trap: <code>kubectl logs deploy/X</code> reads <em>one</em> Pod. For all of them use a label selector (<code>-l app=checkout --prefix</code>) or, better, your log backend.</p>
+<p>Now take one of those ids. A <strong>trace</strong> answers "where in the chain?": open the <code>trace_id</code> of a slow request, and the waterfall shows checkout with 2.3 s, of which payments took 2.2 s, of which one SQL span took 2.1 s. That's three layers of bisection in one click.</p>
+<p>It works only if the system was prepared for it. Three habits make it possible:</p>
 <ul>
-<li>Every log line carries <code>trace_id</code>; every error response returns it in a header so support can paste it to you.</li>
-<li>Latency histograms with <strong>exemplars</strong>: click the p99 spike on the graph and land on an actual slow trace.</li>
-<li>Sample all errors and slow requests (tail sampling), not just a random 1%.</li>
+<li>Every log line carries a <code>trace_id</code>, and every error response returns it in a header, so support can paste it to you.</li>
+<li>Latency histograms have <strong>exemplars</strong>: you click the p99 spike on the graph and land on an actual slow trace.</li>
+<li>You keep all the errors and slow requests (tail sampling), not just a random 1%.</li>
 </ul>
-<blockquote>💡 Real world: the fastest path in most incidents is metrics (is something wrong, since when, where?) then traces (which hop?) then logs (what exactly did that hop say?). Starting from logs is reading a book from a random page.</blockquote>`,
-        he: `<p>מומחים לא גוללים לוגים; הם <strong>מתשאלים אותם</strong>. עם לוגים מובנים ב-JSON, <code>jq</code> הופך את <code>kubectl logs</code> למסד נתונים קטן:</p>
+<blockquote>💡 Real world: the fastest path in most incidents is metrics (is something wrong, since when, where?) then traces (which hop?) then logs (what exactly did that hop say?). Starting from logs is reading a book from a random page.</blockquote>
+<p>Back to "the API sometimes times out". You can now split it: which requests (logs), at which hop (traces), is it the connection or the server (<code>curl -w</code>), and what is that process waiting on (<code>ss</code>, <code>strace</code>, <code>perf</code>). The 2 GB capture can probably be deleted. If you haven't read it yet, <a href="#/lesson/mind-debugging-method">the debugging method</a> explains in which order to ask, and <a href="#/lesson/linux-perf-tracing">perf and tracing on Linux</a> goes deeper into the process.</p>`,
+        he: `<p>הלוגים יודעים, אם שואלים אותם נכון. מומחים לא גוללים לוגים; הם <strong>מתשאלים אותם</strong>. כשהאפליקציה כותבת לוגים מובנים ב-JSON, הכלי <code>jq</code> הופך את <code>kubectl logs</code> למסד נתונים קטן. שלוש השאילתות הבאות מסננות, מקבצות וממיינות:</p>
 <pre># only 5xx, only the fields that matter
 kubectl logs deploy/checkout --since=15m | jq -c 'select(.status &gt;= 500) | {ts, route, status, dur_ms, trace_id}'
 
@@ -479,14 +517,16 @@ kubectl logs deploy/checkout --since=15m \\
 
 # slowest 5 requests with their trace ids
 kubectl logs deploy/checkout --since=15m | jq -s 'sort_by(-.dur_ms) | .[:5] | .[] | {route, dur_ms, trace_id}'</pre>
-<p>שים לב ש-<code>kubectl logs deploy/X</code> קורא מ-Pod <em>אחד</em>; בשביל כולם משתמשים ב-label selector (<code>-l app=checkout --prefix</code>) או, עדיף, במערכת הלוגים שלך.</p>
-<p><strong>Traces עונים על "איפה בשרשרת?"</strong> לוקחים את ה-<code>trace_id</code> של בקשה איטית ופותחים: ה-waterfall מראה checkout עם 2.3 s, מתוכם payments עם 2.2 s, מתוכם span של SQL אחד עם 2.1 s. שלוש שכבות של חיפוש בינארי בקליק אחד. הרגלים שמאפשרים את זה:</p>
+<p>בפחות מדקה אתה יודע איזה route נכשל הכי הרבה, ומחזיק את המזהים של חמש הבקשות האיטיות ביותר. מלכודת אחת: <code>kubectl logs deploy/X</code> קורא מ-Pod <em>אחד</em>. בשביל כולם משתמשים ב-label selector (<code>-l app=checkout --prefix</code>) או, עדיף, במערכת הלוגים שלך.</p>
+<p>עכשיו קח אחד מהמזהים האלה. <strong>Trace</strong> עונה על השאלה "איפה בשרשרת?": פותחים את ה-<code>trace_id</code> של בקשה איטית, וה-waterfall מראה checkout עם 2.3 s, מתוכם payments עם 2.2 s, מתוכם span אחד של SQL עם 2.1 s. שלוש שכבות של חיפוש בינארי בקליק אחד.</p>
+<p>זה עובד רק אם המערכת הוכנה לזה. שלושה הרגלים מאפשרים את זה:</p>
 <ul>
-<li>כל שורת לוג נושאת <code>trace_id</code>; כל תגובת שגיאה מחזירה אותו ב-header כדי שהתמיכה תוכל להדביק לך אותו.</li>
-<li>היסטוגרמות של latency עם <strong>exemplars</strong>: לוחצים על ה-spike של ה-p99 בגרף ונוחתים על trace איטי אמיתי.</li>
-<li>דוגמים את כל השגיאות והבקשות האיטיות (tail sampling), לא רק 1% אקראי.</li>
+<li>כל שורת לוג נושאת <code>trace_id</code>, וכל תגובת שגיאה מחזירה אותו ב-header, כדי שהתמיכה תוכל להדביק לך אותו.</li>
+<li>להיסטוגרמות של latency יש <strong>exemplars</strong>: לוחצים על ה-spike של ה-p99 בגרף ונוחתים על trace איטי אמיתי.</li>
+<li>שומרים את כל השגיאות והבקשות האיטיות (tail sampling), לא רק 1% אקראי.</li>
 </ul>
-<blockquote>💡 מהשטח: המסלול הכי מהיר ברוב התקלות הוא מטריקות (יש בעיה? ממתי? איפה?), אחר כך traces (איזה hop?), ורק אז לוגים (מה בדיוק ה-hop הזה אמר?). להתחיל מהלוגים זה כמו לקרוא ספר מעמוד אקראי.</blockquote>`
+<blockquote>💡 מהשטח: המסלול הכי מהיר ברוב התקלות הוא מטריקות (יש בעיה? ממתי? איפה?), אחר כך traces (איזה hop?), ורק אז לוגים (מה בדיוק ה-hop הזה אמר?). להתחיל מהלוגים זה כמו לקרוא ספר מעמוד אקראי.</blockquote>
+<p>נחזור ל"ה-API לפעמים נופל ב-timeout". עכשיו אפשר לפרק את זה: אילו בקשות (לוגים), באיזה hop (traces), האם זה החיבור או השרת (<code>curl -w</code>), ועל מה התהליך ההוא מחכה (<code>ss</code>, <code>strace</code> או <code>perf</code>). את ההקלטה של 2 GB כנראה אפשר למחוק. אם עוד לא קראת, השיעור על <a href="#/lesson/mind-debugging-method">שיטת הדיבאג</a> מסביר באיזה סדר לשאול, והשיעור על <a href="#/lesson/linux-perf-tracing">perf ו-tracing ב-Linux</a> נכנס עמוק יותר לתוך התהליך.</p>`
       }
     }
   ],
@@ -559,6 +599,12 @@ INFRA.lessons.push({
     en: "Measure from the user inward (golden signals at the edge, RED per service, USE per resource), page only on SLO burn rate with real math behind the thresholds, build dashboards that answer 'is it us, where, since when' top-down, keep label cardinality bounded, and delete every page that didn't need a human.",
     he: "מודדים מהמשתמש פנימה (golden signals בכניסה, RED לכל שירות, USE לכל משאב), מעירים רק על burn rate של SLO עם מתמטיקה אמיתית מאחורי הספים, בונים דשבורדים שעונים מלמעלה למטה על 'זה אצלנו? איפה? ממתי?', שומרים על cardinality של labels בשליטה, ומוחקים כל page שלא היה צריך בשבילו בן אדם."
   },
+  intro: {
+    en: `<p>On Monday the on-call engineer hands over the pager with a sigh: 25 pages last week, and nobody can remember one that mattered. On Tuesday customers write that checkout has been failing for an hour. The dashboards have 60 panels, CPU is fine, and no alert fired.</p>
+<p>A team can have both problems at once, too many alerts and not enough. Adding another tool won't fix either of them. In this lesson we'll build monitoring for one checkout service from scratch: what to measure first, what deserves to wake somebody, how to calculate the threshold, how to arrange the dashboard, and how to keep it all from growing wild. At the end you'll have a starter set of alerts that you can copy.</p>`,
+    he: `<p>ביום שני איש ה-on-call מעביר את ה-pager באנחה: 25 pages בשבוע שעבר, ואף אחד לא זוכר אחד מהם שהיה חשוב. ביום שלישי לקוחות כותבים שה-checkout נכשל כבר שעה. בדשבורדים יש 60 פאנלים, ה-CPU תקין, ושום alert לא קפץ.</p>
+<p>לצוות יכולות להיות שתי הבעיות ביחד, יותר מדי alerts ופחות מדי. עוד כלי לא יפתור אף אחת מהן. בשיעור הזה נבנה מאפס monitoring לשירות checkout אחד: מה למדוד קודם, על מה מגיע להעיר מישהו, איך מחשבים את הסף, איך מסדרים את הדשבורד, ואיך שומרים שכל זה לא יצא משליטה. בסוף יהיה לך סט alerts התחלתי שאפשר להעתיק.</p>`
+  },
   analogy: {
     en: "A hospital ward. The heart monitor beeps for the nurse only when the patient is actually in danger (symptom: heart rate, oxygen), not every time a lab value drifts a little (cause), which goes to the doctor's morning review instead. The chart at the foot of the bed reads top-down: how is the patient, which organ, what changed since yesterday. And nobody attaches 4,000 sensors to one patient: more wires don't make a better diagnosis, they make a nurse who ignores the beeping.",
     he: "מחלקה בבית חולים. המוניטור מצפצף לאחות רק כשהמטופל באמת בסכנה (סימפטום: דופק, חמצן), לא בכל פעם שערך מעבדה זז קצת (סיבה), שהולך לסקירת הבוקר של הרופא. הדף בקצה המיטה נקרא מלמעלה למטה: איך המטופל, איזה איבר, מה השתנה מאתמול. ואף אחד לא מחבר 4,000 חיישנים למטופל אחד: יותר חוטים לא נותנים אבחנה טובה יותר, הם נותנים אחות שמתעלמת מהצפצופים."
@@ -567,32 +613,35 @@ INFRA.lessons.push({
     {
       h: { en: "What to measure first, in order", he: "מה למדוד קודם, ובאיזה סדר" },
       body: {
-        en: `<p>New service, zero monitoring, one afternoon. Experts don't install every exporter; they measure <strong>from the user inward</strong>, because only the outer layer tells you whether anyone is hurting:</p>
+        en: `<p>You have a new service, zero monitoring and one afternoon. Experts don't start by installing every exporter. They measure <strong>from the user inward</strong>, because only the outer layer tells you whether anyone is hurting. The order is important, so stop wherever the afternoon ends:</p>
 <ol>
-<li><strong>The edge (golden signals per user journey).</strong> At the load balancer or ingress: request rate, error rate (5xx and, for APIs, the 4xx that mean you broke clients), latency as p50/p95/p99 from a histogram, and saturation. If you only get one thing done today, it's this, because it's what users feel.</li>
-<li><strong>Each service (RED).</strong> Rate, Errors, Duration per route, with the <em>route template</em> (<code>/orders/{id}</code>) as a label, never the raw path.</li>
-<li><strong>Each resource (USE).</strong> Utilization, Saturation, Errors for CPU (and throttling), memory (working set vs limit), disk (space and time-to-full), connection pools, thread pools, queues.</li>
-<li><strong>Leading indicators of saturation.</strong> These warn before users feel it: pool <em>waiting</em> count, queue depth and consumer lag, disk hours-until-full, cert days-until-expiry, quota headroom.</li>
-<li><strong>Dependencies.</strong> Every outbound call gets the same RED: latency and errors per downstream, so "is it us or them?" is one glance.</li>
+<li><strong>The edge (golden signals per user journey).</strong> At the load balancer or ingress, measure the request rate, the error rate (5xx and, for APIs, the 4xx that mean you broke clients), latency as p50/p95/p99 from a histogram, and saturation. If you only get one thing done today, make it this, because it's what users feel.</li>
+<li><strong>Each service (RED).</strong> Rate, Errors and Duration per route. Use the <em>route template</em> (<code>/orders/{id}</code>) as a label, never the raw path; we'll see why at the end.</li>
+<li><strong>Each resource (USE).</strong> Utilization, Saturation and Errors for CPU (with throttling), memory (working set vs limit), disk (space and time-to-full), connection pools, thread pools and queues.</li>
+<li><strong>Leading indicators of saturation.</strong> These warn you before users feel it: how many requests are <em>waiting</em> for the pool, queue depth and consumer lag, hours until the disk is full, days until the cert expires, and quota headroom.</li>
+<li><strong>Dependencies.</strong> Every outbound call gets the same RED. With latency and errors per downstream, "is it us or them?" takes one glance.</li>
 </ol>
-<p>Then <strong>define the SLO</strong> on step 1: for example, "99.9% of <code>POST /checkout</code> requests succeed within 500 ms over 30 days". Everything that pages will be derived from it.</p>
-<blockquote>💡 Real world: averages hide outages. A service with 98% of requests at 50 ms and 2% at 10 s has an average of 249 ms, which looks fine. The p99 is 10 s. Always use histograms and percentiles for latency, and measure them where the user is (edge), not only inside the app.</blockquote>`,
-        he: `<p>שירות חדש, אפס monitoring, אחר צהריים אחד. מומחים לא מתקינים כל exporter שקיים; הם מודדים <strong>מהמשתמש פנימה</strong>, כי רק השכבה החיצונית אומרת לך אם למישהו כואב:</p>
+<p>Now go back to step 1 and turn it into a promise, the <strong>SLO</strong>. For example: "99.9% of <code>POST /checkout</code> requests succeed within 500 ms over 30 days". Everything that pages will be derived from this sentence.</p>
+<blockquote>💡 Real world: averages hide outages. A service with 98% of requests at 50 ms and 2% at 10 s has an average of 249 ms, which looks fine. The p99 is 10 s. Always use histograms and percentiles for latency, and measure them where the user is (edge), not only inside the app.</blockquote>
+<p>We have plenty of numbers now. Which of them is allowed to wake a person?</p>`,
+        he: `<p>יש לך שירות חדש, אפס monitoring ואחר צהריים אחד. מומחים לא מתחילים בהתקנה של כל exporter שקיים. הם מודדים <strong>מהמשתמש פנימה</strong>, כי רק השכבה החיצונית אומרת אם למישהו כואב. הסדר חשוב, אז עצור איפה שאחר הצהריים נגמר:</p>
 <ol>
-<li><strong>הכניסה (golden signals לכל מסע משתמש).</strong> ב-load balancer או ב-ingress: קצב בקשות, שיעור שגיאות (5xx, וב-APIs גם ה-4xx שאומרים ששברת לקוחות), latency כ-p50, p95 ו-p99 מתוך היסטוגרמה, ו-saturation. אם תספיק רק דבר אחד היום, זה הדבר, כי זה מה שהמשתמשים מרגישים.</li>
-<li><strong>כל שירות (RED).</strong> Rate, Errors, Duration לכל route, עם ה-<em>template</em> של ה-route (<code>/orders/{id}</code>) כ-label, אף פעם לא ה-path הגולמי.</li>
-<li><strong>כל משאב (USE).</strong> Utilization, Saturation, Errors ל-CPU (כולל throttling), זיכרון (working set מול limit), דיסק (מקום וזמן עד שמתמלא), connection pools, thread pools, תורים.</li>
-<li><strong>אינדיקטורים מקדימים של saturation.</strong> הם מזהירים לפני שהמשתמשים מרגישים: כמה <em>ממתינים</em> ב-pool, עומק תור ו-consumer lag, שעות עד שהדיסק מתמלא, ימים עד שתעודה פגה, מרווח ב-quota.</li>
-<li><strong>תלויות.</strong> כל קריאה החוצה מקבלת את אותו RED: latency ושגיאות לכל downstream, כך שהשאלה "זה אנחנו או הם?" נענית במבט אחד.</li>
+<li><strong>הכניסה (golden signals לכל מסע משתמש).</strong> ב-load balancer או ב-ingress מודדים את קצב הבקשות, את שיעור השגיאות (5xx, וב-APIs גם ה-4xx שאומרים ששברת לקוחות), את ה-latency כ-p50, p95 ו-p99 מתוך היסטוגרמה, ואת ה-saturation. אם תספיק היום רק דבר אחד, שיהיה זה, כי זה מה שהמשתמשים מרגישים.</li>
+<li><strong>כל שירות (RED).</strong> Rate, Errors ו-Duration לכל route. השתמש ב-<em>template</em> של ה-route (<code>/orders/{id}</code>) כ-label, ואף פעם לא ב-path הגולמי; בסוף נראה למה.</li>
+<li><strong>כל משאב (USE).</strong> Utilization, Saturation ו-Errors ל-CPU (כולל throttling), לזיכרון (working set מול limit), לדיסק (מקום וזמן עד שמתמלא), ל-connection pools, ל-thread pools ולתורים.</li>
+<li><strong>אינדיקטורים מקדימים של saturation.</strong> הם מזהירים לפני שהמשתמשים מרגישים: כמה בקשות <em>ממתינות</em> ל-pool, עומק התור וה-consumer lag, כמה שעות נשארו עד שהדיסק מתמלא, כמה ימים עד שהתעודה פגה, וכמה מרווח נשאר ב-quota.</li>
+<li><strong>תלויות.</strong> כל קריאה החוצה מקבלת את אותו RED. כשיש latency ושגיאות לכל downstream, השאלה "זה אנחנו או הם?" נענית במבט אחד.</li>
 </ol>
-<p>ואז <strong>מגדירים SLO</strong> על שלב 1: למשל, "99.9% מבקשות <code>POST /checkout</code> מצליחות תוך 500 ms לאורך 30 יום". כל מה שמעיר אנשים ייגזר ממנו.</p>
-<blockquote>💡 מהשטח: ממוצעים מסתירים השבתות. שירות שבו 98% מהבקשות לוקחות 50 ms ו-2% לוקחות 10 שניות מקבל ממוצע של 249 ms, שנראה מצוין. ה-p99 הוא 10 שניות. ל-latency תמיד משתמשים בהיסטוגרמות ובאחוזונים, ומודדים איפה שהמשתמש נמצא (בכניסה), לא רק בתוך האפליקציה.</blockquote>`
+<p>עכשיו חוזרים לשלב 1 והופכים אותו להבטחה, ה-<strong>SLO</strong>. למשל: "99.9% מבקשות <code>POST /checkout</code> מצליחות תוך 500 ms לאורך 30 יום". כל מה שמעיר אנשים ייגזר מהמשפט הזה.</p>
+<blockquote>💡 מהשטח: ממוצעים מסתירים השבתות. שירות שבו 98% מהבקשות לוקחות 50 ms ו-2% לוקחות 10 שניות מקבל ממוצע של 249 ms, שנראה מצוין. ה-p99 הוא 10 שניות. ל-latency תמיד משתמשים בהיסטוגרמות ובאחוזונים, ומודדים איפה שהמשתמש נמצא (בכניסה), לא רק בתוך האפליקציה.</blockquote>
+<p>יש לנו עכשיו הרבה מספרים. למי מהם מותר להעיר בן אדם?</p>`
       }
     },
     {
       h: { en: "Page on symptoms (SLOs), not on causes", he: "מעירים על סימפטומים (SLO), לא על סיבות" },
       body: {
-        en: `<p>A <strong>symptom</strong> is something users feel: errors, slowness, missing data. A <strong>cause</strong> is something that <em>might</em> lead there: CPU at 90%, one Pod restarted, replication lag at 4 s. The expert rule: <strong>page on symptoms, look at causes on dashboards, ticket the slow-burning causes.</strong></p>
+        en: `<p>To answer that, split them into two kinds. A <strong>symptom</strong> is something users feel: errors, slowness, missing data. A <strong>cause</strong> is something that <em>might</em> lead there: CPU at 90%, one Pod restarted, replication lag at 4 s. The expert rule is to <strong>page on symptoms, look at causes on dashboards, and open tickets for the causes that burn slowly.</strong></p>
+<p>Here is the rule applied to six real alerts. Cover the right column and decide for yourself first:</p>
 <table>
 <tr><th>Alert</th><th>Kind</th><th>Right destination</th></tr>
 <tr><td>Checkout SLO burning 14x for the last hour</td><td>Symptom</td><td>Page now</td></tr>
@@ -602,10 +651,13 @@ INFRA.lessons.push({
 <tr><td>TLS cert expires in 14 days</td><td>Slow cause</td><td>Ticket to the owning team</td></tr>
 <tr><td>Kafka consumer lag growing for 30 min</td><td>Leading symptom</td><td>Page if the lag maps to a user promise (e.g. "orders visible within 5 min")</td></tr>
 </table>
-<p>Why not page on causes? Because there are hundreds of them, most fire without user impact, and you'll still miss the cause you didn't think of. A symptom alert catches <em>every</em> cause, including the novel one, with one rule.</p>
-<p><strong>"Every page must be actionable"</strong> is the test. Before adding a paging alert, write the first line of its runbook: "When this fires, I will...". If the honest answer is "look at it and wait", "nothing, it recovers", or "forward to another team", it's not a page. It's a ticket, a dashboard panel, or someone else's alert.</p>
-<blockquote>⚠️ Production tip: keep a few cause alerts as tickets, not pages, for things that only get worse with time (disk growth, cert expiry, quota creep, backups that haven't succeeded in 26 hours). Those are the "slow fires" that symptom alerts discover too late.</blockquote>`,
-        he: `<p><strong>סימפטום</strong> הוא משהו שהמשתמשים מרגישים: שגיאות, איטיות, נתונים חסרים. <strong>סיבה</strong> היא משהו ש<em>אולי</em> יוביל לשם: CPU ב-90%, Pod אחד שעשה restart, replication lag של 4 שניות. הכלל של המומחים: <strong>מעירים על סימפטומים, מסתכלים על סיבות בדשבורדים, ופותחים טיקטים על סיבות שבוערות לאט.</strong></p>
+<p>The disk row is the interesting one. It's a cause, but it will certainly become a symptom in a few hours, and nobody but a human can stop it. So the test is not the word "cause" itself, but whether users are hurt, or are about to be.</p>
+<p>Why not page on all the causes, to be safe? Because there are hundreds of them, most fire without any user impact, and you'll still miss the one you didn't think of. That's how our team got 25 pages in one week and none on Tuesday. A symptom alert catches <em>every</em> cause, including the new one, with one rule.</p>
+<p>Before you add a paging alert, give it one more test: <strong>every page must be actionable</strong>. Write the first line of its runbook, "when this fires, I will...". If the honest answer is "look at it and wait", "nothing, it recovers" or "forward it to another team", it's not a page. It's a ticket, a dashboard panel, or someone else's alert.</p>
+<blockquote>⚠️ Production tip: keep a few cause alerts as tickets, not pages, for things that only get worse with time (disk growth, cert expiry, quota creep, backups that haven't succeeded in 26 hours). Those are the "slow fires" that symptom alerts discover too late.</blockquote>
+<p>So the main page will be "the checkout SLO is in danger". But one failed request isn't danger. How many are?</p>`,
+        he: `<p>כדי לענות, מחלקים אותם לשני סוגים. <strong>סימפטום</strong> הוא משהו שהמשתמשים מרגישים: שגיאות, איטיות, נתונים חסרים. <strong>סיבה</strong> היא משהו ש<em>אולי</em> יוביל לשם: CPU ב-90%, Pod אחד שעשה restart, replication lag של 4 שניות. הכלל של המומחים: <strong>מעירים על סימפטומים, מסתכלים על סיבות בדשבורדים, ופותחים טיקטים על סיבות שבוערות לאט.</strong></p>
+<p>הנה הכלל על שישה alerts אמיתיים. כסה את העמודה של היעד והחלט קודם בעצמך:</p>
 <table>
 <tr><th>Alert</th><th>סוג</th><th>היעד הנכון</th></tr>
 <tr><td>ה-SLO של checkout נשרף פי 14 בשעה האחרונה</td><td>סימפטום</td><td>page עכשיו</td></tr>
@@ -615,24 +667,27 @@ INFRA.lessons.push({
 <tr><td>תעודת TLS פגה בעוד 14 יום</td><td>סיבה איטית</td><td>טיקט לצוות הבעלים</td></tr>
 <tr><td>ה-consumer lag ב-Kafka עולה כבר 30 דקות</td><td>סימפטום מקדים</td><td>page אם ה-lag ממופה להבטחה למשתמש (למשל "הזמנות מופיעות תוך 5 דקות")</td></tr>
 </table>
-<p>למה לא להעיר על סיבות? כי יש מאות כאלה, רובן קופצות בלי השפעה על משתמשים, ועדיין תפספס את הסיבה שלא חשבת עליה. alert על סימפטום תופס <em>כל</em> סיבה, כולל החדשה, עם חוק אחד.</p>
-<p><strong>"כל page חייב להיות actionable"</strong> זה המבחן. לפני שמוסיפים alert שמעיר, כותבים את השורה הראשונה של ה-runbook שלו: "כשזה קופץ, אני...". אם התשובה הכנה היא "מסתכל ומחכה", "כלום, זה מתאושש לבד" או "מעביר לצוות אחר", זה לא page. זה טיקט, פאנל בדשבורד, או alert של מישהו אחר.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תשאיר כמה alerts על סיבות כטיקטים, לא כ-pages, לדברים שרק מחמירים עם הזמן (גדילת דיסק, תעודות שפגות, quota שמתקרבת לגבול, גיבויים שלא הצליחו 26 שעות). אלה ה"שריפות האיטיות" שה-alerts על סימפטומים מגלים מאוחר מדי.</blockquote>`
+<p>השורה של הדיסק היא המעניינת. זו סיבה, אבל היא בוודאות תהפוך לסימפטום תוך כמה שעות, ורק בן אדם יכול לעצור את זה. כלומר המבחן הוא לא המילה "סיבה" עצמה, אלא אם למשתמשים כואב, או עומד לכאוב.</p>
+<p>למה לא להעיר על כל הסיבות, ליתר ביטחון? כי יש מאות כאלה, רובן קופצות בלי שום השפעה על משתמשים, ועדיין תפספס את זו שלא חשבת עליה. ככה הצוות שלנו קיבל 25 pages בשבוע אחד, ואפס ביום שלישי. alert על סימפטום תופס <em>כל</em> סיבה, כולל החדשה, עם חוק אחד.</p>
+<p>לפני שמוסיפים alert שמעיר, מעבירים אותו מבחן נוסף: <strong>כל page חייב להיות actionable</strong>. כותבים את השורה הראשונה של ה-runbook שלו, "כשזה קופץ, אני...". אם התשובה הכנה היא "מסתכל ומחכה", "כלום, זה מתאושש לבד" או "מעביר לצוות אחר", זה לא page. זה טיקט, פאנל בדשבורד, או alert של מישהו אחר.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תשאיר כמה alerts על סיבות כטיקטים, לא כ-pages, לדברים שרק מחמירים עם הזמן (גדילת דיסק, תעודות שפגות, quota שמתקרבת לגבול, גיבויים שלא הצליחו 26 שעות). אלה ה"שריפות האיטיות" שה-alerts על סימפטומים מגלים מאוחר מדי.</blockquote>
+<p>אז ה-page המרכזי יהיה "ה-SLO של checkout בסכנה". אבל בקשה אחת שנכשלה היא עוד לא סכנה. כמה כן?</p>`
       }
     },
     {
       h: { en: "Burn-rate math with real numbers", he: "המתמטיקה של burn rate עם מספרים אמיתיים" },
       body: {
-        en: `<p>SLO: 99.9% success over 30 days. The <strong>error budget</strong> is 0.1% of requests, which in time terms is 30 × 24 × 60 × 0.001 = <strong>43.2 minutes</strong> of full outage per month.</p>
-<p><strong>Burn rate</strong> = how fast you spend the budget compared to "exactly on budget". Burn rate 1 means a 0.1% error rate, and the budget lasts exactly 30 days. Burn rate 10 means a 1% error rate, and the budget is gone in 3 days.</p>
-<p>The question an alert answers is: <em>how much of the monthly budget did we burn in this window?</em> Budget fraction burned = burn rate × window ÷ 30 days. The standard thresholds from Google's SRE workbook:</p>
+        en: `<p>The SLO itself gives the answer. If we promise 99.9% success over 30 days, then 0.1% of the requests are allowed to fail. This is the <strong>error budget</strong>. In time it's 30 × 24 × 60 × 0.001 = <strong>43.2 minutes</strong> of full outage per month.</p>
+<p><strong>Burn rate</strong> says how fast you spend that budget, compared to spending it exactly on schedule. At burn rate 1 the error rate is 0.1%, and the budget lasts exactly 30 days. At burn rate 10 the error rate is 1%, and the budget is gone in 3 days.</p>
+<p>Now an alert can ask a meaningful question: <em>how much of the monthly budget did we burn in this window?</em> The formula is burn rate × window ÷ 30 days. These are the standard thresholds from Google's SRE workbook. Look at the last column, because the other numbers were chosen to produce it:</p>
 <table>
 <tr><th>Severity</th><th>Long window</th><th>Burn rate</th><th>Error rate (99.9% SLO)</th><th>Budget burned</th></tr>
 <tr><td>Page</td><td>1 h (short: 5 min)</td><td>14.4</td><td>1.44%</td><td>14.4 × 1 h ÷ 720 h = 2%</td></tr>
 <tr><td>Page</td><td>6 h (short: 30 min)</td><td>6</td><td>0.6%</td><td>6 × 6 ÷ 720 = 5%</td></tr>
 <tr><td>Ticket</td><td>3 days (short: 6 h)</td><td>1</td><td>0.1%</td><td>1 × 72 ÷ 720 = 10%</td></tr>
 </table>
-<p>The <strong>short window</strong> is the trick that makes it work: the alert fires only if <em>both</em> the 1 h and the 5 min error rates are above 1.44%. The long window proves it's significant; the short one proves it's still happening, so the alert resets within minutes of the fix instead of an hour.</p>
+<p>In words: wake somebody if 2% of the month went away in one hour, or 5% in six hours, and open a ticket if 10% went away in three days.</p>
+<p>What are the short windows in brackets for? The alert fires only if <em>both</em> the 1 h and the 5 min error rates are above 1.44%. The long window proves that the problem is significant, and the short one proves that it's still happening. Without it, the alert would keep firing for up to an hour after the fix. Here is the first row as a Prometheus rule, with the two conditions joined by <code>and</code>:</p>
 <pre>groups:
 - name: checkout-slo
   rules:
@@ -651,17 +706,20 @@ INFRA.lessons.push({
     annotations:
       summary: "Checkout is burning 2% of its monthly error budget per hour"
       runbook_url: "https://runbooks.internal/checkout/slo-burn"</pre>
-<blockquote>💡 Real world: at low traffic, burn-rate alerts get noisy (3 errors out of 100 requests at 3 AM is "3%"). Add a minimum request rate to the expression, or use a longer window for low-traffic services, rather than loosening the SLO.</blockquote>`,
-        he: `<p>SLO: הצלחה של 99.9% לאורך 30 יום. ה-<strong>error budget</strong> הוא 0.1% מהבקשות, ובזמן זה 30 × 24 × 60 × 0.001 = <strong>43.2 דקות</strong> של השבתה מלאה בחודש.</p>
-<p><strong>Burn rate</strong> הוא כמה מהר מוציאים את התקציב ביחס ל"בדיוק לפי התקציב". burn rate של 1 זה שיעור שגיאות של 0.1%, והתקציב מחזיק בדיוק 30 יום. burn rate של 10 זה שיעור שגיאות של 1%, והתקציב נגמר תוך 3 ימים.</p>
-<p>השאלה ש-alert עונה עליה היא: <em>כמה מהתקציב החודשי שרפנו בחלון הזה?</em> החלק מהתקציב שנשרף = burn rate × החלון ÷ 30 יום. הספים הסטנדרטיים מה-SRE workbook של Google:</p>
+<p>The two halves are the same expression with a different window, and <code>14.4 * 0.001</code> is the burn rate times the allowed error rate. The annotations matter as much as the math: the person who wakes up gets a sentence they can understand, and a link to what to do.</p>
+<blockquote>💡 Real world: at low traffic, burn-rate alerts get noisy (3 errors out of 100 requests at 3 AM is "3%"). Add a minimum request rate to the expression, or use a longer window for low-traffic services, rather than loosening the SLO.</blockquote>
+<p>The pager rang, and it was right to ring. Now the engineer opens a dashboard. What should be on it?</p>`,
+        he: `<p>ה-SLO עצמו נותן את התשובה. אם אנחנו מבטיחים 99.9% הצלחה לאורך 30 יום, אז ל-0.1% מהבקשות מותר להיכשל. זה ה-<strong>error budget</strong>. בזמן זה 30 × 24 × 60 × 0.001 = <strong>43.2 דקות</strong> של השבתה מלאה בחודש.</p>
+<p><strong>Burn rate</strong> אומר כמה מהר מוציאים את התקציב, ביחס לקצב שמסיים אותו בדיוק בזמן. ב-burn rate של 1 שיעור השגיאות הוא 0.1%, והתקציב מחזיק בדיוק 30 יום. ב-burn rate של 10 שיעור השגיאות הוא 1%, והתקציב נגמר תוך 3 ימים.</p>
+<p>עכשיו alert יכול לשאול שאלה עם משמעות: <em>כמה מהתקציב החודשי שרפנו בחלון הזה?</em> הנוסחה היא burn rate × החלון ÷ 30 יום. אלה הספים הסטנדרטיים מה-SRE workbook של Google. הסתכל על העמודה של התקציב שנשרף, כי שאר המספרים נבחרו כדי להגיע אליה:</p>
 <table>
 <tr><th>חומרה</th><th>חלון ארוך</th><th>Burn rate</th><th>שיעור שגיאות (SLO של 99.9%)</th><th>תקציב שנשרף</th></tr>
 <tr><td>page</td><td>שעה (קצר: 5 דקות)</td><td>14.4</td><td>1.44%</td><td>14.4 × 1 ÷ 720 = 2%</td></tr>
 <tr><td>page</td><td>6 שעות (קצר: 30 דקות)</td><td>6</td><td>0.6%</td><td>6 × 6 ÷ 720 = 5%</td></tr>
 <tr><td>טיקט</td><td>3 ימים (קצר: 6 שעות)</td><td>1</td><td>0.1%</td><td>1 × 72 ÷ 720 = 10%</td></tr>
 </table>
-<p>ה-<strong>חלון הקצר</strong> הוא הטריק שגורם לזה לעבוד: ה-alert קופץ רק אם <em>גם</em> שיעור השגיאות של השעה <em>וגם</em> של 5 הדקות מעל 1.44%. החלון הארוך מוכיח שזה משמעותי; הקצר מוכיח שזה עדיין קורה, כך שה-alert נסגר תוך דקות מהתיקון ולא אחרי שעה.</p>
+<p>במילים: מעירים מישהו אם 2% מהחודש נעלמו בשעה אחת, או 5% בשש שעות, ופותחים טיקט אם 10% נעלמו בשלושה ימים.</p>
+<p>ובשביל מה החלונות הקצרים שבסוגריים? ה-alert קופץ רק אם <em>גם</em> שיעור השגיאות של השעה <em>וגם</em> של 5 הדקות מעל 1.44%. החלון הארוך מוכיח שהבעיה משמעותית, והקצר מוכיח שהיא עדיין קורית. בלעדיו ה-alert היה ממשיך לקפוץ עד שעה אחרי התיקון. הנה השורה הראשונה כחוק של Prometheus, עם שני התנאים מחוברים ב-<code>and</code>:</p>
 <pre>groups:
 - name: checkout-slo
   rules:
@@ -680,61 +738,67 @@ INFRA.lessons.push({
     annotations:
       summary: "Checkout is burning 2% of its monthly error budget per hour"
       runbook_url: "https://runbooks.internal/checkout/slo-burn"</pre>
-<blockquote>💡 מהשטח: בתעבורה נמוכה, alerts של burn rate נהיים רועשים (3 שגיאות מתוך 100 בקשות ב-3 בלילה זה "3%"). מוסיפים לביטוי מינימום של קצב בקשות, או חלון ארוך יותר לשירותים שקטים, במקום לרכך את ה-SLO.</blockquote>`
+<p>שני החצאים הם אותו ביטוי עם חלון אחר, ו-<code>14.4 * 0.001</code> הוא ה-burn rate כפול שיעור השגיאות המותר. ה-annotations חשובים לא פחות מהמתמטיקה: מי שמתעורר מקבל משפט שאפשר להבין, וקישור למה לעשות.</p>
+<blockquote>💡 מהשטח: בתעבורה נמוכה, alerts של burn rate נהיים רועשים (3 שגיאות מתוך 100 בקשות ב-3 בלילה זה "3%"). מוסיפים לביטוי מינימום של קצב בקשות, או חלון ארוך יותר לשירותים שקטים, במקום לרכך את ה-SLO.</blockquote>
+<p>ה-pager צלצל, ובצדק. עכשיו המהנדס פותח דשבורד. מה צריך להיות בו?</p>`
       }
     },
     {
       h: { en: "Dashboards that tell a story, top-down", he: "דשבורדים שמספרים סיפור, מלמעלה למטה" },
       body: {
-        en: `<p>A bad dashboard is 60 panels in alphabetical order. A good one is read <strong>top to bottom like a story</strong>, and answers three questions in under a minute: <em>Is it us? Where? Since when?</em></p>
+        en: `<p>Not 60 panels in alphabetical order. A good dashboard is read <strong>top to bottom like a story</strong>, and it answers three questions in under a minute: <em>is it us, where, and since when?</em> This is the layout. The question in brackets at the end of each row is the reason the row exists:</p>
 <pre>Row 1  USERS      SLO status, error budget left, edge RPS / error % / p99   (is anyone hurting?)
 Row 2  SERVICES   RED per service in the request path, same order as the path (where?)
 Row 3  DEPENDENCIES  latency + errors per downstream: DB, cache, payments API  (us or them?)
 Row 4  RESOURCES  USE: CPU + throttling, memory vs limit, pools, queues        (why?)
 Row 5  PLATFORM   nodes, Pods restarting, HPA replicas, events                 (is the floor shaking?)
 Every panel: deploy + config-change annotations, same time range, same units</pre>
-<p>Design rules experts follow:</p>
+<p>It's the same order in which we started to measure, from the users inward. If row 1 is green, you can stop reading. If it's red, each row below narrows the search, until row 4 shows the pool that filled up.</p>
+<p>A few design rules make the difference between a board that helps and one that decorates a wall:</p>
 <ul>
-<li><strong>One dashboard per user journey or service</strong>, linked from the alert. The on-call engineer should land on the exact board that explains the page.</li>
-<li><strong>Annotations for every change</strong> (deploys, flag flips, scaling events). Half of debugging is "what changed?", and the answer should be drawn on the graph.</li>
-<li><strong>Show the threshold on the graph</strong> (the SLO line, the memory limit, the pool max). "450 connections" means nothing; "450 of 500" means everything.</li>
-<li><strong>Compare with last week</strong> (an <code>offset 1w</code> line). Monday 09:00 traffic always spikes; the question is whether it spikes more than last Monday.</li>
+<li><strong>One dashboard per user journey or service</strong>, linked from the alert, so the on-call engineer lands on the exact board that explains the page.</li>
+<li><strong>Annotations for every change</strong>: deploys, flag flips, scaling events. Half of debugging is "what changed?", and the answer should be drawn on the graph.</li>
+<li><strong>The threshold on the graph</strong>: the SLO line, the memory limit, the pool max. "450 connections" means nothing; "450 of 500" means everything.</li>
+<li><strong>A line for last week</strong> (<code>offset 1w</code>). Monday 09:00 traffic always spikes, and the question is whether it spikes more than last Monday.</li>
 <li><strong>Variables</strong> for cluster, namespace and service, so one well-built board serves 40 services.</li>
 </ul>
-<blockquote>💡 Real world: a quick test for any dashboard is to hand it to someone from another team during a game day and ask "is the service healthy, and if not, where's the problem?". If they need you to explain it, the dashboard isn't done.</blockquote>`,
-        he: `<p>דשבורד רע הוא 60 פאנלים בסדר אלפביתי. דשבורד טוב נקרא <strong>מלמעלה למטה כמו סיפור</strong>, ועונה על שלוש שאלות בפחות מדקה: <em>זה אצלנו? איפה? ממתי?</em></p>
+<blockquote>💡 Real world: a quick test for any dashboard is to hand it to someone from another team during a game day and ask "is the service healthy, and if not, where's the problem?". If they need you to explain it, the dashboard isn't done.</blockquote>
+<p>We now have metrics, alerts and a dashboard. On day one it all works nicely. What ruins it after a year?</p>`,
+        he: `<p>לא 60 פאנלים בסדר אלפביתי. דשבורד טוב נקרא <strong>מלמעלה למטה כמו סיפור</strong>, ועונה על שלוש שאלות בפחות מדקה: <em>זה אצלנו? איפה? ממתי?</em> זה המבנה. השאלה שבסוגריים בסוף כל שורה היא הסיבה שהשורה קיימת:</p>
 <pre>Row 1  USERS      SLO status, error budget left, edge RPS / error % / p99   (is anyone hurting?)
 Row 2  SERVICES   RED per service in the request path, same order as the path (where?)
 Row 3  DEPENDENCIES  latency + errors per downstream: DB, cache, payments API  (us or them?)
 Row 4  RESOURCES  USE: CPU + throttling, memory vs limit, pools, queues        (why?)
 Row 5  PLATFORM   nodes, Pods restarting, HPA replicas, events                 (is the floor shaking?)
 Every panel: deploy + config-change annotations, same time range, same units</pre>
-<p>כללי עיצוב שמומחים מקפידים עליהם:</p>
+<p>זה אותו סדר שבו התחלנו למדוד, מהמשתמשים פנימה. אם שורה 1 ירוקה, אפשר להפסיק לקרוא. אם היא אדומה, כל שורה מתחתיה מצמצמת את החיפוש, עד ששורה 4 מראה את ה-pool שהתמלא.</p>
+<p>כמה כללי עיצוב עושים את ההבדל בין לוח שעוזר ללוח שמקשט קיר:</p>
 <ul>
-<li><strong>דשבורד אחד לכל מסע משתמש או שירות</strong>, מקושר מה-alert. מי שב-on-call צריך לנחות בדיוק על הלוח שמסביר את ה-page.</li>
-<li><strong>Annotations לכל שינוי</strong> (deploys, החלפת flags, אירועי scaling). חצי מהדיבאג הוא "מה השתנה?", והתשובה צריכה להיות מצוירת על הגרף.</li>
-<li><strong>מציגים את הסף על הגרף</strong> (קו ה-SLO, ה-limit של הזיכרון, המקסימום של ה-pool). "450 חיבורים" לא אומר כלום; "450 מתוך 500" אומר הכול.</li>
-<li><strong>משווים לשבוע שעבר</strong> (קו עם <code>offset 1w</code>). התעבורה ביום שני ב-09:00 תמיד קופצת; השאלה היא אם היא קופצת יותר מביום שני הקודם.</li>
-<li><strong>משתנים</strong> ל-cluster, namespace ושירות, כך שלוח אחד שבנוי טוב משרת 40 שירותים.</li>
+<li><strong>דשבורד אחד לכל מסע משתמש או שירות</strong>, מקושר מה-alert, כדי שמי שב-on-call ינחת בדיוק על הלוח שמסביר את ה-page.</li>
+<li><strong>Annotations לכל שינוי</strong>: deploys, החלפת flags, אירועי scaling. חצי מהדיבאג הוא "מה השתנה?", והתשובה צריכה להיות מצוירת על הגרף.</li>
+<li><strong>הסף על הגרף</strong>: קו ה-SLO, ה-limit של הזיכרון, המקסימום של ה-pool. "450 חיבורים" לא אומר כלום; "450 מתוך 500" אומר הכול.</li>
+<li><strong>קו של השבוע שעבר</strong> (<code>offset 1w</code>). התעבורה ביום שני ב-09:00 תמיד קופצת, והשאלה היא אם היא קופצת יותר מביום שני הקודם.</li>
+<li><strong>משתנים</strong> ל-cluster, ל-namespace ולשירות, כך שלוח אחד שבנוי טוב משרת 40 שירותים.</li>
 </ul>
-<blockquote>💡 מהשטח: מבחן מהיר לכל דשבורד: תן אותו למישהו מצוות אחר בזמן game day ותשאל "השירות בריא? ואם לא, איפה הבעיה?". אם הוא צריך שתסביר לו, הדשבורד לא גמור.</blockquote>`
+<blockquote>💡 מהשטח: מבחן מהיר לכל דשבורד: תן אותו למישהו מצוות אחר בזמן game day ותשאל "השירות בריא? ואם לא, איפה הבעיה?". אם הוא צריך שתסביר לו, הדשבורד לא גמור.</blockquote>
+<p>עכשיו יש לנו מטריקות, alerts ודשבורד. ביום הראשון הכול עובד יפה. מה הורס את זה אחרי שנה?</p>`
       }
     },
     {
       h: { en: "Cardinality traps, alert fatigue and a starter alert set", he: "מלכודות cardinality, שחיקה מ-alerts, וסט alerts להתחלה" },
       body: {
-        en: `<p><strong>Cardinality</strong> = the number of unique time series, which is the <em>product</em> of each label's distinct values. It's the number one way teams take down their own Prometheus:</p>
+        en: `<p>Two things: too many series and too many pages. Start with the series. <strong>Cardinality</strong> is the number of unique time series, and it's the <em>product</em> of the number of values of each label. This is the number one way teams take down their own Prometheus. See what a single extra label does:</p>
 <pre>http_request_duration_seconds_bucket
   12 buckets × 40 routes × 6 status codes × 3 methods × 60 Pods = 518,400 series
   + one "user_id" label with 200,000 users                       = ~100 billion. Dead.</pre>
-<p>Rules: labels hold <strong>bounded</strong> values (route template, status class, region), never user ids, emails, full URLs, request ids or error messages. Those go in logs and traces. Check what's heavy with <code>topk(10, count by (__name__)({__name__=~".+"}))</code> or the TSDB status page in the Prometheus UI.</p>
-<p><strong>Alert fatigue</strong> is how real incidents get missed: when 80% of pages are noise, people ack without looking. The fix is a process, not a tool:</p>
+<p>Each label looked innocent alone. So labels should hold <strong>bounded</strong> values only, such as a route template, a status class or a region. User ids, emails, full URLs, request ids and error messages belong in logs and traces. To see what's heavy today, run <code>topk(10, count by (__name__)({__name__=~".+"}))</code>, or open the TSDB status page in the Prometheus UI.</p>
+<p>The second problem is <strong>alert fatigue</strong>, and it's how real incidents get missed: when 80% of the pages are noise, people ack without looking. The fix is a process, not a tool:</p>
 <ul>
-<li>Weekly 30-minute review of every page: was it real, was it actionable, did the runbook help? Delete or demote anything that failed twice.</li>
-<li>Track pages per on-call shift; Google's SRE guidance aims for at most about 2 incidents per 12-hour shift.</li>
-<li>Group and inhibit in Alertmanager: one page for "cluster eu-west-1 is down", not 400 for every service in it.</li>
+<li>Review every page of the week in 30 minutes. Was it real, was it actionable, did the runbook help? Delete or demote anything that failed twice.</li>
+<li>Count pages per on-call shift. Google's SRE guidance aims for at most about 2 incidents per 12-hour shift.</li>
+<li>Group and inhibit in Alertmanager, so "cluster eu-west-1 is down" is one page and not 400, one for every service in it.</li>
 </ul>
-<p><strong>A starter set for a typical web service</strong>, which covers most real incidents:</p>
+<p>Now we can finish what we started. This is <strong>a starter set for a typical web service</strong> like our checkout. It covers most real incidents, and only five of the rows can wake anyone:</p>
 <table>
 <tr><th>Alert</th><th>Destination</th></tr>
 <tr><td>SLO fast burn (14.4x/1h and 6x/6h, with short windows)</td><td>Page</td></tr>
@@ -745,19 +809,21 @@ Every panel: deploy + config-change annotations, same time range, same units</pr
 <tr><td>Certificate expires in under 14 days; last successful backup older than 26 h</td><td>Ticket</td></tr>
 <tr><td>The monitoring itself: scrape target down, no data for the SLO metric (absent())</td><td>Ticket, page if total</td></tr>
 </table>
-<blockquote>⚠️ Production tip: alert on missing data too. An SLO alert built on a metric that stopped being exported reports "0 errors" forever. <code>absent(up{job="checkout"})</code> is the cheapest insurance you'll ever buy.</blockquote>`,
-        he: `<p><strong>Cardinality</strong> היא מספר ה-time series הייחודיים, שהוא <em>המכפלה</em> של מספר הערכים השונים בכל label. זו הדרך מספר אחת שבה צוותים מפילים את ה-Prometheus של עצמם:</p>
+<p>With this set, Tuesday looks different: the fast-burn alert rings within minutes. Most of last week's 25 pages don't exist, because CPU and single restarts are only on the dashboard.</p>
+<blockquote>⚠️ Production tip: alert on missing data too. An SLO alert built on a metric that stopped being exported reports "0 errors" forever. <code>absent(up{job="checkout"})</code> is the cheapest insurance you'll ever buy.</blockquote>
+<p>What to remember: measure from the outside in, page on the promise you made to users, and treat every page that didn't need a human as a bug. To go deeper into the promise itself, read <a href="#/lesson/rel-sli-slo-sla">SLIs, SLOs and SLAs</a>; for routing and grouping, see <a href="#/lesson/obs-alerting">alerting</a>.</p>`,
+        he: `<p>שני דברים: יותר מדי series ויותר מדי pages. נתחיל מה-series. <strong>Cardinality</strong> היא מספר ה-time series הייחודיים, והיא <em>המכפלה</em> של מספר הערכים בכל label. זו הדרך מספר אחת שבה צוותים מפילים את ה-Prometheus של עצמם. ראה מה עושה label אחד נוסף:</p>
 <pre>http_request_duration_seconds_bucket
   12 buckets × 40 routes × 6 status codes × 3 methods × 60 Pods = 518,400 series
   + one "user_id" label with 200,000 users                       = ~100 billion. Dead.</pre>
-<p>כללים: labels מחזיקים ערכים <strong>חסומים</strong> (template של route, מחלקת סטטוס, region), אף פעם לא user ids, מיילים, URLs מלאים, request ids או הודעות שגיאה. אלה הולכים ללוגים ול-traces. בודקים מה כבד עם <code>topk(10, count by (__name__)({__name__=~".+"}))</code> או עם עמוד ה-TSDB status בממשק של Prometheus.</p>
-<p><strong>שחיקה מ-alerts</strong> היא הדרך שבה מפספסים תקלות אמיתיות: כש-80% מה-pages הם רעש, אנשים עושים ack בלי להסתכל. התיקון הוא תהליך, לא כלי:</p>
+<p>כל label לבדו נראה תמים. לכן labels צריכים להחזיק רק ערכים <strong>חסומים</strong>, כמו template של route, מחלקת סטטוס או region. מזהי משתמשים, מיילים, URLs מלאים, request ids והודעות שגיאה שייכים ללוגים ול-traces. כדי לראות מה כבד היום, הרץ <code>topk(10, count by (__name__)({__name__=~".+"}))</code>, או פתח את עמוד ה-TSDB status בממשק של Prometheus.</p>
+<p>הבעיה השנייה היא <strong>שחיקה מ-alerts</strong>, וככה מפספסים תקלות אמיתיות: כש-80% מה-pages הם רעש, אנשים עושים ack בלי להסתכל. התיקון הוא תהליך, לא כלי:</p>
 <ul>
-<li>סקירה שבועית של 30 דקות על כל page: היה אמיתי? היה actionable? ה-runbook עזר? מוחקים או מורידים דרגה לכל מה שנכשל פעמיים.</li>
-<li>סופרים pages למשמרת on-call; ההנחיה של Google SRE שואפת למקסימום של בערך 2 תקלות למשמרת של 12 שעות.</li>
-<li>grouping ו-inhibition ב-Alertmanager: page אחד על "cluster eu-west-1 נפל", לא 400 על כל שירות בתוכו.</li>
+<li>עוברים על כל ה-pages של השבוע ב-30 דקות. היה אמיתי? היה actionable? ה-runbook עזר? מוחקים או מורידים דרגה לכל מה שנכשל פעמיים.</li>
+<li>סופרים pages למשמרת on-call. ההנחיה של Google SRE שואפת למקסימום של בערך 2 תקלות למשמרת של 12 שעות.</li>
+<li>מגדירים grouping ו-inhibition ב-Alertmanager, כדי ש"cluster eu-west-1 נפל" יהיה page אחד ולא 400, אחד לכל שירות בתוכו.</li>
 </ul>
-<p><strong>סט התחלתי לשירות web טיפוסי</strong>, שמכסה את רוב התקלות האמיתיות:</p>
+<p>עכשיו אפשר לסיים את מה שהתחלנו. זה <strong>סט התחלתי לשירות web טיפוסי</strong> כמו ה-checkout שלנו. הוא מכסה את רוב התקלות האמיתיות, ורק חמש מהשורות יכולות להעיר מישהו:</p>
 <table>
 <tr><th>Alert</th><th>יעד</th></tr>
 <tr><td>שריפה מהירה של SLO (פי 14.4 בשעה ופי 6 ב-6 שעות, עם חלונות קצרים)</td><td>page</td></tr>
@@ -768,7 +834,9 @@ Every panel: deploy + config-change annotations, same time range, same units</pr
 <tr><td>תעודה פגה בעוד פחות מ-14 יום; הגיבוי המוצלח האחרון ישן מ-26 שעות</td><td>טיקט</td></tr>
 <tr><td>ה-monitoring עצמו: scrape target למטה, אין נתונים למטריקה של ה-SLO (absent())</td><td>טיקט, ו-page אם הכול נפל</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: תעשה alert גם על נתונים חסרים. alert של SLO שבנוי על מטריקה שהפסיקה להישלח מדווח "0 שגיאות" לנצח. <code>absent(up{job="checkout"})</code> הוא הביטוח הכי זול שתקנה אי פעם.</blockquote>`
+<p>עם הסט הזה יום שלישי נראה אחרת: ה-alert על שריפה מהירה מצלצל תוך דקות. ורוב 25 ה-pages של השבוע שעבר לא קיימים, כי CPU ו-restart בודד נמצאים רק בדשבורד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תעשה alert גם על נתונים חסרים. alert של SLO שבנוי על מטריקה שהפסיקה להישלח מדווח "0 שגיאות" לנצח. <code>absent(up{job="checkout"})</code> הוא הביטוח הכי זול שתקנה אי פעם.</blockquote>
+<p>מה לזכור: מודדים מבחוץ פנימה, מעירים על ההבטחה שנתת למשתמשים, ומתייחסים לכל page שלא היה צריך בשבילו בן אדם כמו לבאג. כדי להעמיק בהבטחה עצמה, קרא את השיעור על <a href="#/lesson/rel-sli-slo-sla">SLI, SLO ו-SLA</a>; ועל routing ו-grouping יש שיעור נפרד, <a href="#/lesson/obs-alerting">alerting</a>.</p>`
       }
     }
   ],
@@ -843,6 +911,12 @@ INFRA.lessons.push({
     en: "The gap between 'it runs on Kubernetes' and 'it runs well' is a short list of habits: size requests from measured usage, think twice about CPU limits, never let liveness check dependencies, add a preStop sleep so deploys don't drop requests, spread replicas across zones with a PDB, fix ndots for external calls, pin images by digest, and drive kubectl with jsonpath, custom-columns, events --for and debug.",
     he: "הפער בין 'זה רץ על Kubernetes' ל'זה רץ טוב' הוא רשימה קצרה של הרגלים: requests לפי שימוש שנמדד, לחשוב פעמיים על CPU limits, אף פעם לא לתת ל-liveness לבדוק תלויות, preStop sleep כדי ש-deploys לא יפילו בקשות, לפזר replicas על zones עם PDB, לתקן את ndots לקריאות חיצוניות, לנעול images לפי digest, ולהפעיל את kubectl עם jsonpath, custom-columns, events --for ו-debug."
   },
+  intro: {
+    en: `<p>Two teams run almost the same API on the same cluster. In the first team every deploy brings a handful of 502s, p99 jumps for no visible reason, and last month a ten-second database hiccup became a full outage. In the second team nobody can remember the last incident. Both use the same Kubernetes, and both manifests passed review.</p>
+<p>The difference is about twenty small decisions, most of them one line of YAML. None is really a secret: they're all in the documentation, usually mentioned once. We'll go through them in five groups, and for each one see what goes wrong without it. By the end you'll be able to open your own Deployment and find the lines that are missing.</p>`,
+    he: `<p>שני צוותים מריצים כמעט את אותו API על אותו cluster. אצל הראשון כל deploy מביא כמה 502, ה-p99 קופץ בלי סיבה נראית לעין, ובחודש שעבר גמגום של עשר שניות ב-DB הפך להשבתה מלאה. אצל השני אף אחד לא זוכר מתי הייתה התקלה האחרונה. שניהם על אותו Kubernetes, ושני ה-manifests עברו review.</p>
+<p>ההבדל הוא בערך עשרים החלטות קטנות, רובן שורה אחת של YAML. אף אחת מהן היא לא באמת סוד: כולן נמצאות בתיעוד, בדרך כלל באזכור אחד. נעבור עליהן בחמש קבוצות, ובכל אחת נראה מה משתבש בלעדיה. בסוף תוכל לפתוח את ה-Deployment שלך ולמצוא את השורות שחסרות.</p>`
+  },
   analogy: {
     en: "Anyone can drive a car off the lot. The professional driver knows the small things the manual mentions once: tire pressure changes with temperature, engine braking saves the brakes on a long descent, and you never fill a diesel with petrol even when the pump is closer. None of these are exotic; they're just the ten things that separate a smooth trip from a tow truck. Kubernetes experts carry the same short list.",
     he: "כל אחד יכול לנסוע עם רכב חדש מהסוכנות. נהג מקצועי יודע את הדברים הקטנים שהמדריך מזכיר פעם אחת: לחץ האוויר בצמיגים משתנה עם הטמפרטורה, בלימת מנוע חוסכת את הבלמים בירידה ארוכה, ואף פעם לא ממלאים דיזל בבנזין גם אם המשאבה קרובה יותר. שום דבר מזה לא אקזוטי; אלה פשוט עשרת הדברים שמפרידים בין נסיעה חלקה לגרר. למומחי Kubernetes יש בדיוק רשימה קצרה כזו."
@@ -851,34 +925,39 @@ INFRA.lessons.push({
     {
       h: { en: "Secrets 1-5: resources, measured not guessed", he: "סודות 1-5: משאבים, מדודים ולא מנוחשים" },
       body: {
-        en: `<p><strong>1. Requests come from measurement.</strong> Requests drive scheduling and cost; guessed numbers either waste nodes or overpack them. Take 7 days of real usage, request around p90-p95, and revisit after big releases:</p>
+        en: `<p><strong>1. Requests come from measurement.</strong> Requests are what the scheduler counts and what you pay for, so guessed numbers either waste nodes or overpack them. Take 7 days of real usage, request around p90-p95, and come back to it after big releases. These two queries give you the numbers, one for CPU and one for memory:</p>
 <pre># CPU: p95 of per-container usage over 7 days (cores)
 quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{namespace="shop",container="api"}[5m])[7d:5m])
 # Memory: max working set over 7 days (bytes)
 max_over_time(container_memory_working_set_bytes{namespace="shop",container="api"}[7d])</pre>
-<p>The VPA in recommendation mode (<code>updateMode: "Off"</code>) computes the same thing for you without touching Pods.</p>
-<p><strong>2. Memory: request = limit.</strong> Memory isn't compressible: above the limit the container is OOMKilled, and a node overcommitted on memory kills Pods unpredictably. Setting request equal to limit makes memory behavior boring, which is the goal.</p>
-<p><strong>3. The CPU limits debate.</strong> A CPU limit is enforced by CFS quota per 100 ms period: a 4-thread app with <code>limits.cpu: 1</code> can burn its 100 ms of quota in 25 ms and then sit frozen for 75 ms, even on an idle node. That's latency spikes with CPU "only at 40%". Many latency-sensitive teams set CPU <em>requests</em> and no CPU limits; multi-tenant clusters keep limits for fairness. Either way, watch the evidence:</p>
+<p>If you'd rather not write queries, the VPA in recommendation mode (<code>updateMode: "Off"</code>) computes the same thing for you without touching Pods.</p>
+<p><strong>2. Memory: request = limit.</strong> Memory can't be compressed. A container that goes above its limit is OOMKilled, and a node that promised more memory than it has kills Pods unpredictably. When the request equals the limit, memory behavior becomes boring, and that's the goal.</p>
+<p><strong>3. The CPU limits debate.</strong> CPU is different, because a container that wants more is only slowed down. The limit is enforced by CFS quota in periods of 100 ms. An app with 4 threads and <code>limits.cpu: 1</code> can burn its 100 ms of quota in 25 ms, and then sit frozen for 75 ms, even on an idle node. On the graph you see latency spikes while CPU is "only at 40%". That's one candidate for the first team's strange p99.</p>
+<p>Many latency-sensitive teams therefore set CPU <em>requests</em> and no CPU limits, while multi-tenant clusters keep limits for fairness. Whatever you choose, watch the evidence, the share of periods in which the container was throttled:</p>
 <pre>rate(container_cpu_cfs_throttled_periods_total[5m]) / rate(container_cpu_cfs_periods_total[5m])   # &gt; 0.2 = hurting</pre>
-<p><strong>4. Tell the runtime about its box.</strong> Runtimes size themselves from the cgroup, but check: JVM with <code>-XX:MaxRAMPercentage=75</code> (heap + off-heap must fit the limit), Node.js <code>--max-old-space-size</code>, Go's <code>GOMEMLIMIT</code> set a bit under the memory limit (and since Go 1.25 <code>GOMAXPROCS</code> follows the CPU limit by default), worker counts derived from your CPU, not from the node's 64 cores.</p>
-<p><strong>5. Know the eviction order.</strong> Under node memory pressure the kubelet first evicts Pods using more than their requests, by priority and by how far over they are; Pods within their requests, and Guaranteed Pods (requests = limits for every container), go last. If the kernel OOM killer acts first, <code>oom_score_adj</code> makes BestEffort Pods die first. So the critical service should be Guaranteed or at least within its requests, and should carry a PriorityClass.</p>`,
-        he: `<p><strong>1. Requests באים ממדידה.</strong> ה-requests קובעים את ה-scheduling ואת העלות; מספרים מנוחשים או מבזבזים nodes או דוחסים אותם מדי. לוקחים 7 ימים של שימוש אמיתי, מבקשים בסביבות p90-p95, וחוזרים לזה אחרי releases גדולים:</p>
+<p><strong>4. Tell the runtime about its box.</strong> Runtimes size themselves from the cgroup, but check it. For the JVM set <code>-XX:MaxRAMPercentage=75</code>, because the heap and everything outside it must fit in the limit. Node.js has <code>--max-old-space-size</code>. In Go set <code>GOMEMLIMIT</code> a bit under the memory limit (since Go 1.25 <code>GOMAXPROCS</code> follows the CPU limit by default). And derive worker counts from your CPU, not from the node's 64 cores.</p>
+<p><strong>5. Know the eviction order.</strong> When a node runs low on memory, the kubelet first evicts Pods that use more than their requests, ordered by priority and by how far over they are. Pods within their requests, and Guaranteed Pods (requests = limits for every container), go last. If the kernel's OOM killer acts first, <code>oom_score_adj</code> makes BestEffort Pods die first. So your critical service should be Guaranteed, or at least within its requests, and should carry a PriorityClass.</p>
+<p>The Pod now has the right size. The next group is about the moment we replace it.</p>`,
+        he: `<p><strong>1. Requests באים ממדידה.</strong> ה-requests הם מה שה-scheduler סופר ומה שאתה משלם עליו, ולכן מספרים מנוחשים או מבזבזים nodes או דוחסים אותם מדי. לוקחים 7 ימים של שימוש אמיתי, מבקשים בסביבות p90-p95, וחוזרים לזה אחרי releases גדולים. שתי השאילתות האלה נותנות את המספרים, אחת ל-CPU ואחת לזיכרון:</p>
 <pre># CPU: p95 of per-container usage over 7 days (cores)
 quantile_over_time(0.95, rate(container_cpu_usage_seconds_total{namespace="shop",container="api"}[5m])[7d:5m])
 # Memory: max working set over 7 days (bytes)
 max_over_time(container_memory_working_set_bytes{namespace="shop",container="api"}[7d])</pre>
-<p>ה-VPA במצב המלצה (<code>updateMode: "Off"</code>) מחשב בשבילך את אותו דבר בלי לגעת ב-Pods.</p>
-<p><strong>2. זיכרון: request = limit.</strong> זיכרון לא ניתן לדחיסה: מעל ה-limit הקונטיינר מקבל OOMKilled, ו-node עם overcommit על זיכרון הורג Pods באופן לא צפוי. כש-request שווה ל-limit, התנהגות הזיכרון משעממת, וזו המטרה.</p>
-<p><strong>3. הוויכוח על CPU limits.</strong> CPU limit נאכף דרך CFS quota בכל תקופה של 100 ms: אפליקציה עם 4 threads ו-<code>limits.cpu: 1</code> יכולה לשרוף את ה-100 ms של ה-quota שלה תוך 25 ms ואז לעמוד קפואה 75 ms, גם על node ריק. אלה קפיצות latency כש-CPU "רק ב-40%". הרבה צוותים רגישים ל-latency מגדירים CPU <em>requests</em> בלי CPU limits; קלאסטרים עם הרבה tenants שומרים limits בשביל הוגנות. בכל מקרה, מסתכלים על הראיות:</p>
+<p>אם אתה מעדיף לא לכתוב שאילתות, ה-VPA במצב המלצה (<code>updateMode: "Off"</code>) מחשב בשבילך את אותו דבר בלי לגעת ב-Pods.</p>
+<p><strong>2. זיכרון: request = limit.</strong> אי אפשר לדחוס זיכרון. קונטיינר שעובר את ה-limit שלו מקבל OOMKilled, ו-node שהבטיח יותר זיכרון ממה שיש לו הורג Pods באופן לא צפוי. כשה-request שווה ל-limit, התנהגות הזיכרון נהיית משעממת, וזו המטרה.</p>
+<p><strong>3. הוויכוח על CPU limits.</strong> CPU הוא סיפור אחר, כי קונטיינר שרוצה יותר רק מואט. ה-limit נאכף דרך CFS quota בתקופות של 100 ms. אפליקציה עם 4 threads ו-<code>limits.cpu: 1</code> יכולה לשרוף את ה-100 ms של ה-quota שלה תוך 25 ms, ואז לעמוד קפואה 75 ms, גם על node ריק. בגרף רואים קפיצות latency כשה-CPU "רק ב-40%". זה מועמד אחד ל-p99 המוזר של הצוות הראשון.</p>
+<p>לכן הרבה צוותים שרגישים ל-latency מגדירים CPU <em>requests</em> בלי CPU limits, ואילו clusters עם הרבה tenants שומרים limits בשביל הוגנות. בכל בחירה, הסתכל על הראיות, כלומר על חלק התקופות שבהן הקונטיינר נחנק:</p>
 <pre>rate(container_cpu_cfs_throttled_periods_total[5m]) / rate(container_cpu_cfs_periods_total[5m])   # &gt; 0.2 = hurting</pre>
-<p><strong>4. תגיד ל-runtime באיזו קופסה הוא חי.</strong> runtimes מכיילים את עצמם לפי ה-cgroup, אבל תבדוק: JVM עם <code>-XX:MaxRAMPercentage=75</code> (ה-heap ומה שמחוץ לו חייבים להיכנס ב-limit), Node.js עם <code>--max-old-space-size</code>, ב-Go מגדירים <code>GOMEMLIMIT</code> קצת מתחת ל-limit של הזיכרון (ומאז Go 1.25 ה-<code>GOMAXPROCS</code> עוקב אחרי ה-CPU limit כברירת מחדל), ומספר ה-workers נגזר מה-CPU שלך ולא מ-64 הליבות של ה-node.</p>
-<p><strong>5. תכיר את סדר ה-eviction.</strong> תחת לחץ זיכרון על ה-node, ה-kubelet מפנה קודם Pods שמשתמשים ביותר מה-requests שלהם, לפי priority ולפי כמה הם חורגים; Pods שבתוך ה-requests, ו-Pods מסוג Guaranteed (requests = limits בכל קונטיינר), יוצאים אחרונים. אם ה-OOM killer של ה-kernel פועל קודם, ה-<code>oom_score_adj</code> גורם ל-Pods מסוג BestEffort למות ראשונים. לכן השירות הקריטי צריך להיות Guaranteed או לפחות בתוך ה-requests שלו, ועם PriorityClass.</p>`
+<p><strong>4. תגיד ל-runtime באיזו קופסה הוא חי.</strong> runtimes מכיילים את עצמם לפי ה-cgroup, אבל כדאי לבדוק. ל-JVM מגדירים <code>-XX:MaxRAMPercentage=75</code>, כי ה-heap וכל מה שמחוץ לו חייבים להיכנס ב-limit. ל-Node.js יש <code>--max-old-space-size</code>. ב-Go מגדירים <code>GOMEMLIMIT</code> קצת מתחת ל-limit של הזיכרון (מאז Go 1.25 ה-<code>GOMAXPROCS</code> עוקב אחרי ה-CPU limit כברירת מחדל). ואת מספר ה-workers גוזרים מה-CPU שלך, לא מ-64 הליבות של ה-node.</p>
+<p><strong>5. תכיר את סדר ה-eviction.</strong> כשל-node נגמר הזיכרון, ה-kubelet מפנה קודם Pods שמשתמשים ביותר מה-requests שלהם, לפי priority ולפי כמה הם חורגים. Pods שבתוך ה-requests, ו-Pods מסוג Guaranteed (requests = limits בכל קונטיינר), יוצאים אחרונים. אם ה-OOM killer של ה-kernel פועל קודם, ה-<code>oom_score_adj</code> גורם ל-Pods מסוג BestEffort למות ראשונים. לכן השירות הקריטי שלך צריך להיות Guaranteed, או לפחות בתוך ה-requests שלו, ועם PriorityClass.</p>
+<p>ל-Pod יש עכשיו גודל נכון. הקבוצה הבאה עוסקת ברגע שבו מחליפים אותו.</p>`
       }
     },
     {
       h: { en: "Secrets 6-9: deploys that never drop a request", he: "סודות 6-9: deploys שלא מפילים אף בקשה" },
       body: {
-        en: `<p><strong>6. The preStop sleep.</strong> When a Pod is deleted, two things start <em>in parallel</em>: the kubelet sends SIGTERM, and the control plane removes the Pod from EndpointSlices, which kube-proxy, ingress controllers and cloud LBs pick up over the next few seconds. If the app exits on SIGTERM immediately, traffic still routed to it gets connection refused: the classic "502s on every deploy". The fix is to keep serving for a few seconds:</p>
+        en: `<p><strong>6. The preStop sleep.</strong> When a Pod is deleted, two things start <em>in parallel</em>. The kubelet sends SIGTERM to the app. At the same time the control plane removes the Pod from the EndpointSlices, and kube-proxy, the ingress controllers and the cloud LBs notice it over the next few seconds. If the app exits right away on SIGTERM, the traffic that is still routed to it gets "connection refused". That's the classic "502s on every deploy".</p>
+<p>The fix is to keep serving for a few more seconds. Two values below work together, the sleep and the grace period that has to contain it:</p>
 <pre>spec:
   terminationGracePeriodSeconds: 45        # must cover preStop + drain
   containers:
@@ -888,11 +967,14 @@ max_over_time(container_memory_working_set_bytes{namespace="shop",container="api
         sleep:
           seconds: 10                      # native sleep action (recent Kubernetes)
         # older clusters: exec: { command: ["sleep", "10"] }  (needs a sleep binary in the image)</pre>
-<p><strong>7. Handle SIGTERM properly.</strong> After the preStop sleep: stop accepting new connections, finish in-flight requests, close the DB pool, exit. And make sure the signal reaches your process: a shell-form <code>CMD npm start</code> runs under <code>/bin/sh</code>, which doesn't forward SIGTERM, so the app is SIGKILLed at the end of the grace period. Use exec form (<code>CMD ["node", "server.js"]</code>) or a tiny init like tini.</p>
-<p><strong>8. Rollout settings for zero downtime.</strong> <code>maxUnavailable: 0</code> and <code>maxSurge: 25%</code> (never go below full capacity), a readiness probe that only passes when the app can really serve, and <code>minReadySeconds: 10</code> so a Pod that crashes 5 s after becoming ready doesn't count as a success.</p>
-<p><strong>9. Keep-alive timeouts in the right order.</strong> The upstream (LB, ingress) idle timeout must be <em>shorter</em> than the app's keep-alive timeout. If the app closes idle connections first, the LB will occasionally send a request onto a socket the app just closed and return a 502. An ALB idle timeout of 60 s means an app keep-alive of 65 s or more.</p>
-<blockquote>💡 Real world: "we get a handful of 502s on every deploy and nobody knows why" is one of the most common tickets in Kubernetes shops, and secrets 6, 7 and 9 fix nearly all of them.</blockquote>`,
-        he: `<p><strong>6. ה-preStop sleep.</strong> כש-Pod נמחק, שני דברים מתחילים <em>במקביל</em>: ה-kubelet שולח SIGTERM, וה-control plane מוציא את ה-Pod מה-EndpointSlices, ש-kube-proxy, ה-ingress controllers וה-LBs של הענן קולטים במהלך השניות הבאות. אם האפליקציה יוצאת מיד עם SIGTERM, תעבורה שעדיין מנותבת אליה מקבלת connection refused: ה-"502 בכל deploy" הקלאסי. התיקון הוא להמשיך לשרת עוד כמה שניות:</p>
+<p>SIGTERM is now sent only after 10 seconds, when nobody routes to this Pod anymore, and 35 seconds are left for the app to finish its work.</p>
+<p><strong>7. Handle SIGTERM properly.</strong> When the signal arrives, the app should stop accepting connections, finish the requests in flight, close the DB pool and exit. First make sure that the signal reaches it at all. A shell-form <code>CMD npm start</code> runs under <code>/bin/sh</code>, which doesn't forward SIGTERM, so the app is SIGKILLed at the end of the grace period. Use the exec form (<code>CMD ["node", "server.js"]</code>) or a tiny init like tini.</p>
+<p><strong>8. Rollout settings for zero downtime.</strong> With <code>maxUnavailable: 0</code> and <code>maxSurge: 25%</code> you never go below full capacity. The readiness probe should pass only when the app can really serve. And <code>minReadySeconds: 10</code> makes sure that a Pod which crashes 5 s after becoming ready doesn't count as a success.</p>
+<p><strong>9. Keep-alive timeouts in the right order.</strong> The idle timeout of whoever is in front of you (LB, ingress) must be <em>shorter</em> than the app's keep-alive timeout. If the app closes idle connections first, the LB will occasionally send a request onto a socket the app has just closed, and return a 502. An ALB idle timeout of 60 s means an app keep-alive of 65 s or more.</p>
+<blockquote>💡 Real world: "we get a handful of 502s on every deploy and nobody knows why" is one of the most common tickets in Kubernetes shops, and secrets 6, 7 and 9 fix nearly all of them.</blockquote>
+<p>That takes care of the first team's 502s. Their ten-second hiccup that became an outage has another cause.</p>`,
+        he: `<p><strong>6. ה-preStop sleep.</strong> כש-Pod נמחק, שני דברים מתחילים <em>במקביל</em>. ה-kubelet שולח SIGTERM לאפליקציה. באותו זמן ה-control plane מוציא את ה-Pod מה-EndpointSlices, ו-kube-proxy, ה-ingress controllers וה-LBs של הענן שמים לב לזה במהלך השניות הבאות. אם האפליקציה יוצאת מיד עם SIGTERM, תעבורה שעדיין מנותבת אליה מקבלת "connection refused". זה ה-"502 בכל deploy" הקלאסי.</p>
+<p>התיקון הוא להמשיך לשרת עוד כמה שניות. שני ערכים כאן עובדים ביחד, ה-sleep וה-grace period שחייב להכיל אותו:</p>
 <pre>spec:
   terminationGracePeriodSeconds: 45        # must cover preStop + drain
   containers:
@@ -902,19 +984,22 @@ max_over_time(container_memory_working_set_bytes{namespace="shop",container="api
         sleep:
           seconds: 10                      # native sleep action (recent Kubernetes)
         # older clusters: exec: { command: ["sleep", "10"] }  (needs a sleep binary in the image)</pre>
-<p><strong>7. מטפלים ב-SIGTERM כמו שצריך.</strong> אחרי ה-preStop sleep: מפסיקים לקבל חיבורים חדשים, מסיימים בקשות שבדרך, סוגרים את ה-pool של ה-DB, ויוצאים. ומוודאים שה-signal בכלל מגיע לתהליך שלך: <code>CMD npm start</code> בצורת shell רץ תחת <code>/bin/sh</code>, שלא מעביר SIGTERM, אז האפליקציה מקבלת SIGKILL בסוף ה-grace period. משתמשים בצורת exec (<code>CMD ["node", "server.js"]</code>) או ב-init קטן כמו tini.</p>
-<p><strong>8. הגדרות rollout בלי downtime.</strong> <code>maxUnavailable: 0</code> ו-<code>maxSurge: 25%</code> (אף פעם לא יורדים מתחת לקיבולת מלאה), readiness probe שעובר רק כשהאפליקציה באמת יכולה לשרת, ו-<code>minReadySeconds: 10</code> כדי ש-Pod שקורס 5 שניות אחרי שהיה ready לא ייחשב הצלחה.</p>
-<p><strong>9. Keep-alive timeouts בסדר הנכון.</strong> ה-idle timeout של מי שלפניך (LB, ingress) חייב להיות <em>קצר</em> מה-keep-alive timeout של האפליקציה. אם האפליקציה סוגרת חיבורים שקטים קודם, ה-LB ישלח מדי פעם בקשה על socket שהאפליקציה בדיוק סגרה ויחזיר 502. idle timeout של 60 שניות ב-ALB אומר keep-alive של 65 שניות ומעלה באפליקציה.</p>
-<blockquote>💡 מהשטח: "יש לנו כמה 502 בכל deploy ואף אחד לא יודע למה" הוא אחד הטיקטים הכי נפוצים בחברות שעובדות עם Kubernetes, וסודות 6, 7 ו-9 פותרים כמעט את כולם.</blockquote>`
+<p>עכשיו ה-SIGTERM נשלח רק אחרי 10 שניות, כשאף אחד כבר לא מנתב ל-Pod הזה, ולאפליקציה נשארות 35 שניות לסיים את העבודה.</p>
+<p><strong>7. מטפלים ב-SIGTERM כמו שצריך.</strong> כשה-signal מגיע, האפליקציה צריכה להפסיק לקבל חיבורים, לסיים את הבקשות שבדרך, לסגור את ה-pool של ה-DB ולצאת. קודם ודא שהוא בכלל מגיע אליה. <code>CMD npm start</code> בצורת shell רץ תחת <code>/bin/sh</code>, שלא מעביר SIGTERM, ולכן האפליקציה מקבלת SIGKILL בסוף ה-grace period. השתמש בצורת exec (<code>CMD ["node", "server.js"]</code>) או ב-init קטן כמו tini.</p>
+<p><strong>8. הגדרות rollout בלי downtime.</strong> עם <code>maxUnavailable: 0</code> ו-<code>maxSurge: 25%</code> אף פעם לא יורדים מתחת לקיבולת מלאה. ה-readiness probe צריך לעבור רק כשהאפליקציה באמת יכולה לשרת. ו-<code>minReadySeconds: 10</code> דואג ש-Pod שקורס 5 שניות אחרי שהיה ready לא ייחשב הצלחה.</p>
+<p><strong>9. Keep-alive timeouts בסדר הנכון.</strong> ה-idle timeout של מי שלפניך (LB או ingress) חייב להיות <em>קצר</em> מה-keep-alive timeout של האפליקציה. אם האפליקציה סוגרת חיבורים שקטים קודם, ה-LB ישלח מדי פעם בקשה על socket שהאפליקציה בדיוק סגרה, ויחזיר 502. idle timeout של 60 שניות ב-ALB אומר keep-alive של 65 שניות ומעלה באפליקציה.</p>
+<blockquote>💡 מהשטח: "יש לנו כמה 502 בכל deploy ואף אחד לא יודע למה" הוא אחד הטיקטים הכי נפוצים בחברות שעובדות עם Kubernetes, וסודות 6, 7 ו-9 פותרים כמעט את כולם.</blockquote>
+<p>זה מטפל ב-502 של הצוות הראשון. לגמגום של עשר שניות שהפך להשבתה יש סיבה אחרת.</p>`
       }
     },
     {
       h: { en: "Secrets 10-13: probes and availability", he: "סודות 10-13: probes וזמינות" },
       body: {
-        en: `<p><strong>10. Liveness never checks dependencies.</strong> Liveness answers one question: "is this process stuck beyond repair, so a restart would help?". If liveness calls the database and the database blips, the kubelet restarts <em>every</em> Pod at once: a 10-second DB hiccup becomes a 3-minute full outage with cold caches. Liveness = a cheap in-process check (event loop alive, not deadlocked), generous thresholds (<code>failureThreshold: 3</code>, <code>periodSeconds: 10</code> or more).</p>
-<p><strong>11. Readiness is about this Pod's ability to serve.</strong> Warmed up, config loaded, local caches primed. Failing readiness because a shared dependency is down removes <em>all</em> Pods from the Service too, turning slow responses into instant 503s for everyone, which is rarely what you want. Use a <code>startupProbe</code> for slow boots instead of a huge <code>initialDelaySeconds</code> on liveness.</p>
-<p><strong>12. PodDisruptionBudget on everything with more than one replica.</strong> Without it, a node drain during a cluster upgrade can evict all replicas at once if they share nodes. With <code>maxUnavailable: 1</code>, drains proceed one Pod at a time. But never set a PDB that can't be satisfied (<code>minAvailable</code> equal to replicas, or <code>maxUnavailable: 0</code>): it blocks node drains forever and the platform team will come looking for you.</p>
-<p><strong>13. Spread across zones and nodes.</strong> Three replicas mean nothing if the scheduler packs them on one node:</p>
+        en: `<p><strong>10. Liveness never checks dependencies.</strong> Liveness answers one question: "is this process stuck beyond repair, so that a restart would help?". If the probe calls the database and the database blips, the kubelet restarts <em>every</em> Pod at once, and a 10-second DB hiccup becomes a 3-minute full outage with cold caches. This is exactly what happened to the first team. Keep liveness a cheap check inside the process (the event loop is alive, nothing is deadlocked), with generous thresholds: <code>failureThreshold: 3</code>, and <code>periodSeconds: 10</code> or more.</p>
+<p><strong>11. Readiness is about this Pod's ability to serve.</strong> Is it warmed up, is the config loaded, are the local caches primed? If readiness fails because a shared dependency is down, it removes <em>all</em> the Pods from the Service. Slow responses then become instant 503s for everyone, which is rarely what you want. And for apps that boot slowly, use a <code>startupProbe</code> instead of a huge <code>initialDelaySeconds</code> on liveness.</p>
+<p>Probes protect you from the app. The next two protect you from the cluster itself, which moves Pods around and sometimes loses a node.</p>
+<p><strong>12. A PodDisruptionBudget on everything with more than one replica.</strong> Without it, node drains during a cluster upgrade can evict all your replicas at once, if they share nodes. With <code>maxUnavailable: 1</code> the drain takes one Pod at a time. But never set a PDB that can't be satisfied, such as <code>minAvailable</code> equal to the replicas or <code>maxUnavailable: 0</code>. It blocks node drains forever, and the platform team will come looking for you.</p>
+<p><strong>13. Spread across zones and nodes.</strong> Three replicas mean nothing if the scheduler packs them on one node. Two constraints ask for balance, the first between zones and the second between nodes:</p>
 <pre>topologySpreadConstraints:
 - maxSkew: 1
   topologyKey: topology.kubernetes.io/zone
@@ -924,11 +1009,14 @@ max_over_time(container_memory_working_set_bytes{namespace="shop",container="api
   topologyKey: kubernetes.io/hostname
   whenUnsatisfiable: ScheduleAnyway
   labelSelector: { matchLabels: { app: api } }</pre>
-<blockquote>⚠️ Production tip: check it, don't assume it. <code>kubectl get pods -l app=api -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName</code> takes two seconds and has saved many teams from "all 3 replicas were on the node that died".</blockquote>`,
-        he: `<p><strong>10. Liveness אף פעם לא בודק תלויות.</strong> Liveness עונה על שאלה אחת: "התהליך הזה תקוע בלי תקנה, כך ש-restart יעזור?". אם ה-liveness קורא ל-DB וה-DB מגמגם, ה-kubelet עושה restart ל<em>כל</em> ה-Pods בבת אחת: גמגום של 10 שניות ב-DB הופך להשבתה מלאה של 3 דקות עם caches קרים. Liveness = בדיקה זולה בתוך התהליך (ה-event loop חי, אין deadlock), עם ספים נדיבים (<code>failureThreshold: 3</code>, <code>periodSeconds: 10</code> ומעלה).</p>
-<p><strong>11. Readiness עוסק ביכולת של ה-Pod הזה לשרת.</strong> עשה warm-up, טען config, מילא caches מקומיים. כש-readiness נכשל בגלל שתלות משותפת למטה, גם <em>כל</em> ה-Pods יוצאים מה-Service, ותגובות איטיות הופכות ל-503 מיידי לכולם, וזה כמעט אף פעם לא מה שרצית. לעלייה איטית משתמשים ב-<code>startupProbe</code> במקום <code>initialDelaySeconds</code> ענק על ה-liveness.</p>
-<p><strong>12. PodDisruptionBudget על כל מה שיש לו יותר מ-replica אחד.</strong> בלעדיו, drain של node בזמן שדרוג קלאסטר יכול לפנות את כל ה-replicas בבת אחת אם הם יושבים על אותם nodes. עם <code>maxUnavailable: 1</code>, ה-drain מתקדם Pod אחד בכל פעם. אבל אף פעם לא מגדירים PDB שאי אפשר לספק (<code>minAvailable</code> ששווה למספר ה-replicas, או <code>maxUnavailable: 0</code>): הוא חוסם drain של nodes לנצח, וצוות הפלטפורמה יבוא לחפש אותך.</p>
-<p><strong>13. מפזרים על zones ועל nodes.</strong> שלושה replicas לא שווים כלום אם ה-scheduler דוחס אותם על node אחד:</p>
+<p><code>maxSkew: 1</code> means that no zone or node should hold more than one extra Pod compared to the emptiest one. With <code>ScheduleAnyway</code> it's a preference: when balance is impossible, the Pod still runs.</p>
+<blockquote>⚠️ Production tip: check it, don't assume it. <code>kubectl get pods -l app=api -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName</code> takes two seconds and has saved many teams from "all 3 replicas were on the node that died".</blockquote>
+<p>The Pods are healthy and spread out. The next three secrets are about things around them that nobody looks at until they hurt.</p>`,
+        he: `<p><strong>10. Liveness אף פעם לא בודק תלויות.</strong> Liveness עונה על שאלה אחת: "התהליך הזה תקוע בלי תקנה, כך ש-restart יעזור?". אם ה-probe קורא ל-DB וה-DB מגמגם, ה-kubelet עושה restart ל<em>כל</em> ה-Pods בבת אחת, וגמגום של 10 שניות ב-DB הופך להשבתה מלאה של 3 דקות עם caches קרים. זה בדיוק מה שקרה לצוות הראשון. שמור את ה-liveness כבדיקה זולה בתוך התהליך (ה-event loop חי, אין deadlock), עם ספים נדיבים: <code>failureThreshold: 3</code>, ועם <code>periodSeconds: 10</code> ומעלה.</p>
+<p><strong>11. Readiness עוסק ביכולת של ה-Pod הזה לשרת.</strong> הוא סיים warm-up? ה-config נטען? ה-caches המקומיים מלאים? אם readiness נכשל בגלל שתלות משותפת למטה, הוא מוציא את <em>כל</em> ה-Pods מה-Service. תגובות איטיות הופכות אז ל-503 מיידי לכולם, וזה כמעט אף פעם לא מה שרצית. ולאפליקציות שעולות לאט, השתמש ב-<code>startupProbe</code> במקום ב-<code>initialDelaySeconds</code> ענק על ה-liveness.</p>
+<p>ה-probes מגינים עליך מהאפליקציה. שני הסודות הבאים מגינים עליך מה-cluster עצמו, שמזיז Pods ולפעמים מאבד node.</p>
+<p><strong>12. PodDisruptionBudget על כל מה שיש לו יותר מ-replica אחד.</strong> בלעדיו, drain של nodes בזמן שדרוג cluster יכול לפנות את כל ה-replicas שלך בבת אחת, אם הם יושבים על אותם nodes. עם <code>maxUnavailable: 1</code> ה-drain לוקח Pod אחד בכל פעם. אבל אף פעם אל תגדיר PDB שאי אפשר לספק, כמו <code>minAvailable</code> ששווה למספר ה-replicas או <code>maxUnavailable: 0</code>. הוא חוסם drain של nodes לנצח, וצוות הפלטפורמה יבוא לחפש אותך.</p>
+<p><strong>13. מפזרים על zones ועל nodes.</strong> שלושה replicas לא שווים כלום אם ה-scheduler דוחס אותם על node אחד. שני constraints מבקשים איזון, הראשון בין zones והשני בין nodes:</p>
 <pre>topologySpreadConstraints:
 - maxSkew: 1
   topologyKey: topology.kubernetes.io/zone
@@ -938,46 +1026,54 @@ max_over_time(container_memory_working_set_bytes{namespace="shop",container="api
   topologyKey: kubernetes.io/hostname
   whenUnsatisfiable: ScheduleAnyway
   labelSelector: { matchLabels: { app: api } }</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תבדוק, אל תניח. <code>kubectl get pods -l app=api -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName</code> לוקח שתי שניות, והציל הרבה צוותים מ"כל 3 ה-replicas היו על ה-node שמת".</blockquote>`
+<p>המשמעות של <code>maxSkew: 1</code> היא שאף zone או node לא יחזיק יותר מ-Pod אחד עודף ביחס לריק ביותר. עם <code>ScheduleAnyway</code> זו העדפה: כשאי אפשר לאזן, ה-Pod עדיין ירוץ.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תבדוק, אל תניח. <code>kubectl get pods -l app=api -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName</code> לוקח שתי שניות, והציל הרבה צוותים מ"כל 3 ה-replicas היו על ה-node שמת".</blockquote>
+<p>ה-Pods בריאים ומפוזרים. שלושת הסודות הבאים עוסקים בדברים שמסביבם, שאף אחד לא מסתכל עליהם עד שהם כואבים.</p>`
       }
     },
     {
       h: { en: "Secrets 14-16: DNS, images and guardrails", he: "סודות 14-16: DNS, images ומעקות בטיחות" },
       body: {
-        en: `<p><strong>14. ndots:5 and the external-call tax.</strong> A Pod's <code>/etc/resolv.conf</code> has <code>options ndots:5</code> and search domains like <code>shop.svc.cluster.local svc.cluster.local cluster.local</code>. Any name with fewer than 5 dots is tried with each search suffix <em>first</em>. So <code>api.stripe.com</code> (2 dots) becomes:</p>
+        en: `<p><strong>14. ndots:5 and the external-call tax.</strong> A Pod's <code>/etc/resolv.conf</code> has <code>options ndots:5</code> and search domains like <code>shop.svc.cluster.local svc.cluster.local cluster.local</code>. Together they mean that any name with fewer than 5 dots is tried with each search suffix <em>first</em>. That's what lets you call a Service by its short name. But <code>api.stripe.com</code> has only 2 dots, so this is what happens every time you look it up:</p>
 <pre>api.stripe.com.shop.svc.cluster.local     NXDOMAIN   (A and AAAA)
 api.stripe.com.svc.cluster.local          NXDOMAIN
 api.stripe.com.cluster.local              NXDOMAIN
 (+ the node's own search domains, e.g. eu-west-1.compute.internal)
 api.stripe.com                            answer     (finally)</pre>
-<p>That's 6-10 queries instead of 2 per lookup, multiplied across thousands of Pods: CoreDNS load and conntrack pressure, and occasionally 5 s timeouts when a UDP packet drops. Fixes: a trailing dot in config for external FQDNs (<code>api.stripe.com.</code>), or lower ndots for that workload:</p>
+<p>That's 6-10 queries instead of 2 per lookup, multiplied by thousands of Pods. CoreDNS works harder, conntrack fills up, and occasionally a UDP packet drops and somebody waits for a 5 s timeout. You can add a trailing dot to external names in the config (<code>api.stripe.com.</code>), or lower ndots for that workload:</p>
 <pre>dnsConfig:
   options:
   - name: ndots
     value: "2"</pre>
-<p>Plus NodeLocal DNSCache for large clusters, and connection reuse so the app doesn't resolve on every request.</p>
-<p><strong>15. Images: pin by digest, know the pull policy.</strong> A tag is a moving pointer; <code>api:1.4</code> today and tomorrow can be different bytes, and two Pods of the "same" Deployment can run different code. Pin <code>image: registry/api@sha256:3f1c...</code> (GitOps tools and CI can write the digest). The default pull policy is <code>Always</code> for <code>:latest</code> or no tag, otherwise <code>IfNotPresent</code>, which means a re-pushed tag is silently <em>not</em> pulled on nodes that already have the old one.</p>
-<p><strong>16. ResourceQuota + LimitRange per namespace.</strong> A LimitRange gives default requests and limits to containers that forgot them (BestEffort Pods are the first evicted and the noisiest neighbors), and a ResourceQuota caps a team's total so one runaway HPA or a CronJob loop can't eat the cluster. Remember the trap: quota rejections appear on the ReplicaSet (<code>kubectl describe rs</code>), not on any Pod, because the Pod was never created.</p>`,
-        he: `<p><strong>14. ndots:5 והמס על קריאות חיצוניות.</strong> ב-<code>/etc/resolv.conf</code> של Pod יש <code>options ndots:5</code> ו-search domains כמו <code>shop.svc.cluster.local svc.cluster.local cluster.local</code>. כל שם עם פחות מ-5 נקודות נבדק <em>קודם</em> עם כל סיומת חיפוש. כך <code>api.stripe.com</code> (2 נקודות) הופך לרצף הזה:</p>
+<p>With 2, a name that already has two dots is tried as it is. In large clusters add NodeLocal DNSCache as well, and reuse connections, so the app doesn't resolve a name on every request.</p>
+<p><strong>15. Images: pin by digest, know the pull policy.</strong> A tag is a moving pointer. <code>api:1.4</code> can be different bytes today and tomorrow, so two Pods of the "same" Deployment can run different code. Pin <code>image: registry/api@sha256:3f1c...</code> instead; CI and GitOps tools can write the digest for you.</p>
+<p>The pull policy makes it more confusing. The default is <code>Always</code> for <code>:latest</code> or no tag, and otherwise <code>IfNotPresent</code>. So if somebody pushes the same tag again, nodes that already have the old one silently <em>don't</em> pull it.</p>
+<p><strong>16. ResourceQuota + LimitRange per namespace.</strong> A LimitRange gives default requests and limits to containers that forgot them. That matters because BestEffort Pods are the first to be evicted and the noisiest neighbors. A ResourceQuota caps the total of a team, so one runaway HPA or CronJob loop can't eat the cluster.</p>
+<p>Remember the trap here: quota rejections appear on the ReplicaSet (<code>kubectl describe rs</code>) and not on any Pod, because the Pod was never created.</p>
+<p>How would you notice any of this in a running cluster? By asking it.</p>`,
+        he: `<p><strong>14. ndots:5 והמס על קריאות חיצוניות.</strong> ב-<code>/etc/resolv.conf</code> של Pod יש <code>options ndots:5</code> ו-search domains כמו <code>shop.svc.cluster.local svc.cluster.local cluster.local</code>. ביחד הם אומרים שכל שם עם פחות מ-5 נקודות נבדק <em>קודם</em> עם כל אחת מסיומות החיפוש. בזכות זה אפשר לקרוא ל-Service בשם קצר. אבל ב-<code>api.stripe.com</code> יש רק 2 נקודות, ולכן זה מה שקורה בכל פענוח שלו:</p>
 <pre>api.stripe.com.shop.svc.cluster.local     NXDOMAIN   (A and AAAA)
 api.stripe.com.svc.cluster.local          NXDOMAIN
 api.stripe.com.cluster.local              NXDOMAIN
 (+ the node's own search domains, e.g. eu-west-1.compute.internal)
 api.stripe.com                            answer     (finally)</pre>
-<p>אלה 6-10 שאילתות במקום 2 לכל פענוח, כפול אלפי Pods: עומס על CoreDNS ולחץ על conntrack, ולפעמים timeouts של 5 שניות כשפקטת UDP נופלת. תיקונים: נקודה בסוף השם ב-config לשמות חיצוניים מלאים (<code>api.stripe.com.</code>), או ndots נמוך יותר ל-workload הזה:</p>
+<p>אלה 6-10 שאילתות במקום 2 לכל פענוח, כפול אלפי Pods. ה-CoreDNS עובד קשה יותר, ה-conntrack מתמלא, ומדי פעם פקטת UDP נופלת ומישהו מחכה ל-timeout של 5 שניות. אפשר להוסיף נקודה בסוף של שמות חיצוניים ב-config (<code>api.stripe.com.</code>), או להוריד את ה-ndots ל-workload הזה:</p>
 <pre>dnsConfig:
   options:
   - name: ndots
     value: "2"</pre>
-<p>ובנוסף NodeLocal DNSCache לקלאסטרים גדולים, ושימוש חוזר בחיבורים כדי שהאפליקציה לא תפענח בכל בקשה.</p>
-<p><strong>15. Images: נועלים לפי digest ומכירים את ה-pull policy.</strong> tag הוא מצביע שזז; <code>api:1.4</code> היום ומחר יכולים להיות בייטים שונים, ושני Pods של "אותו" Deployment יכולים להריץ קוד שונה. נועלים <code>image: registry/api@sha256:3f1c...</code> (כלי GitOps וה-CI יכולים לכתוב את ה-digest). ה-pull policy כברירת מחדל הוא <code>Always</code> ל-<code>:latest</code> או כשאין tag, ואחרת <code>IfNotPresent</code>, כלומר tag שנדחף מחדש <em>לא</em> נמשך בשקט על nodes שכבר יש להם את הישן.</p>
-<p><strong>16. ResourceQuota ו-LimitRange לכל namespace.</strong> LimitRange נותן requests ו-limits כברירת מחדל לקונטיינרים ששכחו (Pods מסוג BestEffort מפונים ראשונים והם השכנים הכי רועשים), ו-ResourceQuota מגביל את הסך של צוות כך ש-HPA שהשתולל או לולאה של CronJob לא יאכלו את הקלאסטר. זכור את המלכודת: דחיות של quota מופיעות על ה-ReplicaSet (<code>kubectl describe rs</code>), לא על Pod, כי ה-Pod אף פעם לא נוצר.</p>`
+<p>עם הערך 2, שם שכבר יש בו שתי נקודות נבדק קודם כמו שהוא. ב-clusters גדולים מוסיפים גם NodeLocal DNSCache, ומשתמשים שוב באותם חיבורים, כדי שהאפליקציה לא תפענח שם בכל בקשה.</p>
+<p><strong>15. Images: נועלים לפי digest ומכירים את ה-pull policy.</strong> tag הוא מצביע שזז. <code>api:1.4</code> יכול להיות בייטים שונים היום ומחר, ולכן שני Pods של "אותו" Deployment יכולים להריץ קוד שונה. במקום זה נועלים <code>image: registry/api@sha256:3f1c...</code>, וכלי ה-CI וה-GitOps יכולים לכתוב את ה-digest בשבילך.</p>
+<p>ה-pull policy מוסיף לבלבול. ברירת המחדל היא <code>Always</code> ל-<code>:latest</code> או כשאין tag, ובכל מקרה אחר <code>IfNotPresent</code>. לכן אם מישהו דוחף שוב את אותו tag, ה-nodes שכבר יש להם את הישן פשוט <em>לא</em> מושכים אותו, בלי שום הודעה.</p>
+<p><strong>16. ResourceQuota ו-LimitRange לכל namespace.</strong> LimitRange נותן requests ו-limits כברירת מחדל לקונטיינרים ששכחו אותם. זה חשוב כי Pods מסוג BestEffort מפונים ראשונים, והם גם השכנים הכי רועשים. ResourceQuota מגביל את הסך של צוות, כך ש-HPA שהשתולל או לולאה של CronJob לא יאכלו את ה-cluster.</p>
+<p>זכור את המלכודת כאן: דחיות של quota מופיעות על ה-ReplicaSet (<code>kubectl describe rs</code>) ולא על שום Pod, כי ה-Pod אף פעם לא נוצר.</p>
+<p>איך תשים לב לכל זה ב-cluster שרץ? פשוט תשאל אותו.</p>`
       }
     },
     {
       h: { en: "Secrets 17-20: kubectl like an expert", he: "סודות 17-20: kubectl כמו מומחה" },
       body: {
-        en: `<p><strong>17. Ask the API for exactly what you need.</strong> Sorting, columns and jsonpath turn kubectl from a wall of text into answers:</p>
+        en: `<p><strong>17. Ask the API for exactly what you need.</strong> Most people read whatever <code>kubectl get</code> prints. Sorting, custom columns and jsonpath let you ask a question and get an answer. These four commands check the secrets above in a live cluster:</p>
 <pre># Pods that restarted the most, cluster-wide
 kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount' | tail -5
 
@@ -985,15 +1081,17 @@ kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount' | tail
 kubectl get pods -l app=api -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName,IMAGE:.spec.containers[0].image
 
 # Every container's last termination reason (find hidden OOMKills)
-kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\t"}{.status.containerStatuses[*].lastState.terminated.reason}{"\n"}{end}' | grep OOM
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\\t"}{.status.containerStatuses[*].lastState.terminated.reason}{"\\n"}{end}' | grep OOM
 
 # Node allocatable vs what's requested
 kubectl describe nodes | grep -A6 'Allocated resources'</pre>
+<p>The second one, for example, shows in two seconds if all your replicas sit on one node, or if two of them run different images.</p>
 <p><strong>18. Events for one object, live.</strong> <code>kubectl events --for pod/api-7d9f-x2k4p --watch</code> shows only that object's events, in time order. Events expire after about an hour by default, so ship them to your log backend if you want them in tomorrow's postmortem.</p>
-<p><strong>19. Debug the node without SSH.</strong> <code>kubectl debug node/NODE -it --image=busybox:1.36</code> then <code>chroot /host</code>: kubelet logs, <code>crictl ps</code>, disk, dmesg, with no bastion and no SSH keys. And <code>kubectl get --raw /api/v1/nodes/NODE/proxy/stats/summary</code> shows the kubelet's own view of per-Pod usage and ephemeral storage.</p>
-<p><strong>20. Preview before you change, verify who can.</strong> <code>kubectl diff -f deploy.yaml</code> shows the exact change against the live object; <code>kubectl apply --dry-run=server</code> runs admission webhooks and validation without persisting; <code>kubectl auth can-i delete pods -n shop --as=system:serviceaccount:shop:ci</code> answers RBAC questions in one line. And always know your context: a prompt that shows the current cluster and namespace has prevented more outages than any policy engine.</p>
-<blockquote>💡 Real world: the expert habit behind all 20 secrets is the same: don't trust the YAML you meant to apply, check what the cluster actually did. Two-second commands like custom-columns, events --for and diff are how experts stay right.</blockquote>`,
-        he: `<p><strong>17. מבקשים מה-API בדיוק את מה שצריך.</strong> מיון, עמודות ו-jsonpath הופכים את kubectl מקיר של טקסט לתשובות:</p>
+<p><strong>19. Debug the node without SSH.</strong> Run <code>kubectl debug node/NODE -it --image=busybox:1.36</code> and then <code>chroot /host</code>. You get the kubelet logs, <code>crictl ps</code>, the disk and dmesg, with no bastion and no SSH keys. For the kubelet's own view of per-Pod usage and ephemeral storage, there is <code>kubectl get --raw /api/v1/nodes/NODE/proxy/stats/summary</code>.</p>
+<p><strong>20. Preview before you change, verify who can.</strong> <code>kubectl diff -f deploy.yaml</code> shows the exact change against the live object. <code>kubectl apply --dry-run=server</code> runs the admission webhooks and the validation without saving anything. And <code>kubectl auth can-i delete pods -n shop --as=system:serviceaccount:shop:ci</code> answers an RBAC question in one line. Above all, know your context: a prompt that shows the current cluster and namespace has prevented more outages than any policy engine.</p>
+<blockquote>💡 Real world: the expert habit behind all 20 secrets is the same: don't trust the YAML you meant to apply, check what the cluster actually did. Two-second commands like custom-columns, events --for and diff are how experts stay right.</blockquote>
+<p>So what do you tell the first team? Start with the three things that hurt them: a preStop sleep and the right timeouts for the 502s, a look at throttling for the p99, and a liveness probe that doesn't touch the database. The rest can go in one at a time. The mechanics behind them are in <a href="#/lesson/k8s-resources">requests and limits</a> and in <a href="#/lesson/k8s-probes">probes and graceful shutdown</a>.</p>`,
+        he: `<p><strong>17. מבקשים מה-API בדיוק את מה שצריך.</strong> רוב האנשים קוראים את מה ש-<code>kubectl get</code> מדפיס. מיון, עמודות מותאמות ו-jsonpath מאפשרים לשאול שאלה ולקבל תשובה. ארבע הפקודות האלה בודקות את הסודות שלמעלה ב-cluster חי:</p>
 <pre># Pods that restarted the most, cluster-wide
 kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount' | tail -5
 
@@ -1001,14 +1099,16 @@ kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount' | tail
 kubectl get pods -l app=api -o custom-columns=POD:.metadata.name,NODE:.spec.nodeName,IMAGE:.spec.containers[0].image
 
 # Every container's last termination reason (find hidden OOMKills)
-kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\t"}{.status.containerStatuses[*].lastState.terminated.reason}{"\n"}{end}' | grep OOM
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\\t"}{.status.containerStatuses[*].lastState.terminated.reason}{"\\n"}{end}' | grep OOM
 
 # Node allocatable vs what's requested
 kubectl describe nodes | grep -A6 'Allocated resources'</pre>
-<p><strong>18. Events של אובייקט אחד, בזמן אמת.</strong> <code>kubectl events --for pod/api-7d9f-x2k4p --watch</code> מראה רק את ה-events של האובייקט הזה, לפי סדר הזמן. Events נמחקים אחרי בערך שעה כברירת מחדל, אז שולחים אותם למערכת הלוגים אם רוצים אותם ב-postmortem של מחר.</p>
-<p><strong>19. מדבגים את ה-node בלי SSH.</strong> <code>kubectl debug node/NODE -it --image=busybox:1.36</code> ואז <code>chroot /host</code>: לוגים של kubelet, <code>crictl ps</code>, דיסק, dmesg, בלי bastion ובלי מפתחות SSH. והפקודה <code>kubectl get --raw /api/v1/nodes/NODE/proxy/stats/summary</code> מראה את המבט של ה-kubelet עצמו על השימוש של כל Pod ועל ה-ephemeral storage.</p>
-<p><strong>20. רואים לפני שמשנים, ובודקים מי מורשה.</strong> <code>kubectl diff -f deploy.yaml</code> מראה את השינוי המדויק מול האובייקט החי; <code>kubectl apply --dry-run=server</code> מריץ admission webhooks ו-validation בלי לשמור; <code>kubectl auth can-i delete pods -n shop --as=system:serviceaccount:shop:ci</code> עונה על שאלות RBAC בשורה אחת. ותמיד תדע באיזה context אתה: prompt שמראה את הקלאסטר וה-namespace הנוכחיים מנע יותר השבתות מכל policy engine.</p>
-<blockquote>💡 מהשטח: ההרגל שמאחורי כל 20 הסודות הוא אותו הרגל: לא סומכים על ה-YAML שהתכוונת להחיל, בודקים מה הקלאסטר באמת עשה. פקודות של שתי שניות כמו custom-columns, ה-events --for וה-diff הן הדרך שבה מומחים נשארים צודקים.</blockquote>`
+<p>השנייה, למשל, מראה תוך שתי שניות אם כל ה-replicas שלך יושבים על node אחד, או אם שניים מהם מריצים images שונים.</p>
+<p><strong>18. Events של אובייקט אחד, בזמן אמת.</strong> <code>kubectl events --for pod/api-7d9f-x2k4p --watch</code> מראה רק את ה-events של האובייקט הזה, לפי סדר הזמן. Events נמחקים אחרי בערך שעה כברירת מחדל, אז שלח אותם למערכת הלוגים אם אתה רוצה אותם ב-postmortem של מחר.</p>
+<p><strong>19. מדבגים את ה-node בלי SSH.</strong> מריצים <code>kubectl debug node/NODE -it --image=busybox:1.36</code> ואז <code>chroot /host</code>. מקבלים את הלוגים של ה-kubelet, את <code>crictl ps</code>, את הדיסק ואת dmesg, בלי bastion ובלי מפתחות SSH. למבט של ה-kubelet עצמו על השימוש של כל Pod ועל ה-ephemeral storage יש את <code>kubectl get --raw /api/v1/nodes/NODE/proxy/stats/summary</code>.</p>
+<p><strong>20. רואים לפני שמשנים, ובודקים מי מורשה.</strong> <code>kubectl diff -f deploy.yaml</code> מראה את השינוי המדויק מול האובייקט החי. <code>kubectl apply --dry-run=server</code> מריץ את ה-admission webhooks ואת ה-validation בלי לשמור כלום. ו-<code>kubectl auth can-i delete pods -n shop --as=system:serviceaccount:shop:ci</code> עונה על שאלת RBAC בשורה אחת. ומעל הכול, דע באיזה context אתה: prompt שמראה את ה-cluster וה-namespace הנוכחיים מנע יותר השבתות מכל policy engine.</p>
+<blockquote>💡 מהשטח: ההרגל שמאחורי כל 20 הסודות הוא אותו הרגל: לא סומכים על ה-YAML שהתכוונת להחיל, בודקים מה הקלאסטר באמת עשה. פקודות של שתי שניות כמו custom-columns, ה-events --for וה-diff הן הדרך שבה מומחים נשארים צודקים.</blockquote>
+<p>אז מה אומרים לצוות הראשון? מתחילים משלושת הדברים שכאבו לו: preStop sleep ו-timeouts בסדר הנכון בשביל ה-502, מבט על throttling בשביל ה-p99, ו-liveness probe שלא נוגע ב-DB. את השאר אפשר להכניס אחד אחד. המנגנונים שמאחוריהם מוסברים בשיעורים על <a href="#/lesson/k8s-resources">requests ו-limits</a> ועל <a href="#/lesson/k8s-probes">probes ו-graceful shutdown</a>.</p>`
       }
     }
   ],
@@ -1090,6 +1190,12 @@ INFRA.lessons.push({
     en: "Before acting, experts ask how big the blast radius is and whether the change is reversible; they invert ('how would this fail?'), follow second-order effects, respect fences they don't understand yet, check common causes before exotic ones, estimate with numbers (Little's law, back-of-envelope), say 'I don't know yet' out loud, write things down, and stay deliberately calm.",
     he: "לפני שפועלים, מומחים שואלים כמה גדול ה-blast radius והאם אפשר לבטל את השינוי; הם הופכים את השאלה ('איך זה ייכשל?'), עוקבים אחרי השפעות מסדר שני, מכבדים גדרות שעוד לא הבינו, בודקים סיבות נפוצות לפני אקזוטיות, מעריכים עם מספרים (חוק Little, חישוב על גב מעטפה), אומרים בקול 'אני עוד לא יודע', כותבים הכול, ונשארים רגועים בכוונה."
   },
+  intro: {
+    en: `<p>Two change requests arrive before lunch. One flips a feature flag for 5% of the users. The other drops a database column that "nobody uses anymore". A new engineer studies both with the same worried care. The veteran at the next desk approves the first in ten seconds, and then spends an hour on the second.</p>
+<p>From the outside this looks like intuition. It's mostly a small set of questions, asked so often that they became a habit. In this lesson we'll take them apart: how to decide when to move fast, how to see a failure before it happens, where to look first when something breaks, how to check a claim with a bit of arithmetic, and how to behave when you don't know. By the end you should be able to say what the veteran was asking during that hour.</p>`,
+    he: `<p>שתי בקשות לשינוי מגיעות לפני הצהריים. אחת מעבירה feature flag ל-5% מהמשתמשים. השנייה מוחקת עמודה ב-DB ש"אף אחד כבר לא משתמש בה". מהנדס חדש בוחן את שתיהן באותה זהירות מודאגת. המהנדס הוותיק שלידו מאשר את הראשונה תוך עשר שניות, ואז יושב שעה על השנייה.</p>
+<p>מבחוץ זה נראה כמו אינטואיציה. זה בעיקר אוסף קטן של שאלות, שנשאלו כל כך הרבה פעמים עד שהפכו להרגל. בשיעור הזה נפרק אותן: איך מחליטים מתי לזוז מהר, איך רואים כשל לפני שהוא קורה, איפה מסתכלים קודם כשמשהו נשבר, איך בודקים טענה עם קצת חשבון, ואיך מתנהגים כשלא יודעים. בסוף תוכל לומר מה המהנדס הוותיק שאל את עצמו באותה שעה.</p>`
+  },
   analogy: {
     en: "An experienced mountain guide doesn't climb faster than the beginner; she decides better. Before every step she asks: if this goes wrong, who falls and how far (blast radius)? Can I climb back down from here (reversibility)? If the weather turns, what happens to the group two hours later (second-order effects)? Most accidents happen on easy terrain to tired people (base rates). And when she doesn't know the route, she says so and stops to check the map.",
     he: "מדריכת הרים מנוסה לא מטפסת מהר יותר מהמתחיל; היא מחליטה טוב יותר. לפני כל צעד היא שואלת: אם זה משתבש, מי נופל ומאיזה גובה (blast radius)? אפשר לרדת חזרה מכאן (הפיכות)? אם מזג האוויר מתהפך, מה קורה לקבוצה שעתיים אחר כך (השפעות מסדר שני)? רוב התאונות קורות בשטח קל לאנשים עייפים (שיעורי בסיס). וכשהיא לא מכירה את המסלול, היא אומרת את זה ועוצרת לבדוק במפה."
@@ -1098,11 +1204,9 @@ INFRA.lessons.push({
     {
       h: { en: "Blast radius and reversibility: the two questions before any change", he: "Blast radius והפיכות: שתי השאלות לפני כל שינוי" },
       body: {
-        en: `<p>Experts move fast on most things and slow on a few. The skill is knowing which is which, and two questions decide it:</p>
-<ul>
-<li><strong>Blast radius:</strong> if this is wrong, who is hurt? One Pod, one tenant, one region, every customer? A config change to a global load balancer has a blast radius of "everyone"; a change behind a feature flag at 1% has "1% of users for a few minutes".</li>
-<li><strong>Reversibility:</strong> if it's wrong, how fast can I undo it, and does undo restore everything? Amazon calls these one-way and two-way doors.</li>
-</ul>
+        en: `<p>Experts move fast on most things and slow on a few. The skill is knowing which is which, and two questions decide it.</p>
+<p>The first is about the <strong>blast radius</strong>: if this is wrong, who is hurt? It may be one Pod, one tenant, one region or every customer. A config change to a global load balancer has a blast radius of "everyone". A change behind a feature flag at 1% has "1% of the users for a few minutes".</p>
+<p>The second is about <strong>reversibility</strong>: if it's wrong, how fast can I undo it, and does undoing it restore everything? Amazon calls these two-way and one-way doors. Through a two-way door you can walk back. Here are some common changes sorted this way; look at how the handling follows from the door, not from how scary the change sounds:</p>
 <table>
 <tr><th>Change</th><th>Door</th><th>How experts handle it</th></tr>
 <tr><td>Feature flag flip, Deployment image change</td><td>Two-way (undo in a minute)</td><td>Move fast, canary, watch the SLO, roll back on doubt</td></tr>
@@ -1110,13 +1214,13 @@ INFRA.lessons.push({
 <tr><td>DROP COLUMN, deleting a bucket, rotating a KMS key and destroying the old one</td><td>One-way (data is gone)</td><td>Slow down: expand/contract migration, backups verified, a second pair of eyes, do it in two steps days apart</td></tr>
 <tr><td>Changing a public API contract, DNS TTL to 1 week</td><td>Effectively one-way (clients and caches outside your control)</td><td>Versioning, deprecation windows, lower the TTL days before</td></tr>
 </table>
-<p>The expert move is <strong>turning one-way doors into two-way doors</strong>: rename instead of delete, stop writing before dropping, keep the old version deployable, ship behind a flag, migrate 1% of tenants first. And shrinking blast radius by design: cells, per-AZ rollouts, canaries.</p>
-<blockquote>💡 Real world: many of the largest public cloud outages started as routine changes with a global blast radius: a config pushed to every region at once, a command with a typo that removed more capacity than intended. Their postmortems almost always end with the same fixes: staged rollouts, rate limits on the tool itself, and smaller blast radius per step.</blockquote>`,
-        he: `<p>מומחים זזים מהר ברוב הדברים ולאט בכמה מהם. המיומנות היא לדעת מה זה מה, ושתי שאלות מכריעות:</p>
-<ul>
-<li><strong>Blast radius:</strong> אם זה שגוי, למי זה כואב? Pod אחד, tenant אחד, region אחד, כל הלקוחות? שינוי config ב-load balancer גלובלי הוא עם blast radius של "כולם"; שינוי מאחורי feature flag ב-1% הוא "1% מהמשתמשים לכמה דקות".</li>
-<li><strong>הפיכות:</strong> אם זה שגוי, כמה מהר אפשר לבטל, והאם הביטול מחזיר הכול? ב-Amazon קוראים לזה דלתות חד-כיווניות ודו-כיווניות.</li>
-</ul>
+<p>That explains the veteran. The flag can be flipped back in a minute, while a dropped column doesn't come back when you roll back the code.</p>
+<p>The real expert move is to <strong>turn one-way doors into two-way doors</strong>. Rename instead of deleting, stop writing before you drop, keep the old version deployable, ship behind a flag, migrate 1% of the tenants first. In the same spirit you can shrink the blast radius by design, with cells, per-AZ rollouts and canaries.</p>
+<blockquote>💡 Real world: many of the largest public cloud outages started as routine changes with a global blast radius: a config pushed to every region at once, a command with a typo that removed more capacity than intended. Their postmortems almost always end with the same fixes: staged rollouts, rate limits on the tool itself, and smaller blast radius per step.</blockquote>
+<p>These two questions assume that you know what could go wrong. How do you find that out in advance?</p>`,
+        he: `<p>מומחים זזים מהר ברוב הדברים ולאט בכמה מהם. המיומנות היא לדעת מה זה מה, ושתי שאלות מכריעות.</p>
+<p>הראשונה היא על ה-<strong>blast radius</strong>: אם זה שגוי, למי זה כואב? אולי ל-Pod אחד, אולי ל-tenant אחד, ל-region אחד או לכל הלקוחות. לשינוי config ב-load balancer גלובלי יש blast radius של "כולם". לשינוי מאחורי feature flag ב-1% יש blast radius של "1% מהמשתמשים לכמה דקות".</p>
+<p>השנייה היא על <strong>הפיכות</strong>: אם זה שגוי, כמה מהר אפשר לבטל, והאם הביטול מחזיר הכול? ב-Amazon קוראים לזה דלתות דו-כיווניות וחד-כיווניות. דרך דלת דו-כיוונית אפשר לחזור. הנה כמה שינויים נפוצים ממוינים ככה. שים לב שהטיפול נגזר מהדלת, ולא מכמה מפחיד השינוי נשמע:</p>
 <table>
 <tr><th>שינוי</th><th>דלת</th><th>איך מומחים מטפלים</th></tr>
 <tr><td>החלפת feature flag, שינוי image ב-Deployment</td><td>דו-כיוונית (ביטול תוך דקה)</td><td>זזים מהר, canary, מסתכלים על ה-SLO, rollback בכל ספק</td></tr>
@@ -1124,61 +1228,68 @@ INFRA.lessons.push({
 <tr><td>DROP COLUMN, מחיקת bucket, החלפת מפתח KMS והשמדת הישן</td><td>חד-כיוונית (הנתונים נעלמו)</td><td>מאטים: migration בשיטת expand/contract, גיבויים מאומתים, זוג עיניים נוסף, ובשני שלבים בהפרש של ימים</td></tr>
 <tr><td>שינוי חוזה של API ציבורי, TTL של DNS לשבוע</td><td>בפועל חד-כיוונית (לקוחות ו-caches מחוץ לשליטתך)</td><td>גרסאות, חלונות deprecation, הורדת ה-TTL כמה ימים לפני</td></tr>
 </table>
-<p>המהלך של מומחה הוא <strong>להפוך דלתות חד-כיווניות לדו-כיווניות</strong>: לשנות שם במקום למחוק, להפסיק לכתוב לפני שמוחקים, לשמור את הגרסה הישנה מוכנה ל-deploy, לשחרר מאחורי flag, להעביר קודם 1% מה-tenants. וגם להקטין את ה-blast radius כבר בתכנון: cells, rollouts לפי AZ, canaries.</p>
-<blockquote>💡 מהשטח: הרבה מההשבתות הגדולות בעננים הציבוריים התחילו כשינויים שגרתיים עם blast radius גלובלי: config שנדחף לכל ה-regions בבת אחת, פקודה עם טעות הקלדה שהורידה יותר קיבולת ממה שהתכוונו. ה-postmortems שלהן כמעט תמיד נגמרים באותם תיקונים: rollouts בשלבים, הגבלת קצב על הכלי עצמו, ו-blast radius קטן יותר בכל צעד.</blockquote>`
+<p>זה מסביר את המהנדס הוותיק. את ה-flag אפשר להחזיר תוך דקה, ועמודה שנמחקה לא חוזרת כשעושים rollback לקוד.</p>
+<p>המהלך האמיתי של מומחה הוא <strong>להפוך דלתות חד-כיווניות לדו-כיווניות</strong>. משנים שם במקום למחוק, מפסיקים לכתוב לפני שמוחקים, שומרים את הגרסה הישנה מוכנה ל-deploy, משחררים מאחורי flag, ומעבירים קודם 1% מה-tenants. באותה רוח אפשר להקטין את ה-blast radius כבר בתכנון, עם cells, rollouts לפי AZ ו-canaries.</p>
+<blockquote>💡 מהשטח: הרבה מההשבתות הגדולות בעננים הציבוריים התחילו כשינויים שגרתיים עם blast radius גלובלי: config שנדחף לכל ה-regions בבת אחת, פקודה עם טעות הקלדה שהורידה יותר קיבולת ממה שהתכוונו. ה-postmortems שלהן כמעט תמיד נגמרים באותם תיקונים: rollouts בשלבים, הגבלת קצב על הכלי עצמו, ו-blast radius קטן יותר בכל צעד.</blockquote>
+<p>שתי השאלות האלה מניחות שאתה יודע מה יכול להשתבש. איך מגלים את זה מראש?</p>`
       }
     },
     {
       h: { en: "Inversion, second-order effects and first principles", he: "היפוך, השפעות מסדר שני ועקרונות ראשונים" },
       body: {
-        en: `<p><strong>Inversion: "how would this fail?"</strong> Instead of asking "will this design work?" (everyone says yes), ask "it's six months from now and this caused a SEV1; what happened?". This pre-mortem surfaces the failure modes people are too polite to raise: the single NAT gateway, the cron that assumes one replica, the cert nobody owns.</p>
-<p><strong>Second-order effects: "and then what?"</strong> Most infra disasters are a sensible local action with a bad second step:</p>
+        en: `<p>By turning the question around. This is called <strong>inversion</strong>. If you ask "will this design work?", everyone says yes. Ask instead: "it's six months from now and this caused a SEV1. What happened?". This exercise, a pre-mortem, brings up the failure modes people are too polite to mention: the single NAT gateway, the cron that assumes one replica, the cert nobody owns.</p>
+<p>The next question is "and then what?", because of <strong>second-order effects</strong>. Most infra disasters are a sensible local action with a bad second step. Four of them come back again and again:</p>
 <ul>
-<li><strong>Retries amplify.</strong> Three layers that each try 3 times turn one failing call into 3 × 3 × 3 = 27 calls to the struggling backend. Retry at one layer, with exponential backoff, jitter and a retry budget.</li>
-<li><strong>Autoscaling moves the bottleneck.</strong> The HPA doubles the API from 20 to 40 Pods; each holds a pool of 20 DB connections; Postgres with <code>max_connections=500</code> now sees 800 attempts and starts refusing everyone.</li>
-<li><strong>Synchronized timers.</strong> A cache with a fixed 60 min TTL warmed at deploy time expires everywhere at once, an hour later, and the stampede hits the database. Add jitter to TTLs.</li>
-<li><strong>Failover doubles load.</strong> Losing one of two AZs sends 100% of traffic to the survivor. If each AZ ran at 70%, the survivor needs 140%.</li>
+<li><strong>Retries amplify.</strong> Three layers that each try 3 times turn one failing call into 3 × 3 × 3 = 27 calls to a backend that is already struggling. Retry at one layer only, with exponential backoff, jitter and a retry budget.</li>
+<li><strong>Autoscaling moves the bottleneck.</strong> The HPA doubles the API from 20 to 40 Pods, and each holds a pool of 20 DB connections. Postgres with <code>max_connections=500</code> now sees 800 attempts and starts refusing everyone.</li>
+<li><strong>Timers synchronize.</strong> A cache with a fixed 60 min TTL, warmed at deploy time, expires everywhere at once an hour later, and the stampede hits the database. Add jitter to TTLs.</li>
+<li><strong>Failover doubles the load.</strong> Losing one of two AZs sends 100% of the traffic to the survivor. If each AZ ran at 70%, the survivor needs 140%.</li>
 </ul>
-<p><strong>First principles: reason from the numbers, not from analogy.</strong> "Kafka is for scale, so we need Kafka" is analogy. "We have 300 events per second of 1 KB, which is 300 KB/s, and one Postgres table handles that with room for 50x" is first principles. Experts strip a problem down to the quantities that matter (requests per second, bytes, latency budget, failure rate) and let the numbers choose the architecture.</p>
-<blockquote>⚠️ Production tip: in every design review, ask one inversion question ("what's the first thing that breaks at 10x?") and one second-order question ("when this fails over, what gets the extra load?"). Two questions, asked every time, catch a surprising share of future incidents.</blockquote>`,
-        he: `<p><strong>היפוך: "איך זה ייכשל?"</strong> במקום לשאול "התכנון הזה יעבוד?" (כולם עונים כן), שואלים "עברו שישה חודשים וזה גרם ל-SEV1; מה קרה?". ה-pre-mortem הזה מציף את מצבי הכשל שאנשים מנומסים מדי להעלות: ה-NAT gateway היחיד, ה-cron שמניח שיש replica אחד, התעודה שאין לה בעלים.</p>
-<p><strong>השפעות מסדר שני: "ומה אז?"</strong> רוב אסונות התשתית הם פעולה מקומית הגיונית עם צעד שני גרוע:</p>
+<p>In all four, the person who made the change was right about the first step. The third habit protects you from being wrong about the first step too: <strong>first principles</strong>, which means reasoning from the numbers and not from analogy. "Kafka is for scale, so we need Kafka" is an analogy. "We have 300 events per second of 1 KB, which is 300 KB/s, and one Postgres table handles that with room for 50x" starts from the quantities that matter: requests per second, bytes, latency budget, failure rate. Let the numbers choose the architecture.</p>
+<blockquote>⚠️ Production tip: in every design review, ask one inversion question ("what's the first thing that breaks at 10x?") and one second-order question ("when this fails over, what gets the extra load?"). Two questions, asked every time, catch a surprising share of future incidents.</blockquote>
+<p>This is how you look at a system before it breaks. What about the one that is already broken, or just strange?</p>`,
+        he: `<p>הופכים את השאלה, ולכן קוראים לזה <strong>היפוך</strong>. אם תשאל "התכנון הזה יעבוד?", כולם יענו כן. שאל במקום זה: "עברו שישה חודשים וזה גרם ל-SEV1. מה קרה?". התרגיל הזה, pre-mortem, מעלה את מצבי הכשל שאנשים מנומסים מדי להזכיר: ה-NAT gateway היחיד, ה-cron שמניח שיש replica אחד, התעודה שאין לה בעלים.</p>
+<p>השאלה הבאה היא "ומה אז?", בגלל <strong>השפעות מסדר שני</strong>. רוב אסונות התשתית הם פעולה מקומית הגיונית עם צעד שני גרוע. ארבעה כאלה חוזרים שוב ושוב:</p>
 <ul>
-<li><strong>Retries מגבירים.</strong> שלוש שכבות שכל אחת מנסה 3 פעמים הופכות קריאה אחת שנכשלת ל-27 = 3 × 3 × 3 קריאות ל-backend שכבר נאבק. עושים retry בשכבה אחת, עם exponential backoff, jitter ו-retry budget.</li>
-<li><strong>Autoscaling מזיז את צוואר הבקבוק.</strong> ה-HPA מכפיל את ה-API מ-20 ל-40 Pods; לכל אחד pool של 20 חיבורי DB; Postgres עם <code>max_connections=500</code> רואה עכשיו 800 ניסיונות ומתחיל לסרב לכולם.</li>
-<li><strong>טיימרים מסונכרנים.</strong> cache עם TTL קבוע של 60 דקות שהתחמם בזמן ה-deploy פג בכל המקומות בבת אחת, שעה אחר כך, וההסתערות פוגעת ב-DB. מוסיפים jitter ל-TTL.</li>
-<li><strong>Failover מכפיל עומס.</strong> כשמאבדים אחד משני AZs, 100% מהתעבורה עוברים לשורד. אם כל AZ רץ ב-70%, השורד צריך 140%.</li>
+<li><strong>Retries מגבירים.</strong> שלוש שכבות שכל אחת מנסה 3 פעמים הופכות קריאה אחת שנכשלת ל-27 קריאות (3 × 3 × 3) אל backend שכבר נאבק. עושים retry בשכבה אחת בלבד, עם exponential backoff, jitter ו-retry budget.</li>
+<li><strong>Autoscaling מזיז את צוואר הבקבוק.</strong> ה-HPA מכפיל את ה-API מ-20 ל-40 Pods, וכל אחד מחזיק pool של 20 חיבורי DB. Postgres עם <code>max_connections=500</code> רואה עכשיו 800 ניסיונות ומתחיל לסרב לכולם.</li>
+<li><strong>טיימרים מסתנכרנים.</strong> cache עם TTL קבוע של 60 דקות, שהתחמם בזמן ה-deploy, פג בכל המקומות בבת אחת שעה אחר כך, וההסתערות פוגעת ב-DB. מוסיפים jitter ל-TTL.</li>
+<li><strong>Failover מכפיל את העומס.</strong> כשמאבדים אחד משני AZs, כל התעבורה (100%) עוברת לשורד. אם כל AZ רץ ב-70%, השורד צריך 140%.</li>
 </ul>
-<p><strong>עקרונות ראשונים: חושבים מהמספרים, לא מאנלוגיה.</strong> "Kafka זה בשביל scale, אז צריך Kafka" זו אנלוגיה. "יש לנו 300 events בשנייה של 1 KB, כלומר 300 KB/s, וטבלה אחת ב-Postgres מחזיקה את זה עם מרווח של פי 50" אלה עקרונות ראשונים. מומחים מפשיטים בעיה עד לכמויות שחשובות (בקשות בשנייה, בייטים, תקציב latency, שיעור כשלים) ונותנים למספרים לבחור את הארכיטקטורה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: בכל design review, תשאל שאלת היפוך אחת ("מה הדבר הראשון שנשבר בפי 10?") ושאלה אחת מסדר שני ("כשזה עושה failover, מי מקבל את העומס הנוסף?"). שתי שאלות, בכל פעם, תופסות חלק מפתיע מהתקלות העתידיות.</blockquote>`
+<p>בכל הארבעה, מי שעשה את השינוי צדק לגבי הצעד הראשון. ההרגל השלישי מגן עליך גם מטעות בצעד הראשון: <strong>עקרונות ראשונים</strong>, כלומר לחשוב מהמספרים ולא מאנלוגיה. "Kafka זה בשביל scale, אז צריך Kafka" זו אנלוגיה. "יש לנו 300 events בשנייה של 1 KB, כלומר 300 KB/s, וטבלה אחת ב-Postgres מחזיקה את זה עם מרווח של פי 50" מתחיל מהכמויות שחשובות: בקשות בשנייה, בייטים, תקציב latency ושיעור כשלים. תן למספרים לבחור את הארכיטקטורה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בכל design review, תשאל שאלת היפוך אחת ("מה הדבר הראשון שנשבר בפי 10?") ושאלה אחת מסדר שני ("כשזה עושה failover, מי מקבל את העומס הנוסף?"). שתי שאלות, בכל פעם, תופסות חלק מפתיע מהתקלות העתידיות.</blockquote>
+<p>ככה מסתכלים על מערכת לפני שהיא נשברת. ומה עם מערכת שכבר שבורה, או סתם מוזרה?</p>`
       }
     },
     {
       h: { en: "Chesterton's fence, Hanlon's razor, base rates, and 'it's always DNS'", he: "הגדר של צ'סטרטון, התער של הנלון, שיעורי בסיס, ו'זה תמיד DNS'" },
       body: {
-        en: `<p><strong>Chesterton's fence.</strong> You find a strange iptables rule, a <code>sleep 3</code> in a startup script, a hard-coded <code>ndots:2</code>. The junior deletes it because it looks pointless. The expert first finds out why it was put there: <code>git log -S 'sleep 3'</code>, <code>git blame</code>, the linked ticket, a question in the team channel. Often it's a scar from an old incident. If you can't find the reason, remove it like a one-way door: behind a flag, in one place first, with a way back.</p>
-<p><strong>Hanlon's razor.</strong> "Never attribute to malice what is adequately explained by mistakes." When traffic spikes and connections drop, check the deploy, the retry loop and the misconfigured client before declaring a DDoS. When another team's change broke you, assume they didn't know you depended on it, because they almost certainly didn't. This keeps incidents technical instead of political, and it's usually correct.</p>
-<p><strong>Base rates.</strong> Rare causes are rare. A rough order of what actually breaks production: a recent change (deploy, config, flag), a dependency, capacity (disk, connections, quotas, memory), expired things (certs, tokens, credentials), DNS, and only far behind those the kernel bug, the compiler bug or the cosmic ray. Check the common causes first even when the exotic theory is more interesting.</p>
-<p><strong>"It's always DNS" as humility, not a joke.</strong> The meme exists because DNS sits under everything, caches answers for a TTL you forgot about, and fails in ways that look like application bugs. The expert lesson isn't "blame DNS"; it's "<em>prove</em> the foundations instead of assuming them": resolve the name from the Pod, check the cert from the client side, confirm the config the process actually loaded (<code>/proc/PID/environ</code>, the mounted file, the running flag value).</p>
-<blockquote>💡 Real world: a team spent a day convinced they were under attack because a partner's traffic tripled overnight. The partner had shipped a client with no backoff that retried every failed call in a tight loop. One email fixed it; a WAF rule would have blocked a paying customer.</blockquote>`,
-        he: `<p><strong>הגדר של צ'סטרטון.</strong> אתה מוצא חוק iptables מוזר, <code>sleep 3</code> בסקריפט עלייה, <code>ndots:2</code> שמקודד קשיח. הג'וניור מוחק כי זה נראה מיותר. המומחה קודם מברר למה זה שם: <code>git log -S 'sleep 3'</code>, <code>git blame</code>, הטיקט המקושר, שאלה בערוץ של הצוות. הרבה פעמים זו צלקת מתקלה ישנה. אם אי אפשר למצוא את הסיבה, מסירים את זה כמו דלת חד-כיוונית: מאחורי flag, קודם במקום אחד, עם דרך חזרה.</p>
-<p><strong>התער של הנלון.</strong> "אל תייחס לזדון את מה שאפשר להסביר בטעות." כשהתעבורה קופצת וחיבורים נופלים, בודקים את ה-deploy, את לולאת ה-retry ואת הלקוח שמוגדר לא נכון לפני שמכריזים על DDoS. כששינוי של צוות אחר שבר אותך, תניח שהם לא ידעו שאתה תלוי בהם, כי כמעט בטוח שלא ידעו. זה שומר על התקלה טכנית ולא פוליטית, ובדרך כלל זה גם נכון.</p>
-<p><strong>שיעורי בסיס.</strong> סיבות נדירות הן נדירות. סדר גס של מה שבאמת שובר פרודקשן: שינוי אחרון (deploy, config, flag), תלות, קיבולת (דיסק, חיבורים, quotas, זיכרון), דברים שפגו (תעודות, tokens, credentials), DNS, ורק הרבה אחריהם באג ב-kernel, באג בקומפיילר או קרן קוסמית. בודקים קודם את הסיבות הנפוצות, גם כשהתיאוריה האקזוטית מעניינת יותר.</p>
-<p><strong>"זה תמיד DNS" כענווה, לא כבדיחה.</strong> המם קיים כי DNS יושב מתחת לכל דבר, שומר תשובות ל-TTL ששכחת ממנו, ונכשל בצורות שנראות כמו באגים באפליקציה. הלקח של המומחה הוא לא "להאשים את ה-DNS"; הוא "<em>להוכיח</em> את היסודות במקום להניח אותם": לפענח את השם מתוך ה-Pod, לבדוק את התעודה מהצד של הלקוח, לוודא את ה-config שהתהליך באמת טען (<code>/proc/PID/environ</code>, הקובץ שעשו לו mount, הערך של ה-flag שרץ).</p>
-<blockquote>💡 מהשטח: צוות בילה יום שלם בטוח שהוא תחת מתקפה כי התעבורה של שותף עסקי שולשה בלילה. השותף שחרר לקוח בלי backoff שניסה שוב כל קריאה שנכשלה בלולאה צפופה. מייל אחד פתר את זה; חוק WAF היה חוסם לקוח משלם.</blockquote>`
+        en: `<p>Start with the strange one. You find an odd iptables rule, a <code>sleep 3</code> in a startup script, a hard-coded <code>ndots:2</code>. The junior deletes it because it looks pointless. <strong>Chesterton's fence</strong> says: don't remove a fence until you know why it was put there. So first run <code>git log -S 'sleep 3'</code> and <code>git blame</code>, read the linked ticket, ask in the team channel. Often it's a scar from an old incident. If you can't find the reason, treat the removal as a one-way door: behind a flag, in one place first, with a way back.</p>
+<p>Now the broken one. Before you decide who did this, remember <strong>Hanlon's razor</strong>: "never attribute to malice what is adequately explained by mistakes". When traffic spikes and connections drop, check the deploy, the retry loop and the misconfigured client before you declare a DDoS. When another team's change broke you, assume they didn't know you depended on it, because they almost certainly didn't. This keeps incidents technical instead of political, and it's usually correct.</p>
+<p>And where should you look first? <strong>Base rates</strong> answer that: rare causes are rare. A rough order of what actually breaks production is a recent change (deploy, config, flag), a dependency, capacity (disk, connections, quotas, memory), expired things (certs, tokens, credentials) and DNS. Far behind them come the kernel bug, the compiler bug and the cosmic ray. Check the common causes first, even when the exotic theory is more interesting.</p>
+<p>DNS is on that list, and <strong>"it's always DNS"</strong> is a joke with a useful lesson inside. DNS sits under everything, caches answers for a TTL you forgot about, and fails in ways that look like application bugs. The lesson isn't to blame it. It's to <em>prove</em> the foundations instead of assuming them: resolve the name from the Pod, check the cert from the client side, and confirm the config the process actually loaded (<code>/proc/PID/environ</code>, the mounted file, the running flag value).</p>
+<blockquote>💡 Real world: a team spent a day convinced they were under attack because a partner's traffic tripled overnight. The partner had shipped a client with no backoff that retried every failed call in a tight loop. One email fixed it; a WAF rule would have blocked a paying customer.</blockquote>
+<p>"Tripled overnight" is a number, and numbers are what the next habit is about.</p>`,
+        he: `<p>נתחיל מהמוזרה. אתה מוצא חוק iptables משונה, <code>sleep 3</code> בסקריפט עלייה, <code>ndots:2</code> שמקודד קשיח. הג'וניור מוחק, כי זה נראה מיותר. <strong>הגדר של צ'סטרטון</strong> אומרת: אל תסיר גדר לפני שאתה יודע למה שמו אותה. לכן קודם מריצים <code>git log -S 'sleep 3'</code> ו-<code>git blame</code>, קוראים את הטיקט המקושר ושואלים בערוץ של הצוות. הרבה פעמים זו צלקת מתקלה ישנה. אם אי אפשר למצוא את הסיבה, מתייחסים להסרה כמו לדלת חד-כיוונית: מאחורי flag, קודם במקום אחד, עם דרך חזרה.</p>
+<p>עכשיו השבורה. לפני שמחליטים מי עשה את זה, זכור את <strong>התער של הנלון</strong>: "אל תייחס לזדון את מה שאפשר להסביר בטעות". כשהתעבורה קופצת וחיבורים נופלים, בודקים את ה-deploy, את לולאת ה-retry ואת הלקוח שמוגדר לא נכון לפני שמכריזים על DDoS. כששינוי של צוות אחר שבר אותך, תניח שהם לא ידעו שאתה תלוי בהם, כי כמעט בטוח שלא ידעו. זה שומר על התקלה טכנית ולא פוליטית, ובדרך כלל זה גם נכון.</p>
+<p>ואיפה מסתכלים קודם? על זה עונים <strong>שיעורי בסיס</strong>: סיבות נדירות הן נדירות. סדר גס של מה שבאמת שובר פרודקשן הוא שינוי אחרון (deploy, config, flag), תלות, קיבולת (דיסק, חיבורים, quotas, זיכרון), דברים שפגו (תעודות, tokens, credentials) ו-DNS. הרבה אחריהם מגיעים הבאג ב-kernel, הבאג בקומפיילר והקרן הקוסמית. בודקים קודם את הסיבות הנפוצות, גם כשהתיאוריה האקזוטית מעניינת יותר.</p>
+<p>DNS נמצא ברשימה הזאת, ובבדיחה <strong>"זה תמיד DNS"</strong> מסתתר לקח שימושי. DNS יושב מתחת לכל דבר, שומר תשובות ל-TTL ששכחת ממנו, ונכשל בצורות שנראות כמו באגים באפליקציה. הלקח הוא לא להאשים אותו. הלקח הוא <em>להוכיח</em> את היסודות במקום להניח אותם: לפענח את השם מתוך ה-Pod, לבדוק את התעודה מהצד של הלקוח, ולוודא את ה-config שהתהליך באמת טען (<code>/proc/PID/environ</code>, הקובץ שעשו לו mount, הערך של ה-flag שרץ).</p>
+<blockquote>💡 מהשטח: צוות בילה יום שלם בטוח שהוא תחת מתקפה כי התעבורה של שותף עסקי שולשה בלילה. השותף שחרר לקוח בלי backoff שניסה שוב כל קריאה שנכשלה בלולאה צפופה. מייל אחד פתר את זה; חוק WAF היה חוסם לקוח משלם.</blockquote>
+<p>"שולשה בלילה" זה מספר, ומספרים הם הנושא של ההרגל הבא.</p>`
       }
     },
     {
       h: { en: "Estimation and Little's law: numbers in your head", he: "הערכות וחוק Little: מספרים בראש" },
       body: {
-        en: `<p>Experts estimate before they measure, so they know which measurement would surprise them. The most useful formula in infrastructure is <strong>Little's law</strong>:</p>
+        en: `<p>Experts estimate before they measure, so they know which measurement would surprise them. The most useful formula for this is <strong>Little's law</strong>. It connects three things: how fast requests arrive, how long each one stays, and how many are inside at the same time. Compare the two lines at the bottom:</p>
 <pre>L = λ × W
 in-flight requests = arrival rate × time each request spends in the system
 
 2,000 req/s × 0.050 s  = 100 requests in flight
 2,000 req/s × 1.000 s  = 2,000 requests in flight   (same traffic, latency went to 1 s)</pre>
-<p>That second line explains a whole class of outages: nothing changed in traffic, a dependency got slow, and suddenly every thread pool, connection pool and memory budget sized for 100 concurrent requests has to hold 2,000. It's also how you size pools: a service doing 400 DB queries per second at 5 ms each needs about 400 × 0.005 = 2 connections busy on average; a pool of 10 per Pod is plenty, and 100 per Pod just hurts the database.</p>
-<p><strong>Back-of-envelope checks experts do in 30 seconds:</strong></p>
+<p>The traffic is the same in both, and that explains a whole class of outages. Nothing changed in the traffic, a dependency got slow, and suddenly every thread pool, connection pool and memory budget that was sized for 100 concurrent requests has to hold 2,000.</p>
+<p>You can use the same law to size a pool. A service that does 400 DB queries per second, 5 ms each, needs about 400 × 0.005 = 2 busy connections on average. A pool of 10 per Pod is plenty, and 100 per Pod just hurts the database.</p>
+<p>Other estimates need only multiplication. Each of these takes about 30 seconds on the back of an envelope, and each one can end a long argument:</p>
 <table>
 <tr><th>Question</th><th>Estimate</th></tr>
 <tr><td>Log volume per day?</td><td>2,000 req/s × 1 KB × 86,400 s ≈ 173 GB/day, about 5 TB a month before compression</td></tr>
@@ -1186,15 +1297,17 @@ in-flight requests = arrival rate × time each request spends in the system
 <tr><td>How long to copy the database?</td><td>2 TB at a sustained 200 MB/s ≈ 10,000 s ≈ 3 hours, so not inside a 30 min maintenance window</td></tr>
 <tr><td>Monthly requests from a daily peak?</td><td>1 day ≈ 10^5 s; 1 month ≈ 2.6 × 10^6 s; average is often about a third to half of peak</td></tr>
 </table>
-<blockquote>💡 Real world: a quick estimate is also a lie detector. If a dashboard says the service handles 50,000 req/s on 3 small Pods with 200 ms latency, Little's law says 10,000 requests in flight across 3 Pods. Before believing it, check whether the metric counts something else (health checks, retries, a wrong unit).</blockquote>`,
-        he: `<p>מומחים מעריכים לפני שהם מודדים, כדי לדעת איזו מדידה תפתיע אותם. הנוסחה הכי שימושית בתשתיות היא <strong>חוק Little</strong>:</p>
+<blockquote>💡 Real world: a quick estimate is also a lie detector. If a dashboard says the service handles 50,000 req/s on 3 small Pods with 200 ms latency, Little's law says 10,000 requests in flight across 3 Pods. Before believing it, check whether the metric counts something else (health checks, retries, a wrong unit).</blockquote>
+<p>Numbers, doors, fences: all of these help you to be right. The last habits are about the minutes when you aren't sure that you are.</p>`,
+        he: `<p>מומחים מעריכים לפני שהם מודדים, כדי לדעת איזו מדידה תפתיע אותם. הנוסחה הכי שימושית לזה היא <strong>חוק Little</strong>. היא מחברת שלושה דברים: כמה מהר בקשות מגיעות, כמה זמן כל אחת נשארת, וכמה נמצאות בפנים באותו זמן. השווה בין שתי השורות התחתונות:</p>
 <pre>L = λ × W
 in-flight requests = arrival rate × time each request spends in the system
 
 2,000 req/s × 0.050 s  = 100 requests in flight
 2,000 req/s × 1.000 s  = 2,000 requests in flight   (same traffic, latency went to 1 s)</pre>
-<p>השורה השנייה מסבירה משפחה שלמה של השבתות: שום דבר לא השתנה בתעבורה, תלות נהייתה איטית, ופתאום כל thread pool, כל connection pool וכל תקציב זיכרון שתוכנן ל-100 בקשות במקביל צריך להחזיק 2,000. כך גם קובעים גודל ל-pools: שירות שעושה 400 שאילתות DB בשנייה של 5 ms כל אחת צריך בממוצע 2 = 400 × 0.005 חיבורים תפוסים; pool של 10 לכל Pod זה בשפע, ו-100 לכל Pod רק פוגע ב-DB.</p>
-<p><strong>חישובים על גב מעטפה שמומחים עושים ב-30 שניות:</strong></p>
+<p>התעבורה זהה בשתיהן, וזה מסביר משפחה שלמה של השבתות. שום דבר לא השתנה בתעבורה, תלות אחת נהייתה איטית, ופתאום כל thread pool, כל connection pool וכל תקציב זיכרון שתוכנן ל-100 בקשות במקביל צריך להחזיק 2,000.</p>
+<p>באותו חוק אפשר לקבוע גודל ל-pool. שירות שעושה 400 שאילתות DB בשנייה, 5 ms כל אחת, צריך בממוצע 2 חיבורים תפוסים (400 × 0.005). pool של 10 לכל Pod זה בשפע, ו-100 לכל Pod רק פוגע ב-DB.</p>
+<p>הערכות אחרות דורשות רק כפל. כל אחת מאלה לוקחת בערך 30 שניות על גב מעטפה, וכל אחת יכולה לסיים ויכוח ארוך:</p>
 <table>
 <tr><th>שאלה</th><th>הערכה</th></tr>
 <tr><td>כמה לוגים ביום?</td><td>2,000 req/s × 1 KB × 86,400 s ≈ 173 GB ליום, בערך 5 TB לחודש לפני דחיסה</td></tr>
@@ -1202,30 +1315,27 @@ in-flight requests = arrival rate × time each request spends in the system
 <tr><td>כמה זמן להעתיק את ה-DB?</td><td>2 TB בקצב יציב של 200 MB/s ≈ 10,000 שניות ≈ 3 שעות, כלומר לא בתוך חלון תחזוקה של 30 דקות</td></tr>
 <tr><td>כמה בקשות בחודש לפי שיא יומי?</td><td>יום ≈ 10^5 שניות; חודש ≈ 2.6 × 10^6 שניות; הממוצע הוא הרבה פעמים שליש עד חצי מהשיא</td></tr>
 </table>
-<blockquote>💡 מהשטח: הערכה מהירה היא גם גלאי שקרים. אם דשבורד אומר שהשירות מטפל ב-50,000 req/s על 3 Pods קטנים עם latency של 200 ms, חוק Little אומר 10,000 בקשות במקביל על 3 Pods. לפני שמאמינים, בודקים אם המטריקה סופרת משהו אחר (health checks, retries, יחידה שגויה).</blockquote>`
+<blockquote>💡 מהשטח: הערכה מהירה היא גם גלאי שקרים. אם דשבורד אומר שהשירות מטפל ב-50,000 req/s על 3 Pods קטנים עם latency של 200 ms, חוק Little אומר 10,000 בקשות במקביל על 3 Pods. לפני שמאמינים, בודקים אם המטריקה סופרת משהו אחר (health checks, retries, יחידה שגויה).</blockquote>
+<p>מספרים, דלתות, גדרות: כל אלה עוזרים לך לצדוק. ההרגלים האחרונים הם לדקות שבהן אתה לא בטוח שאתה צודק.</p>`
       }
     },
     {
       h: { en: "\"I don't know yet\", writing it down, and staying calm", he: "\"אני עוד לא יודע\", לכתוב הכול, ולהישאר רגוע" },
       body: {
-        en: `<p>The behaviors that make someone trusted in a crisis are not technical tricks:</p>
-<ul>
-<li><strong>"I don't know yet, here's how I'll find out."</strong> Experts separate what they know, what they believe and what they're guessing, and label it: "Confirmed: errors only in eu-west-1. Likely: the payments rollout. Not yet checked: DNS." A confident wrong answer costs more than an honest "not yet", because people act on it.</li>
-<li><strong>Calibrated confidence.</strong> "80% sure it's the rollout; rolling back is cheap, so let's do it while we keep looking." Probabilities plus cost of being wrong give good decisions under uncertainty.</li>
-<li><strong>Write it down.</strong> Incident timeline, design decisions with the alternatives you rejected and why, a runbook step after every manual fix. Memory is the least reliable storage in the company; future you at 3 AM is a different, tired person.</li>
-<li><strong>Calm on purpose.</strong> Panic narrows attention to one theory. Concrete habits: say the current state out loud every 15 minutes, keep one person on the keyboard and one thinking, take ten seconds before any destructive command to read it back, and hand over when you've been at it for hours.</li>
-<li><strong>Ask for help early.</strong> Pulling in the database expert at minute 10 is professional; at minute 90 it's an extra hour of outage. Experts escalate without ego because the goal is the system, not looking smart.</li>
-</ul>
-<blockquote>💡 Real world: in postmortems, the turning point is rarely a brilliant insight. It's usually someone saying "wait, let's write down what we actually know", after which the team notices that the theory everyone was chasing contradicts a fact already in the channel.</blockquote>`,
-        he: `<p>ההתנהגויות שהופכות מישהו לאמין במשבר הן לא טריקים טכניים:</p>
-<ul>
-<li><strong>"אני עוד לא יודע, וככה אגלה."</strong> מומחים מפרידים בין מה שהם יודעים, מה שהם מאמינים ומה שהם מנחשים, ומסמנים את זה: "מאומת: שגיאות רק ב-eu-west-1. סביר: ה-rollout של payments. עוד לא נבדק: DNS." תשובה שגויה ובטוחה בעצמה עולה יותר מ"עוד לא" כן, כי אנשים פועלים לפיה.</li>
-<li><strong>ביטחון מכויל.</strong> "80% שזה ה-rollout; rollback זול, אז נעשה אותו ובינתיים נמשיך לחפש." הסתברויות ועוד המחיר של לטעות נותנים החלטות טובות תחת אי ודאות.</li>
-<li><strong>כותבים הכול.</strong> ציר זמן של התקלה, החלטות תכנון עם החלופות שנדחו ולמה, צעד ב-runbook אחרי כל תיקון ידני. הזיכרון הוא האחסון הכי לא אמין בחברה; אתה של 3 בלילה הוא אדם אחר ועייף.</li>
-<li><strong>רגוע בכוונה.</strong> פאניקה מצמצמת את תשומת הלב לתיאוריה אחת. הרגלים קונקרטיים: לומר בקול את המצב הנוכחי כל 15 דקות, אחד על המקלדת ואחד חושב, עשר שניות לקרוא בקול כל פקודה הרסנית לפני שמריצים, ולהעביר את המקל כשאתה בזה כבר שעות.</li>
-<li><strong>מבקשים עזרה מוקדם.</strong> להביא את מומחה ה-DB בדקה 10 זה מקצועי; בדקה 90 זו שעה נוספת של השבתה. מומחים מסלימים בלי אגו, כי המטרה היא המערכת, לא להיראות חכם.</li>
-</ul>
-<blockquote>💡 מהשטח: ב-postmortems, נקודת המפנה היא כמעט אף פעם לא תובנה גאונית. בדרך כלל זה מישהו שאומר "רגע, בואו נכתוב מה אנחנו באמת יודעים", ואז הצוות שם לב שהתיאוריה שכולם רדפו אחריה סותרת עובדה שכבר כתובה בערוץ.</blockquote>`
+        en: `<p>In a crisis people look for someone to trust, and what earns that trust isn't a technical trick. It begins with a sentence: <strong>"I don't know yet, and here's how I'll find out."</strong> Experts separate what they know from what they believe and what they're guessing, and they say so: "Confirmed: errors only in eu-west-1. Likely: the payments rollout. Not yet checked: DNS." A confident wrong answer costs more than an honest "not yet", because people act on it.</p>
+<p>Not knowing doesn't mean not acting. <strong>Calibrated confidence</strong> sounds like this: "I'm 80% sure it's the rollout. Rolling back is cheap, so let's do it while we keep looking." A probability together with the cost of being wrong gives a good decision even without certainty.</p>
+<p>Then <strong>write it down</strong>: the incident timeline, design decisions with the alternatives you rejected and why, a runbook step after every manual fix. Memory is the least reliable storage in the company, and you at 3 AM are a different, tired person.</p>
+<p>It's also possible to be <strong>calm on purpose</strong>. Panic narrows attention to one theory, and a few concrete habits work against it. Say the current state out loud every 15 minutes. Keep one person on the keyboard and one thinking. Before any destructive command, take ten seconds to read it back. Hand over when you've been at it for hours.</p>
+<p>Finally, <strong>ask for help early</strong>. Bringing in the database expert at minute 10 is professional; at minute 90 it's an extra hour of outage. Experts escalate without ego, because the goal is the system and not looking smart.</p>
+<blockquote>💡 Real world: in postmortems, the turning point is rarely a brilliant insight. It's usually someone saying "wait, let's write down what we actually know", after which the team notices that the theory everyone was chasing contradicts a fact already in the channel.</blockquote>
+<p>So what did the veteran ask during that hour about the column? Who is hurt if somebody still reads it, and can we get the data back? Why was it added, and who would know? What breaks a week later, when a monthly job runs? Can we rename it first, wait, and only then drop it? None of these questions needs twenty years of experience. You can start with the first two on your next change. To practice them under pressure, continue with <a href="#/lesson/rel-incident-management">incident management</a>, and for more on what Little's law does to latency, see <a href="#/lesson/staff-queueing-tail-latency">queueing and tail latency</a>.</p>`,
+        he: `<p>במשבר אנשים מחפשים מישהו לסמוך עליו, ומה שקונה את האמון הזה הוא לא טריק טכני. זה מתחיל במשפט: <strong>"אני עוד לא יודע, וככה אגלה."</strong> מומחים מפרידים בין מה שהם יודעים, מה שהם מאמינים ומה שהם מנחשים, ואומרים את זה: "מאומת: שגיאות רק ב-eu-west-1. סביר: ה-rollout של payments. עוד לא נבדק: ה-DNS." תשובה שגויה ובטוחה בעצמה עולה יותר מ"עוד לא" כן, כי אנשים פועלים לפיה.</p>
+<p>לא לדעת זה לא אומר לא לפעול. <strong>ביטחון מכויל</strong> נשמע ככה: "אני בטוח ב-80% שזה ה-rollout. לעשות rollback זה זול, אז נעשה את זה ובינתיים נמשיך לחפש." הסתברות ביחד עם המחיר של טעות נותנות החלטה טובה גם בלי ודאות.</p>
+<p>אחר כך <strong>כותבים הכול</strong>: ציר זמן של התקלה, החלטות תכנון עם החלופות שנדחו ולמה, וצעד ב-runbook אחרי כל תיקון ידני. הזיכרון הוא האחסון הכי לא אמין בחברה, ואתה של 3 בלילה הוא אדם אחר ועייף.</p>
+<p>אפשר גם להיות <strong>רגוע בכוונה</strong>. פאניקה מצמצמת את תשומת הלב לתיאוריה אחת, וכמה הרגלים קונקרטיים עובדים נגדה. אומרים בקול את המצב הנוכחי כל 15 דקות. אחד על המקלדת ואחד חושב. לפני כל פקודה הרסנית לוקחים עשר שניות וקוראים אותה בקול. וכשאתה בזה כבר שעות, אתה מעביר את המקל.</p>
+<p>ולבסוף, <strong>מבקשים עזרה מוקדם</strong>. להביא את מומחה ה-DB בדקה 10 זה מקצועי; בדקה 90 זו שעה נוספת של השבתה. מומחים מסלימים בלי אגו, כי המטרה היא המערכת ולא להיראות חכם.</p>
+<blockquote>💡 מהשטח: ב-postmortems, נקודת המפנה היא כמעט אף פעם לא תובנה גאונית. בדרך כלל זה מישהו שאומר "רגע, בואו נכתוב מה אנחנו באמת יודעים", ואז הצוות שם לב שהתיאוריה שכולם רדפו אחריה סותרת עובדה שכבר כתובה בערוץ.</blockquote>
+<p>אז מה המהנדס הוותיק שאל באותה שעה על העמודה? למי יכאב אם מישהו עדיין קורא אותה, והאם אפשר להחזיר את הנתונים? למה הוסיפו אותה, ומי יכול לדעת? מה יישבר בעוד שבוע, כשירוץ job חודשי? אפשר קודם לשנות לה שם, לחכות, ורק אז למחוק? אף אחת מהשאלות האלה לא דורשת עשרים שנות ניסיון. אפשר להתחיל משתי הראשונות כבר בשינוי הבא שלך. כדי לתרגל אותן תחת לחץ, המשך אל <a href="#/lesson/rel-incident-management">ניהול תקלות</a>, וכדי להבין מה חוק Little עושה ל-latency, קרא את השיעור על <a href="#/lesson/staff-queueing-tail-latency">תורים ו-tail latency</a>.</p>`
       }
     }
   ],
@@ -1294,6 +1404,12 @@ INFRA.lessons.push({
     en: "Experts go to the primary source (docs, release notes, the code that prints the error), build tiny reproductions instead of debating, keep a learning log, read other people's postmortems, practice failure on purpose in game days, and ramp up on any new system with a deliberate one-week plan.",
     he: "מומחים הולכים למקור הראשוני (תיעוד, release notes, הקוד שמדפיס את השגיאה), בונים שחזורים קטנים במקום להתווכח, מחזיקים יומן למידה, קוראים postmortems של אחרים, מתרגלים כשלים בכוונה ב-game days, ונכנסים לכל מערכת חדשה עם תוכנית מסודרת לשבוע אחד."
   },
+  intro: {
+    en: `<p>It's your first Monday on a new team. The wiki has 400 pages, half of them about a system that was replaced. In the afternoon two colleagues argue for an hour about whether a PodDisruptionBudget blocks a rollout, and in two weeks your name goes on the on-call schedule.</p>
+<p>Nobody can teach you all of this in two weeks. What you can have is a way to learn: where to look for an answer you can trust, how to settle an argument with a small experiment, how to keep what you learned, and how to practice failure before it's real. We'll go through these habits one by one, and finish with a plan for the first week on any system you don't know.</p>`,
+    he: `<p>יום ראשון הראשון שלך בצוות חדש. ב-wiki יש 400 עמודים, חצי מהם על מערכת שכבר הוחלפה. אחר הצהריים שני קולגות מתווכחים שעה אם PodDisruptionBudget חוסם rollout, ובעוד שבועיים השם שלך נכנס ללוח ה-on-call.</p>
+<p>אף אחד לא יכול ללמד אותך את כל זה בשבועיים. מה שכן אפשר לקבל הוא דרך ללמוד: איפה מחפשים תשובה שאפשר לסמוך עליה, איך סוגרים ויכוח עם ניסוי קטן, איך שומרים את מה שלמדת, ואיך מתרגלים כשל לפני שהוא אמיתי. נעבור על ההרגלים האלה אחד אחד, ונסיים בתוכנית לשבוע הראשון על כל מערכת שאתה לא מכיר.</p>`
+  },
   analogy: {
     en: "A pilot with 10,000 hours didn't get good by flying 10,000 smooth hours. She spent time in the simulator practicing engine failures on purpose, read accident reports from other airlines, kept a logbook, and when a new aircraft arrived she studied its manual and flew it with an instructor before carrying passengers. Experience is only the raw material; deliberate practice turns it into skill.",
     he: "טייסת עם 10,000 שעות טיסה לא נהייתה טובה מ-10,000 שעות שקטות. היא בילתה זמן בסימולטור ותרגלה כשלי מנוע בכוונה, קראה דוחות תאונות של חברות אחרות, ניהלה יומן טיסות, וכשמטוס חדש הגיע היא למדה את המדריך שלו וטסה בו עם מדריך לפני שהעלתה נוסעים. ניסיון הוא רק חומר הגלם; תרגול מכוון הופך אותו למיומנות."
@@ -1302,41 +1418,37 @@ INFRA.lessons.push({
     {
       h: { en: "Go to the primary source: docs, release notes, the code", he: "הולכים למקור הראשוני: תיעוד, release notes, הקוד" },
       body: {
-        en: `<p>Blog posts and answers on forums are someone's summary of a version that may no longer exist. Experts go one level down:</p>
-<ul>
-<li><strong>The official docs for your exact version.</strong> Kubernetes, Postgres and most cloud docs are versioned; a default that changed two releases ago is the bug you're chasing.</li>
-<li><strong>Release notes and changelogs</strong> before every upgrade: search them for "deprecated", "removed", "default", "breaking". Kubernetes changelogs have an "Urgent Upgrade Notes" section for exactly this.</li>
-<li><strong>The design documents</strong>: Kubernetes KEPs, Python PEPs, RFCs for protocols. They explain <em>why</em> something behaves the way it does, which is what you need for the weird cases.</li>
-<li><strong>The source code that prints your error.</strong> The fastest way to understand a cryptic message is to find where it's produced:</li>
-</ul>
+        en: `<p>Blog posts and forum answers are someone's summary of a version that may no longer exist. Experts go one level down, to the source itself. There are four of them, from the easiest to the most exact.</p>
+<p>The first is <strong>the official docs for your exact version</strong>. Kubernetes, Postgres and most cloud docs are versioned, and a default that changed two releases ago may be the bug you're chasing. The second is <strong>release notes and changelogs</strong>. Read them before every upgrade, and search for "deprecated", "removed", "default" and "breaking". Kubernetes changelogs have an "Urgent Upgrade Notes" section for exactly this.</p>
+<p>The third is <strong>the design documents</strong>: KEPs in Kubernetes, PEPs in Python, RFCs for protocols. They explain <em>why</em> something behaves the way it does, which is what you need in the weird cases.</p>
+<p>The fourth is <strong>the source code that prints your error</strong>. It sounds like the hardest, and it's often the fastest way to understand a cryptic message. You don't have to understand the project, only to find the line. Here is how to do it in a local clone or directly on GitHub:</p>
 <pre># in a local clone of the project
 git clone --depth 1 https://github.com/kubernetes/kubernetes &amp;&amp; cd kubernetes
 git grep -n "has unbound immediate PersistentVolumeClaims"
 # or on GitHub
 gh search code "has unbound immediate PersistentVolumeClaims" --repo kubernetes/kubernetes</pre>
-<p>Reading the 30 lines around the message usually shows the exact condition that triggered it, which no doc spells out.</p>
-<blockquote>💡 Real world: many "mysterious" production behaviors are documented defaults: the 30 s terminationGracePeriodSeconds, Postgres' 100 max_connections, an LB's 60 s idle timeout, the 1 hour events TTL. Experts know the defaults of the tools they run because they once read the reference page end to end.</blockquote>`,
-        he: `<p>פוסטים בבלוגים ותשובות בפורומים הם סיכום של מישהו לגרסה שאולי כבר לא קיימת. מומחים יורדים רמה אחת למטה:</p>
-<ul>
-<li><strong>התיעוד הרשמי לגרסה המדויקת שלך.</strong> התיעוד של Kubernetes, של Postgres ושל רוב העננים מנוהל לפי גרסאות; ברירת מחדל שהשתנתה לפני שתי גרסאות היא הבאג שאתה רודף אחריו.</li>
-<li><strong>Release notes ו-changelogs</strong> לפני כל שדרוג: מחפשים בהם "deprecated", "removed", "default", "breaking". ב-changelogs של Kubernetes יש חלק של "Urgent Upgrade Notes" בדיוק בשביל זה.</li>
-<li><strong>מסמכי התכנון</strong>: KEPs של Kubernetes, PEPs של Python, RFCs לפרוטוקולים. הם מסבירים <em>למה</em> משהו מתנהג כמו שהוא מתנהג, וזה מה שצריך למקרים המוזרים.</li>
-<li><strong>קוד המקור שמדפיס את השגיאה שלך.</strong> הדרך הכי מהירה להבין הודעה סתומה היא למצוא איפה היא נוצרת:</li>
-</ul>
+<p>Now read the 30 lines around the match. They usually show the exact condition that triggered the message, which no doc spells out.</p>
+<blockquote>💡 Real world: many "mysterious" production behaviors are documented defaults: the 30 s terminationGracePeriodSeconds, Postgres' 100 max_connections, an LB's 60 s idle timeout, the 1 hour events TTL. Experts know the defaults of the tools they run because they once read the reference page end to end.</blockquote>
+<p>Sometimes the docs are silent or unclear, and two people read the same page differently. That's what happened with the argument about the PodDisruptionBudget.</p>`,
+        he: `<p>פוסטים בבלוגים ותשובות בפורומים הם סיכום של מישהו לגרסה שאולי כבר לא קיימת. מומחים יורדים רמה אחת למטה, אל המקור עצמו. יש ארבעה כאלה, מהקל ביותר ועד המדויק ביותר.</p>
+<p>הראשון הוא <strong>התיעוד הרשמי לגרסה המדויקת שלך</strong>. התיעוד של Kubernetes, של Postgres ושל רוב העננים מנוהל לפי גרסאות, וברירת מחדל שהשתנתה לפני שתי גרסאות יכולה להיות הבאג שאתה רודף אחריו. השני הוא <strong>release notes ו-changelogs</strong>. קוראים אותם לפני כל שדרוג, ומחפשים את המילים "deprecated", "removed", "default" וגם "breaking". ב-changelogs של Kubernetes יש חלק בשם "Urgent Upgrade Notes" בדיוק בשביל זה.</p>
+<p>השלישי הוא <strong>מסמכי התכנון</strong>: KEPs של Kubernetes, PEPs של Python, RFCs של פרוטוקולים. הם מסבירים <em>למה</em> משהו מתנהג כמו שהוא מתנהג, וזה מה שצריך במקרים המוזרים.</p>
+<p>הרביעי הוא <strong>קוד המקור שמדפיס את השגיאה שלך</strong>. זה נשמע הכי קשה, ולא פעם זו הדרך הכי מהירה להבין הודעה סתומה. לא צריך להבין את הפרויקט, רק למצוא את השורה. ככה עושים את זה ב-clone מקומי או ישירות ב-GitHub:</p>
 <pre># in a local clone of the project
 git clone --depth 1 https://github.com/kubernetes/kubernetes &amp;&amp; cd kubernetes
 git grep -n "has unbound immediate PersistentVolumeClaims"
 # or on GitHub
 gh search code "has unbound immediate PersistentVolumeClaims" --repo kubernetes/kubernetes</pre>
-<p>קריאה של 30 השורות מסביב להודעה בדרך כלל מראה את התנאי המדויק שהפעיל אותה, ושום תיעוד לא מפרט אותו.</p>
-<blockquote>💡 מהשטח: הרבה התנהגויות "מסתוריות" בפרודקשן הן ברירות מחדל מתועדות: 30 השניות של terminationGracePeriodSeconds, ה-100 של max_connections ב-Postgres, ה-idle timeout של 60 שניות ב-LB, ה-TTL של שעה ל-events. מומחים מכירים את ברירות המחדל של הכלים שהם מריצים, כי פעם קראו את עמוד ה-reference מתחילתו ועד סופו.</blockquote>`
+<p>עכשיו קרא את 30 השורות שמסביב לתוצאה. הן בדרך כלל מראות את התנאי המדויק שהפעיל את ההודעה, ושום תיעוד לא מפרט אותו.</p>
+<blockquote>💡 מהשטח: הרבה התנהגויות "מסתוריות" בפרודקשן הן ברירות מחדל מתועדות: 30 השניות של terminationGracePeriodSeconds, ה-100 של max_connections ב-Postgres, ה-idle timeout של 60 שניות ב-LB, ה-TTL של שעה ל-events. מומחים מכירים את ברירות המחדל של הכלים שהם מריצים, כי פעם קראו את עמוד ה-reference מתחילתו ועד סופו.</blockquote>
+<p>לפעמים התיעוד שותק או לא ברור, ושני אנשים קוראים את אותו עמוד אחרת. זה מה שקרה בוויכוח על ה-PodDisruptionBudget.</p>`
       }
     },
     {
       h: { en: "Tiny reproductions beat long arguments", he: "שחזור קטן מנצח ויכוח ארוך" },
       body: {
-        en: `<p>When two engineers argue about how something behaves, the expert says "let's try it" and builds a <strong>minimal reproduction</strong> in 10 minutes. A repro turns opinions into facts, and it's the best bug report you can hand to a vendor or an open-source project.</p>
-<p>Tools that make repros cheap:</p>
+        en: `<p>When two engineers argue about how something behaves, the expert says "let's try it", and builds a <strong>minimal reproduction</strong> in 10 minutes. A repro turns opinions into facts. It's also the best bug report you can hand to a vendor or an open-source project.</p>
+<p>The reason people argue instead is that they think a repro is expensive. It isn't. Here are three cheap ones: a cluster you throw away, a slow network, and a server that is slow on purpose:</p>
 <pre># a throwaway Kubernetes cluster in about a minute
 kind create cluster --name repro
 kubectl run t --image=busybox:1.36 --restart=Never -- sh -c 'cat /etc/resolv.conf; nslookup api.stripe.com'
@@ -1351,10 +1463,12 @@ python3 -c "import http.server,time
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s): time.sleep(5); s.send_response(200); s.end_headers()
 http.server.HTTPServer(('',8080),H).serve_forever()"</pre>
-<p>Good repros are <strong>small</strong> (remove everything that isn't needed for the bug to appear), <strong>scripted</strong> (one command to run, so anyone can verify), and <strong>versioned</strong> (exact image tags and tool versions, since "works on 1.30, fails on 1.31" is itself the answer).</p>
-<blockquote>⚠️ Production tip: keep a <code>repros/</code> folder in a personal or team repo. Six months later, when someone asks "does a PDB block a rollout?" or "what happens to in-flight requests on SIGTERM?", you rerun the script in a minute instead of re-learning it.</blockquote>`,
-        he: `<p>כששני מהנדסים מתווכחים על איך משהו מתנהג, המומחה אומר "בואו ננסה" ובונה <strong>שחזור מינימלי</strong> תוך 10 דקות. שחזור הופך דעות לעובדות, והוא דוח הבאג הכי טוב שאפשר לתת לספק או לפרויקט קוד פתוח.</p>
-<p>כלים שהופכים שחזורים לזולים:</p>
+<p>With the first block you could settle the argument right away: create a Deployment and a PDB, start a rollout, and watch. (PDBs apply to voluntary evictions such as drains, and not to a Deployment's own rolling update.) The second block shows how your app behaves on a bad network, and the third checks if the client timeout you configured really works.</p>
+<p>A good repro is <strong>small</strong>: remove everything the bug doesn't need in order to appear. It's <strong>scripted</strong>, one command, so anyone can verify it. And it's <strong>versioned</strong>, with exact image tags and tool versions, since "works on 1.30, fails on 1.31" is itself the answer.</p>
+<blockquote>⚠️ Production tip: keep a <code>repros/</code> folder in a personal or team repo. Six months later, when someone asks "does a PDB block a rollout?" or "what happens to in-flight requests on SIGTERM?", you rerun the script in a minute instead of re-learning it.</blockquote>
+<p>That folder is the first example of a wider habit. What you learned today is worth much more if you can find it in six months.</p>`,
+        he: `<p>כששני מהנדסים מתווכחים על איך משהו מתנהג, המומחה אומר "בואו ננסה", ובונה <strong>שחזור מינימלי</strong> תוך 10 דקות. שחזור הופך דעות לעובדות. הוא גם דוח הבאג הכי טוב שאפשר לתת לספק או לפרויקט קוד פתוח.</p>
+<p>אנשים מתווכחים במקום זה כי נדמה להם ששחזור הוא יקר. הוא לא. הנה שלושה זולים: cluster שזורקים אחרי השימוש, רשת איטית, ושרת שאיטי בכוונה:</p>
 <pre># a throwaway Kubernetes cluster in about a minute
 kind create cluster --name repro
 kubectl run t --image=busybox:1.36 --restart=Never -- sh -c 'cat /etc/resolv.conf; nslookup api.stripe.com'
@@ -1369,62 +1483,62 @@ python3 -c "import http.server,time
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s): time.sleep(5); s.send_response(200); s.end_headers()
 http.server.HTTPServer(('',8080),H).serve_forever()"</pre>
-<p>שחזורים טובים הם <strong>קטנים</strong> (מורידים כל מה שלא נחוץ כדי שהבאג יופיע), <strong>כתובים כסקריפט</strong> (פקודה אחת להריץ, כדי שכל אחד יוכל לאמת), ו<strong>נעולים לגרסה</strong> (tags מדויקים של images וגרסאות של כלים, כי "עובד ב-1.30 ונכשל ב-1.31" הוא בעצמו התשובה).</p>
-<blockquote>⚠️ טיפ לפרודקשן: תחזיק תיקיית <code>repros/</code> ב-repo אישי או של הצוות. בעוד חצי שנה, כשמישהו ישאל "PDB חוסם rollout?" או "מה קורה לבקשות שבדרך ב-SIGTERM?", תריץ את הסקריפט שוב בדקה במקום ללמוד הכול מחדש.</blockquote>`
+<p>עם הבלוק הראשון אפשר היה לסגור את הוויכוח מיד: יוצרים Deployment ו-PDB, מתחילים rollout ומסתכלים. (PDB חל על evictions יזומים כמו drain, ולא על ה-rolling update של Deployment עצמו.) הבלוק השני מראה איך האפליקציה שלך מתנהגת ברשת גרועה, והשלישי בודק אם ה-timeout שהגדרת בלקוח באמת עובד.</p>
+<p>שחזור טוב הוא <strong>קטן</strong>: מורידים כל מה שהבאג לא צריך כדי להופיע. הוא <strong>כתוב כסקריפט</strong>, פקודה אחת, כדי שכל אחד יוכל לאמת אותו. והוא <strong>נעול לגרסה</strong>, עם tags מדויקים של images וגרסאות של כלים, כי "עובד ב-1.30 ונכשל ב-1.31" הוא בעצמו התשובה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תחזיק תיקיית <code>repros/</code> ב-repo אישי או של הצוות. בעוד חצי שנה, כשמישהו ישאל "PDB חוסם rollout?" או "מה קורה לבקשות שבדרך ב-SIGTERM?", תריץ את הסקריפט שוב בדקה במקום ללמוד הכול מחדש.</blockquote>
+<p>התיקייה הזאת היא הדוגמה הראשונה להרגל רחב יותר. מה שלמדת היום שווה הרבה יותר אם תוכל למצוא אותו בעוד חצי שנה.</p>`
       }
     },
     {
       h: { en: "A learning log, a brag doc, and reading postmortems", he: "יומן למידה, brag doc, וקריאת postmortems" },
       body: {
-        en: `<p>Experience only compounds if it's captured. Three cheap habits:</p>
-<ul>
-<li><strong>A learning log (TIL).</strong> One line per day or per incident: what surprised you, the command that answered it, the link to the source. <code>2026-11-03: kubectl logs deploy/X only reads ONE Pod; use -l app=X --prefix.</code> After a year you have hundreds of these, searchable, and they become lessons, runbooks and interview stories.</li>
-<li><strong>A brag document.</strong> A running list of what you shipped, fixed, migrated and taught, with numbers (p99 from 900 ms to 180 ms, $14k a month saved, 40 pages a week down to 6). It makes reviews and promotions honest, and it shows you which skills you've actually practiced.</li>
-<li><strong>Reading postmortems, yours and others'.</strong> Your company's postmortem archive is the most relevant textbook you'll ever get: real failures in your real systems. Public postmortems from cloud providers and large companies teach the patterns: cascading retries, config pushed globally, certificates, capacity limits. Read with a question: "could this happen to us, and what would we see first?".</li>
-</ul>
-<p>A team version that works: a 30-minute "postmortem club" every two weeks. One person presents an incident (internal or public) in 10 minutes, the group spends 20 minutes on "where would this hit us?", and every session produces at least one ticket.</p>
-<blockquote>💡 Real world: the engineer everyone calls during incidents usually isn't the one who has seen the most outages. It's the one who wrote down what they learned from each, so the second time they recognized the pattern in minutes.</blockquote>`,
-        he: `<p>ניסיון מצטבר רק אם תופסים אותו. שלושה הרגלים זולים:</p>
-<ul>
-<li><strong>יומן למידה (TIL).</strong> שורה אחת ביום או לכל תקלה: מה הפתיע אותך, הפקודה שענתה, והקישור למקור. <code>2026-11-03: kubectl logs deploy/X only reads ONE Pod; use -l app=X --prefix.</code> אחרי שנה יש לך מאות כאלה, עם חיפוש, והן הופכות לשיעורים, ל-runbooks ולסיפורים לראיונות.</li>
-<li><strong>Brag document.</strong> רשימה רצה של מה ששחררת, תיקנת, העברת ולימדת, עם מספרים (ה-p99 ירד מ-900 ms ל-180 ms, נחסכו 14 אלף דולר בחודש, מ-40 pages בשבוע ל-6). זה הופך הערכות וקידומים לכנים, ומראה לך אילו מיומנויות באמת תרגלת.</li>
-<li><strong>קריאת postmortems, שלך ושל אחרים.</strong> הארכיון של ה-postmortems בחברה שלך הוא ספר הלימוד הכי רלוונטי שתקבל: כשלים אמיתיים במערכות האמיתיות שלך. postmortems ציבוריים של ספקי ענן וחברות גדולות מלמדים את הדפוסים: retries שמתגלגלים, config שנדחף גלובלית, תעודות, גבולות קיבולת. קוראים עם שאלה: "זה יכול לקרות אצלנו, ומה נראה ראשון?".</li>
-</ul>
-<p>גרסה לצוות שעובדת: "מועדון postmortems" של 30 דקות כל שבועיים. מישהו מציג תקלה (פנימית או ציבורית) ב-10 דקות, הקבוצה מקדישה 20 דקות לשאלה "איפה זה היה פוגע בנו?", וכל מפגש מייצר לפחות טיקט אחד.</p>
-<blockquote>💡 מהשטח: המהנדס שכולם מתקשרים אליו בתקלות הוא בדרך כלל לא מי שראה הכי הרבה השבתות. זה מי שכתב מה למד מכל אחת, כך שבפעם השנייה הוא זיהה את הדפוס תוך דקות.</blockquote>`
+        en: `<p>Experience only compounds if it's captured, and capturing it is cheap. The simplest form is a <strong>learning log</strong>, often called TIL ("today I learned"). Write one line per day or per incident: what surprised you, the command that answered it, and a link to the source. For example: <code>2026-11-03: kubectl logs deploy/X only reads ONE Pod; use -l app=X --prefix.</code> After a year you have hundreds of these, searchable, and they become lessons, runbooks and interview stories.</p>
+<p>The second is a <strong>brag document</strong>, a running list of what you shipped, fixed, migrated and taught, with numbers: p99 from 900 ms to 180 ms, $14k a month saved, 40 pages a week down to 6. The name sounds like showing off. In practice it makes reviews and promotions honest, and it shows you which skills you've actually practiced.</p>
+<p>The third is <strong>reading postmortems</strong>, because you can also learn from outages you weren't in. Your company's archive is the most relevant textbook you'll ever get: real failures in your real systems. Public ones, from cloud providers and large companies, teach the patterns: cascading retries, config pushed globally, certificates, capacity limits. Read each with one question: "could this happen to us, and what would we see first?".</p>
+<p>It works for teams as well. Try a 30-minute "postmortem club" every two weeks. One person presents an incident, internal or public, in 10 minutes, the group spends 20 minutes on "where would this hit us?", and every session produces at least one ticket.</p>
+<blockquote>💡 Real world: the engineer everyone calls during incidents usually isn't the one who has seen the most outages. It's the one who wrote down what they learned from each, so the second time they recognized the pattern in minutes.</blockquote>
+<p>Reading about a failure is still not the same as standing in front of one.</p>`,
+        he: `<p>ניסיון מצטבר רק אם תופסים אותו, ולתפוס אותו זה זול. הצורה הפשוטה ביותר היא <strong>יומן למידה</strong>, שמכונה הרבה פעמים TIL (קיצור של "today I learned"). כותבים שורה אחת ביום או לכל תקלה: מה הפתיע אותך, הפקודה שענתה, וקישור למקור. למשל: <code>2026-11-03: kubectl logs deploy/X only reads ONE Pod; use -l app=X --prefix.</code> אחרי שנה יש לך מאות כאלה, עם חיפוש, והן הופכות לשיעורים, ל-runbooks ולסיפורים לראיונות.</p>
+<p>השנייה היא <strong>brag document</strong>, רשימה רצה של מה ששחררת, תיקנת, העברת ולימדת, עם מספרים: ה-p99 ירד מ-900 ms ל-180 ms, נחסכו 14 אלף דולר בחודש, מ-40 pages בשבוע ירדנו ל-6. השם נשמע כמו השווצה. בפועל זה הופך הערכות וקידומים לכנים, ומראה לך אילו מיומנויות באמת תרגלת.</p>
+<p>השלישית היא <strong>קריאת postmortems</strong>, כי אפשר ללמוד גם מהשבתות שלא היית בהן. הארכיון של החברה שלך הוא ספר הלימוד הכי רלוונטי שתקבל: כשלים אמיתיים במערכות האמיתיות שלך. הציבוריים, של ספקי ענן וחברות גדולות, מלמדים את הדפוסים: retries שמתגלגלים, config שנדחף גלובלית, תעודות, גבולות קיבולת. קרא כל אחד עם שאלה אחת: "זה יכול לקרות אצלנו, ומה נראה ראשון?".</p>
+<p>זה עובד גם לצוות. נסו "מועדון postmortems" של 30 דקות כל שבועיים. מישהו מציג תקלה, פנימית או ציבורית, ב-10 דקות, הקבוצה מקדישה 20 דקות לשאלה "איפה זה היה פוגע בנו?", וכל מפגש מייצר לפחות טיקט אחד.</p>
+<blockquote>💡 מהשטח: המהנדס שכולם מתקשרים אליו בתקלות הוא בדרך כלל לא מי שראה הכי הרבה השבתות. זה מי שכתב מה למד מכל אחת, כך שבפעם השנייה הוא זיהה את הדפוס תוך דקות.</blockquote>
+<p>לקרוא על כשל זה עדיין לא כמו לעמוד מולו.</p>`
       }
     },
     {
       h: { en: "Deliberate practice: game days", he: "תרגול מכוון: game days" },
       body: {
-        en: `<p>You can't learn incident response only during real incidents: they're rare, stressful and you can't pause them. A <strong>game day</strong> is a scheduled exercise where the team breaks something on purpose, in staging or carefully in production, and practices detecting, diagnosing and fixing it.</p>
-<p>A simple recipe for a first one (2 hours):</p>
+        en: `<p>You can't learn incident response only from real incidents. They're rare and stressful, and you can't pause them. A <strong>game day</strong> solves this: a scheduled exercise in which the team breaks something on purpose, in staging or carefully in production, and practices detecting, diagnosing and fixing it.</p>
+<p>A first one takes about 2 hours, and goes like this:</p>
 <ol>
-<li><strong>Pick a scenario with a hypothesis:</strong> "If one of three Redis nodes dies, checkout keeps working and we get paged within 5 minutes."</li>
-<li><strong>Define the blast radius and the abort button:</strong> staging only, or production with 1% of traffic; who can stop the exercise and how.</li>
-<li><strong>Inject the failure:</strong> <code>kubectl delete pod redis-1</code>, a NetworkPolicy that blocks DNS, <code>fallocate -l 50G /data/fill</code> to fill a disk, <code>tc netem</code> to add 300 ms to the DB, revoke a credential.</li>
-<li><strong>Let on-call respond without hints.</strong> The facilitator watches: Did the alert fire? Did the runbook help? How long to detect, to diagnose, to mitigate?</li>
-<li><strong>Debrief like a postmortem:</strong> what surprised us, which alert or dashboard or runbook was missing, tickets with owners.</li>
+<li><strong>Pick a scenario with a hypothesis.</strong> "If one of three Redis nodes dies, checkout keeps working and we get paged within 5 minutes."</li>
+<li><strong>Define the blast radius and the abort button.</strong> Staging only, or production with 1% of the traffic. Decide who can stop the exercise, and how.</li>
+<li><strong>Inject the failure.</strong> It can be <code>kubectl delete pod redis-1</code>, a NetworkPolicy that blocks DNS, <code>fallocate -l 50G /data/fill</code> to fill a disk, <code>tc netem</code> to add 300 ms to the DB, or a revoked credential.</li>
+<li><strong>Let on-call respond without hints.</strong> The facilitator only watches. Did the alert fire? Did the runbook help? How long did it take to detect, to diagnose and to mitigate?</li>
+<li><strong>Debrief like a postmortem.</strong> What surprised us, which alert, dashboard or runbook was missing, and who owns each ticket.</li>
 </ol>
-<p>Rotate who's on the keyboard so juniors practice leading while seniors watch, and repeat a scenario after its fixes ship to prove they work.</p>
-<blockquote>💡 Real world: the most common finding in a first game day isn't a code bug. It's "the alert didn't fire", "the runbook pointed to a dashboard that no longer exists" or "only one person had the access needed to fix it". All three are cheap to fix on a Tuesday afternoon and very expensive at 3 AM.</blockquote>`,
-        he: `<p>אי אפשר ללמוד טיפול בתקלות רק בזמן תקלות אמיתיות: הן נדירות, מלחיצות, ואי אפשר לעצור אותן. <strong>Game day</strong> הוא תרגיל מתוכנן שבו הצוות שובר משהו בכוונה, ב-staging או בזהירות בפרודקשן, ומתרגל לזהות, לאבחן ולתקן.</p>
-<p>מתכון פשוט לראשון (שעתיים):</p>
+<p>Rotate who's on the keyboard, so juniors practice leading while seniors watch. After the fixes ship, repeat the same scenario to prove that they work.</p>
+<blockquote>💡 Real world: the most common finding in a first game day isn't a code bug. It's "the alert didn't fire", "the runbook pointed to a dashboard that no longer exists" or "only one person had the access needed to fix it". All three are cheap to fix on a Tuesday afternoon and very expensive at 3 AM.</blockquote>
+<p>We now have sources, experiments, notes and practice. Let's put them into one week, the one you started on Monday.</p>`,
+        he: `<p>אי אפשר ללמוד טיפול בתקלות רק מתקלות אמיתיות. הן נדירות ומלחיצות, ואי אפשר לעצור אותן באמצע. את זה פותר <strong>game day</strong>: תרגיל מתוכנן שבו הצוות שובר משהו בכוונה, ב-staging או בזהירות בפרודקשן, ומתרגל לזהות, לאבחן ולתקן.</p>
+<p>הראשון לוקח בערך שעתיים, ומתנהל ככה:</p>
 <ol>
-<li><strong>בוחרים תרחיש עם השערה:</strong> "אם אחד משלושת ה-nodes של Redis מת, ה-checkout ממשיך לעבוד ומקבלים page תוך 5 דקות."</li>
-<li><strong>מגדירים blast radius וכפתור עצירה:</strong> רק staging, או פרודקשן עם 1% מהתעבורה; מי יכול לעצור את התרגיל ואיך.</li>
-<li><strong>מזריקים את הכשל:</strong> <code>kubectl delete pod redis-1</code>, NetworkPolicy שחוסם DNS, <code>fallocate -l 50G /data/fill</code> כדי למלא דיסק, <code>tc netem</code> כדי להוסיף 300 ms ל-DB, ביטול של credential.</li>
-<li><strong>נותנים ל-on-call להגיב בלי רמזים.</strong> המנחה מסתכל: ה-alert קפץ? ה-runbook עזר? כמה זמן עד זיהוי, עד אבחון, עד mitigation?</li>
-<li><strong>מסכמים כמו postmortem:</strong> מה הפתיע אותנו, איזה alert, דשבורד או runbook חסר, טיקטים עם בעלים.</li>
+<li><strong>בוחרים תרחיש עם השערה.</strong> "אם אחד משלושת ה-nodes של Redis מת, ה-checkout ממשיך לעבוד ומקבלים page תוך 5 דקות."</li>
+<li><strong>מגדירים blast radius וכפתור עצירה.</strong> רק staging, או פרודקשן עם 1% מהתעבורה. מחליטים מי יכול לעצור את התרגיל, ואיך.</li>
+<li><strong>מזריקים את הכשל.</strong> זה יכול להיות <code>kubectl delete pod redis-1</code>, NetworkPolicy שחוסם DNS, הפקודה <code>fallocate -l 50G /data/fill</code> כדי למלא דיסק, <code>tc netem</code> כדי להוסיף 300 ms ל-DB, או credential שבוטל.</li>
+<li><strong>נותנים ל-on-call להגיב בלי רמזים.</strong> המנחה רק מסתכל. ה-alert קפץ? ה-runbook עזר? כמה זמן לקח לזהות, לאבחן ולעצור את הדימום?</li>
+<li><strong>מסכמים כמו postmortem.</strong> מה הפתיע אותנו, איזה alert, דשבורד או runbook חסר, ומי הבעלים של כל טיקט.</li>
 </ol>
-<p>מחליפים מי על המקלדת כדי שג'וניורים יתרגלו להוביל בזמן שהבכירים מסתכלים, וחוזרים על תרחיש אחרי שהתיקונים שלו עלו, כדי להוכיח שהם עובדים.</p>
-<blockquote>💡 מהשטח: הממצא הכי נפוץ ב-game day ראשון הוא לא באג בקוד. זה "ה-alert לא קפץ", "ה-runbook הפנה לדשבורד שכבר לא קיים" או "רק לאדם אחד הייתה ההרשאה שצריך כדי לתקן". שלושתם זולים לתיקון ביום שלישי אחר הצהריים ויקרים מאוד ב-3 בלילה.</blockquote>`
+<p>מחליפים מי על המקלדת, כדי שג'וניורים יתרגלו להוביל בזמן שהבכירים מסתכלים. אחרי שהתיקונים עולים, חוזרים על אותו תרחיש כדי להוכיח שהם עובדים.</p>
+<blockquote>💡 מהשטח: הממצא הכי נפוץ ב-game day ראשון הוא לא באג בקוד. זה "ה-alert לא קפץ", "ה-runbook הפנה לדשבורד שכבר לא קיים" או "רק לאדם אחד הייתה ההרשאה שצריך כדי לתקן". שלושתם זולים לתיקון ביום שלישי אחר הצהריים ויקרים מאוד ב-3 בלילה.</blockquote>
+<p>יש לנו עכשיו מקורות, ניסויים, רשימות ותרגול. בוא נכניס אותם לשבוע אחד, זה שהתחלת ביום ראשון.</p>`
       }
     },
     {
       h: { en: "Ramping up on a new system in one week", he: "להיכנס למערכת חדשה בשבוע אחד" },
       body: {
-        en: `<p>New job, new team, or you inherited a service. Experts don't read the wiki randomly; they follow a plan that ends with them able to handle a page:</p>
+        en: `<p>You could read the wiki from the top. Experts don't, because it has no order and no end. They follow a plan with a clear finish line: at the end of the week they can handle a page. Notice how the days move from looking, to touching, to writing:</p>
 <table>
 <tr><th>Day</th><th>Goal</th><th>Concrete actions</th></tr>
 <tr><td>1</td><td>Draw the request path</td><td>Follow one real request from DNS to the database: <code>dig</code>, ingress rules, Services, the code's main handler, the tables it touches. Draw it on one page and ask someone to correct it.</td></tr>
@@ -1433,9 +1547,11 @@ http.server.HTTPServer(('',8080),H).serve_forever()"</pre>
 <tr><td>4</td><td>Watch it under load</td><td>Find peak traffic on the dashboards, the slowest endpoint, the biggest table, the most expensive resource in the bill. Shadow on-call if possible.</td></tr>
 <tr><td>5</td><td>Write it down</td><td>Write the onboarding doc you wish existed: the diagram, the 10 commands you used most, the 3 things that surprised you. Fresh eyes see the gaps everyone else stopped noticing.</td></tr>
 </table>
-<p>Questions experts ask in the first week, because the answers aren't in any doc: "What's the scariest part of this system?", "What would you rewrite if you had a month?", "Which alert do you ignore, and why?", "Who do we depend on that we've never met?".</p>
-<blockquote>💡 Real world: day 5's doc is the highest-leverage thing a new person can produce. It helps the next hire, it exposes knowledge that lives only in one person's head, and it shows the team in week one that you think like an owner.</blockquote>`,
-        he: `<p>עבודה חדשה, צוות חדש, או שירשת שירות. מומחים לא קוראים את ה-wiki באקראי; הם הולכים לפי תוכנית שנגמרת כשהם מסוגלים לטפל ב-page:</p>
+<p>The first two days give you the map and its dangerous places. Day 3 looks like the least important one, and it teaches you the pipeline, the review culture and the rollback path, which you'll need the first time you're on call.</p>
+<p>During the week ask people some questions too, because the answers aren't in any doc: "What's the scariest part of this system?", "What would you rewrite if you had a month?", "Which alert do you ignore, and why?" and "Who do we depend on that we've never met?".</p>
+<blockquote>💡 Real world: day 5's doc is the highest-leverage thing a new person can produce. It helps the next hire, it exposes knowledge that lives only in one person's head, and it shows the team in week one that you think like an owner.</blockquote>
+<p>What to remember: go to the source, try it in small, write down what surprised you, and practice before it counts. Your first entry can be from today. For the practice part, continue with <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>, and for what to do when the pager finally rings, with <a href="#/lesson/mind-debugging-method">the debugging method</a>.</p>`,
+        he: `<p>אפשר לקרוא את ה-wiki מההתחלה. מומחים לא עושים את זה, כי אין לו סדר ואין לו סוף. הם הולכים לפי תוכנית עם קו סיום ברור: בסוף השבוע הם מסוגלים לטפל ב-page. שים לב איך הימים עוברים מהסתכלות, לנגיעה, ולכתיבה:</p>
 <table>
 <tr><th>יום</th><th>מטרה</th><th>פעולות קונקרטיות</th></tr>
 <tr><td>1</td><td>לצייר את מסלול הבקשה</td><td>עוקבים אחרי בקשה אמיתית אחת מה-DNS ועד ה-DB: <code>dig</code>, חוקי ה-ingress, ה-Services, ה-handler הראשי בקוד, הטבלאות שהוא נוגע בהן. מציירים בעמוד אחד ומבקשים ממישהו לתקן.</td></tr>
@@ -1444,8 +1560,10 @@ http.server.HTTPServer(('',8080),H).serve_forever()"</pre>
 <tr><td>4</td><td>לראות את זה תחת עומס</td><td>מוצאים בדשבורדים את שיא התעבורה, את ה-endpoint הכי איטי, את הטבלה הכי גדולה, את המשאב הכי יקר בחשבון. אם אפשר, מצטרפים כצל ל-on-call.</td></tr>
 <tr><td>5</td><td>לכתוב את זה</td><td>כותבים את מסמך ה-onboarding שהיית רוצה שיהיה: הדיאגרמה, 10 הפקודות שהכי השתמשת בהן, 3 הדברים שהפתיעו אותך. עיניים חדשות רואות את החורים שכל השאר כבר הפסיקו לשים לב אליהם.</td></tr>
 </table>
-<p>שאלות שמומחים שואלים בשבוע הראשון, כי התשובות לא כתובות בשום מסמך: "מה החלק הכי מפחיד במערכת הזו?", "מה היית כותב מחדש אם היה לך חודש?", "מאיזה alert אתם מתעלמים, ולמה?", "באילו צוותים אנחנו תלויים ואף פעם לא פגשנו?".</p>
-<blockquote>💡 מהשטח: המסמך של יום 5 הוא הדבר עם המינוף הכי גבוה שאדם חדש יכול לייצר. הוא עוזר לגיוס הבא, חושף ידע שחי רק בראש של אדם אחד, ומראה לצוות כבר בשבוע הראשון שאתה חושב כמו בעלים.</blockquote>`
+<p>שני הימים הראשונים נותנים לך את המפה ואת המקומות המסוכנים בה. יום 3 נראה הכי פחות חשוב, והוא מלמד אותך את ה-pipeline, את תרבות ה-review ואת הדרך ל-rollback, שתצטרך כבר בפעם הראשונה שתהיה ב-on-call.</p>
+<p>במהלך השבוע שאל גם את האנשים, כי את התשובות לשאלות האלה לא תמצא בשום מסמך: "מה החלק הכי מפחיד במערכת הזו?", "מה היית כותב מחדש אם היה לך חודש?", "מאיזה alert אתה מתעלם, ולמה?" וגם "במי אנחנו תלויים שאף פעם לא פגשנו?".</p>
+<blockquote>💡 מהשטח: המסמך של יום 5 הוא הדבר עם המינוף הכי גבוה שאדם חדש יכול לייצר. הוא עוזר לגיוס הבא, חושף ידע שחי רק בראש של אדם אחד, ומראה לצוות כבר בשבוע הראשון שאתה חושב כמו בעלים.</blockquote>
+<p>מה לזכור: הולכים למקור, מנסים בקטן, כותבים מה הפתיע אותך, ומתרגלים לפני שזה נחשב. הרשומה הראשונה שלך יכולה להיות מהיום. לתרגול, המשך אל <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>, ולמה שעושים כשה-pager סוף סוף מצלצל, אל <a href="#/lesson/mind-debugging-method">שיטת הדיבאג</a>.</p>`
       }
     }
   ],

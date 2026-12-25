@@ -16,54 +16,46 @@ window.INFRA.lessons.push({
     en: "Taints keep Pods off nodes, tolerations let specific Pods through, nodeAffinity pulls them in, PriorityClass decides who gets evicted first when space runs out, and the descheduler is the only thing that ever moves a Pod that's already running.",
     he: "Taints מרחיקים Pods מ-nodes, tolerations מכניסים Pods מסוימים, nodeAffinity מושך אותם פנימה, PriorityClass קובע את מי מפנים קודם כשנגמר המקום, וה-descheduler הוא היחיד שאי פעם מזיז Pod שכבר רץ."
   },
+  intro: {
+    en: `<p>The company finally bought a GPU node pool. On Monday the inference server is Pending, and the reason is embarrassing: the expensive nodes are full of ordinary web Pods that landed there overnight. You add a taint to the pool and a toleration to the server, and new web Pods stop coming. Then the inference server starts, on a regular node with no GPU nearby.</p>
+<p>Two weeks later a node dies, and its Pods come back only five minutes later. The next day a Pod disappears with no crash and no OOM, and nobody can say who removed it. All of these have an exact explanation. In this lesson we'll go over each mechanism that decides where a Pod may run, who has to leave when there is no room, and what moves a Pod that is already running. At the end you'll be able to design such pools, and to read a <code>FailedScheduling</code> message line by line.</p>`,
+    he: `<p>החברה סוף סוף קנתה node pool עם GPU. ביום ראשון שרת ה-inference נמצא ב-Pending, והסיבה מביכה: ה-nodes היקרים מלאים ב-Pods רגילים של web שנחתו שם בלילה. אתה מוסיף taint ל-pool ו-toleration לשרת, ו-Pods חדשים של web מפסיקים להגיע. ואז שרת ה-inference עולה, על node רגיל בלי שום GPU בסביבה.</p>
+<p>שבועיים אחר כך node מת, וה-Pods שלו חוזרים רק אחרי חמש דקות. למחרת Pod נעלם בלי crash ובלי OOM, ואף אחד לא יודע לומר מי הוריד אותו. לכל אלה יש הסבר מדויק. בשיעור הזה נעבור על כל מנגנון שקובע איפה מותר ל-Pod לרוץ, מי צריך לפנות מקום כשאין, ומה מזיז Pod שכבר רץ. בסוף תוכל לתכנן pools כאלה, ולקרוא הודעת <code>FailedScheduling</code> שורה אחרי שורה.</p>`
+  },
   analogy: {
     en: "Think of a hospital. A taint is the sign on a ward door: \"ICU staff only\" (NoSchedule) or \"Evacuate now, except the oxygen team, who may stay 5 more minutes\" (NoExecute + tolerationSeconds). A toleration is a badge, not a GPS: it lets you through the door but doesn't send you there, so you also need an assignment (nodeAffinity). PriorityClass is triage: when beds run out, a trauma case bumps the patient with a sprained ankle. And the descheduler is the night nurse who walks the wards and moves patients who ended up in the wrong bed after the rules changed.",
     he: "תחשוב על בית חולים. Taint הוא השלט על דלת המחלקה: \"צוות טיפול נמרץ בלבד\" (NoSchedule) או \"לפנות מיד, חוץ מצוות החמצן שיכול להישאר עוד 5 דקות\" (NoExecute עם tolerationSeconds). Toleration הוא תג כניסה, לא GPS: הוא מכניס אותך בדלת אבל לא שולח אותך לשם, אז צריך גם שיבוץ (nodeAffinity). PriorityClass הוא טריאז': כשנגמרות המיטות, נפגע טראומה מקבל את המיטה של מי שנקע קרסול. וה-descheduler הוא האחות של משמרת הלילה שעוברת בין המחלקות ומעבירה מטופלים שנשארו במיטה הלא נכונה אחרי שהחוקים השתנו."
   },
   sections: [
     {
-      h: { en: "Taints and tolerations, precisely", he: "Taints ו-tolerations, בדיוק" },
+      h: { en: "Taints and tolerations: the exact matching rules", he: "Taints ו-tolerations: חוקי ההתאמה המדויקים" },
       body: {
-        en: `<p>The basics (effects, "tolerations permit, affinity attracts") are in <a href="#/lesson/k8s-scheduling">Scheduling</a>. Here are the matching rules that actually bite in production.</p>
-<p>A taint is <code>key=value:effect</code> on a node. A toleration matches when <strong>key and effect match</strong> and the operator holds:</p>
-<ul>
-<li><code>operator: Equal</code> (the default) — value must match too.</li>
-<li><code>operator: Exists</code> — any value; don't set <code>value</code>.</li>
-<li><strong>Empty key + Exists</strong> — matches <em>every</em> key. If <code>effect</code> is also empty, it tolerates <em>every taint on the planet</em>.</li>
-<li><strong>Empty effect</strong> — matches all effects for that key.</li>
-</ul>
+        en: `<p>If taints are new to you, start with <a href="#/lesson/k8s-scheduling">Scheduling</a>, which explains the effects and the main idea: tolerations permit, affinity attracts. Here we'll look at the matching rules, because they are what bites in production.</p>
+<p>A taint is <code>key=value:effect</code> on a node. A toleration on a Pod matches it when the <strong>key and the effect match</strong> and the operator holds. With <code>operator: Equal</code>, the default, the value must match too. With <code>operator: Exists</code> any value is fine, and you don't set <code>value</code>.</p>
+<p>Leaving fields out makes a toleration wider, not narrower. An <strong>empty effect</strong> matches all the effects of that key. An <strong>empty key with Exists</strong> matches <em>every</em> key. Leave out both, and the Pod tolerates <em>every taint there is</em>:</p>
 <pre>tolerations:
 - operator: Exists          # no key, no effect = tolerate everything
                             # (node-exporter, CNI, log shippers do this)</pre>
-<p>Why do DaemonSets like Cilium, kube-proxy or Fluent Bit tolerate everything? Because their job is "one per node, no matter what": if a new team adds <code>dedicated=ml:NoSchedule</code> to a pool, those nodes must still get networking and logs. The flip side: such a Pod also survives NoExecute evictions forever.</p>
-<p><strong>Multiple taints:</strong> the scheduler crosses out every taint the Pod tolerates and looks at what's left. Any leftover <code>NoSchedule</code> = node rejected. Only <code>PreferNoSchedule</code> left = allowed but scored down. Any leftover <code>NoExecute</code> = rejected, and evicted if already running.</p>
-<ul>
-<li><strong>Bypassing the scheduler:</strong> a Pod with <code>spec.nodeName</code> set skips NoSchedule checks entirely, but kubelet still evicts it for an untolerated NoExecute taint.</li>
-<li><strong>New in 1.35 (alpha):</strong> <code>operator: Gt</code> / <code>Lt</code> compare integer values (e.g. tolerate any node with an SLA tier above 900), behind the <code>TaintTolerationComparisonOperators</code> feature gate, off by default.</li>
-</ul>`,
-        he: `<p>הבסיס (סוגי ה-effects, "toleration מרשה, affinity מושך") נמצא בשיעור <a href="#/lesson/k8s-scheduling">Scheduling</a>. כאן נעבור על חוקי ההתאמה שבאמת נושכים בפרודקשן.</p>
-<p>Taint הוא <code>key=value:effect</code> על node. Toleration מתאים כש-<strong>ה-key וה-effect זהים</strong> וה-operator מתקיים:</p>
-<ul>
-<li><code>operator: Equal</code> (ברירת המחדל) – גם ה-value חייב להתאים.</li>
-<li><code>operator: Exists</code> – כל value מתאים, ולא כותבים <code>value</code>.</li>
-<li><strong>key ריק עם Exists</strong> – מתאים ל-<em>כל</em> key. אם גם ה-<code>effect</code> ריק, ה-Pod סובל <em>כל taint שקיים</em>.</li>
-<li><strong>effect ריק</strong> – מתאים לכל ה-effects של אותו key.</li>
-</ul>
+<p>Why would anyone want that? DaemonSets like Cilium, kube-proxy or Fluent Bit have the job "one per node, no matter what". If a new team adds <code>dedicated=ml:NoSchedule</code> to a pool, those nodes still need networking and logs. The other side of it is that such a Pod is also never evicted by a NoExecute taint.</p>
+<p>A node can carry several taints. The scheduler crosses out every taint the Pod tolerates, and looks at what's left. If a <code>NoSchedule</code> is left, the node is rejected. If only <code>PreferNoSchedule</code> is left, the node is allowed but gets a lower score. If a <code>NoExecute</code> is left, the node is rejected, and a Pod that already runs there is evicted.</p>
+<p>Two special cases are worth knowing. A Pod with <code>spec.nodeName</code> set never goes through the scheduler, so NoSchedule doesn't stop it, but the kubelet still evicts it for a NoExecute taint it doesn't tolerate. And since 1.35 there are <code>operator: Gt</code> and <code>Lt</code>, which compare integer values, for example to tolerate any node with an SLA tier above 900. They are alpha, behind the <code>TaintTolerationComparisonOperators</code> feature gate, and off by default.</p>
+<p>So far a person put the taints there. Many of the taints you'll meet were added by Kubernetes itself, and that's where the five minutes come from.</p>`,
+        he: `<p>אם taints חדשים לך, התחל מהשיעור <a href="#/lesson/k8s-scheduling">Scheduling</a>, שמסביר את סוגי ה-effects ואת הרעיון המרכזי: toleration מרשה, affinity מושך. כאן נסתכל על חוקי ההתאמה, כי הם אלה שנושכים בפרודקשן.</p>
+<p>Taint הוא <code>key=value:effect</code> על node. Toleration על Pod מתאים לו כש-<strong>ה-key וה-effect זהים</strong> וה-operator מתקיים. עם <code>operator: Equal</code>, ברירת המחדל, גם ה-value חייב להתאים. עם <code>operator: Exists</code> כל value מתאים, ולא כותבים <code>value</code>.</p>
+<p>כשמשמיטים שדות, ה-toleration נהיה רחב יותר ולא צר יותר. <strong>effect ריק</strong> מתאים לכל ה-effects של אותו key. <strong>key ריק עם Exists</strong> מתאים ל-<em>כל</em> key. אם משמיטים את שניהם, ה-Pod סובל <em>כל taint שקיים</em>:</p>
 <pre>tolerations:
 - operator: Exists          # no key, no effect = tolerate everything
                             # (node-exporter, CNI, log shippers do this)</pre>
-<p>למה DaemonSets כמו Cilium, kube-proxy או Fluent Bit סובלים הכול? כי התפקיד שלהם הוא "אחד על כל node, לא משנה מה". אם צוות חדש מוסיף <code>dedicated=ml:NoSchedule</code> ל-pool, ה-nodes האלה עדיין צריכים רשת ולוגים. הצד השני של המטבע: Pod כזה גם שורד evictions של NoExecute לנצח.</p>
-<p><strong>כמה taints:</strong> ה-scheduler מוחק כל taint שה-Pod סובל ומסתכל על מה שנשאר. נשאר <code>NoSchedule</code>? ה-node נפסל. נשאר רק <code>PreferNoSchedule</code>? מותר, אבל מקבל ציון נמוך. נשאר <code>NoExecute</code>? נפסל, ואם ה-Pod כבר רץ שם, הוא מפונה.</p>
-<ul>
-<li><strong>עקיפת ה-scheduler:</strong> Pod עם <code>spec.nodeName</code> מוגדר מדלג לגמרי על בדיקות NoSchedule, אבל ה-kubelet עדיין יפנה אותו בגלל taint של NoExecute שהוא לא סובל.</li>
-<li><strong>חדש ב-1.35 (alpha):</strong> <code>operator: Gt</code> ו-<code>Lt</code> משווים ערכים מספריים (למשל לסבול כל node עם רמת SLA מעל 900). זה מאחורי ה-feature gate בשם <code>TaintTolerationComparisonOperators</code>, שכבוי כברירת מחדל.</li>
-</ul>`
+<p>למה שמישהו ירצה דבר כזה? ל-DaemonSets כמו Cilium, kube-proxy או Fluent Bit יש תפקיד של "אחד על כל node, לא משנה מה". אם צוות חדש מוסיף <code>dedicated=ml:NoSchedule</code> ל-pool, ה-nodes האלה עדיין צריכים רשת ולוגים. הצד השני הוא ש-Pod כזה גם אף פעם לא מפונה בגלל taint של NoExecute.</p>
+<p>על node אחד יכולים להיות כמה taints. ה-scheduler מוחק כל taint שה-Pod סובל, ומסתכל על מה שנשאר. אם נשאר <code>NoSchedule</code>, ה-node נפסל. אם נשאר רק <code>PreferNoSchedule</code>, ה-node מותר אבל מקבל ציון נמוך יותר. אם נשאר <code>NoExecute</code>, ה-node נפסל, ו-Pod שכבר רץ שם מפונה.</p>
+<p>כדאי להכיר שני מקרים מיוחדים. Pod עם <code>spec.nodeName</code> מוגדר לא עובר ב-scheduler בכלל, ולכן NoSchedule לא עוצר אותו, אבל ה-kubelet עדיין יפנה אותו בגלל taint של NoExecute שהוא לא סובל. ומגרסה 1.35 יש גם <code>operator: Gt</code> ו-<code>Lt</code>, שמשווים ערכים מספריים, למשל כדי לסבול כל node עם רמת SLA מעל 900. הם ב-alpha, מאחורי ה-feature gate בשם <code>TaintTolerationComparisonOperators</code>, וכבויים כברירת מחדל.</p>
+<p>עד כאן בן אדם שם את ה-taints. הרבה מה-taints שתפגוש נוספו על ידי Kubernetes עצמו, ומשם מגיעות חמש הדקות.</p>`
       }
     },
     {
-      h: { en: "NoExecute and taint-based evictions: the built-in taints", he: "NoExecute ו-taint-based evictions: ה-taints המובנים" },
+      h: { en: "Why a dead node's Pods move only after five minutes", he: "למה ה-Pods של node מת עוברים רק אחרי חמש דקות" },
       body: {
-        en: `<p>Kubernetes taints nodes itself. The node lifecycle controller turns node <em>conditions</em> into taints, and the scheduler only looks at the taints:</p>
+        en: `<p>When something is wrong with a node, the kubelet or the control plane records it as a <em>condition</em>, such as Ready=False. The node lifecycle controller turns these conditions into taints, and the scheduler looks only at the taints. These are the built-in ones. Look at the effect column: only the first two can evict a running Pod.</p>
 <table>
 <tr><th>Taint (node.kubernetes.io/…)</th><th>Effect</th><th>When</th></tr>
 <tr><td>not-ready</td><td>NoExecute</td><td>Ready=False</td></tr>
@@ -72,8 +64,8 @@ window.INFRA.lessons.push({
 <tr><td>network-unavailable</td><td>NoSchedule</td><td>node network not configured</td></tr>
 <tr><td>unschedulable</td><td>NoSchedule</td><td><code>kubectl cordon</code> / drain</td></tr>
 </table>
-<p>Plus <code>node.cloudprovider.kubernetes.io/uninitialized</code>: set when kubelet runs with an external cloud provider, removed once the cloud-controller-manager initializes the node.</p>
-<p><strong>tolerationSeconds</strong> only applies to NoExecute: the Pod stays bound that long after the taint appears, then gets evicted (unless the taint is removed first). The <strong>DefaultTolerationSeconds</strong> admission plugin injects this into every Pod that doesn't set it:</p>
+<p>There is one more, <code>node.cloudprovider.kubernetes.io/uninitialized</code>. It's set when the kubelet runs with an external cloud provider, and removed once the cloud-controller-manager initializes the node.</p>
+<p>So when a node stops answering, it gets <code>unreachable</code> with NoExecute. By the rules above every ordinary Pod should be evicted immediately. It isn't, because of <strong>tolerationSeconds</strong>. This field works only with NoExecute, and it says how long the Pod may stay after the taint appears. If the taint is removed in time, nothing happens. An admission plugin called <strong>DefaultTolerationSeconds</strong> adds the following to every Pod that didn't set it:</p>
 <pre>tolerations:
 - key: node.kubernetes.io/not-ready
   operator: Exists
@@ -83,10 +75,11 @@ window.INFRA.lessons.push({
   operator: Exists
   effect: NoExecute
   tolerationSeconds: 300</pre>
-<p>That's the famous "dead node, Pods move after ~5 minutes". Tune it per workload: a stateless API might use <code>30</code> to fail over fast; a stateful Pod with a big local cache might use <code>6000</code> to ride out a network blip.</p>
-<p><strong>DaemonSet Pods get automatic tolerations:</strong> not-ready and unreachable (NoExecute, <em>no</em> tolerationSeconds, so never evicted), plus memory-pressure, disk-pressure, pid-pressure, unschedulable (NoSchedule), and network-unavailable for hostNetwork Pods. That's why a DaemonSet lands on a cordoned node.</p>
-<blockquote>💡 Real world: the control plane rate-limits these taints when many nodes go bad at once (a zone outage), so it doesn't evict half the cluster into the surviving zones. Since 1.29 the eviction logic lives in its own <code>taint-eviction-controller</code> inside kube-controller-manager.</blockquote>`,
-        he: `<p>Kubernetes שם taints על nodes בעצמו. ה-node lifecycle controller הופך <em>conditions</em> של node ל-taints, וה-scheduler מסתכל רק על ה-taints:</p>
+<p>300 seconds are the five minutes we waited for. You can tune it per workload. A stateless API might use <code>30</code> to fail over fast, and a stateful Pod with a big local cache might use <code>6000</code> to ride out a network blip.</p>
+<p><strong>DaemonSet Pods get their own tolerations automatically.</strong> They tolerate not-ready and unreachable (NoExecute) with <em>no</em> tolerationSeconds, so they are never evicted for these. They also tolerate memory-pressure, disk-pressure, pid-pressure and unschedulable (NoSchedule), and network-unavailable if they use hostNetwork. That's why a DaemonSet lands even on a cordoned node.</p>
+<blockquote>💡 Real world: the control plane rate-limits these taints when many nodes go bad at once (a zone outage), so it doesn't evict half the cluster into the surviving zones. Since 1.29 the eviction logic lives in its own <code>taint-eviction-controller</code> inside kube-controller-manager.</blockquote>
+<p>That's the dead node explained. Now back to our GPU pool, where the taint is ours.</p>`,
+        he: `<p>כשמשהו לא בסדר ב-node, ה-kubelet או ה-control plane רושמים את זה כ-<em>condition</em>, למשל Ready=False. ה-node lifecycle controller הופך את ה-conditions האלה ל-taints, וה-scheduler מסתכל רק על ה-taints. אלה המובנים. הסתכל על עמודת ה-Effect: רק השניים הראשונים יכולים לפנות Pod שרץ.</p>
 <table>
 <tr><th>Taint (node.kubernetes.io/…)</th><th>Effect</th><th>מתי</th></tr>
 <tr><td>not-ready</td><td>NoExecute</td><td>Ready=False</td></tr>
@@ -95,8 +88,8 @@ window.INFRA.lessons.push({
 <tr><td>network-unavailable</td><td>NoSchedule</td><td>הרשת של ה-node לא מוגדרת</td></tr>
 <tr><td>unschedulable</td><td>NoSchedule</td><td>cordon או drain</td></tr>
 </table>
-<p>ובנוסף <code>node.cloudprovider.kubernetes.io/uninitialized</code>: נשים כשה-kubelet רץ עם external cloud provider, ויורד כשה-cloud-controller-manager מסיים לאתחל את ה-node.</p>
-<p><strong>tolerationSeconds</strong> רלוונטי רק ל-NoExecute: ה-Pod נשאר על ה-node עוד כמה שניות אחרי שה-taint הופיע, ואז מפונה (אלא אם ה-taint ירד קודם). ה-admission plugin בשם <strong>DefaultTolerationSeconds</strong> מזריק את זה לכל Pod שלא הגדיר בעצמו:</p>
+<p>יש עוד אחד, <code>node.cloudprovider.kubernetes.io/uninitialized</code>. הוא מופיע כשה-kubelet רץ עם external cloud provider, ויורד כשה-cloud-controller-manager מסיים לאתחל את ה-node.</p>
+<p>כלומר, כש-node מפסיק לענות הוא מקבל <code>unreachable</code> עם NoExecute. לפי החוקים שלמעלה, כל Pod רגיל היה אמור להיות מפונה מיד. זה לא קורה, בגלל <strong>tolerationSeconds</strong>. השדה הזה עובד רק עם NoExecute, והוא אומר כמה זמן מותר ל-Pod להישאר אחרי שה-taint הופיע. אם ה-taint יורד בזמן, לא קורה כלום. admission plugin בשם <strong>DefaultTolerationSeconds</strong> מוסיף את הבלוק הבא לכל Pod שלא הגדיר אותו בעצמו:</p>
 <pre>tolerations:
 - key: node.kubernetes.io/not-ready
   operator: Exists
@@ -106,15 +99,17 @@ window.INFRA.lessons.push({
   operator: Exists
   effect: NoExecute
   tolerationSeconds: 300</pre>
-<p>זה המקור של "node מת, וה-Pods עוברים אחרי בערך 5 דקות". אפשר לכוונן לפי workload: API בלי state יכול לשים <code>30</code> כדי לעשות failover מהר. Pod עם state ו-cache מקומי גדול יכול לשים <code>6000</code> כדי לשרוד תקלת רשת קצרה.</p>
-<p><strong>Pods של DaemonSet מקבלים tolerations אוטומטית:</strong> not-ready ו-unreachable (NoExecute, <em>בלי</em> tolerationSeconds, אז הם אף פעם לא מפונים), ועוד memory-pressure, disk-pressure, pid-pressure ו-unschedulable (NoSchedule), ו-network-unavailable ל-Pods עם hostNetwork. בגלל זה DaemonSet נוחת גם על node שעשו לו cordon.</p>
-<blockquote>💡 מהשטח: ה-control plane מגביל את קצב ה-taints האלה כשהרבה nodes נופלים ביחד (נפילה של zone), כדי לא לפנות חצי cluster ל-zones ששרדו. מאז 1.29 לוגיקת הפינוי יושבת ב-controller נפרד בשם <code>taint-eviction-controller</code> בתוך ה-kube-controller-manager.</blockquote>`
+<p>300 השניות האלה הן חמש הדקות שחיכינו להן. אפשר לכוונן אותן לפי workload. API בלי state יכול לשים <code>30</code> כדי לעשות failover מהר, ו-Pod עם state ו-cache מקומי גדול יכול לשים <code>6000</code> כדי לשרוד תקלת רשת קצרה.</p>
+<p><strong>Pods של DaemonSet מקבלים tolerations משלהם אוטומטית.</strong> הם סובלים את not-ready ואת unreachable (NoExecute) <em>בלי</em> tolerationSeconds, ולכן אף פעם לא מפונים בגללם. הם סובלים גם memory-pressure, disk-pressure, pid-pressure ו-unschedulable (NoSchedule), ואם הם עם hostNetwork אז גם network-unavailable. בגלל זה DaemonSet נוחת גם על node שעשו לו cordon.</p>
+<blockquote>💡 מהשטח: ה-control plane מגביל את קצב ה-taints האלה כשהרבה nodes נופלים ביחד (נפילה של zone), כדי לא לפנות חצי cluster ל-zones ששרדו. מאז 1.29 לוגיקת הפינוי יושבת ב-controller נפרד בשם <code>taint-eviction-controller</code> בתוך ה-kube-controller-manager.</blockquote>
+<p>זה ההסבר ל-node שמת. עכשיו חזרה ל-pool של ה-GPU, שבו ה-taint הוא שלנו.</p>`
       }
     },
     {
-      h: { en: "Real-world taints: dedicated pools, system, GPU, spot, Karpenter", he: "Taints מהשטח: pools ייעודיים, system, GPU, spot, Karpenter" },
+      h: { en: "Dedicated pools: GPU, system, spot and Karpenter", he: "Pools ייעודיים: GPU, system, spot ו-Karpenter" },
       body: {
-        en: `<p><strong>The dedicated node pool pattern = taint + label + affinity.</strong> The taint keeps everyone else out; the label plus nodeAffinity (or nodeSelector) pulls the right Pods in. Miss the taint and random Pods eat your expensive nodes; miss the affinity and your Pods happily run anywhere.</p>
+        en: `<p>Our mistake on Monday was to use only half of the pattern. <strong>A dedicated node pool is taint + label + affinity.</strong> The taint keeps everyone else out. The label, together with nodeAffinity (or nodeSelector), pulls the right Pods in. Without the taint, random Pods eat your expensive nodes. Without the affinity, your own Pods happily run anywhere, as our inference server did. (A Pod that requests <code>nvidia.com/gpu</code> fits only on a node that has one. Our manifest forgot the request too.)</p>
+<p>Cloud providers use the same pattern for their special pools. The important column here is the last one, because it tells you whether you have to do anything:</p>
 <table>
 <tr><th>Pool</th><th>Typical taint</th><th>Who sets it</th></tr>
 <tr><td>AKS system pool</td><td><code>CriticalAddonsOnly=true:NoSchedule</code></td><td>You (recommended by AKS docs)</td></tr>
@@ -122,14 +117,14 @@ window.INFRA.lessons.push({
 <tr><td>GKE GPU pool</td><td><code>nvidia.com/gpu=present:NoSchedule</code></td><td>GKE, if a non-GPU pool exists</td></tr>
 <tr><td>GKE spot (NAP pools)</td><td><code>cloud.google.com/gke-spot=true:NoSchedule</code></td><td>GKE node auto-provisioning</td></tr>
 </table>
-<ul>
-<li><strong>GPU:</strong> GKE also runs the <code>ExtendedResourceToleration</code> admission plugin, so any Pod requesting <code>nvidia.com/gpu</code> gets the toleration for free. On AKS and EKS you add the taint yourself (e.g. <code>--node-taints sku=gpu:NoSchedule</code>) and the toleration to your Pods. More in <a href="#/lesson/k8s-gpu-inference">GPU inference</a>.</li>
-<li><strong>Spot:</strong> on GKE Standard, regular spot pools only get the <em>label</em> <code>cloud.google.com/gke-spot=true</code>; add the taint yourself if you want to keep critical Pods off. See <a href="#/lesson/cloud-spot-instances">Spot instances</a>.</li>
-<li><strong>System pools:</strong> CoreDNS, metrics-server and konnectivity tolerate <code>CriticalAddonsOnly</code>, so they land there and your apps don't.</li>
-<li><strong>Karpenter:</strong> NodePool <code>taints</code> are permanent, and Karpenter only launches a node for Pods that tolerate them. <code>startupTaints</code> are temporary: something else removes them once the node is ready (e.g. Cilium's agent-not-ready taint), and Pods do <em>not</em> need to tolerate them for Karpenter to provision. See <a href="#/lesson/k8s-node-autoprovisioning">Node autoprovisioning</a>.</li>
-<li><strong>Cordon/drain:</strong> <code>kubectl cordon</code> sets <code>spec.unschedulable=true</code>, which shows up as the <code>node.kubernetes.io/unschedulable:NoSchedule</code> taint. <code>kubectl drain</code> = cordon + evict every Pod through the Eviction API (so PDBs apply), skipping DaemonSet Pods.</li>
-</ul>`,
-        he: `<p><strong>הדפוס של node pool ייעודי = taint + label + affinity.</strong> ה-taint משאיר את כולם בחוץ, וה-label יחד עם nodeAffinity (או nodeSelector) מושכים פנימה את ה-Pods הנכונים. שכחת את ה-taint? Pods אקראיים יאכלו לך את ה-nodes היקרים. שכחת את ה-affinity? ה-Pods שלך ירוצו בשמחה בכל מקום.</p>
+<p>For <strong>GPU</strong> pools, GKE goes one step further. It runs the <code>ExtendedResourceToleration</code> admission plugin, so any Pod that requests <code>nvidia.com/gpu</code> gets the toleration for free. On AKS and EKS you add the taint yourself (e.g. <code>--node-taints sku=gpu:NoSchedule</code>), and the toleration to your Pods. There is more in <a href="#/lesson/k8s-gpu-inference">GPU inference</a>.</p>
+<p>For <strong>spot</strong>, be careful on GKE Standard: regular spot pools get only the <em>label</em> <code>cloud.google.com/gke-spot=true</code>. If you want to keep critical Pods off them, add the taint yourself. See <a href="#/lesson/cloud-spot-instances">Spot instances</a>.</p>
+<p>In <strong>system pools</strong> it works the other way around. CoreDNS, metrics-server and konnectivity tolerate <code>CriticalAddonsOnly</code>, so they can land there and your apps can't.</p>
+<p><strong>Karpenter</strong> has two kinds of taints. The <code>taints</code> of a NodePool are permanent, and Karpenter launches a node only for Pods that tolerate them. <code>startupTaints</code> are temporary: something else removes them once the node is ready, for example Cilium's agent-not-ready taint. Pods do <em>not</em> need to tolerate those for Karpenter to provision. See <a href="#/lesson/k8s-node-autoprovisioning">Node autoprovisioning</a>.</p>
+<p>And you've probably used a taint without noticing. <code>kubectl cordon</code> sets <code>spec.unschedulable=true</code>, which shows up as the <code>node.kubernetes.io/unschedulable:NoSchedule</code> taint. <code>kubectl drain</code> is a cordon, followed by evicting every Pod through the Eviction API (so PDBs apply), except for DaemonSet Pods.</p>
+<p>Now the right Pods reach the right pool. What happens when the pool is full?</p>`,
+        he: `<p>הטעות שלנו ביום ראשון הייתה להשתמש רק בחצי מהדפוס. <strong>node pool ייעודי הוא taint + label + affinity.</strong> ה-taint משאיר את כולם בחוץ. ה-label, יחד עם nodeAffinity (או nodeSelector), מושך פנימה את ה-Pods הנכונים. בלי ה-taint, Pods אקראיים אוכלים לך את ה-nodes היקרים. בלי ה-affinity, ה-Pods שלך עצמך רצים בשמחה בכל מקום, כמו שרת ה-inference שלנו. (Pod שמבקש <code>nvidia.com/gpu</code> נכנס רק ל-node שיש בו GPU. ב-manifest שלנו שכחו גם את הבקשה הזאת.)</p>
+<p>ספקי הענן משתמשים באותו דפוס ל-pools המיוחדים שלהם. העמודה החשובה כאן היא האחרונה, כי היא אומרת אם אתה צריך לעשות משהו:</p>
 <table>
 <tr><th>Pool</th><th>Taint טיפוסי</th><th>מי שם אותו</th></tr>
 <tr><td>AKS system pool</td><td><code>CriticalAddonsOnly=true:NoSchedule</code></td><td>אתה (מומלץ בתיעוד של AKS)</td></tr>
@@ -137,19 +132,18 @@ window.INFRA.lessons.push({
 <tr><td>GKE GPU pool</td><td><code>nvidia.com/gpu=present:NoSchedule</code></td><td>GKE, אם יש pool בלי GPU</td></tr>
 <tr><td>GKE spot (pools של NAP)</td><td><code>cloud.google.com/gke-spot=true:NoSchedule</code></td><td>ה-node auto-provisioning של GKE</td></tr>
 </table>
-<ul>
-<li><strong>GPU:</strong> ב-GKE רץ גם ה-admission plugin בשם <code>ExtendedResourceToleration</code>, אז כל Pod שמבקש <code>nvidia.com/gpu</code> מקבל את ה-toleration בחינם. ב-AKS וב-EKS אתה שם את ה-taint בעצמך (למשל <code>--node-taints sku=gpu:NoSchedule</code>) ומוסיף toleration ל-Pods. עוד בשיעור <a href="#/lesson/k8s-gpu-inference">GPU inference</a>.</li>
-<li><strong>Spot:</strong> ב-GKE Standard, ל-spot pools רגילים יש רק <em>label</em> של <code>cloud.google.com/gke-spot=true</code>. אם אתה רוצה להרחיק משם Pods קריטיים, תוסיף taint בעצמך. ראה <a href="#/lesson/cloud-spot-instances">Spot instances</a>.</li>
-<li><strong>System pools:</strong> CoreDNS, metrics-server ו-konnectivity סובלים את <code>CriticalAddonsOnly</code>, אז הם נוחתים שם והאפליקציות שלך לא.</li>
-<li><strong>Karpenter:</strong> ה-<code>taints</code> של NodePool קבועים, ו-Karpenter מרים node רק בשביל Pods שסובלים אותם. <code>startupTaints</code> זמניים: מישהו אחר מוריד אותם כשה-node מוכן (למשל ה-taint של Cilium כשה-agent עוד לא מוכן), וה-Pods <em>לא</em> צריכים לסבול אותם כדי ש-Karpenter ירים node. ראה <a href="#/lesson/k8s-node-autoprovisioning">Node autoprovisioning</a>.</li>
-<li><strong>Cordon ו-drain:</strong> הפקודה <code>kubectl cordon</code> מגדירה <code>spec.unschedulable=true</code>, וזה מופיע כ-taint בשם <code>node.kubernetes.io/unschedulable:NoSchedule</code>. Drain זה cordon ועוד eviction לכל Pod דרך ה-Eviction API (אז PDBs נאכפים), חוץ מ-Pods של DaemonSet.</li>
-</ul>`
+<p>ב-pools של <strong>GPU</strong>, ה-GKE הולך צעד אחד קדימה. רץ בו ה-admission plugin בשם <code>ExtendedResourceToleration</code>, ולכן כל Pod שמבקש <code>nvidia.com/gpu</code> מקבל את ה-toleration בחינם. ב-AKS וב-EKS אתה שם את ה-taint בעצמך (למשל <code>--node-taints sku=gpu:NoSchedule</code>), ומוסיף toleration ל-Pods. יש עוד על זה בשיעור <a href="#/lesson/k8s-gpu-inference">GPU inference</a>.</p>
+<p>ב-<strong>spot</strong> צריך להיזהר עם GKE Standard: ל-spot pools רגילים יש רק <em>label</em> של <code>cloud.google.com/gke-spot=true</code>. אם אתה רוצה להרחיק משם Pods קריטיים, הוסף את ה-taint בעצמך. ראה <a href="#/lesson/cloud-spot-instances">Spot instances</a>.</p>
+<p>ב-<strong>system pools</strong> זה עובד הפוך. CoreDNS, metrics-server ו-konnectivity סובלים את <code>CriticalAddonsOnly</code>, ולכן הם יכולים לנחות שם והאפליקציות שלך לא.</p>
+<p>ל-<strong>Karpenter</strong> יש שני סוגים של taints. ה-<code>taints</code> של NodePool הם קבועים, ו-Karpenter מרים node רק בשביל Pods שסובלים אותם. ה-<code>startupTaints</code> הם זמניים: מישהו אחר מוריד אותם כשה-node מוכן, למשל ה-taint של Cilium כשה-agent עוד לא מוכן. ה-Pods <em>לא</em> צריכים לסבול אותם כדי ש-Karpenter ירים node. ראה <a href="#/lesson/k8s-node-autoprovisioning">Node autoprovisioning</a>.</p>
+<p>וכנראה שכבר השתמשת ב-taint בלי לשים לב. הפקודה <code>kubectl cordon</code> מגדירה <code>spec.unschedulable=true</code>, וזה מופיע כ-taint בשם <code>node.kubernetes.io/unschedulable:NoSchedule</code>. הפקודה <code>kubectl drain</code> היא cordon, ואחריו eviction לכל Pod דרך ה-Eviction API (אז PDBs נאכפים), חוץ מ-Pods של DaemonSet.</p>
+<p>עכשיו ה-Pods הנכונים מגיעים ל-pool הנכון. מה קורה כשה-pool מלא?</p>`
       }
     },
     {
       h: { en: "PriorityClass and preemption: who gets kicked out", he: "PriorityClass ו-preemption: את מי מעיפים" },
       body: {
-        en: `<p>Taints decide <em>where</em>. Priority decides <em>who wins</em> when there isn't room.</p>
+        en: `<p>Taints decide <em>where</em> a Pod may run. Priority decides <em>who wins</em> when there isn't room. You define it with a PriorityClass, which is a name for a number, and a Pod points at it with <code>priorityClassName</code>. Here are two, one for each end of the scale:</p>
 <pre>apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata: { name: prod-critical }
@@ -162,16 +156,18 @@ kind: PriorityClass
 metadata: { name: batch-low }
 value: -10                     # negative is allowed: first to go
 preemptionPolicy: Never</pre>
+<p>Your own classes can go up to <code>1000000000</code>. Above that are the built-in <code>system-cluster-critical</code> (2000000000) and <code>system-node-critical</code> (2000001000), and names that start with <code>system-</code> are reserved. A Pod with no class gets <code>0</code>, unless one class has <code>globalDefault: true</code>.</p>
+<p>What does the number do? If a pending Pod fits nowhere, the scheduler looks for a node where evicting <em>lower-priority</em> Pods would make room. It writes <code>status.nominatedNodeName</code> on the pending Pod and deletes the victims, with their normal grace period (30 s by default). This is <strong>preemption</strong>, and the space isn't free until the victims exit.</p>
+<p>Three details surprise people:</p>
 <ul>
-<li><strong>Values:</strong> user classes go up to <code>1000000000</code>; above that is reserved for the built-ins <code>system-cluster-critical</code> (2000000000) and <code>system-node-critical</code> (2000001000). Names starting with <code>system-</code> are reserved. Pods with no class get <code>0</code>, unless one class has <code>globalDefault: true</code>.</li>
-<li><strong>Preemption:</strong> if a pending Pod fits nowhere, the scheduler looks for a node where evicting <em>lower-priority</em> Pods would make room, sets <code>status.nominatedNodeName</code> on the pending Pod, and deletes the victims with their normal grace period (30 s by default). Space isn't free until they exit.</li>
-<li><strong>PDBs are best effort:</strong> the scheduler prefers victims whose PDB isn't violated, but if there's no other way, it preempts anyway. A PDB does not protect you from a higher-priority Pod.</li>
-<li><strong><code>preemptionPolicy: Never</code>:</strong> the Pod jumps the queue ahead of lower-priority Pods but never evicts anyone. Good for "important but can wait" batch jobs.</li>
-<li><strong>No cross-node preemption:</strong> if the only way to fit is to evict a Pod on <em>another</em> node (e.g. zone anti-affinity), the scheduler won't.</li>
+<li><strong>PDBs are best effort here.</strong> The scheduler prefers victims whose PDB isn't violated, but if there's no other way, it preempts anyway. A PDB does not protect you from a higher-priority Pod.</li>
+<li><strong><code>preemptionPolicy: Never</code></strong> lets a Pod go ahead of lower-priority Pods in the queue, but it never evicts anyone. It's good for batch jobs that are important but can wait.</li>
+<li><strong>There is no cross-node preemption.</strong> If the only way to fit is to evict a Pod on <em>another</em> node (e.g. because of zone anti-affinity), the scheduler won't do it.</li>
 </ul>
-<p><strong>Kubelet node-pressure eviction</strong> is a different mechanism (the node is out of memory or disk). Kubelet ranks Pods by: (1) is usage above requests, (2) priority, (3) usage relative to requests. So a high-priority Pod that blows past its requests can be evicted before a low-priority Pod that stays within them. Details in <a href="#/lesson/k8s-resources">Resources</a>.</p>
-<blockquote>⚠️ Production tip: if any team can set <code>priorityClassName: system-cluster-critical</code>, one bad Deployment can preempt half your cluster. Restrict high classes with a ResourceQuota <code>scopeSelector</code> on <code>PriorityClass</code>, or an admission policy.</blockquote>`,
-        he: `<p>Taints קובעים <em>איפה</em>. Priority קובע <em>מי מנצח</em> כשאין מקום.</p>
+<p>Don't confuse this with <strong>node-pressure eviction</strong>, where the node itself runs out of memory or disk and the kubelet does the choosing. It ranks Pods by (1) whether usage is above requests, (2) priority, (3) usage relative to requests. So a high-priority Pod that goes far over its requests can be evicted before a low-priority Pod that stays within them. The details are in <a href="#/lesson/k8s-resources">Resources</a>.</p>
+<blockquote>⚠️ Production tip: if any team can set <code>priorityClassName: system-cluster-critical</code>, one bad Deployment can preempt half your cluster. Restrict high classes with a ResourceQuota <code>scopeSelector</code> on <code>PriorityClass</code>, or an admission policy.</blockquote>
+<p>We used affinity to pull Pods into the pool. It has some fine print of its own.</p>`,
+        he: `<p>Taints קובעים <em>איפה</em> מותר ל-Pod לרוץ. Priority קובע <em>מי מנצח</em> כשאין מקום. מגדירים אותו עם PriorityClass, שהוא שם למספר, ו-Pod מצביע עליו עם <code>priorityClassName</code>. הנה שניים, אחד לכל קצה של הסולם:</p>
 <pre>apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata: { name: prod-critical }
@@ -184,27 +180,23 @@ kind: PriorityClass
 metadata: { name: batch-low }
 value: -10                     # negative is allowed: first to go
 preemptionPolicy: Never</pre>
+<p>ה-classes שלך יכולים להגיע עד <code>1000000000</code>. מעל זה נמצאים המובנים, <code>system-cluster-critical</code> (2000000000) ו-<code>system-node-critical</code> (2000001000), ושמות שמתחילים ב-<code>system-</code> שמורים. Pod בלי class מקבל <code>0</code>, אלא אם יש class עם <code>globalDefault: true</code>.</p>
+<p>מה המספר עושה? אם Pod ממתין לא נכנס לשום מקום, ה-scheduler מחפש node שבו פינוי של Pods עם priority <em>נמוך יותר</em> יפנה מקום. הוא כותב <code>status.nominatedNodeName</code> על ה-Pod הממתין ומוחק את הקורבנות, עם ה-grace period הרגיל שלהם (ברירת מחדל 30 s). זה <strong>preemption</strong>, והמקום לא מתפנה עד שהקורבנות יוצאים.</p>
+<p>שלושה פרטים מפתיעים אנשים:</p>
 <ul>
-<li><strong>ערכים:</strong> classes של משתמשים מגיעים עד <code>1000000000</code>. מעל זה שמור ל-classes המובנים: <code>system-cluster-critical</code> (2000000000) ו-<code>system-node-critical</code> (2000001000). שמות שמתחילים ב-<code>system-</code> שמורים. Pod בלי class מקבל <code>0</code>, אלא אם יש class עם <code>globalDefault: true</code>.</li>
-<li><strong>Preemption:</strong> אם Pod ממתין לא נכנס לשום מקום, ה-scheduler מחפש node שבו פינוי של Pods עם priority <em>נמוך יותר</em> יפנה מקום, כותב <code>status.nominatedNodeName</code> על ה-Pod הממתין, ומוחק את הקורבנות עם ה-grace period הרגיל שלהם (ברירת מחדל 30 s). המקום לא מתפנה עד שהם יוצאים.</li>
-<li><strong>PDBs הם best effort:</strong> ה-scheduler מעדיף קורבנות שה-PDB שלהם לא נשבר, אבל אם אין ברירה – הוא עושה preemption בכל זאת. PDB לא מגן עליך מ-Pod עם priority גבוה יותר.</li>
-<li><strong><code>preemptionPolicy: Never</code>:</strong> ה-Pod עוקף בתור Pods עם priority נמוך יותר, אבל אף פעם לא מפנה אף אחד. מתאים ל-batch jobs "חשובים, אבל יכולים לחכות".</li>
-<li><strong>אין preemption בין nodes:</strong> אם הדרך היחידה להיכנס היא לפנות Pod ב-node <em>אחר</em> (למשל anti-affinity ברמת zone), ה-scheduler לא יעשה את זה.</li>
+<li><strong>PDBs הם כאן best effort.</strong> ה-scheduler מעדיף קורבנות שה-PDB שלהם לא נשבר, אבל אם אין ברירה הוא עושה preemption בכל זאת. PDB לא מגן עליך מ-Pod עם priority גבוה יותר.</li>
+<li><strong><code>preemptionPolicy: Never</code></strong> נותן ל-Pod לעקוף בתור Pods עם priority נמוך יותר, אבל הוא אף פעם לא מפנה אף אחד. זה מתאים ל-batch jobs שהם חשובים אבל יכולים לחכות.</li>
+<li><strong>אין preemption בין nodes.</strong> אם הדרך היחידה להיכנס היא לפנות Pod ב-node <em>אחר</em> (למשל בגלל anti-affinity ברמת zone), ה-scheduler לא יעשה את זה.</li>
 </ul>
-<p><strong>Node-pressure eviction של ה-kubelet</strong> הוא מנגנון אחר (נגמר ל-node הזיכרון או הדיסק). ה-kubelet מדרג Pods לפי: (1) האם הצריכה מעל ה-requests, (2) priority, (3) הצריכה ביחס ל-requests. כלומר Pod עם priority גבוה שחורג מה-requests שלו יכול להיות מפונה לפני Pod עם priority נמוך שנשאר בתוכם. פרטים בשיעור <a href="#/lesson/k8s-resources">Resources</a>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אם כל צוות יכול לכתוב <code>priorityClassName: system-cluster-critical</code>, Deployment גרוע אחד יכול לעשות preemption לחצי cluster. מגבילים classes גבוהים עם ResourceQuota עם <code>scopeSelector</code> על <code>PriorityClass</code>, או עם admission policy.</blockquote>`
+<p>אל תבלבל את זה עם <strong>node-pressure eviction</strong>, שבו ל-node עצמו נגמר הזיכרון או הדיסק, ומי שבוחר הוא ה-kubelet. הוא מדרג Pods לפי (1) האם הצריכה מעל ה-requests, (2) priority, (3) הצריכה ביחס ל-requests. לכן Pod עם priority גבוה שחורג הרבה מה-requests שלו יכול להיות מפונה לפני Pod עם priority נמוך שנשאר בתוכם. הפרטים בשיעור <a href="#/lesson/k8s-resources">Resources</a>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם כל צוות יכול לכתוב <code>priorityClassName: system-cluster-critical</code>, Deployment גרוע אחד יכול לעשות preemption לחצי cluster. מגבילים classes גבוהים עם ResourceQuota עם <code>scopeSelector</code> על <code>PriorityClass</code>, או עם admission policy.</blockquote>
+<p>השתמשנו ב-affinity כדי למשוך Pods לתוך ה-pool. גם לו יש אותיות קטנות.</p>`
       }
     },
     {
       h: { en: "Affinity fine print: required vs preferred, IgnoredDuringExecution", he: "האותיות הקטנות של affinity: required מול preferred, ו-IgnoredDuringExecution" },
       body: {
-        en: `<ul>
-<li><strong>required…</strong> is a filter: no matching node = Pending. Multiple <code>nodeSelectorTerms</code> are ORed; <code>matchExpressions</code> inside one term are ANDed.</li>
-<li><strong>preferred…</strong> is a score (weight 1-100): the scheduler tries, but will happily place the Pod elsewhere.</li>
-<li><strong>IgnoredDuringExecution</strong> means: checked only at scheduling time. If someone removes the label from the node later, running Pods stay. There is no "RequiredDuringExecution" in Kubernetes today; to enforce after the fact you need a NoExecute taint or the descheduler.</li>
-<li><strong>Taint vs affinity, who owns the rule?</strong> Taints are set by the <em>platform team on nodes</em> ("this pool is special"); affinity is set by the <em>app team on Pods</em> ("I need this kind of node"). Dedicated pools need both sides.</li>
-<li><strong>Spreading:</strong> for "don't put all replicas in one zone/node", prefer <code>topologySpreadConstraints</code> over pod anti-affinity: anti-affinity with <code>required</code> breaks once replicas exceed nodes, and it's expensive for the scheduler on big clusters. Covered in <a href="#/lesson/k8s-scheduling">Scheduling</a>.</li>
-</ul>
+        en: `<p>Node affinity comes in two strengths, and their long names say exactly how they behave. This example uses both. The Pod must get a GPU node of a specific model, and would like it to be in a specific zone:</p>
 <pre>affinity:
   nodeAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:
@@ -216,14 +208,14 @@ preemptionPolicy: Never</pre>
     - weight: 80
       preference:
         matchExpressions:
-        - { key: topology.kubernetes.io/zone, operator: In, values: [westeurope-1] }</pre>`,
-        he: `<ul>
-<li><strong>required…</strong> הוא filter: אין node שמתאים? Pending. כמה <code>nodeSelectorTerms</code> מחוברים ב-OR, ו-<code>matchExpressions</code> בתוך term אחד מחוברים ב-AND.</li>
-<li><strong>preferred…</strong> הוא ציון (משקל 1-100): ה-scheduler מנסה, אבל ישבץ את ה-Pod במקום אחר בלי בעיה.</li>
-<li><strong>IgnoredDuringExecution</strong> אומר שהבדיקה נעשית רק בזמן ה-scheduling. אם מישהו מוריד אחר כך את ה-label מה-node, ה-Pods שרצים נשארים. היום אין ב-Kubernetes מצב של "RequiredDuringExecution". כדי לאכוף בדיעבד צריך taint של NoExecute או את ה-descheduler.</li>
-<li><strong>Taint מול affinity – של מי החוק?</strong> Taints שם <em>צוות הפלטפורמה על ה-nodes</em> ("ה-pool הזה מיוחד"). Affinity שם <em>צוות האפליקציה על ה-Pods</em> ("אני צריך node מהסוג הזה"). Pool ייעודי צריך את שני הצדדים.</li>
-<li><strong>פיזור:</strong> בשביל "לא לשים את כל ה-replicas באותו zone או node" עדיף <code>topologySpreadConstraints</code> על פני pod anti-affinity. anti-affinity עם <code>required</code> נשבר ברגע שיש יותר replicas מ-nodes, והוא יקר ל-scheduler ב-clusters גדולים. מוסבר בשיעור <a href="#/lesson/k8s-scheduling">Scheduling</a>.</li>
-</ul>
+        - { key: topology.kubernetes.io/zone, operator: In, values: [westeurope-1] }</pre>
+<p>The <strong>required…</strong> block is a filter: if no node matches, the Pod stays Pending. The expressions inside one <code>matchExpressions</code> are ANDed, so the node must be in the pool <em>and</em> have an L4. If you add a second term under <code>nodeSelectorTerms</code>, the terms are ORed.</p>
+<p>The <strong>preferred…</strong> block is a score, with a weight of 1-100. The scheduler tries to follow it, but will place the Pod elsewhere without complaining.</p>
+<p>Both names end with <strong>IgnoredDuringExecution</strong>, and that's the fine print. The rule is checked only at scheduling time. If someone removes the label from the node later, the running Pods stay. There is no "RequiredDuringExecution" in Kubernetes today, so to enforce a rule after the fact you need a NoExecute taint or the descheduler.</p>
+<p>When should a rule be a taint, and when affinity? Ask who owns it. The <em>platform team</em> puts taints on <em>nodes</em> ("this pool is special"), and the <em>app team</em> puts affinity on <em>Pods</em> ("I need this kind of node"). A dedicated pool needs both sides.</p>
+<p>If what you want is only "don't put all the replicas in one zone or node", use <code>topologySpreadConstraints</code> and not pod anti-affinity. Anti-affinity with <code>required</code> breaks once there are more replicas than nodes, and it's expensive for the scheduler on big clusters. It's covered in <a href="#/lesson/k8s-scheduling">Scheduling</a>.</p>
+<p>We've seen twice now that the scheduler doesn't go back to running Pods. Who does?</p>`,
+        he: `<p>ל-node affinity יש שתי עוצמות, והשמות הארוכים אומרים בדיוק איך הן מתנהגות. הדוגמה הזאת משתמשת בשתיהן. ה-Pod חייב לקבל node עם דגם GPU מסוים, והיה שמח שהוא יהיה ב-zone מסוים:</p>
 <pre>affinity:
   nodeAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:
@@ -235,13 +227,20 @@ preemptionPolicy: Never</pre>
     - weight: 80
       preference:
         matchExpressions:
-        - { key: topology.kubernetes.io/zone, operator: In, values: [westeurope-1] }</pre>`
+        - { key: topology.kubernetes.io/zone, operator: In, values: [westeurope-1] }</pre>
+<p>הבלוק של <strong>required…</strong> הוא filter: אם אין node שמתאים, ה-Pod נשאר ב-Pending. הביטויים בתוך <code>matchExpressions</code> אחד מחוברים ב-AND, כלומר ה-node חייב להיות ב-pool <em>וגם</em> להיות עם L4. אם תוסיף term שני תחת <code>nodeSelectorTerms</code>, ה-terms מחוברים ביניהם ב-OR.</p>
+<p>הבלוק של <strong>preferred…</strong> הוא ציון, עם משקל של 1-100. ה-scheduler מנסה לכבד אותו, אבל ישבץ את ה-Pod במקום אחר בלי בעיה.</p>
+<p>שני השמות נגמרים ב-<strong>IgnoredDuringExecution</strong>, ואלה האותיות הקטנות. החוק נבדק רק בזמן ה-scheduling. אם מישהו מוריד אחר כך את ה-label מה-node, ה-Pods שרצים נשארים. היום אין ב-Kubernetes מצב של "RequiredDuringExecution", ולכן כדי לאכוף חוק בדיעבד צריך taint של NoExecute או את ה-descheduler.</p>
+<p>מתי חוק צריך להיות taint, ומתי affinity? שאל של מי הוא. <em>צוות הפלטפורמה</em> שם taints על <em>nodes</em> ("ה-pool הזה מיוחד"), ו<em>צוות האפליקציה</em> שם affinity על <em>Pods</em> ("אני צריך node מהסוג הזה"). pool ייעודי צריך את שני הצדדים.</p>
+<p>אם כל מה שאתה רוצה הוא "לא לשים את כל ה-replicas באותו zone או node", השתמש ב-<code>topologySpreadConstraints</code> ולא ב-pod anti-affinity. anti-affinity עם <code>required</code> נשבר ברגע שיש יותר replicas מ-nodes, והוא יקר ל-scheduler ב-clusters גדולים. זה מוסבר בשיעור <a href="#/lesson/k8s-scheduling">Scheduling</a>.</p>
+<p>ראינו כבר פעמיים שה-scheduler לא חוזר ל-Pods שרצים. אז מי כן?</p>`
       }
     },
     {
       h: { en: "The descheduler: moving Pods that are already running", he: "ה-descheduler: להזיז Pods שכבר רצים" },
       body: {
-        en: `<p>The scheduler makes <strong>one decision per Pod, at birth</strong>, and never revisits it. So after a node is added, a taint changes, a label is removed or a zone comes back, the cluster drifts: three Pods of one Deployment on one node, a fresh empty node next to a 95% full one. The <a href="https://github.com/kubernetes-sigs/descheduler">descheduler</a> (kubernetes-sigs) finds such Pods and <em>evicts</em> them; the normal scheduler then places the replacements better. It never chooses the new node itself.</p>
+        en: `<p>The scheduler makes <strong>one decision per Pod, at birth</strong>, and never revisits it. Meanwhile the cluster changes: a node is added, a taint changes, a label is removed, a zone comes back. Slowly it drifts, until three Pods of one Deployment sit on one node, and a fresh empty node stands next to one that is 95% full.</p>
+<p>The <a href="https://github.com/kubernetes-sigs/descheduler">descheduler</a>, a kubernetes-sigs project, finds such Pods and <em>evicts</em> them. It never chooses the new node itself. The normal scheduler places the replacements, and this time it sees the current state. Each kind of drift has its own plugin:</p>
 <table>
 <tr><th>Plugin</th><th>Evicts Pods that…</th></tr>
 <tr><td>RemovePodsViolatingNodeTaints</td><td>no longer tolerate a NoSchedule taint on their node</td></tr>
@@ -252,12 +251,13 @@ preemptionPolicy: Never</pre>
 <tr><td>HighNodeUtilization</td><td>sit on nearly empty nodes, so they can be scaled down</td></tr>
 <tr><td>PodLifeTime</td><td>are older than N seconds</td></tr>
 </table>
-<p>Others: RemovePodsViolatingInterPodAntiAffinity, RemovePodsHavingTooManyRestarts, RemoveFailedPods. The policy is a <code>DeschedulerPolicy</code> (<code>descheduler/v1alpha2</code>) with profiles of deschedule/balance plugins. Run it as a <strong>Job</strong> (one-off), <strong>CronJob</strong> (e.g. every 30 minutes) or <strong>Deployment</strong> (continuous, with leader election). Its minor version tracks Kubernetes (v0.35 for 1.35).</p>
-<ul>
-<li><strong>Safe by default:</strong> it uses the Eviction API, so PDBs are respected. It skips system-critical Pods, DaemonSet Pods, static/mirror Pods and bare Pods with no controller; Pods with local storage are skipped unless configured. Set <code>nodeFit: true</code> so it only evicts a Pod that can actually fit somewhere else.</li>
-<li><strong>Conflicts:</strong> LowNodeUtilization spreads Pods out; Karpenter consolidation and the Cluster Autoscaler pack them in. Run both and they fight: evict, reschedule, consolidate, repeat. With Karpenter, keep only the "correctness" plugins (taints, affinity, spread, duplicates). HighNodeUtilization is meant to pair with the cluster autoscaler and the scheduler's <code>MostAllocated</code> scoring.</li>
-</ul>`,
-        he: `<p>ה-scheduler מקבל <strong>החלטה אחת לכל Pod, ברגע הלידה</strong>, ולא חוזר אליה. אז אחרי שמוסיפים node, משנים taint, מורידים label או ש-zone חוזר לחיים, ה-cluster נסחף: שלושה Pods של אותו Deployment על node אחד, node חדש וריק ליד node מלא ב-95%. ה-<a href="https://github.com/kubernetes-sigs/descheduler">descheduler</a> (פרויקט של kubernetes-sigs) מוצא Pods כאלה ועושה להם <em>eviction</em>, וה-scheduler הרגיל משבץ את התחליפים טוב יותר. הוא אף פעם לא בוחר את ה-node החדש בעצמו.</p>
+<p>The first four repair correctness: a rule or a spread that no longer holds. The next two move Pods because of utilization, and we'll see in a moment why the difference matters. There are more: RemovePodsViolatingInterPodAntiAffinity, RemovePodsHavingTooManyRestarts and RemoveFailedPods.</p>
+<p>You choose the plugins in a <code>DeschedulerPolicy</code> (<code>descheduler/v1alpha2</code>), with profiles of deschedule and balance plugins. You can run it as a <strong>Job</strong> (one-off), a <strong>CronJob</strong> (e.g. every 30 minutes) or a <strong>Deployment</strong> (continuous, with leader election). Its minor version tracks Kubernetes (v0.35 for 1.35).</p>
+<p>A program that evicts Pods sounds dangerous, but the defaults are careful. It uses the Eviction API, so PDBs are respected. It skips system-critical Pods, DaemonSet Pods, static/mirror Pods and bare Pods with no controller, and also Pods with local storage unless you configure otherwise. Set <code>nodeFit: true</code> too, so it evicts only a Pod that can actually fit somewhere else.</p>
+<p>The real danger is a conflict with your autoscaler. LowNodeUtilization spreads Pods out, while Karpenter consolidation and the Cluster Autoscaler pack them in. Run both and they fight: evict, reschedule, consolidate, repeat. With Karpenter, keep only the "correctness" plugins (taints, affinity, spread, duplicates). HighNodeUtilization is meant to work together with the cluster autoscaler and the scheduler's <code>MostAllocated</code> scoring.</p>
+<p>Those are all the parts. Let's build the cluster from the beginning again, this time correctly.</p>`,
+        he: `<p>ה-scheduler מקבל <strong>החלטה אחת לכל Pod, ברגע הלידה</strong>, ולא חוזר אליה. בינתיים ה-cluster משתנה: מוסיפים node, משנים taint, מורידים label, zone חוזר לחיים. לאט לאט הוא נסחף, עד ששלושה Pods של אותו Deployment יושבים על node אחד, ו-node חדש וריק עומד ליד אחד שמלא ב-95%.</p>
+<p>ה-<a href="https://github.com/kubernetes-sigs/descheduler">descheduler</a>, פרויקט של kubernetes-sigs, מוצא Pods כאלה ועושה להם <em>eviction</em>. הוא אף פעם לא בוחר את ה-node החדש בעצמו. ה-scheduler הרגיל משבץ את התחליפים, והפעם הוא רואה את המצב הנוכחי. לכל סוג של סחיפה יש plugin משלו:</p>
 <table>
 <tr><th>Plugin</th><th>מפנה Pods ש…</th></tr>
 <tr><td>RemovePodsViolatingNodeTaints</td><td>כבר לא סובלים taint של NoSchedule על ה-node שלהם</td></tr>
@@ -268,17 +268,17 @@ preemptionPolicy: Never</pre>
 <tr><td>HighNodeUtilization</td><td>יושבים על nodes כמעט ריקים, כדי שיהיה אפשר להוריד אותם</td></tr>
 <tr><td>PodLifeTime</td><td>ותיקים יותר מ-N שניות</td></tr>
 </table>
-<p>יש עוד: RemovePodsViolatingInterPodAntiAffinity, RemovePodsHavingTooManyRestarts, RemoveFailedPods. ה-policy הוא <code>DeschedulerPolicy</code> בגרסה <code>descheduler/v1alpha2</code>, עם profiles של plugins מסוג deschedule ו-balance. מריצים אותו כ-<strong>Job</strong> (פעם אחת), כ-<strong>CronJob</strong> (למשל כל 30 דקות) או כ-<strong>Deployment</strong> (רציף, עם leader election). הגרסה שלו הולכת יחד עם Kubernetes (v0.35 ל-1.35).</p>
-<ul>
-<li><strong>בטוח כברירת מחדל:</strong> הוא עובד דרך ה-Eviction API, אז PDBs נאכפים. הוא מדלג על Pods קריטיים של המערכת, Pods של DaemonSet, static/mirror Pods ו-Pods בלי controller. Pods עם local storage מדולגים אלא אם הגדרת אחרת. כדאי להגדיר <code>nodeFit: true</code> כדי שיפנה רק Pod שבאמת יש לו מקום במקום אחר.</li>
-<li><strong>התנגשויות:</strong> LowNodeUtilization מפזר Pods, ו-consolidation של Karpenter או ה-Cluster Autoscaler דוחסים אותם. תריץ את שניהם והם יילחמו: eviction, scheduling מחדש, consolidation, וחוזר חלילה. עם Karpenter תשאיר רק את ה-plugins של "נכונות" (taints, affinity, spread, duplicates). HighNodeUtilization נועד לעבוד יחד עם ה-cluster autoscaler ועם ה-scoring בשם <code>MostAllocated</code> של ה-scheduler.</li>
-</ul>`
+<p>ארבעת הראשונים מתקנים נכונות: חוק או פיזור שכבר לא מתקיימים. השניים שאחריהם מזיזים Pods לפי ניצולת, ועוד רגע נראה למה ההבדל חשוב. יש עוד כמה: RemovePodsViolatingInterPodAntiAffinity, RemovePodsHavingTooManyRestarts וגם RemoveFailedPods.</p>
+<p>את ה-plugins בוחרים ב-<code>DeschedulerPolicy</code> (בגרסה <code>descheduler/v1alpha2</code>), עם profiles של plugins מסוג deschedule ו-balance. אפשר להריץ אותו כ-<strong>Job</strong> (פעם אחת), כ-<strong>CronJob</strong> (למשל כל 30 דקות) או כ-<strong>Deployment</strong> (רציף, עם leader election). הגרסה שלו הולכת יחד עם Kubernetes (v0.35 ל-1.35).</p>
+<p>תוכנה שמפנה Pods נשמעת מסוכנת, אבל ברירות המחדל זהירות. היא עובדת דרך ה-Eviction API, ולכן PDBs נאכפים. היא מדלגת על Pods קריטיים של המערכת, על Pods של DaemonSet, על static/mirror Pods ועל Pods בלי controller, וגם על Pods עם local storage, אלא אם הגדרת אחרת. הגדר גם <code>nodeFit: true</code>, כדי שהיא תפנה רק Pod שבאמת יש לו מקום אחר.</p>
+<p>הסכנה האמיתית היא התנגשות עם ה-autoscaler שלך. LowNodeUtilization מפזר Pods, ו-consolidation של Karpenter או ה-Cluster Autoscaler דוחסים אותם. אם תריץ את שניהם הם יילחמו: eviction, scheduling מחדש, consolidation, וחוזר חלילה. עם Karpenter השאר רק את ה-plugins של "נכונות" (taints, affinity, spread, duplicates). HighNodeUtilization נועד לעבוד יחד עם ה-cluster autoscaler ועם ה-scoring בשם <code>MostAllocated</code> של ה-scheduler.</p>
+<p>אלה כל החלקים. בוא נבנה את ה-cluster שוב מההתחלה, והפעם נכון.</p>`
       }
     },
     {
       h: { en: "Production example: system, general, GPU and spot pools", he: "דוגמה מפרודקשן: pools של system, general, GPU ו-spot" },
       body: {
-        en: `<p>An AKS cluster with four pools. What each one carries, and what each workload needs to get there:</p>
+        en: `<p>This is an AKS cluster with four pools. For each one, compare the label (how Pods find it) with the taint (how it keeps others out). Names are shortened here:</p>
 <table>
 <tr><th>Pool</th><th>Label</th><th>Taint</th></tr>
 <tr><td>system (3× D4s)</td><td>mode=system</td><td>CriticalAddonsOnly=true:NoSchedule</td></tr>
@@ -286,7 +286,8 @@ preemptionPolicy: Never</pre>
 <tr><td>gpu (L4)</td><td>pool=gpu</td><td>sku=gpu:NoSchedule</td></tr>
 <tr><td>spot</td><td>scalesetpriority=spot</td><td>scalesetpriority=spot:NoSchedule</td></tr>
 </table>
-<p>A web API runs on general with no extras. A batch worker that tolerates interruptions prefers spot but falls back to general:</p>
+<p>A web API needs nothing special. It has no tolerations, so the only pool that will accept it is general, and that's what we want.</p>
+<p>A batch worker that survives interruptions should prefer spot, because it's cheaper, and fall back to general when there is no spot capacity:</p>
 <pre>spec:
   priorityClassName: batch-low
   tolerations:
@@ -298,7 +299,8 @@ preemptionPolicy: Never</pre>
         preference:
           matchExpressions:
           - { key: kubernetes.azure.com/scalesetpriority, operator: In, values: [spot] }</pre>
-<p>The inference server <em>must</em> run on GPU, and fails over fast when its node dies:</p>
+<p>Each part does one job. The toleration lets the worker onto spot. The preferred affinity makes it <em>choose</em> spot. The low priority means that during a spike the API's Pods, which have a higher priority, can preempt it on general.</p>
+<p>The inference server is stricter. It <em>must</em> run on a GPU, and it should fail over fast when its node dies:</p>
 <pre>spec:
   priorityClassName: prod-critical
   nodeSelector: { pool: gpu }
@@ -309,8 +311,9 @@ preemptionPolicy: Never</pre>
   containers:
   - name: vllm
     resources: { limits: { nvidia.com/gpu: 1 } }</pre>
-<p>The batch worker's toleration lets it onto spot; the preferred affinity makes it <em>choose</em> spot; the low priority means the API's Pods can preempt it on general during a spike. The GPU pool stays clean because nobody else tolerates <code>sku=gpu</code>.</p>`,
-        he: `<p>Cluster של AKS עם ארבעה pools. מה יש על כל אחד, ומה כל workload צריך כדי להגיע אליו:</p>
+<p>The <code>nodeSelector</code> and the GPU limit are what was missing on that Monday: together they make the pool a requirement and reserve a GPU. The first toleration opens the door, and nobody else has it, so the GPU pool stays clean. The other two replace the default 300 seconds with 30.</p>
+<p>The design is right, and still one day a Pod will be Pending. The last skill is to read what the scheduler tells you.</p>`,
+        he: `<p>זה cluster של AKS עם ארבעה pools. בכל אחד השווה בין ה-label (איך Pods מוצאים אותו) לבין ה-taint (איך הוא משאיר אחרים בחוץ). השמות כאן מקוצרים:</p>
 <table>
 <tr><th>Pool</th><th>Label</th><th>Taint</th></tr>
 <tr><td>system (3× D4s)</td><td>mode=system</td><td>CriticalAddonsOnly=true:NoSchedule</td></tr>
@@ -318,7 +321,8 @@ preemptionPolicy: Never</pre>
 <tr><td>gpu (L4)</td><td>pool=gpu</td><td>sku=gpu:NoSchedule</td></tr>
 <tr><td>spot</td><td>scalesetpriority=spot</td><td>scalesetpriority=spot:NoSchedule</td></tr>
 </table>
-<p>API של web רץ על general בלי שום תוספת. Batch worker שמסתדר עם הפרעות מעדיף spot, אבל יכול ליפול חזרה ל-general:</p>
+<p>API של web לא צריך שום דבר מיוחד. אין לו tolerations, ולכן ה-pool היחיד שיקבל אותו הוא general, וזה מה שאנחנו רוצים.</p>
+<p>batch worker ששורד הפרעות צריך להעדיף spot, כי הוא זול יותר, וליפול חזרה ל-general כשאין קיבולת של spot:</p>
 <pre>spec:
   priorityClassName: batch-low
   tolerations:
@@ -330,7 +334,8 @@ preemptionPolicy: Never</pre>
         preference:
           matchExpressions:
           - { key: kubernetes.azure.com/scalesetpriority, operator: In, values: [spot] }</pre>
-<p>שרת ה-inference <em>חייב</em> לרוץ על GPU, ועושה failover מהר כשה-node שלו מת:</p>
+<p>כל חלק עושה עבודה אחת. ה-toleration מכניס את ה-worker ל-spot. ה-preferred affinity גורם לו <em>לבחור</em> ב-spot. ה-priority הנמוך אומר שבזמן עומס ה-Pods של ה-API, שה-priority שלהם גבוה יותר, יכולים לעשות לו preemption ב-general.</p>
+<p>שרת ה-inference מחמיר יותר. הוא <em>חייב</em> לרוץ על GPU, וצריך לעשות failover מהר כשה-node שלו מת:</p>
 <pre>spec:
   priorityClassName: prod-critical
   nodeSelector: { pool: gpu }
@@ -341,50 +346,53 @@ preemptionPolicy: Never</pre>
   containers:
   - name: vllm
     resources: { limits: { nvidia.com/gpu: 1 } }</pre>
-<p>ה-toleration של ה-batch worker מכניס אותו ל-spot. ה-preferred affinity גורם לו <em>לבחור</em> ב-spot. ה-priority הנמוך אומר שה-Pods של ה-API יכולים לעשות לו preemption ב-general בזמן עומס. ה-pool של ה-GPU נשאר נקי כי אף אחד אחר לא סובל את <code>sku=gpu</code>.</p>`
+<p>ה-<code>nodeSelector</code> וה-limit של ה-GPU הם מה שהיה חסר באותו יום ראשון: ביחד הם הופכים את ה-pool לדרישה ושומרים GPU אחד לשרת. ה-toleration הראשון פותח את הדלת, ולאף אחד אחר אין אותו, ולכן ה-pool של ה-GPU נשאר נקי. שני האחרים מחליפים את ברירת המחדל של 300 שניות ב-30.</p>
+<p>התכנון נכון, ובכל זאת יום אחד Pod יהיה ב-Pending. המיומנות האחרונה היא לקרוא מה ה-scheduler אומר לך.</p>`
       }
     },
     {
       h: { en: "Debugging: reading the FailedScheduling message", he: "דיבאג: לקרוא את הודעת ה-FailedScheduling" },
       body: {
-        en: `<pre>Warning  FailedScheduling  default-scheduler
+        en: `<p>You run <code>kubectl describe pod</code>, and at the bottom there is a long event. It looks like noise, but every node is in there. Try to work out what's wrong before you read on:</p>
+<pre>Warning  FailedScheduling  default-scheduler
 0/12 nodes are available: 3 node(s) had untolerated taint
 {CriticalAddonsOnly: true}, 4 node(s) had untolerated taint {sku: gpu},
 5 Insufficient memory. preemption: 0/12 nodes are available:
 7 Preemption is not helpful for scheduling, 5 No preemption victims found
 for incoming pod.</pre>
-<ul>
-<li><strong>0/12</strong> — every node failed some filter. The counts add up to the total, one reason per node.</li>
-<li><strong>untolerated taint {key: value}</strong> — the exact taint. 3 = the system pool, 4 = GPU. Expected, unless this Pod was meant for GPU (then the toleration or its value is wrong).</li>
-<li><strong>Insufficient memory</strong> on 5 — general is full. That's the real problem here.</li>
-<li><strong>preemption:</strong> "not helpful" on the 7 tainted nodes (evicting Pods won't remove a taint); "no victims" on the 5 because nothing there has lower priority. Fix: more nodes, smaller requests, or a priority class.</li>
-</ul>
+<p>Start with <strong>0/12</strong>: every node failed some filter. The counts that follow add up to the total, one reason per node. The <strong>untolerated taint {key: value}</strong> parts name the exact taint. 3 nodes are the system pool and 4 are the GPU pool, and that's expected, unless this Pod was meant for GPU. In that case its toleration, or the value in it, is wrong.</p>
+<p><strong>Insufficient memory</strong> on the remaining 5 means that general is full. That's the real problem here.</p>
+<p>The <strong>preemption</strong> part explains why the scheduler couldn't help itself. It was "not helpful" on the 7 tainted nodes, because evicting Pods doesn't remove a taint. On the 5 others there were "no victims", because nothing there has a lower priority. So the fix is more nodes, smaller requests, or a priority class.</p>
+<p>These commands answer the next questions: which taints a node has, what a Pod tolerates, what runs on the node, and who was preempted or evicted by a taint:</p>
 <pre>kubectl describe node aks-gpu-123 | grep -A3 Taints
 kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints[*].key
 kubectl get pod web-7f9c -o jsonpath='{.spec.tolerations}' | jq
 kubectl get pods -A -o wide --field-selector spec.nodeName=aks-gpu-123
 kubectl get events -A --field-selector reason=Preempted --sort-by=.lastTimestamp
 kubectl get events -A --field-selector reason=TaintManagerEviction</pre>
-<blockquote>💡 Real world: a Pod that "disappeared" with no OOM and no crash was usually preempted (event <code>Preempted</code>), evicted by a NoExecute taint (<code>TaintManagerEviction</code>), evicted by kubelet pressure (<code>Evicted</code>), or moved by the descheduler (its own logs). Check events first.</blockquote>`,
-        he: `<pre>Warning  FailedScheduling  default-scheduler
+<p>The last two are the ones to run for the Pod that vanished from our cluster.</p>
+<blockquote>💡 Real world: a Pod that "disappeared" with no OOM and no crash was usually preempted (event <code>Preempted</code>), evicted by a NoExecute taint (<code>TaintManagerEviction</code>), evicted by kubelet pressure (<code>Evicted</code>), or moved by the descheduler (its own logs). Check events first.</blockquote>
+<p>What to remember: a taint repels, a toleration permits, affinity attracts, priority decides who leaves, and only the descheduler or an eviction changes a decision that was already made. When something looks random, one of these five did it, and there is usually an event with its name. From here, continue to <a href="#/lesson/k8s-node-autoprovisioning">node autoprovisioning</a>, where the taints decide which nodes are bought at all, or to <a href="#/lesson/k8s-resources">requests and limits</a>, which decide what "full" means.</p>`,
+        he: `<p>אתה מריץ <code>kubectl describe pod</code>, ובתחתית יש event ארוך. הוא נראה כמו רעש, אבל כל node נמצא שם. נסה להבין מה הבעיה לפני שאתה ממשיך לקרוא:</p>
+<pre>Warning  FailedScheduling  default-scheduler
 0/12 nodes are available: 3 node(s) had untolerated taint
 {CriticalAddonsOnly: true}, 4 node(s) had untolerated taint {sku: gpu},
 5 Insufficient memory. preemption: 0/12 nodes are available:
 7 Preemption is not helpful for scheduling, 5 No preemption victims found
 for incoming pod.</pre>
-<ul>
-<li><strong>0/12</strong> – כל node נפל באיזשהו filter. המספרים מסתכמים לסך הכול, סיבה אחת לכל node.</li>
-<li><strong>untolerated taint {key: value}</strong> – ה-taint המדויק. 3 זה ה-system pool, ו-4 זה ה-GPU. צפוי, אלא אם ה-Pod הזה אמור לרוץ על GPU (ואז ה-toleration או ה-value שלו לא נכונים).</li>
-<li><strong>Insufficient memory</strong> על 5 – ה-general מלא. זו הבעיה האמיתית כאן.</li>
-<li><strong>preemption:</strong> "not helpful" על 7 ה-nodes עם ה-taint (פינוי Pods לא מוריד taint), ו-"no victims" על ה-5 כי אין שם אף אחד עם priority נמוך יותר. התיקון: עוד nodes, requests קטנים יותר, או priority class.</li>
-</ul>
+<p>מתחילים מ-<strong>0/12</strong>: כל node נפל באיזשהו filter. המספרים שאחריו מסתכמים לסך הכול, סיבה אחת לכל node. החלקים של <strong>untolerated taint {key: value}</strong> נוקבים ב-taint המדויק. 3 nodes הם ה-system pool ו-4 הם ה-GPU pool, וזה צפוי, אלא אם ה-Pod הזה אמור לרוץ על GPU. במקרה כזה ה-toleration שלו, או ה-value שבתוכו, לא נכון.</p>
+<p><strong>Insufficient memory</strong> על 5 הנותרים אומר שה-general מלא. זו הבעיה האמיתית כאן.</p>
+<p>החלק של <strong>preemption</strong> מסביר למה ה-scheduler לא הצליח לעזור לעצמו. על 7 ה-nodes עם ה-taint זה היה "not helpful", כי פינוי Pods לא מוריד taint. על 5 האחרים היו "no victims", כי אין שם אף אחד עם priority נמוך יותר. לכן התיקון הוא עוד nodes, requests קטנים יותר, או priority class.</p>
+<p>הפקודות האלה עונות על השאלות הבאות: אילו taints יש ל-node, מה ה-Pod סובל, מה רץ על ה-node, ומי עבר preemption או פונה בגלל taint:</p>
 <pre>kubectl describe node aks-gpu-123 | grep -A3 Taints
 kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints[*].key
 kubectl get pod web-7f9c -o jsonpath='{.spec.tolerations}' | jq
 kubectl get pods -A -o wide --field-selector spec.nodeName=aks-gpu-123
 kubectl get events -A --field-selector reason=Preempted --sort-by=.lastTimestamp
 kubectl get events -A --field-selector reason=TaintManagerEviction</pre>
-<blockquote>💡 מהשטח: Pod ש"נעלם" בלי OOM ובלי crash בדרך כלל עבר preemption (event בשם <code>Preempted</code>), פונה בגלל taint של NoExecute (<code>TaintManagerEviction</code>), פונה בגלל לחץ על ה-kubelet (<code>Evicted</code>), או שה-descheduler הזיז אותו (בלוגים שלו). תתחיל מה-events.</blockquote>`
+<p>את שתי האחרונות מריצים בשביל ה-Pod שנעלם מה-cluster שלנו.</p>
+<blockquote>💡 מהשטח: Pod ש"נעלם" בלי OOM ובלי crash בדרך כלל עבר preemption (event בשם <code>Preempted</code>), פונה בגלל taint של NoExecute (<code>TaintManagerEviction</code>), פונה בגלל לחץ על ה-kubelet (<code>Evicted</code>), או שה-descheduler הזיז אותו (בלוגים שלו). תתחיל מה-events.</blockquote>
+<p>מה לזכור: taint דוחה, toleration מרשה, affinity מושך, priority קובע מי יוצא, ורק ה-descheduler או eviction משנים החלטה שכבר התקבלה. כשמשהו נראה אקראי, אחד מהחמישה האלה עשה אותו, ובדרך כלל יש event עם השם שלו. מכאן המשך אל <a href="#/lesson/k8s-node-autoprovisioning">node autoprovisioning</a>, שם ה-taints קובעים אילו nodes בכלל ייקנו, או אל השיעור על <a href="#/lesson/k8s-resources">requests ו-limits</a>, שקובעים מה זה "מלא".</p>`
       }
     }
   ],
