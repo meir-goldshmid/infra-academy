@@ -863,6 +863,16 @@ const GEO_PRECISION = `<table>
 <tr><td>9</td><td>4.8 m × 4.8 m</td><td>Parking spot</td></tr>
 </table>`;
 
+const GEO_PRECISION_HE = `<table>
+<tr><th>אורך ה-geohash</th><th>גודל התא (בקו המשווה)</th><th>שימוש טיפוסי</th></tr>
+<tr><td>4</td><td>39.1 km × 19.5 km</td><td>מפתח sharding לפי עיר או אזור</td></tr>
+<tr><td>5</td><td>4.9 km × 4.9 km</td><td>"מסעדות באזור", וקבוצות נהגים גסות</td></tr>
+<tr><td>6</td><td>1.2 km × 0.61 km</td><td>נהגים או חנויות ברדיוס של כ-600 מטר</td></tr>
+<tr><td>7</td><td>153 m × 153 m</td><td>רמת הרחוב, נקודות איסוף</td></tr>
+<tr><td>8</td><td>38 m × 19 m</td><td>בניין</td></tr>
+<tr><td>9</td><td>4.8 m × 4.8 m</td><td>מקום חניה</td></tr>
+</table>`;
+
 const GEO_PG = `<pre>CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE TABLE stores (
   id    bigint PRIMARY KEY,
@@ -974,7 +984,7 @@ EOF</pre>
 <p>Geohash is popular because it's just a string. A <code>LIKE 'sv8w%'</code> or a range scan works in any KV store or B-tree, and the first characters make a natural <strong>shard key prefix</strong> (4 characters are roughly one large city). It has weaknesses too. The rectangles are distorted by latitude, the diagonal neighbors are farther than the others, and one fixed precision can't fit both Manhattan and the Negev.</p>
 <p>The other grids were built to fix exactly these three.</p>`,
         he: `<p>geohash הוא מחרוזת קצרה, וכל תו שמוסיפים מקטין את המלבן. ראה בטבלה כמה מהר הוא מתכווץ:</p>
-${GEO_PRECISION}
+${GEO_PRECISION_HE}
 <p>אלה גדלים בקו המשווה. הרוחב מתכווץ לפי cos(latitude), ולכן בתל אביב, בקו רוחב 32 צפון, תא של 6 תווים הוא בערך 1.04 על 0.61 ק"מ.</p>
 <p>כמה תווים צריך? <strong>בוחרים תא שהצלע הקצרה שלו היא לפחות רדיוס החיפוש</strong>, ושואלים על התא הזה ועל 8 השכנים שלו. כך כל נקודה בתוך הרדיוס נמצאת בוודאות באחד מ-9 התאים. לרדיוס של 500 מטר אלה 6 תווים, ולקילומטר שלם 5.</p>
 <p>למה צריך את השכנים? זו <strong>בעיית הקצה</strong>. הסקריפט מקודד את מרכז תל אביב ונקודה 590 מטר דרומה ממנו. נחש איזה חלק מהמחרוזת משותף להן:</p>
