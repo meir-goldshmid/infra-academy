@@ -22,19 +22,24 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       "RDS runs a normal database engine on managed instances and disks; Aurora keeps MySQL or PostgreSQL compute but swaps the disk for a shared 6-copy, 3-AZ storage layer. Pick the topology first (Single-AZ, Multi-AZ instance with a hidden standby, Multi-AZ DB cluster with two readable standbys, or Aurora with up to 15 replicas), then the pricing shape (provisioned, Aurora Serverless with 0 to 384 ACU and auto-pause, I/O-Optimized). Connect through RDS Proxy from Lambda, authenticate with IAM or a Secrets Manager managed password, restore by PITR into a new instance, and watch replica lag, connections and the I/O line on the bill.",
       "RDS מריץ מנוע database רגיל על instances ודיסקים מנוהלים; Aurora משאיר את ה-compute של MySQL או PostgreSQL אבל מחליף את הדיסק בשכבת storage משותפת עם 6 עותקים ב-3 AZs. קודם בוחרים טופולוגיה: Single-AZ, Multi-AZ instance עם standby נסתר, Multi-AZ DB cluster עם שני standbys קריאים, או Aurora עם עד 15 replicas. אחר כך בוחרים צורת תמחור: provisioned, Aurora Serverless מ-0 עד 384 ACU עם auto-pause, או I/O-Optimized. מ-Lambda מתחברים דרך RDS Proxy, מזדהים עם IAM או עם סיסמה מנוהלת ב-Secrets Manager, משחזרים ב-PITR ל-instance חדש, ומסתכלים על replica lag, על מספר החיבורים ועל שורת ה-I/O בחשבון."
     ),
+    intro: { en: `<p>It's 09:14, and someone has just run a <code>DELETE</code> without a <code>WHERE</code> on the orders table. You open the console and find a button called "Restore to point in time". Will it roll the database back? Will the application notice? How long will it take? This is a bad moment to find out.</p>
+<p>A managed database takes a lot of work off you: AWS patches it, backs it up and fails it over. The decisions stay with you. You choose how many copies there are, who may read from the spare one, how the application logs in, and which line of the bill is going to grow.</p>
+<p>This lesson goes through those decisions for RDS and Aurora. By the end you'll be able to choose a topology and defend the choice, create a cluster and restore it, and recognise the bills that surprise people. And you'll know what that button does.</p>`,
+      he: `<p>השעה 09:14, ומישהו הריץ כרגע <code>DELETE</code> בלי <code>WHERE</code> על טבלת ההזמנות. אתה פותח את ה-console ומוצא כפתור בשם "Restore to point in time". האם הוא יחזיר את ה-database אחורה? האפליקציה תרגיש? כמה זמן זה ייקח? זה רגע רע לגלות.</p>
+<p>database מנוהל מוריד ממך הרבה עבודה: AWS מעדכנת אותו, מגבה אותו ומבצעת לו failover. ההחלטות נשארות אצלך. אתה בוחר כמה עותקים יש, מי רשאי לקרוא מהעותק הרזרבי, איך האפליקציה מתחברת, ואיזו שורה בחשבון הולכת לגדול.</p>
+<p>השיעור עובר על ההחלטות האלה ב-RDS וב-Aurora. בסוף תוכל לבחור טופולוגיה ולהגן על הבחירה, ליצור cluster ולשחזר אותו, ולזהות את החשבונות שמפתיעים אנשים. ותדע מה הכפתור הזה עושה.</p>` },
     analogy: t(
       "RDS is renting a house with a twin house next door kept as an exact copy: if yours burns down, you move next door (Multi-AZ instance), but nobody may live in the twin meanwhile. A Multi-AZ DB cluster is three houses where the two neighbours also host guests (readable standbys). Aurora is different: the furniture lives in one big warehouse that keeps six copies of every item in three towns, and the 'houses' are just rooms you attach to the warehouse. Adding a room (replica) takes minutes because nothing has to be moved.",
       "RDS זה לשכור בית עם בית תאום ליד שמוחזק כהעתק מדויק: אם הבית שלך נשרף, אתה עובר לבית הסמוך (Multi-AZ instance), אבל בינתיים אסור לאף אחד לגור בתאום. Multi-AZ DB cluster זה שלושה בתים שבהם שני השכנים גם מארחים אורחים (standbys קריאים). Aurora זה סיפור אחר: הרהיטים נמצאים במחסן ענק אחד ששומר שישה עותקים של כל פריט בשלוש ערים, וה\"בתים\" הם רק חדרים שמחברים למחסן. להוסיף חדר (replica) לוקח דקות, כי לא צריך להעביר שום רהיט."
     ),
     sections: [
       {
-        h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
+        h: t("RDS or Aurora, and when neither", "RDS או Aurora, ומתי אף אחד מהם"),
         body: t(
-`<p><strong>db-managed-cloud</strong> compared managed Postgres across clouds and explained Aurora's quorum storage, parameter groups, blue/green upgrades and RDS Proxy pinning. This lesson is the AWS operator's view: which knob to pick, which command to run, and what it costs.</p>
-<ul>
-<li><strong>Amazon RDS</strong>: managed instances of PostgreSQL, MySQL, MariaDB, Oracle, SQL Server and Db2. Your database is a VM plus EBS volumes that AWS patches, backs up and fails over.</li>
-<li><strong>Amazon Aurora</strong>: MySQL- and PostgreSQL-compatible engines whose storage is a distributed cluster volume shared by every instance in the cluster. Same SQL, different failure and cost model.</li>
-</ul>
+`<p>Both names cover "a relational database that AWS runs for you", but they are built differently.</p>
+<p><strong>Amazon RDS</strong> runs a normal database engine: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server or Db2. Your database is a VM with EBS volumes, and AWS patches it, backs it up and fails it over.</p>
+<p><strong>Amazon Aurora</strong> speaks MySQL or PostgreSQL, but the disk is gone. In its place there is a distributed <em>cluster volume</em>, shared by every instance in the cluster. You write the same SQL, and what changes is how it fails and what it costs.</p>
+<p>Use the table to make a first choice. Start from your need and not from the product:</p>
 <table>
 <tr><th>Need</th><th>Pick</th></tr>
 <tr><td>Small app, dev/test, one AZ is acceptable</td><td>RDS Single-AZ (or Aurora Serverless with auto-pause)</td></tr>
@@ -44,12 +49,12 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>Readers in other regions, regional DR with RPO around a second</td><td>Aurora Global Database</td></tr>
 <tr><td>Oracle / SQL Server licensing or features</td><td>RDS for Oracle / SQL Server (Aurora doesn't speak them)</td></tr>
 </table>
-<p><strong>Pick something else when:</strong> access is by key at huge scale with single-digit-ms latency → DynamoDB; you need active-active writes in several regions → Aurora DSQL or a multi-region design (see staff-multi-region-data); the workload is analytics over terabytes → Redshift / Athena, not a bigger RDS instance.</p>`,
-`<p>השיעור <strong>db-managed-cloud</strong> השווה Postgres מנוהל בין העננים והסביר את ה-quorum storage של Aurora, parameter groups, שדרוגי blue/green ו-pinning ב-RDS Proxy. השיעור הזה הוא המבט של מי שמפעיל את זה ב-AWS: איזה כפתור לבחור, איזו פקודה להריץ, וכמה זה עולה.</p>
-<ul>
-<li><strong>Amazon RDS</strong>: instances מנוהלים של PostgreSQL, MySQL, MariaDB, Oracle, SQL Server ו-Db2. ה-database שלך הוא VM ועוד EBS volumes ש-AWS מעדכנת, מגבה ומבצעת להם failover.</li>
-<li><strong>Amazon Aurora</strong>: מנועים תואמי MySQL ו-PostgreSQL שה-storage שלהם הוא cluster volume מבוזר, משותף לכל ה-instances ב-cluster. אותו SQL, מודל כשלים ועלויות אחר.</li>
-</ul>
+<p><strong>Sometimes the answer is something else.</strong> If you read and write by key at huge scale and need single-digit-millisecond latency, look at DynamoDB. If several regions must accept writes at the same time, look at Aurora DSQL or at a <a href="#/lesson/staff-multi-region-data">multi-region design</a>. And for analytics over terabytes use Redshift or Athena, not a bigger RDS instance.</p>
+<p>If you want the wider picture first, <a href="#/lesson/db-managed-cloud">the lesson on managed databases</a> compares managed Postgres across clouds and explains Aurora's storage, parameter groups and blue/green upgrades. Here we stay with the person who operates it on AWS, and the first thing that person must decide is how many copies to keep.</p>`,
+`<p>שני השמות מכסים "database רלציוני ש-AWS מריצה בשבילך", אבל הם בנויים אחרת.</p>
+<p><strong>Amazon RDS</strong> מריץ מנוע רגיל: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server או Db2. ה-database שלך הוא VM עם EBS volumes, ו-AWS מעדכנת אותו, מגבה אותו ומבצעת לו failover.</p>
+<p><strong>Amazon Aurora</strong> מדבר MySQL או PostgreSQL, אבל הדיסק נעלם. במקומו יש <em>cluster volume</em> מבוזר, שכל ה-instances ב-cluster חולקים. אתה כותב אותו SQL, ומה שמשתנה הוא איך זה נכשל וכמה זה עולה.</p>
+<p>השתמש בטבלה לבחירה ראשונה. התחל מהצורך שלך, לא מהמוצר:</p>
 <table>
 <tr><th>צורך</th><th>בחירה</th></tr>
 <tr><td>אפליקציה קטנה, dev/test, AZ אחד מספיק</td><td>RDS Single-AZ (או Aurora Serverless עם auto-pause)</td></tr>
@@ -59,13 +64,14 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>קוראים ב-regions אחרים, DR אזורי עם RPO של בערך שנייה</td><td>Aurora Global Database</td></tr>
 <tr><td>רישוי או פיצ'רים של Oracle או SQL Server</td><td>RDS for Oracle או SQL Server (Aurora לא מדבר אותם)</td></tr>
 </table>
-<p><strong>תבחר משהו אחר כש:</strong> הגישה היא לפי key בסקייל ענק עם latency של מילישניות בודדות ← DynamoDB; צריך כתיבות active-active בכמה regions ← Aurora DSQL או תכנון multi-region (ראה staff-multi-region-data); העומס הוא אנליטיקה על טרה-בייטים ← Redshift או Athena, לא instance גדול יותר של RDS.</p>`
+<p><strong>לפעמים התשובה היא משהו אחר.</strong> אם אתה קורא וכותב לפי key בסקייל ענק וצריך latency של מילישניות בודדות, הסתכל על DynamoDB. אם כמה regions חייבים לקבל כתיבות באותו זמן, הסתכל על Aurora DSQL או על <a href="#/lesson/staff-multi-region-data">תכנון multi-region</a>. ולאנליטיקה על טרה-בייטים השתמש ב-Redshift או ב-Athena, לא ב-instance גדול יותר של RDS.</p>
+<p>אם אתה רוצה קודם את התמונה הרחבה, <a href="#/lesson/db-managed-cloud">השיעור על databases מנוהלים</a> משווה Postgres מנוהל בין העננים ומסביר את ה-storage של Aurora, parameter groups ושדרוגי blue/green. כאן אנחנו נשארים עם מי שמפעיל את זה ב-AWS, והדבר הראשון שהוא צריך להחליט הוא כמה עותקים להחזיק.</p>`
         )
       },
       {
-        h: t("The core model: topologies, storage, replicas, serverless, global", "המודל: טופולוגיות, storage, replicas, serverless, global"),
+        h: t("How many copies, and who may read them: topologies, storage and backups", "כמה עותקים, ומי קורא מהם: טופולוגיות, storage וגיבויים"),
         body: t(
-`<p>The single most important decision is the HA topology. As of 2026:</p>
+`<p>The most important decision is the HA (high availability) topology: what takes over when the main instance dies. These are the four options as of 2026. Compare the last two columns, because that is where they really differ:</p>
 <table>
 <tr><th>Topology</th><th>Copies and replication</th><th>Readable standby?</th><th>Typical failover</th></tr>
 <tr><td>RDS Single-AZ</td><td>1 instance, EBS replicated inside the AZ</td><td>-</td><td>Minutes (instance recovery or restore)</td></tr>
@@ -73,12 +79,16 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>RDS Multi-AZ <em>DB cluster</em> (MySQL, PostgreSQL)</td><td>Writer + 2 readers in 3 AZs, semi-synchronous (1 reader must ack), local NVMe instance classes (<code>db.r6gd</code>, <code>db.m6gd</code>...)</td><td>Yes, 2</td><td>Typically under 35 s, longer if replica lag is high</td></tr>
 <tr><td>Aurora</td><td>Cluster volume: 6 copies across 3 AZs, writes need 4/6; up to 15 replicas share it</td><td>Yes, up to 15</td><td>~30 s</td></tr>
 </table>
-<p><strong>Read replicas (RDS)</strong> are separate instances fed by the engine's <em>asynchronous</em> replication, each with its own storage, up to 15 per source for MySQL, MariaDB and PostgreSQL, also cross-region. They are not HA by themselves: promotion is manual and anything inside <code>ReplicaLag</code> is lost. RDS doesn't autoscale them; Aurora can (Aurora Auto Scaling on replicas, not on Global Database secondaries). Aurora replicas read the same volume, so <code>AuroraReplicaLag</code> is usually well under 100 ms.</p>
-<p><strong>Storage.</strong> RDS uses gp3 (baseline 3,000 IOPS, more bought separately) or io2 for guaranteed IOPS, up to 64 TiB; storage autoscaling grows it but it never shrinks. Aurora's volume grows automatically (up to 256 TiB on recent versions) and, on current versions, shrinks when you drop data. Aurora has two storage configurations: <strong>Standard</strong> (you pay per million I/O requests) and <strong>I/O-Optimized</strong> (no I/O charge, higher instance and storage price; AWS says it wins once I/O is 25% or more of the Aurora bill). You can switch Standard to I/O-Optimized once every 30 days and back at any time.</p>
-<p><strong>Aurora Serverless</strong> (AWS now drops the "v2"): capacity in ACUs, each ~2 GiB RAM plus matching CPU and network, scaling in steps as small as 0.5 ACU without dropping connections. Range is 0-256 ACU on recent engines and 0-384 on the newest platform version. <strong>Minimum 0 = auto-pause</strong>: after <code>SecondsUntilAutoPause</code> (300 s default and minimum, max 86,400 s) with no user connections the instance pauses and its compute charge stops; storage is still billed. Resume takes ~15 s, 30 s or more after 24 hours paused. It never pauses if RDS Proxy is attached, if the cluster is in a Global Database, or with logical/binlog replication on. Readers in promotion tier 0-1 follow the writer's size (good failover targets); tiers 2-15 scale on their own.</p>
-<p><strong>Aurora Global Database</strong>: one primary region plus up to 10 read-only secondary regions, replicated at the storage layer with lag typically under 1 s. <em>Switchover</em> (planned) moves the primary with no data loss; <em>failover</em> (region outage) promotes a secondary and loses what was inside the lag. A global writer endpoint follows the primary after either.</p>
-<p><strong>Backups.</strong> Automated backups keep daily snapshots plus transaction logs for 1-35 days (0 turns them off and kills PITR). Point-in-time restore goes to any second up to <code>LatestRestorableTime</code> (usually a few minutes ago) and <em>always creates a new instance or cluster</em> with a new endpoint. Manual snapshots live until you delete them, even after the database is gone. Use AWS Backup for cross-account and cross-region copies.</p>`,
-`<p>ההחלטה הכי חשובה היא טופולוגיית ה-HA. נכון ל-2026:</p>
+<p>Notice the second row. In a classic Multi-AZ instance you pay for a standby that nobody can read from. It is there only for the bad day.</p>
+<p><strong>An RDS read replica is a different thing, and it isn't HA.</strong> It is a separate instance with its own storage, fed by the engine's <em>asynchronous</em> replication. You can have up to 15 per source for MySQL, MariaDB and PostgreSQL, also in other regions. You promote it by hand, and whatever was still inside <code>ReplicaLag</code> is lost. Aurora replicas read the same volume as the writer, so <code>AuroraReplicaLag</code> is usually well under 100 ms. Aurora can also add and remove replicas automatically (except on secondaries of a Global Database), which RDS doesn't do.</p>
+<p><strong>Storage</strong> is where the two products part ways. RDS uses gp3 (3,000 IOPS as a baseline, more for extra money) or io2 for guaranteed IOPS, up to 64 TiB. It can grow by itself, but it never shrinks. Aurora's volume grows automatically, up to 256 TiB on recent versions, and on current versions it shrinks when you drop data.</p>
+<p>Aurora also asks you how to pay for storage. In <strong>Standard</strong> you pay for every million I/O requests. In <strong>I/O-Optimized</strong> there is no I/O charge, but the instances and the storage cost more. AWS says it wins once I/O is 25% or more of the Aurora bill. You can move from Standard to I/O-Optimized once every 30 days, and back at any time.</p>
+<p><strong>Aurora Serverless</strong> (AWS has dropped the "v2") replaces the instance size with a range. Capacity is measured in ACUs, each about 2 GiB of RAM with matching CPU and network. It moves in steps as small as 0.5 ACU without dropping connections. The range is 0-256 ACU on recent engines, and 0-384 on the newest platform version.</p>
+<p><strong>A minimum of 0 turns on auto-pause.</strong> After <code>SecondsUntilAutoPause</code> with no user connections (300 seconds by default and at least, 86,400 at most) the instance pauses. You stop paying for compute and still pay for storage. Waking up takes about 15 seconds, or 30 and more after 24 hours of sleep. It never pauses if RDS Proxy is attached, if the cluster is in a Global Database, or if logical or binlog replication is on. Readers in promotion tiers 0-1 follow the size of the writer, which makes them good failover targets, while tiers 2-15 scale on their own.</p>
+<p><strong>Aurora Global Database</strong> protects you from losing a whole region. It has one primary region and up to 10 read-only secondary regions, replicated in the storage layer with a lag that is typically under 1 second. A <em>switchover</em> is planned and loses nothing. A <em>failover</em>, after a region outage, loses what was inside the lag. After either one, a global writer endpoint follows the new primary.</p>
+<p>All these copies have one weakness: they copy mistakes too. The <code>DELETE</code> from 09:14 reaches the replicas almost immediately, and only <strong>backups</strong> help. Automated backups keep a daily snapshot and the transaction logs for 1-35 days, while 0 turns them off, and point-in-time restore (PITR) with them. You can restore to any second up to <code>LatestRestorableTime</code>, usually a few minutes ago.</p>
+<p>And here is what the button does: a restore <em>always creates a new instance or cluster</em>, with a new endpoint. The old one stays as it is. Manual snapshots are kept until you delete them, even after the database itself is gone, and AWS Backup handles copies to other accounts and regions. Let's create a cluster and restore it.</p>`,
+`<p>ההחלטה הכי חשובה היא טופולוגיית ה-HA (זמינות גבוהה): מה תופס פיקוד כשה-instance הראשי מת. אלה ארבע האפשרויות נכון ל-2026. השווה את שתי העמודות האחרונות, כי שם ההבדל האמיתי:</p>
 <table>
 <tr><th>טופולוגיה</th><th>עותקים ושכפול</th><th>Standby קריא?</th><th>Failover טיפוסי</th></tr>
 <tr><td>RDS Single-AZ</td><td>Instance אחד, EBS משוכפל בתוך ה-AZ</td><td>-</td><td>דקות (שחזור instance או restore)</td></tr>
@@ -86,19 +96,23 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>RDS Multi-AZ <em>DB cluster</em> (MySQL, PostgreSQL)</td><td>Writer ועוד 2 readers ב-3 AZs, חצי-סינכרוני (reader אחד חייב לאשר), instance classes עם NVMe מקומי (<code>db.r6gd</code>, <code>db.m6gd</code>...)</td><td>כן, 2</td><td>בדרך כלל פחות מ-35 s, יותר אם ה-replica lag גבוה</td></tr>
 <tr><td>Aurora</td><td>Cluster volume: 6 עותקים ב-3 AZs, כתיבה צריכה 4 מתוך 6; עד 15 replicas חולקים אותו</td><td>כן, עד 15</td><td>~30 s</td></tr>
 </table>
-<p><strong>Read replicas ב-RDS</strong> הם instances נפרדים שמוזנים בשכפול <em>אסינכרוני</em> של המנוע, כל אחד עם storage משלו, עד 15 לכל מקור ב-MySQL, MariaDB ו-PostgreSQL, גם בין regions. הם לא HA בפני עצמם: ה-promotion ידני, ומה שבתוך ה-<code>ReplicaLag</code> הולך לאיבוד. RDS לא עושה להם autoscaling; Aurora כן (Aurora Auto Scaling על replicas, אבל לא על secondaries של Global Database). Replicas של Aurora קוראים את אותו volume, אז ה-<code>AuroraReplicaLag</code> בדרך כלל הרבה מתחת ל-100 ms.</p>
-<p><strong>Storage.</strong> RDS משתמש ב-gp3 (בסיס של 3,000 IOPS, ואת השאר קונים בנפרד) או ב-io2 ל-IOPS מובטח, עד 64 TiB; storage autoscaling מגדיל אותו, אבל הוא אף פעם לא קטן. ה-volume של Aurora גדל לבד (עד 256 TiB בגרסאות חדשות) ובגרסאות עדכניות גם קטן כשמוחקים מידע. ל-Aurora יש שתי תצורות storage: <strong>Standard</strong> (משלמים לכל מיליון בקשות I/O) ו-<strong>I/O-Optimized</strong> (בלי חיוב על I/O, מחיר גבוה יותר ל-instance ול-storage; לפי AWS הוא משתלם כשה-I/O הוא 25% או יותר מחשבון ה-Aurora). אפשר לעבור מ-Standard ל-I/O-Optimized פעם ב-30 ימים, ולחזור בכל זמן.</p>
-<p><strong>Aurora Serverless</strong> (AWS כבר מורידה את ה-"v2"): קיבולת ב-ACUs, כל אחד ~2 GiB RAM ועוד CPU ורשת תואמים, ו-scaling בצעדים של עד 0.5 ACU בלי לנתק חיבורים. הטווח הוא 0-256 ACU במנועים חדשים ו-0-384 ב-platform version החדש ביותר. <strong>מינימום 0 = auto-pause</strong>: אחרי <code>SecondsUntilAutoPause</code> (300 s כברירת מחדל וכמינימום, מקסימום 86,400 s) בלי חיבורי משתמשים, ה-instance נעצר והחיוב על ה-compute נעצר; על ה-storage עדיין משלמים. ההתעוררות לוקחת ~15 s, ו-30 s או יותר אחרי 24 שעות בהשהיה. הוא אף פעם לא נעצר אם מחובר RDS Proxy, אם ה-cluster חלק מ-Global Database, או כש-logical/binlog replication דלוק. Readers ב-promotion tier 0-1 עוקבים אחרי הגודל של ה-writer (יעדי failover טובים); tiers 2-15 גדלים וקטנים לבד.</p>
-<p><strong>Aurora Global Database</strong>: region ראשי אחד ועוד עד 10 regions משניים לקריאה בלבד, שכפול בשכבת ה-storage עם lag שבדרך כלל מתחת ל-1 s. <em>Switchover</em> (מתוכנן) מעביר את ה-primary בלי אובדן מידע; <em>failover</em> (נפילת region) מקדם secondary ומאבד את מה שהיה בתוך ה-lag. Global writer endpoint עוקב אחרי ה-primary אחרי כל אחד מהם.</p>
-<p><strong>גיבויים.</strong> Automated backups שומרים snapshot יומי ועוד transaction logs ל-1-35 ימים (0 מכבה אותם והורג את ה-PITR). Point-in-time restore מחזיר לכל שנייה עד <code>LatestRestorableTime</code> (בדרך כלל לפני כמה דקות) ו<em>תמיד יוצר instance או cluster חדש</em> עם endpoint חדש. Manual snapshots חיים עד שמוחקים אותם, גם אחרי שה-database כבר נמחק. ל-copies בין accounts ובין regions משתמשים ב-AWS Backup.</p>`
+<p>שים לב לשורה השנייה. ב-Multi-AZ instance הקלאסי אתה משלם על standby שאף אחד לא יכול לקרוא ממנו. הוא שם רק בשביל היום הרע.</p>
+<p><strong>read replica של RDS הוא דבר אחר, והוא לא HA.</strong> זה instance נפרד עם storage משלו, שמוזן בשכפול <em>אסינכרוני</em> של המנוע. אפשר להחזיק עד 15 לכל מקור ב-MySQL, ב-MariaDB וב-PostgreSQL, גם ב-regions אחרים. את ה-promotion עושים ידנית, ומה שעוד היה בתוך ה-<code>ReplicaLag</code> הולך לאיבוד. replicas של Aurora קוראים מאותו volume של ה-writer, ולכן <code>AuroraReplicaLag</code> הוא בדרך כלל הרבה מתחת ל-100 ms. Aurora גם יודע להוסיף ולהוריד replicas אוטומטית (חוץ מ-secondaries של Global Database), ו-RDS לא עושה את זה.</p>
+<p><strong>ב-storage</strong> שני המוצרים נפרדים. RDS משתמש ב-gp3 (בסיס של 3,000 IOPS, ואפשר לקנות עוד) או ב-io2 ל-IOPS מובטח, עד 64 TiB. הוא יכול לגדול לבד, אבל אף פעם לא קטן. ה-volume של Aurora גדל אוטומטית, עד 256 TiB בגרסאות חדשות, ובגרסאות עדכניות גם קטן כשמוחקים מידע.</p>
+<p>Aurora גם שואל אותך איך לשלם על ה-storage. ב-<strong>Standard</strong> משלמים על כל מיליון בקשות I/O. ב-<strong>I/O-Optimized</strong> אין חיוב על I/O, אבל ה-instances וה-storage יקרים יותר. לפי AWS הוא משתלם מהרגע שה-I/O הוא 25% או יותר מחשבון ה-Aurora. מ-Standard ל-I/O-Optimized אפשר לעבור פעם ב-30 ימים, ובחזרה בכל זמן.</p>
+<p><strong>Aurora Serverless</strong> (AWS כבר הורידה את ה-"v2") מחליף את גודל ה-instance בטווח. הקיבולת נמדדת ב-ACUs, וכל ACU הוא בערך 2 GiB של RAM עם CPU ורשת בהתאם. היא זזה בצעדים קטנים, עד 0.5 ACU, בלי לנתק חיבורים. הטווח הוא 0-256 ACU במנועים חדשים, ו-0-384 ב-platform version החדש ביותר.</p>
+<p><strong>מינימום של 0 מדליק auto-pause.</strong> אחרי <code>SecondsUntilAutoPause</code> בלי חיבורי משתמשים (300 שניות כברירת מחדל וכמינימום, ו-86,400 לכל היותר) ה-instance נעצר. מפסיקים לשלם על compute, וממשיכים לשלם על storage. ההתעוררות לוקחת בערך 15 שניות, או 30 ומעלה אחרי 24 שעות של שינה. הוא אף פעם לא נעצר אם מחובר אליו RDS Proxy, אם ה-cluster חלק מ-Global Database, או אם logical replication או binlog replication דלוקים. readers ב-promotion tiers 0-1 עוקבים אחרי הגודל של ה-writer, ולכן הם יעדי failover טובים. ב-tiers 2-15 הם משנים גודל בעצמם.</p>
+<p><strong>Aurora Global Database</strong> מגן עליך מאובדן של region שלם. יש בו region ראשי אחד ועד 10 regions משניים לקריאה בלבד, עם שכפול בשכבת ה-storage ו-lag שבדרך כלל קטן משנייה 1. ב-<em>switchover</em>, שהוא מתוכנן, לא הולך לאיבוד כלום. ב-<em>failover</em>, אחרי נפילה של region, מאבדים את מה שהיה בתוך ה-lag. אחרי כל אחד מהם, global writer endpoint עוקב אחרי ה-primary החדש.</p>
+<p>לכל העותקים האלה יש חולשה אחת: הם מעתיקים גם טעויות. ה-<code>DELETE</code> של 09:14 מגיע ל-replicas כמעט מיד, ורק <strong>גיבויים</strong> עוזרים. automated backups שומרים snapshot יומי ואת ה-transaction logs ל-1-35 ימים. ערך 0 מכבה אותם, ואיתם את ה-point-in-time restore (בקיצור PITR). אפשר לשחזר לכל שנייה עד <code>LatestRestorableTime</code>, שהוא בדרך כלל לפני כמה דקות.</p>
+<p>וזה מה שהכפתור עושה: שחזור <em>תמיד יוצר instance או cluster חדש</em>, עם endpoint חדש. הישן נשאר כמו שהוא. manual snapshots נשמרים עד שמוחקים אותם, גם אחרי שה-database עצמו נמחק, ו-AWS Backup מטפל בהעתקות ל-accounts ול-regions אחרים. בוא ניצור cluster ונשחזר אותו.</p>`
         )
       },
       {
-        h: t("Hands-on: create, connect, restore", "Hands-on: ליצור, להתחבר, לשחזר"),
+        h: t("Hands-on: create a cluster, restore it, log in without a password", "Hands-on: יוצרים cluster, משחזרים אותו ומתחברים בלי סיסמה"),
         body: t(
-`<p>An Aurora PostgreSQL cluster with a Serverless writer that pauses when idle, a password AWS generates and rotates in Secrets Manager, and IAM auth on:</p>
+`<p>We'll build an Aurora PostgreSQL cluster that sleeps when nobody uses it. Look for three choices in the command: the capacity that starts at 0, a master password that AWS creates and rotates in Secrets Manager, and IAM authentication.</p>
 <pre>aws rds create-db-cluster --db-cluster-identifier orders-pg \\
-  --engine aurora-postgresql --engine-version 16.6 \\
+  --engine aurora-postgresql --engine-version 16.8 \\
   --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=16,SecondsUntilAutoPause=900 \\
   --master-username app_admin --manage-master-user-password \\
   --enable-iam-database-authentication --storage-encrypted \\
@@ -112,16 +126,18 @@ aws rds create-db-instance --db-instance-identifier orders-pg-1 \\
 # endpoints: writer (cluster) and reader (cluster-ro)
 aws rds describe-db-clusters --db-cluster-identifier orders-pg \\
   --query 'DBClusters[0].[Endpoint,ReaderEndpoint,MasterUserSecret.SecretArn]'</pre>
-<p>Point-in-time restore creates a <em>new</em> cluster; you then add an instance and repoint the app:</p>
+<p>Creating a cluster takes two commands, because the cluster is the storage and the endpoints, and the instance is the compute. The last command prints both endpoints: write to the first, and send reads to the one with <code>cluster-ro</code> in its name.</p>
+<p>Now the 09:14 scenario. The restore command names a source, a target and a time:</p>
 <pre>aws rds restore-db-cluster-to-point-in-time \\
   --source-db-cluster-identifier orders-pg --db-cluster-identifier orders-pg-restored \\
   --restore-to-time 2026-12-10T09:14:00Z \\
   --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234</pre>
-<p>Terraform for the same cluster (instances are separate resources):</p>
+<p>What you get is a <em>new</em> cluster next to the old one, and it has no instances yet. Add one, and then decide: copy the deleted rows back into production, or point the application to the restored cluster. Practise this once in staging, so that the first time isn't during an incident.</p>
+<p>The same cluster in Terraform, where the instances are separate resources. It is configured for production, with a minimum of 0.5 and not 0, and I/O-Optimized storage. The interesting line is <code>promotion_tier</code>:</p>
 <pre>resource "aws_rds_cluster" "orders" {
   cluster_identifier                  = "orders-pg"
   engine                              = "aurora-postgresql"
-  engine_version                      = "16.6"
+  engine_version                      = "16.8"
   storage_type                        = "aurora-iopt1"   # I/O-Optimized; omit for Standard
   master_username                     = "app_admin"
   manage_master_user_password         = true
@@ -146,7 +162,8 @@ resource "aws_rds_cluster_instance" "node" {
   engine             = aws_rds_cluster.orders.engine
   promotion_tier     = 1                       # reader follows writer size = ready for failover
 }</pre>
-<p>Python: connect with a 15-minute IAM token instead of a stored password (the role needs <code>rds-db:connect</code> on <code>arn:aws:rds-db:REGION:ACCOUNT:dbuser:CLUSTER_RESOURCE_ID/app_user</code>, and the DB user needs <code>GRANT rds_iam TO app_user</code>):</p>
+<p>With tier 1 the reader always has the size of the writer, so a failover doesn't land on a small instance.</p>
+<p>Last, the application. Instead of a stored password, this Python code asks for an IAM token that is valid for 15 minutes. The role needs <code>rds-db:connect</code> on <code>arn:aws:rds-db:REGION:ACCOUNT:dbuser:CLUSTER_RESOURCE_ID/app_user</code>, and the database user needs <code>GRANT rds_iam TO app_user</code>.</p>
 <pre>import boto3, psycopg
 
 host = "orders-pg.cluster-abc123.eu-west-1.rds.amazonaws.com"
@@ -157,10 +174,10 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
                      dbname="orders", sslmode="verify-full",
                      sslrootcert="global-bundle.pem", connect_timeout=20) as conn:
     print(conn.execute("select aurora_version(), now()").fetchone())</pre>
-<p>Note <code>connect_timeout=20</code>: with auto-pause, the first connection waits ~15 s for the resume.</p>`,
-`<p>Cluster של Aurora PostgreSQL עם writer מסוג Serverless שנעצר כשאין עבודה, סיסמה ש-AWS מייצרת ומחליפה ב-Secrets Manager, ו-IAM auth דלוק:</p>
+<p>There is nothing here to leak and nothing to rotate. Notice <code>connect_timeout=20</code> as well: with auto-pause the first connection waits about 15 seconds for the instance to wake up, and a shorter timeout would report a failure. The login is safe. What about everything around it?</p>`,
+`<p>נבנה cluster של Aurora PostgreSQL שישן כשאף אחד לא משתמש בו. חפש בפקודה שלוש בחירות: קיבולת שמתחילה ב-0, סיסמת master ש-AWS יוצרת ומחליפה ב-Secrets Manager, ו-IAM authentication.</p>
 <pre>aws rds create-db-cluster --db-cluster-identifier orders-pg \\
-  --engine aurora-postgresql --engine-version 16.6 \\
+  --engine aurora-postgresql --engine-version 16.8 \\
   --serverless-v2-scaling-configuration MinCapacity=0,MaxCapacity=16,SecondsUntilAutoPause=900 \\
   --master-username app_admin --manage-master-user-password \\
   --enable-iam-database-authentication --storage-encrypted \\
@@ -174,16 +191,18 @@ aws rds create-db-instance --db-instance-identifier orders-pg-1 \\
 # endpoints: writer (cluster) and reader (cluster-ro)
 aws rds describe-db-clusters --db-cluster-identifier orders-pg \\
   --query 'DBClusters[0].[Endpoint,ReaderEndpoint,MasterUserSecret.SecretArn]'</pre>
-<p>Point-in-time restore יוצר cluster <em>חדש</em>; אחר כך מוסיפים לו instance ומפנים אליו את האפליקציה:</p>
+<p>צריך שתי פקודות כדי ליצור cluster, כי ה-cluster הוא ה-storage וה-endpoints, וה-instance הוא ה-compute. הפקודה האחרונה מדפיסה את שני ה-endpoints: כותבים לראשון, ואת הקריאות שולחים לזה שיש בשמו <code>cluster-ro</code>.</p>
+<p>ועכשיו התרחיש של 09:14. פקודת השחזור מקבלת מקור, יעד וזמן:</p>
 <pre>aws rds restore-db-cluster-to-point-in-time \\
   --source-db-cluster-identifier orders-pg --db-cluster-identifier orders-pg-restored \\
   --restore-to-time 2026-12-10T09:14:00Z \\
   --db-subnet-group-name private-db --vpc-security-group-ids sg-0db1234</pre>
-<p>אותו cluster ב-Terraform (ה-instances הם resources נפרדים):</p>
+<p>מה שמקבלים הוא cluster <em>חדש</em> ליד הישן, ואין בו עדיין instances. הוסף אחד, ואז החלט: להעתיק את השורות שנמחקו בחזרה ל-production, או להפנות את האפליקציה ל-cluster המשוחזר. תרגל את זה פעם אחת ב-staging, כדי שהפעם הראשונה לא תהיה באמצע תקלה.</p>
+<p>אותו cluster ב-Terraform, ושם ה-instances הם resources נפרדים. הוא מוגדר ל-production, עם מינימום של 0.5 ולא 0, ועם storage מסוג I/O-Optimized. השורה המעניינת היא <code>promotion_tier</code>:</p>
 <pre>resource "aws_rds_cluster" "orders" {
   cluster_identifier                  = "orders-pg"
   engine                              = "aurora-postgresql"
-  engine_version                      = "16.6"
+  engine_version                      = "16.8"
   storage_type                        = "aurora-iopt1"   # I/O-Optimized; omit for Standard
   master_username                     = "app_admin"
   manage_master_user_password         = true
@@ -208,7 +227,8 @@ resource "aws_rds_cluster_instance" "node" {
   engine             = aws_rds_cluster.orders.engine
   promotion_tier     = 1                       # reader follows writer size = ready for failover
 }</pre>
-<p>Python: מתחברים עם IAM token של 15 דקות במקום סיסמה שמורה. ה-role צריך <code>rds-db:connect</code> על <code>arn:aws:rds-db:REGION:ACCOUNT:dbuser:CLUSTER_RESOURCE_ID/app_user</code>, ומשתמש ה-DB צריך <code>GRANT rds_iam TO app_user</code>:</p>
+<p>עם tier 1 ה-reader תמיד בגודל של ה-writer, ולכן failover לא נוחת על instance קטן.</p>
+<p>ולבסוף, האפליקציה. במקום סיסמה שמורה, הקוד הזה ב-Python מבקש IAM token שתקף ל-15 דקות. ה-role צריך <code>rds-db:connect</code> על <code>arn:aws:rds-db:REGION:ACCOUNT:dbuser:CLUSTER_RESOURCE_ID/app_user</code>, ומשתמש ה-DB צריך <code>GRANT rds_iam TO app_user</code>.</p>
 <pre>import boto3, psycopg
 
 host = "orders-pg.cluster-abc123.eu-west-1.rds.amazonaws.com"
@@ -219,34 +239,50 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
                      dbname="orders", sslmode="verify-full",
                      sslrootcert="global-bundle.pem", connect_timeout=20) as conn:
     print(conn.execute("select aurora_version(), now()").fetchone())</pre>
-<p>שים לב ל-<code>connect_timeout=20</code>: עם auto-pause, החיבור הראשון מחכה ~15 s עד שה-instance מתעורר.</p>`
+<p>אין כאן מה להדליף ואין מה להחליף. שים לב גם ל-<code>connect_timeout=20</code>: עם auto-pause החיבור הראשון מחכה בערך 15 שניות עד שה-instance מתעורר, ו-timeout קצר יותר היה מדווח על כישלון. ההתחברות בטוחה. ומה עם כל מה שמסביב?</p>`
         )
       },
       {
-        h: t("Security and networking", "אבטחה ורשת"),
+        h: t("Closing the doors: network, credentials, encryption", "לסגור את הדלתות: רשת, credentials והצפנה"),
         body: t(
-`<ul>
-<li><strong>Network:</strong> a DB subnet group of <em>private</em> subnets in at least 2 AZs, <code>PubliclyAccessible=false</code>, and a security group that allows 5432/3306 only from the app's security group (reference the SG, not a CIDR). Lambda reaches the DB through VPC attachment plus RDS Proxy. RDS Proxy must be in the same VPC and can't be public.</li>
-<li><strong>Credentials:</strong> prefer <code>--manage-master-user-password</code>: RDS stores the master password in Secrets Manager and rotates it (every 7 days by default). Apps use their own least-privilege users, either with IAM database authentication (token valid 15 minutes, no secret to leak, AWS recommends it for modest new-connection rates, not thousands per second) or a Secrets Manager secret with a rotation Lambda. Caveat: Secrets Manager integration isn't supported for Aurora Global Database; turn it off before adding a region.</li>
-<li><strong>Encryption at rest</strong> with KMS (AWS-managed or your CMK) covers storage, snapshots, replicas and logs. It can only be chosen at creation. To encrypt an existing unencrypted DB: snapshot → copy the snapshot with a KMS key → restore → cut over. Cross-region replicas and snapshot copies need a key in the target region.</li>
-<li><strong>In transit:</strong> force TLS (<code>rds.force_ssl=1</code> for PostgreSQL, <code>require_secure_transport=ON</code> for MySQL) and have clients verify the server with the RDS CA bundle (<code>sslmode=verify-full</code>).</li>
-<li><strong>Common misconfigurations:</strong> a snapshot shared as <em>public</em> (anyone can restore your data; AWS Config rule <code>rds-snapshots-public-prohibited</code> catches it), <code>0.0.0.0/0</code> on the DB port "temporarily", the app using the master user, deletion protection off, and backups with retention 0 on a "temporary" prod DB.</li>
-</ul>`,
-`<ul>
-<li><strong>רשת:</strong> DB subnet group של subnets <em>פרטיים</em> בלפחות 2 AZs, <code>PubliclyAccessible=false</code>, ו-security group שמתיר 5432/3306 רק מה-security group של האפליקציה (מפנים ל-SG, לא ל-CIDR). Lambda מגיעה ל-DB דרך חיבור ל-VPC ועוד RDS Proxy. RDS Proxy חייב להיות באותו VPC ולא יכול להיות ציבורי.</li>
-<li><strong>Credentials:</strong> עדיף <code>--manage-master-user-password</code>: RDS שומר את סיסמת ה-master ב-Secrets Manager ומחליף אותה (כל 7 ימים כברירת מחדל). האפליקציות משתמשות במשתמשים משלהן עם מינימום הרשאות, או עם IAM database authentication (token תקף ל-15 דקות, אין secret שיכול לדלוף, ו-AWS ממליצה עליו לקצב חיבורים חדשים מתון, לא אלפים בשנייה), או עם secret ב-Secrets Manager ו-Lambda של rotation. הסתייגות: האינטגרציה עם Secrets Manager לא נתמכת ב-Aurora Global Database; צריך לכבות אותה לפני שמוסיפים region.</li>
-<li><strong>הצפנה at rest</strong> עם KMS (מפתח מנוהל של AWS או CMK שלך) מכסה storage, snapshots, replicas ו-logs. אפשר לבחור אותה רק ביצירה. כדי להצפין DB קיים לא מוצפן: snapshot ← העתקת ה-snapshot עם מפתח KMS ← restore ← מעבר. Replicas בין regions והעתקות snapshot צריכים מפתח ב-region היעד.</li>
-<li><strong>In transit:</strong> מחייבים TLS (<code>rds.force_ssl=1</code> ב-PostgreSQL, <code>require_secure_transport=ON</code> ב-MySQL), והלקוחות מאמתים את השרת מול ה-CA bundle של RDS (<code>sslmode=verify-full</code>).</li>
-<li><strong>טעויות קונפיגורציה נפוצות:</strong> snapshot ששותף כ<em>ציבורי</em> (כל אחד יכול לשחזר את המידע שלך; ה-rule של AWS Config <code>rds-snapshots-public-prohibited</code> תופס את זה), <code>0.0.0.0/0</code> על פורט ה-DB "רק לרגע", אפליקציה שמשתמשת ב-master user, deletion protection כבוי, וגיבויים עם retention של 0 על DB של prod שהיה "זמני".</li>
-</ul>`
+`<p>Start with <strong>the network</strong>. The database belongs in a DB subnet group of <em>private</em> subnets, in at least 2 AZs, with <code>PubliclyAccessible=false</code>. Its security group allows port 5432 or 3306 only from the application's security group; reference the group itself and not an IP range. A Lambda function gets there by being attached to the VPC, usually with RDS Proxy in the middle. The proxy must be in the same VPC and can't be public.</p>
+<p>For <strong>credentials</strong>, let RDS manage the master password with <code>--manage-master-user-password</code>. It is stored in Secrets Manager and rotated every 7 days by default. Applications shouldn't use the master user at all. Give each one its own user with the least privileges it needs.</p>
+<p>That user can log in with IAM, as we just did. There is no secret to leak, but AWS recommends it for a modest rate of new connections, not thousands per second. The other option is a Secrets Manager secret with a rotation Lambda. One limitation to know in advance: the managed master password isn't supported in Aurora Global Database, so turn it off before you add a region.</p>
+<p><strong>Encryption at rest</strong> uses KMS and covers the storage, snapshots, replicas and logs. New Aurora clusters have been encrypted by default since February 18, 2026, with a key that AWS owns, so you only choose a key if you want your own. You can't switch encryption on for a database that already exists. You create an encrypted copy from it, with a snapshot restore that names a KMS key or with a Blue/Green deployment, and then cut over. Replicas and snapshot copies in another region need a key in that region.</p>
+<p><strong>Encryption in transit</strong> has two halves. The server must insist on TLS, with <code>rds.force_ssl=1</code> in PostgreSQL or <code>require_secure_transport=ON</code> in MySQL. The client must also check who it is talking to, with the RDS CA bundle and <code>sslmode=verify-full</code>.</p>
+<p>When databases do leak, it is usually through one of these:</p>
+<ul>
+<li>A snapshot shared as <em>public</em>, so anyone can restore your data. The AWS Config rule <code>rds-snapshots-public-prohibited</code> catches it.</li>
+<li><code>0.0.0.0/0</code> on the database port, "only for a moment".</li>
+<li>An application that logs in as the master user.</li>
+<li>Deletion protection turned off.</li>
+<li>A "temporary" database that became production, with backup retention 0.</li>
+</ul>
+<p>The database is safe now. The next two worries come with growth: speed and money.</p>`,
+`<p>נתחיל <strong>מהרשת</strong>. ה-database שייך ל-DB subnet group של subnets <em>פרטיים</em>, בלפחות 2 AZs, עם <code>PubliclyAccessible=false</code>. ה-security group שלו מתיר פורט 5432 או 3306 רק מה-security group של האפליקציה. מפנים ל-group עצמו, לא לטווח כתובות. פונקציית Lambda מגיעה לשם דרך חיבור ל-VPC, בדרך כלל עם RDS Proxy באמצע. ה-proxy חייב להיות באותו VPC ולא יכול להיות ציבורי.</p>
+<p>לגבי <strong>credentials</strong>, תן ל-RDS לנהל את סיסמת ה-master עם <code>--manage-master-user-password</code>. היא נשמרת ב-Secrets Manager ומוחלפת כל 7 ימים כברירת מחדל. אפליקציות לא צריכות להשתמש ב-master user בכלל. תן לכל אחת משתמש משלה, עם מינימום ההרשאות שהיא צריכה.</p>
+<p>המשתמש הזה יכול להתחבר עם IAM, כמו שעשינו עכשיו. אין secret שיכול לדלוף, אבל AWS ממליצה על זה לקצב מתון של חיבורים חדשים, לא לאלפים בשנייה. האפשרות השנייה היא secret ב-Secrets Manager עם rotation Lambda. מגבלה אחת שכדאי להכיר מראש: סיסמת master מנוהלת לא נתמכת ב-Aurora Global Database, אז כבה אותה לפני שאתה מוסיף region.</p>
+<p><strong>הצפנה at rest</strong> משתמשת ב-KMS ומכסה את ה-storage, ה-snapshots, ה-replicas וה-logs. clusters חדשים של Aurora מוצפנים כברירת מחדל מאז 18 בפברואר 2026, עם key ש-AWS מחזיקה, כך שבוחרים key רק אם רוצים אחד משלך. אי אפשר להדליק הצפנה על database שכבר קיים. יוצרים ממנו עותק מוצפן, עם restore מ-snapshot שמציין KMS key או עם Blue/Green deployment, ואז עוברים אליו. replicas והעתקות snapshot ב-region אחר צריכים key באותו region.</p>
+<p><strong>להצפנה in transit</strong> יש שני חצאים. השרת צריך לחייב TLS, עם <code>rds.force_ssl=1</code> ב-PostgreSQL או <code>require_secure_transport=ON</code> ב-MySQL. וה-client צריך לבדוק עם מי הוא מדבר, עם ה-CA bundle של RDS ועם <code>sslmode=verify-full</code>.</p>
+<p>כש-databases דולפים, זה בדרך כלל דרך אחד מאלה:</p>
+<ul>
+<li>snapshot ששותף כ<em>ציבורי</em>, כך שכל אחד יכול לשחזר את המידע שלך. ה-rule של AWS Config בשם <code>rds-snapshots-public-prohibited</code> תופס את זה.</li>
+<li><code>0.0.0.0/0</code> על פורט ה-database, "רק לרגע".</li>
+<li>אפליקציה שמתחברת בתור ה-master user.</li>
+<li>deletion protection כבוי.</li>
+<li>database "זמני" שהפך ל-production, עם backup retention של 0.</li>
+</ul>
+<p>ה-database מוגן. שתי הדאגות הבאות מגיעות עם הגדילה: מהירות וכסף.</p>`
         )
       },
       {
-        h: t("Scale, reliability and cost", "Scale, אמינות ועלות"),
+        h: t("When it grows: connections, performance and the surprising bill", "כשזה גדל: חיבורים, ביצועים והחשבון המפתיע"),
         body: t(
-`<p><strong>Scaling:</strong> reads scale out (replicas + the reader endpoint, or custom endpoints for reporting); writes scale up (bigger instance or more ACUs). Connection storms from Lambda or hundreds of pods go through <strong>RDS Proxy</strong> (20 proxies per account by default, attaches only to the writer of an RDS instance, any statement over 16 KB pins the session) or PgBouncer. Major upgrades go through <strong>Blue/Green Deployments</strong>; engine settings live in your own <strong>parameter groups</strong>, never the <code>default.*</code> ones (details in db-managed-cloud).</p>
-<p><strong>Performance:</strong> Performance Insights reached end of life on 30 June 2026; its replacement is <strong>CloudWatch Database Insights</strong>. Standard mode (default, free) keeps 7 days of DB-load history; Advanced mode (about $0.0125 per vCPU-hour, $0.003125 per ACU-hour for Serverless) adds 15 months, execution plans and fleet views.</p>
-<p><strong>The classic surprise bills:</strong></p>
+`<p>Reads and writes grow in different ways. <strong>Reads scale out</strong>: add replicas and send queries to the reader endpoint, or to a custom endpoint for reports. <strong>Writes scale up</strong>: a bigger instance or more ACUs, because there is one writer.</p>
+<p>Before you run out of either, you may run out of connections. Hundreds of pods or Lambda copies, each with its own connection, can bring down a database that is otherwise idle. <strong>RDS Proxy</strong> or PgBouncer sits in the middle and shares a small pool among them. For RDS Proxy, know the limits: 20 proxies per account by default, only the writer of an RDS instance, and any statement over 16 KB pins the session, so that connection stops being shared.</p>
+<p>Two habits keep operations calm. Do major upgrades with <strong>Blue/Green Deployments</strong>, and keep engine settings in your own <strong>parameter groups</strong>, never in the <code>default.*</code> ones. Both are explained in <a href="#/lesson/db-managed-cloud">the managed databases lesson</a>.</p>
+<p>To see what the database is busy with, use <strong>CloudWatch Database Insights</strong>. It replaced Performance Insights, which reached end of life on 30 June 2026. Standard mode is on by default, free, and keeps 7 days of load history. Advanced mode costs about $0.0125 per vCPU-hour ($0.003125 per ACU-hour for Serverless), and adds 15 months of history, execution plans and a view of the whole fleet.</p>
+<p>Now the money. These are the lines that surprise people, with the reason and the fix. See if you recognise one from your own bill:</p>
 <table>
 <tr><th>Line on the bill</th><th>Why it explodes</th><th>Fix</th></tr>
 <tr><td>Aurora I/O (Standard)</td><td>Scans, missing indexes, big batch jobs: millions of I/O requests per hour</td><td>Fix the queries; switch to I/O-Optimized once I/O is ≥25% of Aurora spend</td></tr>
@@ -256,10 +292,22 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
 <tr><td>Extended Support</td><td>Running a major version past its standard support date adds a per-vCPU-hour fee</td><td>Upgrade on schedule with Blue/Green</td></tr>
 <tr><td>Cross-AZ / cross-region traffic</td><td>Apps in another AZ, Global Database replication, cross-region snapshot copies</td><td>Keep chatty clients in the writer's AZ where possible; budget for DR transfer</td></tr>
 </table>
-<p><strong>Alert on:</strong> <code>CPUUtilization</code> and <code>DBLoad</code> vs vCPUs, <code>FreeableMemory</code>, <code>DatabaseConnections</code> vs <code>max_connections</code>, <code>ReplicaLag</code> / <code>AuroraReplicaLag</code>, <code>FreeStorageSpace</code> (RDS) and, on Serverless, <code>ACUUtilization</code> near 100% (stuck at max).</p>`,
-`<p><strong>Scaling:</strong> קריאות גדלות לרוחב (replicas ועוד reader endpoint, או custom endpoints לדוחות); כתיבות גדלות לגובה (instance גדול יותר או יותר ACUs). סערות חיבורים מ-Lambda או ממאות Pods עוברות דרך <strong>RDS Proxy</strong> (20 proxies ל-account כברירת מחדל, מתחבר רק ל-writer של RDS instance, וכל statement מעל 16 KB מצמיד את ה-session) או דרך PgBouncer. שדרוגי major עוברים דרך <strong>Blue/Green Deployments</strong>; הגדרות המנוע יושבות ב-<strong>parameter groups</strong> משלך, אף פעם לא ב-<code>default.*</code> (פרטים ב-db-managed-cloud).</p>
-<p><strong>ביצועים:</strong> ל-Performance Insights הגיע end of life ב-30 ביוני 2026; המחליף הוא <strong>CloudWatch Database Insights</strong>. מצב Standard (ברירת מחדל, חינם) שומר 7 ימים של היסטוריית DB load; מצב Advanced (בערך $0.0125 ל-vCPU-hour, ו-$0.003125 ל-ACU-hour ב-Serverless) מוסיף 15 חודשים, execution plans ותצוגת fleet.</p>
-<p><strong>החשבונות המפתיעים הקלאסיים:</strong></p>
+<p>Most of them share one cause: something was created once and nobody looked at it again.</p>
+<p><strong>Alert on these:</strong></p>
+<ul>
+<li><code>CPUUtilization</code>, and <code>DBLoad</code> compared with the number of vCPUs.</li>
+<li><code>FreeableMemory</code>.</li>
+<li><code>DatabaseConnections</code> compared with <code>max_connections</code>.</li>
+<li><code>ReplicaLag</code> or <code>AuroraReplicaLag</code>.</li>
+<li><code>FreeStorageSpace</code> on RDS.</li>
+<li><code>ACUUtilization</code> close to 100% on Serverless, which means it is stuck at its maximum.</li>
+</ul>
+<p>If your company runs in more than one cloud, the next question is what these are called elsewhere.</p>`,
+`<p>קריאות וכתיבות גדלות בדרכים שונות. <strong>קריאות גדלות לרוחב</strong>: מוסיפים replicas ושולחים שאילתות ל-reader endpoint, או ל-custom endpoint בשביל דוחות. <strong>כתיבות גדלות לגובה</strong>: instance גדול יותר או יותר ACUs, כי יש רק writer אחד.</p>
+<p>לפני שייגמר לך אחד מהם, אולי ייגמרו לך החיבורים. מאות Pods או עותקים של Lambda, כל אחד עם חיבור משלו, יכולים להפיל database שחוץ מזה לא עושה כלום. <strong>RDS Proxy</strong> או PgBouncer יושבים באמצע ומחלקים ביניהם pool קטן. ב-RDS Proxy כדאי להכיר את המגבלות: 20 proxies ל-account כברירת מחדל, רק ה-writer של RDS instance, וכל statement מעל 16 KB מצמיד אליו את ה-session, והחיבור הזה כבר לא משותף.</p>
+<p>שני הרגלים שומרים על תפעול רגוע. עשה שדרוגי major עם <strong>Blue/Green Deployments</strong>, ושמור את הגדרות המנוע ב-<strong>parameter groups</strong> משלך, אף פעם לא ב-<code>default.*</code>. שניהם מוסברים ב<a href="#/lesson/db-managed-cloud">שיעור על databases מנוהלים</a>.</p>
+<p>כדי לראות במה ה-database עסוק, השתמש ב-<strong>CloudWatch Database Insights</strong>. הוא החליף את Performance Insights, שהגיע ל-end of life ב-30 ביוני 2026. מצב Standard דלוק כברירת מחדל, בחינם, ושומר 7 ימים של היסטוריית עומס. מצב Advanced עולה בערך $0.0125 ל-vCPU-hour (וב-Serverless $0.003125 ל-ACU-hour), ומוסיף 15 חודשים של היסטוריה, execution plans ותצוגה של כל ה-fleet.</p>
+<p>ועכשיו הכסף. אלה השורות שמפתיעות אנשים, עם הסיבה והתיקון. בדוק אם אתה מזהה אחת מהחשבון שלך:</p>
 <table>
 <tr><th>שורה בחשבון</th><th>למה היא מתפוצצת</th><th>תיקון</th></tr>
 <tr><td>I/O של Aurora (Standard)</td><td>Scans, אינדקסים חסרים, batch jobs גדולים: מיליוני בקשות I/O בשעה</td><td>לתקן את השאילתות; לעבור ל-I/O-Optimized כשה-I/O הוא 25% ומעלה מהוצאות Aurora</td></tr>
@@ -269,13 +317,24 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
 <tr><td>Extended Support</td><td>להריץ major version אחרי תאריך סוף התמיכה הרגילה מוסיף תשלום לכל vCPU-hour</td><td>לשדרג בזמן עם Blue/Green</td></tr>
 <tr><td>תעבורה בין AZs ובין regions</td><td>אפליקציות ב-AZ אחר, שכפול של Global Database, העתקות snapshot בין regions</td><td>להשאיר לקוחות פטפטניים ב-AZ של ה-writer כשאפשר; לתקצב תעבורה ל-DR</td></tr>
 </table>
-<p><strong>להגדיר alerts על:</strong> <code>CPUUtilization</code> ו-<code>DBLoad</code> מול מספר ה-vCPUs, <code>FreeableMemory</code>, <code>DatabaseConnections</code> מול <code>max_connections</code>, <code>ReplicaLag</code> או <code>AuroraReplicaLag</code>, <code>FreeStorageSpace</code> (ב-RDS), וב-Serverless על <code>ACUUtilization</code> קרוב ל-100% (תקוע במקסימום).</p>`
+<p>לרובן סיבה משותפת אחת: משהו נוצר פעם, ואף אחד לא הסתכל עליו שוב.</p>
+<p><strong>הגדר alerts על אלה:</strong></p>
+<ul>
+<li><code>CPUUtilization</code>, ו-<code>DBLoad</code> לעומת מספר ה-vCPUs.</li>
+<li><code>FreeableMemory</code>.</li>
+<li><code>DatabaseConnections</code> לעומת <code>max_connections</code>.</li>
+<li><code>ReplicaLag</code> או <code>AuroraReplicaLag</code>.</li>
+<li><code>FreeStorageSpace</code> ב-RDS.</li>
+<li><code>ACUUtilization</code> קרוב ל-100% ב-Serverless, כלומר הוא תקוע במקסימום.</li>
+</ul>
+<p>אם החברה שלך רצה ביותר מענן אחד, השאלה הבאה היא איך קוראים לכל זה במקומות אחרים.</p>`
         )
       },
       {
-        h: t("Equivalents in other clouds", "המקבילות בעננים האחרים"),
+        h: t("The same choices in Azure and GCP, and back to 09:14", "אותן בחירות ב-Azure וב-GCP, ובחזרה ל-09:14"),
         body: t(
-`<table>
+`<p>Every cloud has an "engine on a VM" product and a "separate the storage" product. The last column is what to check before you promise that two of them are the same:</p>
+<table>
 <tr><th>AWS</th><th>Azure</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>RDS for PostgreSQL / MySQL</td><td>Azure Database for PostgreSQL / MySQL Flexible Server</td><td>Cloud SQL</td><td>All three are "engine on a VM + managed disk"; Azure ships built-in PgBouncer, Cloud SQL has managed connection pooling</td></tr>
 <tr><td>Multi-AZ instance / DB cluster</td><td>Zone-redundant HA (one sync standby)</td><td>Cloud SQL HA (regional disk)</td><td>Only AWS's Multi-AZ DB cluster gives two <em>readable</em> standbys</td></tr>
@@ -284,8 +343,12 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
 <tr><td>Aurora Global Database</td><td>Geo-replication / failover groups (Azure SQL), cross-region read replicas</td><td>Cross-region replicas; Spanner for multi-region writes</td><td>Storage-level replication, ~1 s lag, managed switchover</td></tr>
 <tr><td>RDS Proxy</td><td>Built-in PgBouncer</td><td>Managed connection pooling (Cloud SQL)</td><td>RDS Proxy is billed separately per vCPU/ACU</td></tr>
 </table>
-<p><strong>Migrating from Azure Flexible Server or Cloud SQL:</strong> for small databases <code>pg_dump</code>/<code>pg_restore</code> in a maintenance window; for near-zero downtime use AWS DMS with CDC, or native logical replication into RDS/Aurora, then switch the app's connection string. Watch extension parity (<code>pg_cron</code>, PostGIS versions), collations, and the fact that the Azure/GCP admin user maps to <code>rds_superuser</code>, not a real superuser.</p>`,
-`<table>
+<p><strong>Moving from Azure Flexible Server or Cloud SQL</strong> depends on how much downtime you can accept. For a small database, <code>pg_dump</code> and <code>pg_restore</code> in a maintenance window are enough. For almost no downtime, use AWS DMS with CDC (change data capture), or native logical replication into RDS or Aurora, and then switch the connection string.</p>
+<p>Check three things before you start: that the extensions you use exist in the same versions (<code>pg_cron</code>, PostGIS), that the collations match, and that your scripts don't need a real superuser. The admin user becomes <code>rds_superuser</code>, which has fewer rights.</p>
+<p>Back to 09:14. Now you know that the button doesn't roll anything back. You restore to 09:13 into a new cluster, add an instance, and copy the deleted rows into production. The replicas can't help you, because they deleted the rows too. And it is a calm job only if you've done it before.</p>
+<p>Remember the order of the decisions: topology first, then storage, then the pricing shape, and then how the application logs in. To go deeper, read <a href="#/lesson/db-backups">the lesson on backups</a> for the restore plan and <a href="#/lesson/db-replication">the lesson on replication</a> for what happens inside the lag.</p>`,
+`<p>בכל ענן יש מוצר של "מנוע על VM" ומוצר של "storage בנפרד". העמודה האחרונה היא מה שצריך לבדוק לפני שמבטיחים ששניים מהם זהים:</p>
+<table>
 <tr><th>AWS</th><th>Azure</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>RDS for PostgreSQL / MySQL</td><td>Azure Database for PostgreSQL / MySQL Flexible Server</td><td>Cloud SQL</td><td>שלושתם "מנוע על VM ועוד דיסק מנוהל"; ב-Azure יש PgBouncer מובנה, ב-Cloud SQL יש managed connection pooling</td></tr>
 <tr><td>Multi-AZ instance / DB cluster</td><td>Zone-redundant HA (standby סינכרוני אחד)</td><td>Cloud SQL HA (regional disk)</td><td>רק ה-Multi-AZ DB cluster של AWS נותן שני standbys <em>קריאים</em></td></tr>
@@ -294,7 +357,10 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
 <tr><td>Aurora Global Database</td><td>Geo-replication או failover groups (Azure SQL), cross-region read replicas</td><td>Cross-region replicas; Spanner לכתיבות multi-region</td><td>שכפול ברמת ה-storage, lag של ~1 s, switchover מנוהל</td></tr>
 <tr><td>RDS Proxy</td><td>PgBouncer מובנה</td><td>Managed connection pooling (Cloud SQL)</td><td>על RDS Proxy משלמים בנפרד לפי vCPU או ACU</td></tr>
 </table>
-<p><strong>מיגרציה מ-Azure Flexible Server או מ-Cloud SQL:</strong> ל-databases קטנים, <code>pg_dump</code> ו-<code>pg_restore</code> בחלון תחזוקה; ל-downtime כמעט אפסי, AWS DMS עם CDC או logical replication מובנה לתוך RDS או Aurora, ואז מחליפים את ה-connection string באפליקציה. שים לב להתאמת extensions (<code>pg_cron</code>, גרסאות PostGIS), ל-collations, ולכך שמשתמש ה-admin של Azure או GCP הופך ל-<code>rds_superuser</code>, לא ל-superuser אמיתי.</p>`
+<p><strong>מעבר מ-Azure Flexible Server או מ-Cloud SQL</strong> תלוי בכמה downtime אתה יכול לספוג. ל-database קטן מספיקים <code>pg_dump</code> ו-<code>pg_restore</code> בחלון תחזוקה. אם אסור שיהיה כמעט downtime, השתמש ב-AWS DMS עם CDC (קליטת שינויים רציפה), או ב-logical replication מובנה לתוך RDS או Aurora, ואז החלף את ה-connection string.</p>
+<p>בדוק שלושה דברים לפני שמתחילים: שה-extensions שלך קיימים באותן גרסאות (<code>pg_cron</code>, PostGIS), שה-collations תואמים, ושה-scripts שלך לא צריכים superuser אמיתי. משתמש ה-admin הופך ל-<code>rds_superuser</code>, ויש לו פחות הרשאות.</p>
+<p>בחזרה ל-09:14. עכשיו אתה יודע שהכפתור לא מחזיר שום דבר אחורה. אתה משחזר ל-09:13 לתוך cluster חדש, מוסיף instance, ומעתיק את השורות שנמחקו ל-production. ה-replicas לא יכולים לעזור, כי גם הם מחקו את השורות. וזאת עבודה רגועה רק אם כבר עשית אותה פעם.</p>
+<p>זכור את סדר ההחלטות: קודם טופולוגיה, אחר כך storage, אחר כך מודל התמחור, ואז איך האפליקציה מתחברת. כדי להעמיק, קרא את <a href="#/lesson/db-backups">השיעור על גיבויים</a> בשביל תוכנית השחזור, ואת <a href="#/lesson/db-replication">השיעור על replication</a> כדי להבין מה קורה בתוך ה-lag.</p>`
         )
       }
     ],
@@ -419,48 +485,73 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
       "AWS IoT Core is a managed MQTT broker with a device registry: every device is a thing with its own X.509 certificate and a policy scoped to its own topics. Devices publish with QoS 0 or 1 (no QoS 2) in messages up to 128 KB, sync desired and reported state through device shadows, and the rules engine routes messages with SQL to Lambda, Kinesis, S3 or DynamoDB. Jobs push OTA updates in staged rollouts. You pay per connection minute and per message metered in 5 KB chunks, so batching and Basic Ingest matter.",
       "AWS IoT Core הוא MQTT broker מנוהל עם registry של מכשירים: כל מכשיר הוא thing עם X.509 certificate משלו ו-policy שמוגבל ל-topics שלו. מכשירים מפרסמים ב-QoS 0 או 1 (אין QoS 2) בהודעות של עד 128 KB, מסנכרנים מצב desired ו-reported דרך device shadows, וה-rules engine מנתב הודעות עם SQL ל-Lambda, Kinesis, S3 או DynamoDB. Jobs דוחפים עדכוני OTA ב-rollout מדורג. משלמים לפי דקת חיבור ולפי הודעה שנמדדת בחתיכות של 5 KB, אז batching ו-Basic Ingest חשובים."
     ),
+    intro: { en: `<p>Your company sells a smart thermostat. The prototype on the desk sends its temperature to the cloud and accepts a new setting from an app, all with one certificate copied from a tutorial. Now the factory asks what to burn into the first hundred thousand units, and the certificate is the first thing you have to answer about.</p>
+<p>More questions follow quickly. How does a device that was offline all night receive the setting you changed? Who decides that a reading of 81.5 degrees should wake somebody up? What happens when all the devices reconnect in the same second, or when a firmware update turns out to be bad?</p>
+<p>AWS IoT Core has a part for each of these. By the end of this lesson you'll know which part does what, connect a device with its own identity, send a message through a rule, plan an update that stops itself, and estimate what a fleet costs in a month.</p>`,
+      he: `<p>החברה שלך מוכרת תרמוסטט חכם. אב הטיפוס על השולחן שולח את הטמפרטורה לענן ומקבל הגדרה חדשה מאפליקציה, והכל עם certificate אחד שהועתק מ-tutorial. עכשיו המפעל שואל מה לצרוב במאה אלף היחידות הראשונות, וה-certificate הוא הדבר הראשון שצריך לתת עליו תשובה.</p>
+<p>עוד שאלות מגיעות מהר. איך מכשיר שהיה offline כל הלילה מקבל את ההגדרה ששינית? מי מחליט שמדידה של 81.5 מעלות צריכה להעיר מישהו? מה קורה כשכל המכשירים מתחברים מחדש באותה שנייה, או כשעדכון firmware מתברר כגרוע?</p>
+<p>ב-AWS IoT Core יש חלק לכל אחת מהשאלות. בסוף השיעור תדע איזה חלק עושה מה, תחבר מכשיר עם זהות משלו, תעביר הודעה דרך rule, תתכנן עדכון שעוצר את עצמו, ותעריך כמה עולה צי מכשירים בחודש.</p>` },
     analogy: t(
       "IoT Core is a post office for a city of tiny houses. Each house gets a personal key card (certificate) that opens only its own mailbox slots (policy). Letters go to addresses like 'building/7/floor/2/temp' (topics) and anyone subscribed to that address gets a copy. The post office also keeps a whiteboard per house with 'what the owner wants' and 'what the house reports' (shadow), so instructions wait even if the house is asleep. A sorting room (rules engine) reads every letter and forwards copies to the warehouse, the archive or the night shift.",
       "IoT Core הוא סניף דואר של עיר שלמה של בתים קטנים. כל בית מקבל כרטיס מפתח אישי (certificate) שפותח רק את תאי הדואר שלו (policy). מכתבים נשלחים לכתובות כמו 'building/7/floor/2/temp' (topics) וכל מי שרשום לכתובת מקבל עותק. הסניף גם מחזיק לוח לכל בית עם \"מה הבעלים רוצה\" ו\"מה הבית מדווח\" (shadow), כך שהוראות מחכות גם כשהבית ישן. חדר מיון (rules engine) קורא כל מכתב ומעביר עותקים למחסן, לארכיון או למשמרת הלילה."
     ),
     sections: [
       {
-        h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
+        h: t("The parts of IoT Core, and when you don't need them", "החלקים של IoT Core, ומתי לא צריך אותם"),
         body: t(
-`<p><strong>iot-fleets-ota</strong> covered the provider-neutral ideas: per-device identity, MQTT, shadows/twins, offline-first devices and A/B OTA. This lesson is how AWS implements them. IoT Core bundles:</p>
+`<p>Devices are difficult clients. They are small, they lose their connection, they live in places you can't reach, and there are many of them. <a href="#/lesson/iot-fleets-ota">IoT fleets and OTA</a> explains the ideas that help, whoever your provider is: an identity per device, MQTT, shadows and safe updates. IoT Core is how AWS packages them:</p>
 <ul>
-<li><strong>Message broker</strong>: MQTT 3.1.1 and MQTT 5 (also MQTT over WebSockets and HTTPS publish), mutual TLS, pub/sub on topics.</li>
-<li><strong>Registry</strong>: things, thing types, thing groups, attributes; <strong>fleet indexing</strong> to query "all firmware 2.3 devices offline for 1 hour".</li>
-<li><strong>Device Shadow</strong>: a JSON document per thing with <code>desired</code>, <code>reported</code> and a computed <code>delta</code>.</li>
-<li><strong>Rules engine</strong>: SQL over messages, actions to 20+ AWS services.</li>
-<li><strong>Jobs</strong>: remote operations and OTA with staged rollouts and abort rules. Plus <strong>Device Defender</strong> (security audit and anomaly detection) and <strong>Greengrass</strong> (runtime for edge gateways).</li>
+<li><strong>The message broker</strong> is where devices connect. It speaks MQTT 3.1.1 and MQTT 5, a light publish/subscribe protocol, also over WebSockets, and accepts publishes over HTTPS. Both sides prove who they are with mutual TLS.</li>
+<li><strong>The registry</strong> lists the devices, which AWS calls <em>things</em>, with their types, groups and attributes. <strong>Fleet indexing</strong> lets you ask it questions such as "all devices on firmware 2.3 that have been offline for 1 hour".</li>
+<li><strong>The Device Shadow</strong> is a JSON document per thing, with the state you want (<code>desired</code>), the state the device has (<code>reported</code>) and the difference (<code>delta</code>).</li>
+<li><strong>The rules engine</strong> runs SQL over the messages and sends the results to more than 20 AWS services.</li>
+<li><strong>Jobs</strong> run remote operations and OTA (over-the-air) updates, in stages, with rules for stopping.</li>
 </ul>
-<p><strong>Use it when</strong> you have thousands to millions of constrained devices that keep a long-lived connection, need per-device auth and want cloud-to-device commands. <strong>Pick something else when:</strong> a few servers or gateways push batches over HTTPS → API Gateway + Kinesis or SQS; you need a video stream from cameras → Kinesis Video Streams; it's service-to-service event streaming → Kinesis, MSK or EventBridge; you need a full MQTT 5 feature set on-prem or multi-cloud → a self-run broker (EMQX, HiveMQ, Mosquitto).</p>`,
-`<p>השיעור <strong>iot-fleets-ota</strong> כיסה את הרעיונות שלא תלויים בספק: זהות לכל מכשיר, MQTT, shadows/twins, מכשירים שעובדים offline ו-OTA בשיטת A/B. השיעור הזה מראה איך AWS מממשת אותם. IoT Core כולל:</p>
+<p>Around it are two more services: <strong>Device Defender</strong>, for security audits and anomaly detection, and <strong>Greengrass</strong>, a runtime for gateways at the edge.</p>
+<p>All this pays off when you have thousands to millions of limited devices that keep a long connection, need their own authentication, and receive commands from the cloud. In other cases something simpler fits better:</p>
 <ul>
-<li><strong>Message broker</strong>: MQTT 3.1.1 ו-MQTT 5 (וגם MQTT על WebSockets ו-publish ב-HTTPS), mutual TLS, pub/sub על topics.</li>
-<li><strong>Registry</strong>: things, thing types, thing groups ו-attributes; <strong>fleet indexing</strong> כדי לשאול "כל המכשירים עם firmware 2.3 שלא מחוברים כבר שעה".</li>
-<li><strong>Device Shadow</strong>: מסמך JSON לכל thing עם <code>desired</code>, <code>reported</code> ו-<code>delta</code> מחושב.</li>
-<li><strong>Rules engine</strong>: SQL על הודעות, עם actions ליותר מ-20 שירותי AWS.</li>
-<li><strong>Jobs</strong>: פעולות מרחוק ו-OTA עם rollout מדורג וחוקי abort. ובנוסף <strong>Device Defender</strong> (audit אבטחה וזיהוי אנומליות) ו-<strong>Greengrass</strong> (runtime ל-gateways בקצה).</li>
+<li>A few servers or gateways that push batches over HTTPS: API Gateway with Kinesis or SQS.</li>
+<li>Video from cameras: Kinesis Video Streams.</li>
+<li>Events between services: Kinesis, MSK or EventBridge.</li>
+<li>The full MQTT 5 feature set on-prem or in several clouds: a broker you run yourself, such as EMQX, HiveMQ or Mosquitto.</li>
 </ul>
-<p><strong>משתמשים בזה כש</strong>יש אלפים עד מיליונים של מכשירים מוגבלים שמחזיקים חיבור ארוך, צריכים אימות לכל מכשיר ורוצים פקודות מהענן למכשיר. <strong>תבחר משהו אחר כש:</strong> כמה שרתים או gateways דוחפים batches ב-HTTPS ← API Gateway ועוד Kinesis או SQS; צריך וידאו ממצלמות ← Kinesis Video Streams; מדובר ב-event streaming בין שירותים ← Kinesis, MSK או EventBridge; צריך את כל הפיצ'רים של MQTT 5 ב-on-prem או ב-multi-cloud ← broker שאתה מריץ בעצמך (EMQX, HiveMQ, Mosquitto).</p>`
+<p>Our thermostats belong to the first group, so back to the factory's question: what identity does each one get?</p>`,
+`<p>מכשירים הם לקוחות קשים. הם קטנים, החיבור שלהם נופל, הם חיים במקומות שאי אפשר להגיע אליהם, ויש הרבה מהם. השיעור <a href="#/lesson/iot-fleets-ota">על צי מכשירים ו-OTA</a> מסביר את הרעיונות שעוזרים, לא משנה מי הספק שלך: זהות לכל מכשיר, MQTT, shadows ועדכונים בטוחים. IoT Core הוא הדרך שבה AWS אורזת אותם:</p>
+<ul>
+<li><strong>ה-message broker</strong> הוא המקום שאליו המכשירים מתחברים. הוא מדבר MQTT 3.1.1 ו-MQTT 5, פרוטוקול קליל של publish/subscribe, גם מעל WebSockets, ומקבל publish גם ב-HTTPS. שני הצדדים מוכיחים מי הם בעזרת mutual TLS.</li>
+<li><strong>ה-registry</strong> מחזיק את רשימת המכשירים, ש-AWS קוראת להם <em>things</em>, עם הסוגים, הקבוצות וה-attributes שלהם. <strong>Fleet indexing</strong> מאפשר לשאול אותו שאלות כמו "כל המכשירים עם firmware 2.3 שלא מחוברים כבר שעה 1".</li>
+<li><strong>ה-Device Shadow</strong> הוא מסמך JSON לכל thing, עם המצב שאתה רוצה (<code>desired</code>), המצב שהמכשיר נמצא בו (<code>reported</code>) וההפרש (<code>delta</code>).</li>
+<li><strong>ה-rules engine</strong> מריץ SQL על ההודעות ושולח את התוצאות ליותר מ-20 שירותי AWS.</li>
+<li><strong>Jobs</strong> מריצים פעולות מרחוק ועדכוני OTA (עדכון דרך הרשת), בשלבים ועם חוקי עצירה.</li>
+</ul>
+<p>מסביב יש עוד שני שירותים: <strong>Device Defender</strong>, לבדיקות אבטחה ולזיהוי אנומליות, ו-<strong>Greengrass</strong>, שהוא runtime ל-gateways בקצה.</p>
+<p>כל זה משתלם כשיש לך אלפים עד מיליונים של מכשירים מוגבלים, שמחזיקים חיבור ארוך, צריכים אימות משלהם ומקבלים פקודות מהענן. במקרים אחרים משהו פשוט יותר מתאים יותר:</p>
+<ul>
+<li>כמה שרתים או gateways שדוחפים batches ב-HTTPS: משתמשים ב-API Gateway עם Kinesis או SQS.</li>
+<li>וידאו ממצלמות: Kinesis Video Streams.</li>
+<li>events בין שירותים: Kinesis, MSK או EventBridge.</li>
+<li>כל הפיצ'רים של MQTT 5 ב-on-prem או בכמה עננים: broker שאתה מריץ בעצמך, כמו EMQX, HiveMQ או Mosquitto.</li>
+</ul>
+<p>התרמוסטטים שלנו שייכים לקבוצה הראשונה, אז בחזרה לשאלה של המפעל: איזו זהות מקבל כל אחד מהם?</p>`
         )
       },
       {
-        h: t("The core model: identity, topics, sessions, shadows, rules, limits", "המודל: זהות, topics, sessions, shadows, rules ומגבלות"),
+        h: t("From identity to action: certificates, topics, shadows and rules", "מזהות לפעולה: certificates, topics, shadows ו-rules"),
         body: t(
-`<p><strong>Identity.</strong> A <em>thing</em> is a registry entry; a <em>certificate</em> is its credential; an <em>IoT policy</em> (not an IAM policy) attached to the certificate says what it may do. Ways to get a certificate onto a device:</p>
+`<p><strong>Identity</strong> is made of three objects. A <em>thing</em> is the entry in the registry. A <em>certificate</em> is its credential. An <em>IoT policy</em>, which is not an IAM policy, is attached to the certificate and says what the device may do. Every device needs its own certificate, and there are three ways to put it there:</p>
 <ul>
-<li><strong>Per-device certificate at manufacturing</strong>, signed by AWS or by your own CA registered in IoT Core.</li>
-<li><strong>Just-in-time provisioning/registration (JITP/JITR)</strong>: devices carry certs from your registered CA; on first connect IoT Core auto-creates the thing, activates the cert and attaches a policy from a template.</li>
-<li><strong>Fleet provisioning by claim</strong>: devices ship with a shared low-privilege claim cert that can only call the provisioning MQTT API, get a unique cert, and never use the claim again. Add a pre-provisioning Lambda hook to check serials against an allowlist.</li>
+<li><strong>At the factory</strong>, one certificate per device, signed by AWS or by your own CA that you registered in IoT Core.</li>
+<li><strong>Just in time (JITP/JITR)</strong>: the devices carry certificates from your registered CA. On the first connection IoT Core creates the thing, activates the certificate and attaches a policy from a template.</li>
+<li><strong>Fleet provisioning by claim</strong>: all devices ship with the same weak <em>claim</em> certificate, which can only ask for a real one. Each device gets its unique certificate and never uses the claim again. Add a pre-provisioning Lambda hook that checks the serial number against an allowlist.</li>
 </ul>
-<p><strong>Topics and QoS.</strong> Topics are free-form (<code>dt/thermo/eu/thermo-00042/temp</code>), with <code>+</code> and <code>#</code> wildcards in subscriptions. Topics starting with <code>$aws/</code> are reserved (shadows, jobs, Basic Ingest). <strong>Only QoS 0 and 1</strong>: a QoS 2 request gets no PUBACK/SUBACK. QoS 1 means at least once, so handlers must be idempotent. Two connections with the same client ID can't coexist: the new one kicks the old one off.</p>
-<p><strong>Persistent sessions</strong> (MQTT 3 <code>cleanSession=0</code>, MQTT 5 <code>Clean Start=0</code> + session expiry &gt; 0): subscriptions and QoS 1 messages are kept while the device is offline (default session expiry 1 hour), and on reconnect stored messages are delivered at up to 10 per second. <strong>Retained messages</strong> (last message per topic) are supported. MQTT 5 brings shared subscriptions (<code>$share/group/topic</code>), message expiry and user properties.</p>
-<p><strong>Device Shadow.</strong> The classic (unnamed) shadow plus any number of <strong>named shadows</strong> per thing (e.g. <code>config</code>, <code>firmware</code>). The app writes <code>desired</code>, the device writes <code>reported</code>, IoT Core publishes <code>delta</code> to the device on <code>$aws/things/thermo-00042/shadow/name/config/update/delta</code>. Every update bumps <code>version</code>, so stale writes can be rejected.</p>
-<p><strong>Rules engine.</strong> <code>SELECT temp, topic(4) AS device, timestamp() AS ts FROM 'dt/thermo/+/+/temp' WHERE temp &gt; 80</code> → actions: Lambda, Kinesis Data Streams, Firehose, S3, DynamoDB, SQS, SNS, EventBridge-style republish, CloudWatch, Timestream for InfluxDB, and more. Always set an <strong>error action</strong> (e.g. to S3 or SQS) or failed deliveries vanish. (Timestream for LiveAnalytics stopped accepting new customers in June 2025.)</p>
-<p>Limits that shape designs, as of 2026 (check the quotas page; several are adjustable):</p>
+<p>Once connected, a device publishes to <strong>topics</strong>. You design their names, for example <code>dt/thermo/eu/thermo-00042/temp</code>, and subscriptions can use the wildcards <code>+</code> (one level) and <code>#</code> (everything below). Topics that start with <code>$aws/</code> are reserved for shadows, jobs and Basic Ingest.</p>
+<p>How sure are you that a message arrives? MQTT calls this <strong>QoS</strong> (quality of service). IoT Core supports <strong>only QoS 0 and 1</strong>, and a QoS 2 request gets no PUBACK or SUBACK. QoS 1 means at least once, so handlers must be idempotent. One more rule that surprises people while debugging: two connections can't share a client ID, and the new one kicks the old one off.</p>
+<p>Now the device that was offline all night. With a <strong>persistent session</strong> (<code>cleanSession=0</code> in MQTT 3, or <code>Clean Start=0</code> with a session expiry above 0 in MQTT 5) the broker keeps its subscriptions and its QoS 1 messages, for 1 hour by default. After the reconnect it delivers them at up to 10 per second. <strong>Retained messages</strong>, the last message of each topic, are supported too. MQTT 5 adds shared subscriptions (<code>$share/group/topic</code>), message expiry and user properties.</p>
+<p>One hour doesn't cover a night, and for a setting you don't need every message, only the latest value. That is what the <strong>Device Shadow</strong> is for. The app writes <code>desired</code>, the device writes <code>reported</code>, and IoT Core publishes the <code>delta</code> to the device on <code>$aws/things/thermo-00042/shadow/name/config/update/delta</code>. A thing has one classic shadow without a name, and you can add <strong>named shadows</strong> such as <code>config</code> and <code>firmware</code>. Each update raises <code>version</code>, so an old write can be rejected.</p>
+<p>And who wakes somebody up at 81.5 degrees? The <strong>rules engine</strong>. A rule is a query that runs on every matching message:</p>
+<pre>SELECT temp, topic(4) AS device, timestamp() AS ts FROM 'dt/thermo/+/+/temp' WHERE temp &gt; 80</pre>
+<p>It takes the fourth level of the topic as the device name and passes on only hot readings. The result can go to Lambda, Kinesis Data Streams, Firehose, S3, DynamoDB, SQS, SNS, CloudWatch, Timestream for InfluxDB, back to another topic, and more. (Timestream for LiveAnalytics stopped accepting new customers in June 2025.) Always define an <strong>error action</strong> as well, for example to S3 or SQS, or failed deliveries simply vanish.</p>
+<p>All of this fits inside a set of limits that shape the design. These are the defaults as of 2026. "Hard" means that AWS won't raise it, so those are the rows to design around:</p>
 <table>
 <tr><th>Limit</th><th>Default</th></tr>
 <tr><td>Message payload</td><td>128 KB (hard)</td></tr>
@@ -474,18 +565,22 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
 <tr><td>Unacknowledged QoS 1 in flight</td><td>100 per client, each direction</td></tr>
 <tr><td>Persistent session expiry</td><td>1 hour default (adjustable)</td></tr>
 <tr><td>Rules per account / evaluations</td><td>1,000 rules, 20,000 evaluations per second</td></tr>
-</table>`,
-`<p><strong>זהות.</strong> <em>Thing</em> הוא רשומה ב-registry; <em>certificate</em> הוא ה-credential שלו; <em>IoT policy</em> (לא IAM policy) שמחובר ל-certificate קובע מה מותר לו. הדרכים להכניס certificate למכשיר:</p>
+</table>
+<p>For a thermostat 128 KB is plenty. For a gateway that speaks for hundreds of sensors, the 100 publishes per second arrive quickly. Check the quotas page before you commit, and then let's connect one device.</p>`,
+`<p><strong>זהות</strong> מורכבת משלושה אובייקטים. <em>thing</em> הוא הרשומה ב-registry. <em>certificate</em> הוא ה-credential שלו. <em>IoT policy</em>, שהוא לא IAM policy, מחובר ל-certificate וקובע מה מותר למכשיר. כל מכשיר צריך certificate משלו, ויש שלוש דרכים להכניס אותו:</p>
 <ul>
-<li><strong>Certificate לכל מכשיר בייצור</strong>, חתום על ידי AWS או על ידי CA שלך שרשום ב-IoT Core.</li>
-<li><strong>Just-in-time provisioning/registration (JITP/JITR)</strong>: המכשירים מגיעים עם certs מה-CA הרשום שלך; בחיבור הראשון IoT Core יוצר את ה-thing אוטומטית, מפעיל את ה-cert ומחבר policy מתוך template.</li>
-<li><strong>Fleet provisioning by claim</strong>: המכשירים יוצאים עם claim cert משותף עם הרשאות מינימליות, שיכול רק לקרוא ל-API של provisioning ב-MQTT, לקבל cert ייחודי, ולא להשתמש ב-claim שוב לעולם. מוסיפים Lambda של pre-provisioning hook שבודק את המספר הסידורי מול allowlist.</li>
+<li><strong>במפעל</strong>, certificate אחד לכל מכשיר, חתום על ידי AWS או על ידי CA שלך שרשום ב-IoT Core.</li>
+<li><strong>ברגע החיבור (JITP/JITR)</strong>: המכשירים מגיעים עם certificates מה-CA הרשום שלך. בחיבור הראשון IoT Core יוצר את ה-thing, מפעיל את ה-certificate ומחבר policy מתוך template.</li>
+<li><strong>Fleet provisioning by claim</strong>: כל המכשירים יוצאים עם אותו <em>claim</em> certificate חלש, שיכול רק לבקש certificate אמיתי. כל מכשיר מקבל certificate ייחודי ולא משתמש ב-claim שוב. הוסף Lambda של pre-provisioning hook, שבודקת את המספר הסידורי מול allowlist.</li>
 </ul>
-<p><strong>Topics ו-QoS.</strong> ה-topics חופשיים (<code>dt/thermo/eu/thermo-00042/temp</code>), עם wildcards של <code>+</code> ו-<code>#</code> ב-subscriptions. Topics שמתחילים ב-<code>$aws/</code> שמורים (shadows, jobs, Basic Ingest). <strong>רק QoS 0 ו-1</strong>: בקשת QoS 2 לא מקבלת PUBACK או SUBACK. QoS 1 אומר at least once, אז ה-handlers חייבים להיות idempotent. שני חיבורים עם אותו client ID לא יכולים להתקיים יחד: החדש מעיף את הישן.</p>
-<p><strong>Persistent sessions</strong> (ב-MQTT 3 <code>cleanSession=0</code>, ב-MQTT 5 <code>Clean Start=0</code> ועוד session expiry גדול מ-0): ה-subscriptions והודעות QoS 1 נשמרים כשהמכשיר offline (session expiry של שעה כברירת מחדל), ובחיבור מחדש ההודעות השמורות נמסרות בקצב של עד 10 בשנייה. <strong>Retained messages</strong> (ההודעה האחרונה לכל topic) נתמכות. MQTT 5 מביא shared subscriptions (<code>$share/group/topic</code>), message expiry ו-user properties.</p>
-<p><strong>Device Shadow.</strong> ה-shadow הקלאסי (בלי שם) ועוד <strong>named shadows</strong> לכל thing (למשל <code>config</code>, <code>firmware</code>). האפליקציה כותבת <code>desired</code>, המכשיר כותב <code>reported</code>, ו-IoT Core מפרסם <code>delta</code> למכשיר על <code>$aws/things/thermo-00042/shadow/name/config/update/delta</code>. כל עדכון מעלה את ה-<code>version</code>, כך שאפשר לדחות כתיבות ישנות.</p>
-<p><strong>Rules engine.</strong> <code>SELECT temp, topic(4) AS device, timestamp() AS ts FROM 'dt/thermo/+/+/temp' WHERE temp &gt; 80</code> ← actions: Lambda, Kinesis Data Streams, Firehose, S3, DynamoDB, SQS, SNS, republish, CloudWatch, Timestream for InfluxDB ועוד. תמיד תגדיר <strong>error action</strong> (למשל ל-S3 או ל-SQS), אחרת משלוחים שנכשלו נעלמים. (Timestream for LiveAnalytics הפסיק לקבל לקוחות חדשים ביוני 2025.)</p>
-<p>המגבלות שמעצבות את התכנון, נכון ל-2026 (תבדוק בדף ה-quotas; חלקן ניתנות להגדלה):</p>
+<p>אחרי שהתחבר, המכשיר מפרסם ל-<strong>topics</strong>. את השמות אתה מתכנן, למשל <code>dt/thermo/eu/thermo-00042/temp</code>, וב-subscriptions אפשר להשתמש ב-wildcards: הסימן <code>+</code> מתאים לרמה אחת, והסימן <code>#</code> לכל מה שמתחת. topics שמתחילים ב-<code>$aws/</code> שמורים ל-shadows, ל-jobs ול-Basic Ingest.</p>
+<p>כמה אפשר לסמוך על זה שהודעה תגיע? ב-MQTT קוראים לזה <strong>QoS</strong> (איכות שירות). IoT Core תומך <strong>רק ב-QoS 0 וב-QoS 1</strong>, ובקשת QoS 2 לא מקבלת PUBACK או SUBACK. QoS 1 אומר לפחות פעם אחת, ולכן ה-handlers חייבים להיות idempotent. ועוד כלל שמפתיע אנשים באמצע debugging: שני חיבורים לא יכולים לחלוק client ID, והחדש מעיף את הישן.</p>
+<p>ועכשיו המכשיר שהיה offline כל הלילה. עם <strong>persistent session</strong> (ב-MQTT 3 זה <code>cleanSession=0</code>, וב-MQTT 5 זה <code>Clean Start=0</code> עם session expiry גדול מ-0) ה-broker שומר את ה-subscriptions ואת הודעות QoS 1 שלו, במשך שעה 1 כברירת מחדל. אחרי החיבור מחדש הוא מוסר אותן בקצב של עד 10 בשנייה. גם <strong>retained messages</strong>, כלומר ההודעה האחרונה של כל topic, נתמכות. MQTT 5 מוסיף shared subscriptions (<code>$share/group/topic</code>), message expiry ו-user properties.</p>
+<p>שעה אחת לא מכסה לילה, ובשביל הגדרה לא צריך את כל ההודעות, רק את הערך האחרון. בשביל זה יש <strong>Device Shadow</strong>. האפליקציה כותבת <code>desired</code>, המכשיר כותב <code>reported</code>, ו-IoT Core מפרסם למכשיר את ה-<code>delta</code> על <code>$aws/things/thermo-00042/shadow/name/config/update/delta</code>. לכל thing יש shadow קלאסי אחד בלי שם, ואפשר להוסיף <strong>named shadows</strong> כמו <code>config</code> ו-<code>firmware</code>. כל עדכון מעלה את <code>version</code>, כך שאפשר לדחות כתיבה ישנה.</p>
+<p>ומי מעיר מישהו ב-81.5 מעלות? ה-<strong>rules engine</strong>. rule הוא שאילתה שרצה על כל הודעה מתאימה:</p>
+<pre>SELECT temp, topic(4) AS device, timestamp() AS ts FROM 'dt/thermo/+/+/temp' WHERE temp &gt; 80</pre>
+<p>היא לוקחת את הרמה הרביעית של ה-topic בתור שם המכשיר, ומעבירה הלאה רק מדידות חמות. התוצאה יכולה ללכת ל-Lambda, ל-Kinesis Data Streams, ל-Firehose, ל-S3, ל-DynamoDB, ל-SQS, ל-SNS, ל-CloudWatch, ל-Timestream for InfluxDB, בחזרה ל-topic אחר ועוד. (Timestream for LiveAnalytics הפסיק לקבל לקוחות חדשים ביוני 2025.) הגדר תמיד גם <strong>error action</strong>, למשל ל-S3 או ל-SQS, אחרת מסירות שנכשלו פשוט נעלמות.</p>
+<p>כל זה חי בתוך מגבלות שמעצבות את התכנון. אלה ברירות המחדל נכון ל-2026. "קשיח" אומר ש-AWS לא תגדיל, ולכן סביב השורות האלה מתכננים:</p>
 <table>
 <tr><th>מגבלה</th><th>ברירת מחדל</th></tr>
 <tr><td>גודל payload</td><td>128 KB (קשיח)</td></tr>
@@ -499,13 +594,14 @@ with psycopg.connect(host=host, port=5432, user="app_user", password=token,
 <tr><td>QoS 1 שלא אושרו (in flight)</td><td>100 לכל client, בכל כיוון</td></tr>
 <tr><td>Persistent session expiry</td><td>שעה כברירת מחדל (ניתן להגדלה)</td></tr>
 <tr><td>Rules ל-account והערכות</td><td>1,000 rules, 20,000 הערכות בשנייה</td></tr>
-</table>`
+</table>
+<p>לתרמוסטט 128 KB זה הרבה. ל-gateway שמדבר בשם מאות חיישנים, 100 publishes בשנייה מגיעים מהר. בדוק בדף ה-quotas לפני שאתה מתחייב, ואז נחבר מכשיר אחד.</p>`
         )
       },
       {
-        h: t("Hands-on: register a device, publish, route, update", "Hands-on: לרשום מכשיר, לפרסם, לנתב, לעדכן"),
+        h: t("Hands-on: one device, one rule, one safe update", "Hands-on: מכשיר אחד, rule אחד ועדכון בטוח אחד"),
         body: t(
-`<p>One device by hand (fine for a lab; fleets use JITP or fleet provisioning):</p>
+`<p>We'll register one thermostat by hand. That is fine for a lab, while a fleet uses JITP or fleet provisioning. Watch the three objects appear one after the other: the thing, the certificate and the policy. The last command publishes a reading as the device itself.</p>
 <pre>aws iot create-thing --thing-name thermo-00042 --attribute-payload '{"attributes":{"fw":"2.3.0","site":"eu-1"}}'
 aws iot create-keys-and-certificate --set-as-active \\
   --certificate-pem-outfile thermo-00042.crt --private-key-outfile thermo-00042.key \\
@@ -518,7 +614,7 @@ aws iot describe-endpoint --endpoint-type iot:Data-ATS
 mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
   --cafile AmazonRootCA1.pem --cert thermo-00042.crt --key thermo-00042.key \\
   -i thermo-00042 -q 1 -t dt/thermo/eu/thermo-00042/temp -m '{"temp":81.5}'</pre>
-<p>The policy that scopes each device to <em>its own</em> client ID and topics, using policy variables (one policy for the whole fleet):</p>
+<p>The publish uses the device's private key, port 8883 and a client ID equal to the thing name. That last detail isn't cosmetic. The policy below lets a device connect only under its own name and touch only its own topics, and it's one policy for the whole fleet, thanks to the variable <code>\${iot:Connection.Thing.ThingName}</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [
@@ -533,7 +629,8 @@ mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
       "Resource": "arn:aws:iot:eu-west-1:111122223333:topic/$aws/things/\${iot:Connection.Thing.ThingName}/*" }
   ]
 }</pre>
-<p>A rule with an error action, in Terraform:</p>
+<p>If the certificate of thermo-00042 is stolen, the thief can publish as thermo-00042 and as nobody else. You revoke one certificate, and the rest of the fleet doesn't notice.</p>
+<p>Next, the rule from the previous section in Terraform. It has two destinations, and look at what happens when one of them fails:</p>
 <pre>resource "aws_iot_topic_rule" "hot" {
   name        = "thermo_overheat"
   enabled     = true
@@ -554,20 +651,23 @@ mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
     }
   }
 }</pre>
-<p>Backend side: set a desired value in a named shadow (Python, boto3); the device gets the delta:</p>
+<p>A hot reading goes to a Lambda that alerts, and also to a Kinesis stream. The <code>partition_key</code> is the device name, so the readings of one device stay in order. If a delivery fails, <code>error_action</code> writes the message to S3, where you can find it.</p>
+<p>Now the other direction. The backend changes a setting through the shadow named <code>config</code>, and doesn't care whether the device is online:</p>
 <pre>import boto3, json
 data = boto3.client("iot-data", endpoint_url="https://a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com")
 data.update_thing_shadow(thingName="thermo-00042", shadowName="config",
     payload=json.dumps({"state": {"desired": {"setpoint": 21.5, "report_every_s": 60}}}))
 print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="config")["payload"])["version"])</pre>
-<p>OTA through Jobs with a staged rollout and an abort rule:</p>
+<p>It writes only <code>desired</code>. When the device is connected it receives the delta, applies it and writes <code>reported</code>. The printed number is the version of the document after the change.</p>
+<p>Finally, the update that stops itself. In this job read two parts: the rollout configuration and the abort configuration.</p>
 <pre>aws iot create-job --job-id fw-2-4-0-wave1 \\
   --targets arn:aws:iot:eu-west-1:111122223333:thinggroup/thermo-eu \\
   --document-source https://fw-bucket.s3.amazonaws.com/jobs/fw-2.4.0.json \\
   --job-executions-rollout-config '{"exponentialRate":{"baseRatePerMinute":10,"incrementFactor":2,"rateIncreaseCriteria":{"numberOfSucceededThings":50}},"maximumPerMinute":500}' \\
   --abort-config '{"criteriaList":[{"failureType":"FAILED","action":"CANCEL","thresholdPercentage":5,"minNumberOfExecutedThings":100}]}' \\
-  --timeout-config '{"inProgressTimeoutInMinutes":60}'</pre>`,
-`<p>מכשיר אחד ביד (מתאים למעבדה; בצי מכשירים משתמשים ב-JITP או ב-fleet provisioning):</p>
+  --timeout-config '{"inProgressTimeoutInMinutes":60}'</pre>
+<p>It starts with 10 devices a minute, doubles the rate each time 50 more devices succeed, and never goes over 500 a minute. If at least 100 devices have finished and 5% of them failed, the job is cancelled. A bad firmware hurts a few devices and not all of them. That takes care of accidents. What about people who mean harm?</p>`,
+`<p>נרשום תרמוסטט אחד ביד. למעבדה זה בסדר, ובצי משתמשים ב-JITP או ב-fleet provisioning. ראה איך שלושת האובייקטים מופיעים אחד אחרי השני: ה-thing, ה-certificate וה-policy. הפקודה האחרונה מפרסמת מדידה בתור המכשיר עצמו.</p>
 <pre>aws iot create-thing --thing-name thermo-00042 --attribute-payload '{"attributes":{"fw":"2.3.0","site":"eu-1"}}'
 aws iot create-keys-and-certificate --set-as-active \\
   --certificate-pem-outfile thermo-00042.crt --private-key-outfile thermo-00042.key \\
@@ -580,7 +680,7 @@ aws iot describe-endpoint --endpoint-type iot:Data-ATS
 mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
   --cafile AmazonRootCA1.pem --cert thermo-00042.crt --key thermo-00042.key \\
   -i thermo-00042 -q 1 -t dt/thermo/eu/thermo-00042/temp -m '{"temp":81.5}'</pre>
-<p>ה-policy שמגביל כל מכשיר ל-client ID ול-topics <em>שלו</em>, בעזרת policy variables (policy אחד לכל הצי):</p>
+<p>ה-publish משתמש במפתח הפרטי של המכשיר, בפורט 8883 וב-client ID ששווה לשם ה-thing. הפרט האחרון הוא לא קוסמטי. ה-policy הבא מרשה למכשיר להתחבר רק בשם שלו ולגעת רק ב-topics שלו, והוא policy אחד לכל הצי, בזכות המשתנה <code>\${iot:Connection.Thing.ThingName}</code>:</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [
@@ -595,7 +695,8 @@ mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
       "Resource": "arn:aws:iot:eu-west-1:111122223333:topic/$aws/things/\${iot:Connection.Thing.ThingName}/*" }
   ]
 }</pre>
-<p>Rule עם error action, ב-Terraform:</p>
+<p>אם ה-certificate של thermo-00042 נגנב, הגנב יכול לפרסם בתור thermo-00042 ולא בתור אף אחד אחר. אתה מבטל certificate אחד, ושאר הצי לא מרגיש.</p>
+<p>עכשיו ה-rule מהחלק הקודם, ב-Terraform. יש לו שני יעדים, ושים לב מה קורה כשאחד מהם נכשל:</p>
 <pre>resource "aws_iot_topic_rule" "hot" {
   name        = "thermo_overheat"
   enabled     = true
@@ -616,51 +717,66 @@ mosquitto_pub -h a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com -p 8883 \\
     }
   }
 }</pre>
-<p>בצד ה-backend: כותבים ערך desired ב-named shadow (Python, boto3), והמכשיר מקבל את ה-delta:</p>
+<p>מדידה חמה הולכת ל-Lambda שמתריעה, וגם ל-stream של Kinesis. ה-<code>partition_key</code> הוא שם המכשיר, ולכן המדידות של מכשיר אחד נשארות בסדר הנכון. אם מסירה נכשלת, <code>error_action</code> כותב את ההודעה ל-S3, ושם אפשר למצוא אותה.</p>
+<p>ועכשיו הכיוון השני. ה-backend משנה הגדרה דרך ה-shadow בשם <code>config</code>, ולא אכפת לו אם המכשיר מחובר:</p>
 <pre>import boto3, json
 data = boto3.client("iot-data", endpoint_url="https://a1b2c3d4e5f6g7-ats.iot.eu-west-1.amazonaws.com")
 data.update_thing_shadow(thingName="thermo-00042", shadowName="config",
     payload=json.dumps({"state": {"desired": {"setpoint": 21.5, "report_every_s": 60}}}))
 print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="config")["payload"])["version"])</pre>
-<p>OTA דרך Jobs עם rollout מדורג וחוק abort:</p>
+<p>הוא כותב רק <code>desired</code>. כשהמכשיר מחובר הוא מקבל את ה-delta, מיישם אותו וכותב <code>reported</code>. המספר שמודפס הוא הגרסה של המסמך אחרי השינוי.</p>
+<p>ולבסוף, העדכון שעוצר את עצמו. ב-job הזה קרא שני חלקים: הגדרות ה-rollout והגדרות ה-abort.</p>
 <pre>aws iot create-job --job-id fw-2-4-0-wave1 \\
   --targets arn:aws:iot:eu-west-1:111122223333:thinggroup/thermo-eu \\
   --document-source https://fw-bucket.s3.amazonaws.com/jobs/fw-2.4.0.json \\
   --job-executions-rollout-config '{"exponentialRate":{"baseRatePerMinute":10,"incrementFactor":2,"rateIncreaseCriteria":{"numberOfSucceededThings":50}},"maximumPerMinute":500}' \\
   --abort-config '{"criteriaList":[{"failureType":"FAILED","action":"CANCEL","thresholdPercentage":5,"minNumberOfExecutedThings":100}]}' \\
-  --timeout-config '{"inProgressTimeoutInMinutes":60}'</pre>`
+  --timeout-config '{"inProgressTimeoutInMinutes":60}'</pre>
+<p>הוא מתחיל עם 10 מכשירים בדקה, מכפיל את הקצב בכל פעם שעוד 50 מכשירים הצליחו, ואף פעם לא עובר 500 בדקה. אם לפחות 100 מכשירים סיימו ו-5% מהם נכשלו, ה-job מבוטל. firmware גרוע פוגע בכמה מכשירים ולא בכולם. בזה טיפלנו בתאונות. ומה לגבי אנשים שמתכוונים להזיק?</p>`
         )
       },
       {
-        h: t("Security and networking", "אבטחה ורשת"),
+        h: t("A device in a stranger's hands: security and networking", "מכשיר בידיים של זר: אבטחה ורשת"),
         body: t(
-`<ul>
-<li><strong>Transport:</strong> mutual TLS on 8883; on networks that only allow 443, MQTT over TLS on 443 using the ALPN value <code>x-amzn-mqtt-ca</code>, or MQTT over WebSockets with SigV4. Use the <code>-ats</code> endpoint and Amazon Root CA certificates.</li>
-<li><strong>One certificate per device, key never leaves it:</strong> generate the key in a secure element or TPM and send only a CSR (<code>create-certificate-from-csr</code>). A shared certificate means one teardown compromises the fleet and you can't revoke one device.</li>
-<li><strong>Least-privilege policies</strong> with <code>\${iot:Connection.Thing.ThingName}</code>, plus "thing must be attached" (<code>iot:Connection.Thing.IsAttached</code>) so a cert can only connect as its own thing. Without the client ID restriction, any device can connect with another's client ID and knock it offline.</li>
-<li><strong>Other auth paths:</strong> custom authorizers (a Lambda validating a token or username/password) for devices that can't do X.509; IAM/SigV4 and Cognito for apps and browsers. Backends call the data plane with IAM roles, never device certs.</li>
-<li><strong>Revocation and rotation:</strong> <code>aws iot update-certificate --certificate-id ... --new-status REVOKED</code>; plan rotation before CA or device cert expiry, through a job or re-provisioning.</li>
-<li><strong>Private access:</strong> interface VPC endpoints exist for the IoT Core data plane, so gateways in a VPC or on-prem over Direct Connect/VPN don't traverse the internet.</li>
-<li><strong>Device Defender:</strong> <em>Audit</em> checks configuration (overly permissive policies, certificates shared by several devices, expiring CAs, logging off); <em>Detect</em> watches behaviour per device (message rates, auth failures, new destination IPs, with ML Detect) and alarms or moves devices into a quarantine thing group.</li>
-<li><strong>Common misconfigurations:</strong> <code>iot:*</code> on <code>*</code> copied from a tutorial, a claim certificate allowed to do more than provisioning, logging disabled (turn on IoT Core logs at ERROR or WARN to CloudWatch), and no error action on rules.</li>
-</ul>`,
-`<ul>
-<li><strong>Transport:</strong> mutual TLS על 8883; ברשתות שמאפשרות רק 443, MQTT על TLS ב-443 עם ערך ה-ALPN <code>x-amzn-mqtt-ca</code>, או MQTT על WebSockets עם SigV4. משתמשים ב-endpoint של <code>-ats</code> וב-certificates של Amazon Root CA.</li>
-<li><strong>Certificate אחד לכל מכשיר, והמפתח לא יוצא ממנו:</strong> מייצרים את המפתח ב-secure element או ב-TPM ושולחים רק CSR (<code>create-certificate-from-csr</code>). Certificate משותף אומר שפירוק מכשיר אחד חושף את כל הצי ושאי אפשר לבטל מכשיר בודד.</li>
-<li><strong>Policies עם מינימום הרשאות</strong> עם <code>\${iot:Connection.Thing.ThingName}</code>, ועוד התנאי שה-thing מחובר (<code>iot:Connection.Thing.IsAttached</code>), כך ש-cert יכול להתחבר רק בתור ה-thing שלו. בלי ההגבלה על ה-client ID, כל מכשיר יכול להתחבר עם ה-client ID של מכשיר אחר ולהעיף אותו.</li>
-<li><strong>דרכי אימות נוספות:</strong> custom authorizers (Lambda שבודקת token או username/password) למכשירים שלא יכולים לעבוד עם X.509; IAM/SigV4 ו-Cognito לאפליקציות ולדפדפנים. ה-backends קוראים ל-data plane עם IAM roles, אף פעם לא עם certs של מכשירים.</li>
-<li><strong>ביטול והחלפה:</strong> <code>aws iot update-certificate --certificate-id ... --new-status REVOKED</code>; מתכננים החלפה לפני שה-CA או ה-cert של המכשיר פגים, דרך job או provisioning מחדש.</li>
-<li><strong>גישה פרטית:</strong> יש interface VPC endpoints ל-data plane של IoT Core, כך ש-gateways בתוך VPC או ב-on-prem דרך Direct Connect או VPN לא עוברים באינטרנט.</li>
-<li><strong>Device Defender:</strong> <em>Audit</em> בודק קונפיגורציה (policies פתוחים מדי, certificates שמשותפים לכמה מכשירים, CAs שעומדים לפוג, logging כבוי); <em>Detect</em> עוקב אחרי התנהגות של כל מכשיר (קצב הודעות, כשלי אימות, כתובות IP חדשות, כולל ML Detect) ומתריע או מעביר מכשירים ל-thing group של הסגר.</li>
-<li><strong>טעויות קונפיגורציה נפוצות:</strong> <code>iot:*</code> על <code>*</code> שהועתק מ-tutorial, claim certificate שמותר לו יותר מ-provisioning, logging כבוי (תדליק logs של IoT Core ברמת ERROR או WARN ל-CloudWatch), ו-rules בלי error action.</li>
-</ul>`
+`<p>Assume that somebody will buy your thermostat and open it. If all the devices share one certificate, as in our prototype, that person now has the key to the whole fleet, and you can't revoke one device without revoking them all.</p>
+<p>So the rule is <strong>one certificate per device, with a key that never leaves it</strong>. Generate the key inside a secure element or a TPM, and send out only a CSR, a signing request (<code>create-certificate-from-csr</code>).</p>
+<p>Then keep the <strong>policy</strong> narrow. Besides <code>\${iot:Connection.Thing.ThingName}</code>, require that the thing is attached to the certificate (<code>iot:Connection.Thing.IsAttached</code>), so a certificate can connect only as its own thing. Without a limit on the client ID, any device could connect with another's client ID and knock it offline.</p>
+<p><strong>The connection</strong> is mutual TLS on port 8883. Some networks allow only 443. There you can use MQTT over TLS on 443 with the ALPN value <code>x-amzn-mqtt-ca</code>, or MQTT over WebSockets with SigV4. Use the <code>-ats</code> endpoint and the Amazon Root CA certificates. Gateways in a VPC, or on-prem over Direct Connect or VPN, can use interface VPC endpoints for the data plane and stay off the internet.</p>
+<p><strong>Not every client is a device with a certificate.</strong> For devices that can't do X.509 there are custom authorizers, where a Lambda checks a token or a username and password. Apps and browsers use IAM with SigV4, or Cognito. Backends call the data plane with IAM roles, and never with a device's certificate.</p>
+<p>Certificates also <strong>end</strong>, by theft or by date. Revoke one with <code>aws iot update-certificate --certificate-id ... --new-status REVOKED</code>. Plan the replacement before the CA or the device certificates expire, with a job or by provisioning again.</p>
+<p>To find the mistakes you've already made, turn on <strong>Device Defender</strong>. <em>Audit</em> checks the configuration: policies that are too open, certificates shared by several devices, a CA about to expire, logging turned off. <em>Detect</em> watches how each device behaves: message rates, failed authentications, new destination IPs, also with ML Detect. It can raise an alarm or move the device to a quarantine group.</p>
+<p>These four mistakes come up again and again:</p>
+<ul>
+<li><code>iot:*</code> on <code>*</code>, copied from a tutorial.</li>
+<li>A claim certificate that may do more than provisioning.</li>
+<li>Logging turned off. Send IoT Core logs to CloudWatch at the ERROR or WARN level.</li>
+<li>Rules without an error action.</li>
+</ul>
+<p>One device is safe now. A million devices bring a different kind of trouble.</p>`,
+`<p>צא מנקודת הנחה שמישהו יקנה את התרמוסטט שלך ויפתח אותו. אם כל המכשירים חולקים certificate אחד, כמו באב הטיפוס שלנו, יש לו עכשיו מפתח לכל הצי, ואי אפשר לבטל מכשיר אחד בלי לבטל את כולם.</p>
+<p>לכן הכלל הוא <strong>certificate אחד לכל מכשיר, עם מפתח שלא יוצא ממנו</strong>. צור את המפתח בתוך secure element או TPM, ושלח החוצה רק CSR, בקשת חתימה (<code>create-certificate-from-csr</code>).</p>
+<p>אחר כך שמור על <strong>policy</strong> צר. חוץ מ-<code>\${iot:Connection.Thing.ThingName}</code>, דרוש שה-thing יהיה מחובר ל-certificate (<code>iot:Connection.Thing.IsAttached</code>), כך ש-certificate יכול להתחבר רק בתור ה-thing שלו. בלי הגבלה על ה-client ID, כל מכשיר היה יכול להתחבר עם ה-client ID של מכשיר אחר ולנתק אותו.</p>
+<p><strong>החיבור</strong> הוא mutual TLS בפורט 8883. יש רשתות שמאפשרות רק 443. שם אפשר להשתמש ב-MQTT מעל TLS בפורט 443 עם ערך ה-ALPN שנקרא <code>x-amzn-mqtt-ca</code>, או ב-MQTT מעל WebSockets עם SigV4. השתמש ב-endpoint של <code>-ats</code> וב-certificates של Amazon Root CA. gateways בתוך VPC, או ב-on-prem דרך Direct Connect או VPN, יכולים להשתמש ב-interface VPC endpoints של ה-data plane ולא לעבור באינטרנט.</p>
+<p><strong>לא כל לקוח הוא מכשיר עם certificate.</strong> למכשירים שלא יכולים לעבוד עם X.509 יש custom authorizers, שבהם Lambda בודקת token או שם משתמש וסיסמה. אפליקציות ודפדפנים משתמשים ב-IAM עם SigV4, או ב-Cognito. backends קוראים ל-data plane עם IAM roles, ואף פעם לא עם certificate של מכשיר.</p>
+<p>certificates גם <strong>נגמרים</strong>, בגלל גניבה או בגלל תאריך. מבטלים אחד עם <code>aws iot update-certificate --certificate-id ... --new-status REVOKED</code>. תכנן את ההחלפה לפני שה-CA או ה-certificates של המכשירים פגים, עם job או עם provisioning מחדש.</p>
+<p>כדי למצוא את הטעויות שכבר עשית, הדלק <strong>Device Defender</strong>. החלק שנקרא <em>Audit</em> בודק את הקונפיגורציה: policies פתוחים מדי, certificates שמשותפים לכמה מכשירים, CA שעומד לפוג, logging כבוי. החלק שנקרא <em>Detect</em> עוקב אחרי ההתנהגות של כל מכשיר: קצב הודעות, אימותים שנכשלו, כתובות IP חדשות, גם בעזרת ML Detect. הוא יכול להתריע או להעביר את המכשיר לקבוצת הסגר.</p>
+<p>ארבע הטעויות האלה חוזרות שוב ושוב:</p>
+<ul>
+<li><code>iot:*</code> על <code>*</code>, שהועתק מ-tutorial.</li>
+<li>claim certificate שמותר לו לעשות יותר מ-provisioning.</li>
+<li>logging כבוי. שלח את ה-logs של IoT Core ל-CloudWatch ברמת ERROR או WARN.</li>
+<li>rules בלי error action.</li>
+</ul>
+<p>מכשיר אחד מוגן עכשיו. מיליון מכשירים מביאים סוג אחר של צרות.</p>`
         )
       },
       {
-        h: t("Scale, reliability and cost", "Scale, אמינות ועלות"),
+        h: t("A million devices reconnect: scale, reliability and cost", "מיליון מכשירים מתחברים מחדש: scale, אמינות ועלות"),
         body: t(
-`<p><strong>Scaling and reliability.</strong> IoT Core is a regional, multi-AZ service; your job is the edges. A regional blip or a bad firmware makes the whole fleet reconnect at once: with 3,000 connects per second per account, 1 million devices need at least ~6 minutes, so devices must use jittered exponential backoff. Respect the 100 publishes per second per connection (gateways multiplexing many sensors hit it first) and the 1 connect per second per client ID. For multi-region DR there is no built-in failover: register devices in two regions (or use configurable endpoints with a custom domain) and switch by DNS. <strong>Greengrass V2</strong> on gateways runs Lambda or containers locally, buffers with stream manager while offline, and syncs shadows when the link returns.</p>
-<p><strong>Pricing (us-east-1, as of 2026, check your region):</strong></p>
+`<p>IoT Core itself is a regional service spread over several AZs. The part that breaks is usually your side, the edge. After a short problem in the region, or a bad firmware, the whole fleet reconnects at once. At 3,000 connects per second per account, 1 million devices need at least about 6 minutes. If they all retry immediately, it takes much longer.</p>
+<p>The fix is in the firmware: <strong>exponential backoff with jitter</strong>, so that devices wait longer after each failure and don't wait the same time. Remember the two limits per connection as well: 100 publishes per second, which gateways with many sensors hit first, and 1 connect per second for each client ID.</p>
+<p><strong>There is no built-in failover between regions.</strong> You register the devices in two regions, or use configurable endpoints with a custom domain, and switch with DNS. When the link itself is the weak point, <strong>Greengrass V2</strong> on a gateway runs Lambda functions or containers locally, buffers data with stream manager while it's offline, and syncs the shadows when the link returns.</p>
+<p>Now the bill. For us-east-1 as of 2026 it has four parts. The bold words in the second row decide most of it:</p>
 <table>
 <tr><th>Dimension</th><th>Price and metering</th></tr>
 <tr><td>Connectivity</td><td>$0.08 per million connection-minutes, metered per minute</td></tr>
@@ -668,10 +784,20 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>Shadow and registry operations</td><td>Per million operations, metered in 1 KB increments</td></tr>
 <tr><td>Rules engine</td><td>Per million rules triggered plus per million actions (5 KB increments)</td></tr>
 </table>
-<p>Napkin math: 1 million devices always connected = 1M × 43,800 min/month ≈ 43.8 billion minutes ≈ <strong>$3,500/month</strong> for connectivity. If each sends one 300-byte message a minute, that's ~43.8 billion messages ≈ <strong>~$35-44k/month</strong> before rules. Cost levers: batch readings into one message up to just under 5 KB, send on change instead of on a timer, and use <strong>Basic Ingest</strong> (publish to <code>$aws/rules/&lt;rule_name&gt;/...</code>): it skips the broker and its messaging charge when the data only goes to a rule, not to other subscribers.</p>
-<p><strong>Alert on</strong> (namespace <code>AWS/IoT</code>): <code>Connect.Throttle</code> and <code>Connect.AuthError</code>, <code>PublishIn.Throttle</code>, rule <code>Failure</code> and <code>ErrorActionFailure</code>, <code>RuleMessageThrottled</code>, plus a fleet-indexing query for "connected devices" compared with yesterday.</p>`,
-`<p><strong>Scaling ואמינות.</strong> IoT Core הוא שירות אזורי ב-multi-AZ; התפקיד שלך הוא הקצוות. תקלה קצרה ב-region או firmware רע גורמים לכל הצי להתחבר מחדש בבת אחת: עם 3,000 connects בשנייה ל-account, מיליון מכשירים צריכים לפחות ~6 דקות, אז המכשירים חייבים exponential backoff עם jitter. שים לב למגבלה של 100 publishes בשנייה לחיבור (gateways שמרכזים הרבה חיישנים נתקעים בה ראשונים) ול-connect אחד בשנייה לכל client ID. ל-DR בין regions אין failover מובנה: רושמים את המכשירים בשני regions (או משתמשים ב-configurable endpoints עם custom domain) ומחליפים דרך DNS. <strong>Greengrass V2</strong> על gateways מריץ Lambda או containers מקומית, שומר נתונים ב-buffer עם stream manager כשאין חיבור, ומסנכרן shadows כשהקישור חוזר.</p>
-<p><strong>תמחור (us-east-1, נכון ל-2026, תבדוק את ה-region שלך):</strong></p>
+<p>Let's do the arithmetic for 1 million devices that are always connected. That is 1M × 43,800 minutes in a month ≈ 43.8 billion minutes ≈ <strong>$3,500/month</strong> for connectivity. If each one also sends a 300-byte message every minute, it's about 43.8 billion messages. With the volume tiers ($1.00, then $0.80, then $0.70 per million) that is ≈ <strong>$31,000/month</strong>, before any rules.</p>
+<p>So the messages cost much more than the connections, and each 300-byte message is billed as a full 5 KB. That gives you three ways to save. Batch several readings into one message, up to just under 5 KB. Send when a value changes and not on a timer. And use <strong>Basic Ingest</strong>: when the data goes only to a rule, publish to <code>$aws/rules/&lt;rule_name&gt;/...</code>, which skips the broker and its messaging charge. Other devices can't subscribe to those messages.</p>
+<p><strong>Alert on these</strong> in the <code>AWS/IoT</code> namespace:</p>
+<ul>
+<li><code>Connect.Throttle</code> and <code>Connect.AuthError</code>.</li>
+<li><code>PublishIn.Throttle</code>.</li>
+<li><code>Failure</code> and <code>ErrorActionFailure</code> of your rules, and <code>RuleMessageThrottled</code>.</li>
+<li>The number of connected devices from fleet indexing, compared with yesterday.</li>
+</ul>
+<p>That last one is the simplest and often the first to tell you that something happened. If you are coming from another cloud, one more table is waiting for you.</p>`,
+`<p>IoT Core עצמו הוא שירות אזורי שפרוס על כמה AZs. מה שנשבר הוא בדרך כלל הצד שלך, הקצה. אחרי תקלה קצרה ב-region, או firmware גרוע, כל הצי מתחבר מחדש בבת אחת. בקצב של 3,000 connects בשנייה ל-account, מיליון מכשירים צריכים לפחות 6 דקות בערך. אם כולם מנסים שוב מיד, זה לוקח הרבה יותר.</p>
+<p>התיקון הוא ב-firmware: <strong>exponential backoff עם jitter</strong>, כך שהמכשירים מחכים יותר אחרי כל כישלון, ולא כולם מחכים אותו זמן. זכור גם את שתי המגבלות לכל חיבור: 100 publishes בשנייה, ש-gateways עם הרבה חיישנים מגיעים אליהם ראשונים, ו-connect אחד (1) בשנייה לכל client ID.</p>
+<p><strong>אין failover מובנה בין regions.</strong> רושמים את המכשירים בשני regions, או משתמשים ב-configurable endpoints עם custom domain, ומחליפים דרך DNS. כשהחוליה החלשה היא הקישור עצמו, <strong>Greengrass V2</strong> על gateway מריץ מקומית פונקציות Lambda או containers, שומר נתונים ב-buffer עם stream manager כשאין חיבור, ומסנכרן את ה-shadows כשהקישור חוזר.</p>
+<p>ועכשיו החשבון. ב-us-east-1, נכון ל-2026, יש בו ארבעה חלקים. המילים המודגשות בשורה השנייה קובעות את רובו:</p>
 <table>
 <tr><th>רכיב</th><th>מחיר ומדידה</th></tr>
 <tr><td>Connectivity</td><td>$0.08 למיליון דקות חיבור, נמדד לפי דקה</td></tr>
@@ -679,14 +805,23 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>פעולות shadow ו-registry</td><td>לכל מיליון פעולות, נמדד בחתיכות של 1 KB</td></tr>
 <tr><td>Rules engine</td><td>לכל מיליון rules שהופעלו ועוד לכל מיליון actions (בחתיכות של 5 KB)</td></tr>
 </table>
-<p>חישוב גס: מיליון מכשירים שמחוברים כל הזמן = 1M × 43,800 דקות בחודש ≈ 43.8 מיליארד דקות ≈ <strong>$3,500 בחודש</strong> על connectivity. אם כל אחד שולח הודעה של 300 bytes בדקה, זה ~43.8 מיליארד הודעות ≈ <strong>~$35-44k בחודש</strong> עוד לפני rules. מנופי עלות: לאחד קריאות להודעה אחת עד קצת מתחת ל-5 KB, לשלוח כשמשהו משתנה ולא לפי טיימר, ולהשתמש ב-<strong>Basic Ingest</strong> (publish ל-<code>$aws/rules/&lt;rule_name&gt;/...</code>): הוא עוקף את ה-broker ואת חיוב ה-messaging כשהמידע הולך רק ל-rule ולא ל-subscribers אחרים.</p>
-<p><strong>להגדיר alerts על</strong> (ב-namespace <code>AWS/IoT</code>): <code>Connect.Throttle</code> ו-<code>Connect.AuthError</code>, <code>PublishIn.Throttle</code>, ה-<code>Failure</code> וה-<code>ErrorActionFailure</code> של ה-rules, <code>RuleMessageThrottled</code>, ועוד שאילתת fleet indexing של "מכשירים מחוברים" בהשוואה לאתמול.</p>`
+<p>נעשה את החשבון למיליון מכשירים שמחוברים כל הזמן. זה 1M × 43,800 דקות בחודש ≈ 43.8 מיליארד דקות ≈ <strong>$3,500 בחודש</strong> על connectivity. אם כל אחד גם שולח הודעה של 300 bytes בכל דקה, אלה בערך 43.8 מיליארד הודעות. עם מדרגות הנפח ($1.00, אחר כך $0.80, אחר כך $0.70 למיליון) זה ≈ <strong>$31,000 בחודש</strong>, עוד לפני rules.</p>
+<p>כלומר ההודעות עולות הרבה יותר מהחיבורים, וכל הודעה של 300 bytes מחויבת כמו 5 KB מלאים. מכאן שלוש דרכים לחסוך. אחד כמה מדידות להודעה אחת, עד קצת פחות מ-5 KB. שלח כשערך משתנה ולא לפי טיימר. והשתמש ב-<strong>Basic Ingest</strong>: כשהמידע הולך רק ל-rule, פרסם ל-<code>$aws/rules/&lt;rule_name&gt;/...</code>, שעוקף את ה-broker ואת חיוב ה-messaging שלו. מכשירים אחרים לא יכולים לעשות subscribe להודעות האלה.</p>
+<p><strong>הגדר alerts על אלה</strong>, ב-namespace בשם <code>AWS/IoT</code>:</p>
+<ul>
+<li><code>Connect.Throttle</code> ו-<code>Connect.AuthError</code>.</li>
+<li><code>PublishIn.Throttle</code>.</li>
+<li><code>Failure</code> ו-<code>ErrorActionFailure</code> של ה-rules שלך, ו-<code>RuleMessageThrottled</code>.</li>
+<li>מספר המכשירים המחוברים לפי fleet indexing, לעומת אתמול.</li>
+</ul>
+<p>האחרון הוא הפשוט ביותר, ולעתים קרובות הראשון שמספר לך שקרה משהו. אם אתה מגיע מענן אחר, מחכה לך עוד טבלה אחת.</p>`
         )
       },
       {
-        h: t("Equivalents in other clouds", "המקבילות בעננים האחרים"),
+        h: t("Azure, GCP, and what to tell the factory", "Azure, GCP, ומה עונים למפעל"),
         body: t(
-`<table>
+`<p>Azure has a direct counterpart for almost every part. In GCP most of the cells are empty, because Google retired its service in 2023:</p>
+<table>
 <tr><th>AWS IoT Core</th><th>Azure</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>Message broker + registry</td><td>Azure IoT Hub (+ Event Grid MQTT broker for pure pub/sub)</td><td>None since Cloud IoT Core was retired (16 Aug 2023): partner platforms or a self-run broker (EMQX, HiveMQ) on GKE + Pub/Sub</td><td>IoT Hub is device-to-cloud / cloud-to-device, not free device-to-device pub/sub</td></tr>
 <tr><td>Device Shadow (classic + named)</td><td>Device twin (desired / reported, tags)</td><td>-</td><td>Twins have one document per device plus module twins</td></tr>
@@ -695,8 +830,12 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>Jobs</td><td>IoT Hub jobs, Device Update for IoT Hub</td><td>-</td><td>Both support staged OTA</td></tr>
 <tr><td>Pricing per minute + 5 KB message</td><td>Units per tier (S1/S2/S3) with daily message quotas, 4 KB metering</td><td>-</td><td>Azure is capacity-based, AWS is pay-per-use</td></tr>
 </table>
-<p><strong>Migrating from Azure IoT Hub:</strong> devices need new certificates or a re-provisioning flow (DPS → fleet provisioning), new endpoints, and new topic layouts (IoT Hub's <code>devices/{id}/messages/events/</code> becomes your own <code>dt/...</code> scheme). Device twins map to shadows (split large twins into named shadows under 8 KB), routes map to rules. Ship the new endpoint and credentials in a firmware update <em>before</em> the cutover, and keep both clouds accepting connections during the migration window. See azure-iot-hub and azure-iot-hub-vs-event-hubs-vs-event-grid for the Azure side.</p>`,
-`<table>
+<p><strong>Moving from Azure IoT Hub</strong> is mostly a problem of devices and not of the cloud. They need new certificates or a re-provisioning flow (from DPS to fleet provisioning), a new endpoint and new topics: IoT Hub's <code>devices/{id}/messages/events/</code> becomes your own <code>dt/...</code> scheme. Device twins become shadows, and a large twin is split into named shadows under 8 KB each. Routes become rules.</p>
+<p>The order matters. Ship the new endpoint and credentials in a firmware update <em>before</em> the cutover, and let both clouds accept connections during the migration window. A device that misses the window has nobody to talk to. The Azure side is in <a href="#/lesson/azure-iot-hub">the IoT Hub lesson</a> and in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">IoT Hub vs Event Hubs vs Event Grid</a>.</p>
+<p>So here is the answer for the factory. Each unit gets its own key, created inside the device, and its own certificate, from your CA or through a claim. One policy with the thing name in it serves the whole fleet. The setting that was changed at night waits in the shadow, a rule with an error action watches the temperature, and updates go out as jobs that can stop themselves.</p>
+<p>Remember one certificate per device, and jitter on every reconnect: these are the two things that are hardest to fix after the devices have shipped. From here, <a href="#/lesson/aws-kinesis">Kinesis Data Streams and Firehose</a> shows where the readings go after the rule, and <a href="#/lesson/iot-fleets-ota">the fleets and OTA lesson</a> goes deeper into safe updates.</p>`,
+`<p>ב-Azure יש מקבילה ישירה כמעט לכל חלק. ב-GCP רוב התאים ריקים, כי Google סגרה את השירות שלה ב-2023:</p>
+<table>
 <tr><th>AWS IoT Core</th><th>Azure</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Message broker ועוד registry</td><td>Azure IoT Hub (ועוד MQTT broker של Event Grid ל-pub/sub נקי)</td><td>אין מאז ש-Cloud IoT Core נסגר (16 באוגוסט 2023): פלטפורמות של שותפים או broker שאתה מריץ (EMQX, HiveMQ) על GKE ועוד Pub/Sub</td><td>IoT Hub הוא device-to-cloud ו-cloud-to-device, לא pub/sub חופשי בין מכשירים</td></tr>
 <tr><td>Device Shadow (קלאסי ו-named)</td><td>Device twin (desired / reported, tags)</td><td>-</td><td>ב-twins יש מסמך אחד לכל מכשיר, ועוד module twins</td></tr>
@@ -705,7 +844,10 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>Jobs</td><td>IoT Hub jobs, Device Update for IoT Hub</td><td>-</td><td>שניהם תומכים ב-OTA מדורג</td></tr>
 <tr><td>תמחור לפי דקה ולפי הודעה של 5 KB</td><td>יחידות לפי tier (S1/S2/S3) עם מכסת הודעות יומית, מדידה של 4 KB</td><td>-</td><td>Azure מבוסס קיבולת, AWS מבוסס שימוש</td></tr>
 </table>
-<p><strong>מיגרציה מ-Azure IoT Hub:</strong> המכשירים צריכים certificates חדשים או תהליך provisioning מחדש (DPS ← fleet provisioning), endpoints חדשים ומבנה topics חדש (ה-<code>devices/{id}/messages/events/</code> של IoT Hub הופך לסכמה <code>dt/...</code> משלך). Device twins הופכים ל-shadows (מפצלים twins גדולים ל-named shadows מתחת ל-8 KB), ו-routes הופכים ל-rules. את ה-endpoint וה-credentials החדשים שולחים בעדכון firmware <em>לפני</em> המעבר, ומשאירים את שני העננים מקבלים חיבורים לאורך חלון המיגרציה. לצד של Azure ראה azure-iot-hub ו-azure-iot-hub-vs-event-hubs-vs-event-grid.</p>`
+<p><strong>מעבר מ-Azure IoT Hub</strong> הוא בעיקר בעיה של מכשירים ולא של ענן. הם צריכים certificates חדשים או תהליך provisioning מחדש (מ-DPS ל-fleet provisioning), endpoint חדש ו-topics חדשים: ה-<code>devices/{id}/messages/events/</code> של IoT Hub הופך לסכמה <code>dt/...</code> משלך. device twins הופכים ל-shadows, ו-twin גדול מתפצל ל-named shadows של פחות מ-8 KB כל אחד. routes הופכים ל-rules.</p>
+<p>הסדר חשוב. שלח את ה-endpoint ואת ה-credentials החדשים בעדכון firmware <em>לפני</em> המעבר, ותן לשני העננים לקבל חיבורים במהלך חלון המיגרציה. למכשיר שמפספס את החלון אין עם מי לדבר. את הצד של Azure תמצא ב<a href="#/lesson/azure-iot-hub">שיעור על IoT Hub</a> וב<a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">השוואה בין IoT Hub, Event Hubs ו-Event Grid</a>.</p>
+<p>אז זאת התשובה למפעל. כל יחידה מקבלת מפתח משלה, שנוצר בתוך המכשיר, ו-certificate משלה, מה-CA שלך או דרך claim. policy אחד, עם שם ה-thing בתוכו, משרת את כל הצי. ההגדרה ששינית בלילה מחכה ב-shadow, rule עם error action משגיח על הטמפרטורה, והעדכונים יוצאים כ-jobs שיודעים לעצור את עצמם.</p>
+<p>זכור certificate אחד לכל מכשיר, ו-jitter בכל חיבור מחדש: אלה שני הדברים שהכי קשה לתקן אחרי שהמכשירים יצאו מהמפעל. מכאן, השיעור על <a href="#/lesson/aws-kinesis">Kinesis Data Streams ו-Firehose</a> מראה לאן הולכות המדידות אחרי ה-rule, והשיעור <a href="#/lesson/iot-fleets-ota">על צי מכשירים ו-OTA</a> מעמיק בעדכונים בטוחים.</p>`
         )
       }
     ],
@@ -830,36 +972,57 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
       "CloudWatch is AWS's built-in observability: every service already sends metrics to it, your apps add custom metrics (every unique dimension combination is a billed metric) and logs (log groups that never expire unless you set retention), and alarms watch metrics with M-of-N datapoints, anomaly bands and composite logic. Logs Insights queries logs on demand, Container Insights and Application Signals cover Kubernetes and APM, and traces go through OpenTelemetry into X-Ray. The surprise bills are high-cardinality metrics, log ingestion and dashboards or tools that poll GetMetricData.",
       "CloudWatch הוא ה-observability המובנה של AWS: כל שירות כבר שולח אליו metrics, האפליקציות שלך מוסיפות custom metrics (כל צירוף ייחודי של dimensions הוא metric בתשלום) ו-logs (log groups שלא פגים לעולם אם לא הגדרת retention), ו-alarms עוקבים אחרי metrics עם M-of-N datapoints, פסי anomaly ולוגיקה מורכבת. Logs Insights מריץ שאילתות על logs לפי דרישה, Container Insights ו-Application Signals מכסים Kubernetes ו-APM, ו-traces עוברים דרך OpenTelemetry ל-X-Ray. החשבונות המפתיעים הם metrics עם cardinality גבוה, ingestion של logs, ו-dashboards או כלים שמושכים GetMetricData."
     ),
+    intro: { en: `<p>The bill arrives, and CloudWatch, which nobody thinks about, costs more than the servers it watches. In the same week, checkout was down for ten minutes at night and no alarm fired. The alarm existed. It just stayed grey, in a state called INSUFFICIENT_DATA.</p>
+<p>Both problems have the same cause. CloudWatch works from the first day without any setup, so nobody learns how it counts. And it counts in ways that are easy to get wrong: what is one metric, how long a log is kept, and what an alarm does when there is no data.</p>
+<p>By the end of this lesson you'll be able to publish a metric without multiplying it by accident, query logs, build an alarm that wakes people only for a real problem, and find the line in the bill that grew.</p>`,
+      he: `<p>החשבון מגיע, ו-CloudWatch, שאף אחד לא חושב עליו, עולה יותר מהשרתים שהוא משגיח עליהם. באותו שבוע ה-checkout היה למטה עשר דקות בלילה, ואף alarm לא צלצל. ה-alarm היה קיים. הוא פשוט נשאר אפור, במצב שנקרא INSUFFICIENT_DATA.</p>
+<p>לשתי הבעיות יש אותה סיבה. CloudWatch עובד מהיום הראשון בלי שום הגדרה, ולכן אף אחד לא לומד איך הוא סופר. והוא סופר בדרכים שקל לטעות בהן: מה נחשב metric אחד, כמה זמן נשמר log, ומה alarm עושה כשאין נתונים.</p>
+<p>בסוף השיעור תוכל לפרסם metric בלי להכפיל אותו בטעות, לתשאל logs, לבנות alarm שמעיר אנשים רק על בעיה אמיתית, ולמצוא את השורה בחשבון שגדלה.</p>` },
     analogy: t(
       "CloudWatch is a hospital's monitoring floor. Every bed already has a heart-rate monitor (free AWS metrics); you can clip on extra sensors (custom metrics), but each sensor is a monthly rental, and clipping one per visitor instead of per patient bankrupts the ward. The nurses' notes go into binders (log groups) that nobody throws away unless told to. The alarm panel beeps only when a reading stays bad for several checks, and the head nurse's pager (composite alarm) rings only when several panels agree something is really wrong.",
       "CloudWatch הוא קומת הניטור של בית חולים. ליד כל מיטה כבר יש מוניטור דופק (ה-metrics החינמיים של AWS); אפשר לחבר חיישנים נוספים (custom metrics), אבל כל חיישן הוא השכרה חודשית, ולחבר חיישן לכל מבקר במקום לכל מטופל מפשיט את המחלקה. רשימות האחיות נכנסות לקלסרים (log groups) שאף אחד לא זורק אם לא אמרו לו. לוח ההתראות מצפצף רק כשקריאה נשארת רעה לאורך כמה בדיקות, וה-pager של האחות הראשית (composite alarm) מצלצל רק כשכמה לוחות מסכימים שמשהו באמת לא בסדר."
     ),
     sections: [
       {
-        h: t("What it is and when to use it", "מה זה ומתי להשתמש בזה"),
+        h: t("A family of tools you already have", "משפחה של כלים שכבר יש לך"),
         body: t(
-`<p>The observability track (obs-metrics, obs-logs, obs-alerting, obs-traces, obs-otel-collector) teaches the concepts. This lesson is how CloudWatch implements them and where it bites. CloudWatch is a family:</p>
+`<p>CloudWatch isn't one tool. It is a family, and four members do most of the work:</p>
 <ul>
-<li><strong>Metrics</strong>: time series from 100+ AWS services (free basic metrics) plus your custom metrics.</li>
-<li><strong>Logs</strong>: log groups and streams, Logs Insights queries, metric filters, subscription filters, Live Tail, anomaly detection.</li>
-<li><strong>Alarms</strong>: static thresholds, anomaly detection, metric math, composite alarms; actions to SNS, Auto Scaling, EC2, Systems Manager, Lambda.</li>
-<li><strong>Dashboards</strong>, <strong>Synthetics</strong> canaries, <strong>RUM</strong>, <strong>Container Insights</strong>, <strong>Application Signals</strong> (APM with SLOs), <strong>Database Insights</strong>, and <strong>X-Ray</strong> traces (now fed by OpenTelemetry).</li>
+<li><strong>Metrics</strong> are numbers over time. More than 100 AWS services send basic metrics for free, and you can add custom metrics of your own.</li>
+<li><strong>Logs</strong> hold text and JSON lines in log groups. You search them with Logs Insights, watch them with Live Tail, turn them into metrics with metric filters, and forward them with subscription filters. Anomaly detection works on them too.</li>
+<li><strong>Alarms</strong> watch metrics, with a fixed threshold, a learned band (anomaly detection), a formula (metric math) or a combination of other alarms. They can notify SNS or act on Auto Scaling, EC2, Systems Manager and Lambda.</li>
+<li><strong>Dashboards</strong> show everything on one screen.</li>
 </ul>
-<p><strong>Use it</strong> as the default for AWS service metrics and alarms (they're there anyway), for Lambda/ECS logs, and for teams that want one AWS-native pane. <strong>Pick something else when:</strong> your platform is Prometheus-first on Kubernetes → Amazon Managed Service for Prometheus + Managed Grafana; you ingest many TB of logs a day for search → OpenSearch, or S3 + Athena with only a short CloudWatch retention; the company already standardised on Datadog, Grafana Cloud or similar (see obs-datadog-victoriametrics), in which case CloudWatch still feeds them AWS metrics and you watch the API bill.</p>`,
-`<p>ה-track של observability (obs-metrics, obs-logs, obs-alerting, obs-traces, obs-otel-collector) מלמד את המושגים. השיעור הזה מראה איך CloudWatch מממש אותם ואיפה הוא נושך. CloudWatch הוא משפחה:</p>
+<p>Around them are more specific tools: <strong>Synthetics</strong> (scripts that visit your site), <strong>RUM</strong> (measurements from real browsers), <strong>Container Insights</strong>, <strong>Application Signals</strong> (application monitoring with SLOs), <strong>Database Insights</strong>, and <strong>X-Ray</strong> for traces, which are now fed by OpenTelemetry.</p>
+<p>It's the natural default for metrics and alarms of AWS services, because they're already there, for Lambda and ECS logs, and for a team that wants one native place to look. There are three cases where another tool should lead:</p>
 <ul>
-<li><strong>Metrics</strong>: time series מיותר מ-100 שירותי AWS (basic metrics בחינם) ועוד ה-custom metrics שלך.</li>
-<li><strong>Logs</strong>: log groups ו-streams, שאילתות Logs Insights, metric filters, subscription filters, Live Tail וזיהוי אנומליות.</li>
-<li><strong>Alarms</strong>: ספים קבועים, anomaly detection, metric math, composite alarms; actions ל-SNS, Auto Scaling, EC2, Systems Manager ו-Lambda.</li>
-<li><strong>Dashboards</strong>, canaries של <strong>Synthetics</strong>, <strong>RUM</strong>, <strong>Container Insights</strong>, <strong>Application Signals</strong> (APM עם SLOs), <strong>Database Insights</strong>, ו-traces של <strong>X-Ray</strong> (היום מוזנים מ-OpenTelemetry).</li>
+<li>Your platform is built around Prometheus on Kubernetes: use Amazon Managed Service for Prometheus with Managed Grafana.</li>
+<li>You take in many TB of logs a day and need search: use OpenSearch, or S3 with Athena, and keep only a short retention in CloudWatch.</li>
+<li>The company already works with Datadog, Grafana Cloud or something similar. CloudWatch still feeds it the AWS metrics, and you keep an eye on the API bill. <a href="#/lesson/obs-datadog-victoriametrics">This lesson</a> compares the options.</li>
 </ul>
-<p><strong>משתמשים בזה</strong> כברירת מחדל ל-metrics ול-alarms של שירותי AWS (הם שם בכל מקרה), ל-logs של Lambda ו-ECS, ולצוותים שרוצים מסך אחד native של AWS. <strong>תבחר משהו אחר כש:</strong> הפלטפורמה שלך Prometheus-first על Kubernetes ← Amazon Managed Service for Prometheus ועוד Managed Grafana; אתה מכניס הרבה TB של logs ביום לחיפוש ← OpenSearch, או S3 ועוד Athena עם retention קצר בלבד ב-CloudWatch; החברה כבר סטנדרטיזה על Datadog, Grafana Cloud או דומה (ראה obs-datadog-victoriametrics), ואז CloudWatch עדיין מזין אותם ב-metrics של AWS ואתה שומר עין על חשבון ה-API.</p>`
+<p>If metrics, logs and alerts are new to you as ideas, start with <a href="#/lesson/obs-metrics">metrics</a> and <a href="#/lesson/obs-alerting">alerting</a>, and come back. Here we look at how CloudWatch implements them, starting with the thing it counts.</p>`,
+`<p>CloudWatch הוא לא כלי אחד. הוא משפחה, וארבעה מבני המשפחה עושים את רוב העבודה:</p>
+<ul>
+<li><strong>Metrics</strong> הם מספרים לאורך זמן. יותר מ-100 שירותי AWS שולחים basic metrics בחינם, ואפשר להוסיף custom metrics משלך.</li>
+<li><strong>Logs</strong> שומרים שורות טקסט ו-JSON בתוך log groups. מחפשים בהם עם Logs Insights, צופים בהם עם Live Tail, הופכים אותם ל-metrics עם metric filters ומעבירים אותם הלאה עם subscription filters. גם זיהוי אנומליות עובד עליהם.</li>
+<li><strong>Alarms</strong> עוקבים אחרי metrics, עם סף קבוע, פס נלמד (anomaly detection), נוסחה (metric math) או שילוב של alarms אחרים. הם יכולים להודיע ל-SNS או לפעול על Auto Scaling, EC2, Systems Manager ו-Lambda.</li>
+<li><strong>Dashboards</strong> מציגים הכל במסך אחד.</li>
+</ul>
+<p>מסביבם יש כלים ממוקדים יותר: <strong>Synthetics</strong> (סקריפטים שמבקרים באתר שלך), <strong>RUM</strong> (מדידות מדפדפנים אמיתיים), <strong>Container Insights</strong>, <strong>Application Signals</strong> (ניטור אפליקציות עם SLOs), <strong>Database Insights</strong>, ו-<strong>X-Ray</strong> בשביל traces, שהיום מגיעים מ-OpenTelemetry.</p>
+<p>זאת ברירת המחדל הטבעית ל-metrics ול-alarms של שירותי AWS, כי הם כבר שם, ל-logs של Lambda ושל ECS, ולצוות שרוצה מקום native אחד להסתכל בו. בשלושה מקרים כלי אחר צריך להוביל:</p>
+<ul>
+<li>הפלטפורמה שלך בנויה סביב Prometheus על Kubernetes: השתמש ב-Amazon Managed Service for Prometheus עם Managed Grafana.</li>
+<li>אתה קולט הרבה TB של logs ביום וצריך חיפוש: השתמש ב-OpenSearch, או ב-S3 עם Athena, והשאר ב-CloudWatch רק retention קצר.</li>
+<li>החברה כבר עובדת עם Datadog, עם Grafana Cloud או עם משהו דומה. CloudWatch עדיין מזין אותו ב-metrics של AWS, ואתה שומר עין על חשבון ה-API. <a href="#/lesson/obs-datadog-victoriametrics">השיעור הזה</a> משווה בין האפשרויות.</li>
+</ul>
+<p>אם metrics, logs ו-alerts חדשים לך כרעיונות, התחל מהשיעורים על <a href="#/lesson/obs-metrics">metrics</a> ועל <a href="#/lesson/obs-alerting">alerting</a>, וחזור לכאן. כאן נראה איך CloudWatch מממש אותם, ונתחיל מהדבר שהוא סופר.</p>`
         )
       },
       {
-        h: t("The core model: metrics, logs, alarms and their limits", "המודל: metrics, logs, alarms והמגבלות שלהם"),
+        h: t("What counts as one metric, and when an alarm stays silent", "מה נחשב metric אחד, ומתי alarm שותק"),
         body: t(
-`<p><strong>Metrics.</strong> A metric = namespace (<code>AWS/EC2</code>, <code>Shop/Checkout</code>) + name + up to 30 dimensions. <strong>Every unique combination of dimension values is a separate metric</strong>, billed separately, and you can only query the exact combinations you published (no automatic roll-up for custom metrics). Standard resolution is 1 minute; high resolution is 1 second (alarms at 10 s or 30 s cost more). Metrics can't be deleted; they expire 15 months after the last datapoint. Datapoints can be up to 2 weeks in the past. Rollup schedule:</p>
+`<p>A <strong>metric</strong> has a namespace (<code>AWS/EC2</code>, <code>Shop/Checkout</code>), a name, and up to 30 dimensions, which are labels such as Service or Region. Now the sentence that explains most of the big bills: <strong>every unique combination of dimension values is a separate metric</strong>. Each one is billed on its own. You can also query only the exact combinations you published, because CloudWatch doesn't add up custom metrics for you.</p>
+<p>Metrics come at a resolution of 1 minute, or 1 second if you ask for high resolution, and alarms on 10 or 30 seconds cost more. You can send a datapoint that is up to 2 weeks old. You can't delete a metric: it expires 15 months after its last datapoint. Until then CloudWatch keeps less and less detail:</p>
 <table>
 <tr><th>Period</th><th>Kept for</th></tr>
 <tr><td>&lt; 60 s (high resolution)</td><td>3 hours</td></tr>
@@ -867,10 +1030,19 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>300 s</td><td>63 days</td></tr>
 <tr><td>3600 s</td><td>455 days (15 months)</td></tr>
 </table>
-<p>Two ways to publish custom metrics: <code>PutMetricData</code> (an API call, also billed), or the <strong>Embedded Metric Format</strong> (EMF): a structured JSON log line that CloudWatch Logs turns into metrics asynchronously. EMF is the default in Lambda (just print it) and keeps the raw event for Logs Insights. CloudWatch also ingests <strong>OpenTelemetry metrics</strong> natively now (labels instead of dimensions, PromQL queries and alarms).</p>
-<p><strong>Logs.</strong> Log group (unit of retention, KMS key, permissions, class) → log streams (one per instance/container/Lambda environment) → events. <strong>Default retention is "never expire"</strong>. Two main classes, chosen at creation and never changeable: <strong>Standard</strong> and <strong>Essentials</strong> (renamed from Infrequent Access): about half the ingestion price, same storage price, but no metric filters, subscription filters, Live Tail, anomaly detection, EMF extraction or <code>GetLogEvents</code>/<code>FilterLogEvents</code>; you read it with Logs Insights.</p>
-<p><strong>Alarms.</strong> An alarm evaluates a metric (or metric math, or a Metrics Insights query) every <em>period</em>. <strong>Datapoints to alarm M out of N</strong> (e.g. 3 of 5 one-minute periods) filters blips. <strong>Missing data</strong> treatment: <code>missing</code> (default, alarm keeps state / goes INSUFFICIENT_DATA), <code>notBreaching</code> (for error counts that only exist when errors happen), <code>breaching</code> (for heartbeats: no data means dead), <code>ignore</code>. <strong>Anomaly detection</strong> alarms on a learned band (billed as 3 metrics). <strong>Composite alarms</strong> combine others with <code>AND</code>/<code>OR</code>/<code>NOT</code> so only one page fires.</p>
-<p>Limits that matter, as of 2026:</p>
+<p>So an incident from this morning can be studied second by second, but only for three hours. If you need those details for the review, save them now.</p>
+<p>There are two ways to publish a custom metric. <code>PutMetricData</code> is an API call, and you pay for the call too. The other is the <strong>Embedded Metric Format</strong> (EMF): you print a structured JSON log line, and CloudWatch Logs turns it into metrics in the background. In Lambda it is the usual choice, because printing is enough, and the original event stays available to Logs Insights. CloudWatch now also accepts <strong>OpenTelemetry metrics</strong> natively, with labels in place of dimensions, and queries and alarms in PromQL.</p>
+<p><strong>Logs</strong> have a simple structure. A log group is where you set retention, the KMS key, permissions and the class. Inside it are log streams, one per instance, container or Lambda environment, and inside those are the events. Remember one default: <strong>retention is "never expire"</strong> until you change it.</p>
+<p>The <strong>class</strong> of a log group is chosen when you create it, and can't be changed. <strong>Standard</strong> has everything. <strong>Essentials</strong>, which used to be called Infrequent Access, costs about half to ingest and the same to store. In return you give up metric filters, subscription filters, Live Tail, anomaly detection, EMF extraction and the <code>GetLogEvents</code> and <code>FilterLogEvents</code> calls. You read it through Logs Insights.</p>
+<p><strong>Alarms</strong> check a metric, a formula or a Metrics Insights query in every <em>period</em>. Two settings decide whether you'll trust them. The first is <strong>M out of N datapoints</strong>: "3 of 5 one-minute periods" ignores a short spike. The second is what to do about <strong>missing data</strong>, and here is our grey alarm:</p>
+<ul>
+<li><code>missing</code> is the default. The alarm keeps its state or moves to INSUFFICIENT_DATA, and nobody is called.</li>
+<li><code>notBreaching</code> suits error counts, which exist only when there are errors.</li>
+<li><code>breaching</code> suits heartbeats: no data means that the thing is dead.</li>
+<li><code>ignore</code> keeps the current state.</li>
+</ul>
+<p>Two more kinds are worth knowing. <strong>Anomaly detection</strong> compares the metric with a band learned from its history, and is billed as 3 metrics. <strong>Composite alarms</strong> combine other alarms with <code>AND</code>, <code>OR</code> and <code>NOT</code>, so that one incident makes one call.</p>
+<p>These are the limits you may meet, as of 2026. The one people meet first is the number of subscription filters:</p>
 <table>
 <tr><th>Limit</th><th>Value</th></tr>
 <tr><td>Dimensions per metric</td><td>30</td></tr>
@@ -880,8 +1052,10 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>Metric filters per log group</td><td>100</td></tr>
 <tr><td>Log groups per account per region</td><td>1,000,000</td></tr>
 <tr><td>Live Tail concurrent sessions</td><td>15</td></tr>
-</table>`,
-`<p><strong>Metrics.</strong> Metric = namespace (<code>AWS/EC2</code>, <code>Shop/Checkout</code>) ועוד שם ועוד עד 30 dimensions. <strong>כל צירוף ייחודי של ערכי dimensions הוא metric נפרד</strong>, עם חיוב נפרד, ואפשר לשאול רק על הצירופים המדויקים שפרסמת (אין roll-up אוטומטי ל-custom metrics). רזולוציה רגילה היא דקה; high resolution היא שנייה (alarms של 10 s או 30 s עולים יותר). אי אפשר למחוק metrics; הם פגים 15 חודשים אחרי ה-datapoint האחרון. Datapoints יכולים להיות עד שבועיים אחורה. לוח ה-rollup:</p>
+</table>
+<p>Enough theory. Let's publish something and break it.</p>`,
+`<p>ל-<strong>metric</strong> יש namespace (<code>AWS/EC2</code>, <code>Shop/Checkout</code>), שם, ועד 30 dimensions, שהם תוויות כמו Service או Region. ועכשיו המשפט שמסביר את רוב החשבונות הגדולים: <strong>כל צירוף ייחודי של ערכי dimensions הוא metric נפרד</strong>. על כל אחד משלמים בנפרד. בנוסף, אפשר לשאול רק על הצירופים המדויקים שפרסמת, כי CloudWatch לא מסכם בשבילך custom metrics.</p>
+<p>metrics נשמרים ברזולוציה של דקה 1, או של שנייה 1 אם ביקשת high resolution, ו-alarms של 10 או 30 שניות עולים יותר. אפשר לשלוח datapoint בן עד 2 שבועות. אי אפשר למחוק metric: הוא פג 15 חודשים אחרי ה-datapoint האחרון שלו. עד אז CloudWatch שומר פחות ופחות פרטים:</p>
 <table>
 <tr><th>Period</th><th>נשמר למשך</th></tr>
 <tr><td>&lt; 60 s (high resolution)</td><td>3 שעות</td></tr>
@@ -889,10 +1063,19 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>300 s</td><td>63 ימים</td></tr>
 <tr><td>3600 s</td><td>455 ימים (15 חודשים)</td></tr>
 </table>
-<p>יש שתי דרכים לפרסם custom metrics: <code>PutMetricData</code> (קריאת API, שגם עליה משלמים), או <strong>Embedded Metric Format</strong> (EMF): שורת log של JSON מובנה ש-CloudWatch Logs הופך ל-metrics באופן אסינכרוני. EMF הוא ברירת המחדל ב-Lambda (פשוט מדפיסים אותו) ושומר את האירוע המקורי ל-Logs Insights. CloudWatch גם קולט היום <strong>OpenTelemetry metrics</strong> באופן native (labels במקום dimensions, שאילתות ו-alarms ב-PromQL).</p>
-<p><strong>Logs.</strong> Log group (היחידה של retention, מפתח KMS, הרשאות ו-class) ← log streams (אחד לכל instance, container או סביבת Lambda) ← events. <strong>ה-retention כברירת מחדל הוא "לא פג לעולם"</strong>. שני classes עיקריים, שנבחרים ביצירה ואי אפשר לשנות אחר כך: <strong>Standard</strong> ו-<strong>Essentials</strong> (השם החדש של Infrequent Access): בערך חצי ממחיר ה-ingestion, אותו מחיר storage, אבל בלי metric filters, subscription filters, Live Tail, זיהוי אנומליות, חילוץ EMF או <code>GetLogEvents</code>/<code>FilterLogEvents</code>; קוראים אותו דרך Logs Insights.</p>
-<p><strong>Alarms.</strong> Alarm מעריך metric (או metric math, או שאילתת Metrics Insights) בכל <em>period</em>. <strong>Datapoints to alarm של M מתוך N</strong> (למשל 3 מתוך 5 periods של דקה) מסנן קפיצות רגעיות. טיפול ב-<strong>missing data</strong>: <code>missing</code> (ברירת מחדל, ה-alarm שומר מצב או עובר ל-INSUFFICIENT_DATA), <code>notBreaching</code> (ל-error counts שקיימים רק כשיש שגיאות), <code>breaching</code> (ל-heartbeats: אין נתונים = מת), <code>ignore</code>. <strong>Anomaly detection</strong> מתריע על פס נלמד (מחויב כמו 3 metrics). <strong>Composite alarms</strong> משלבים alarms אחרים עם <code>AND</code>/<code>OR</code>/<code>NOT</code> כדי שרק page אחד יצלצל.</p>
-<p>המגבלות שחשובות, נכון ל-2026:</p>
+<p>כלומר תקלה מהבוקר אפשר לחקור שנייה אחרי שנייה, אבל רק במשך שלוש שעות. אם אתה צריך את הפרטים האלה לתחקיר, שמור אותם עכשיו.</p>
+<p>יש שתי דרכים לפרסם custom metric. <code>PutMetricData</code> היא קריאת API, וגם על הקריאה משלמים. הדרך השנייה היא <strong>Embedded Metric Format</strong> (בקיצור EMF): מדפיסים שורת log של JSON מובנה, ו-CloudWatch Logs הופך אותה ל-metrics ברקע. ב-Lambda זאת הבחירה הרגילה, כי מספיק להדפיס, והאירוע המקורי נשאר זמין ל-Logs Insights. היום CloudWatch מקבל גם <strong>OpenTelemetry metrics</strong> באופן native, עם labels במקום dimensions, ועם שאילתות ו-alarms ב-PromQL.</p>
+<p>ל-<strong>logs</strong> יש מבנה פשוט. ב-log group מגדירים retention, KMS key, הרשאות ו-class. בתוכו יש log streams, אחד לכל instance, container או סביבת Lambda, ובתוכם נמצאים ה-events. זכור ברירת מחדל אחת: <strong>ה-retention הוא "לא פג לעולם"</strong>, עד שמשנים אותו.</p>
+<p>את ה-<strong>class</strong> של log group בוחרים ביצירה, ואי אפשר לשנות אותו. ב-<strong>Standard</strong> יש הכל. <strong>Essentials</strong>, שנקרא בעבר Infrequent Access, עולה בערך חצי ב-ingestion ואותו דבר ב-storage. בתמורה מוותרים על metric filters, על subscription filters, על Live Tail, על זיהוי אנומליות, על חילוץ EMF ועל הקריאות <code>GetLogEvents</code> ו-<code>FilterLogEvents</code>. קוראים אותו דרך Logs Insights.</p>
+<p><strong>Alarms</strong> בודקים metric, נוסחה או שאילתת Metrics Insights בכל <em>period</em>. שתי הגדרות קובעות אם תסמוך עליהם. הראשונה היא <strong>M מתוך N datapoints</strong>: הגדרה של "3 מתוך 5 periods של דקה" מתעלמת מקפיצה קצרה. השנייה היא מה עושים עם <strong>missing data</strong>, וכאן נמצא ה-alarm האפור שלנו:</p>
+<ul>
+<li><code>missing</code> היא ברירת המחדל. ה-alarm שומר על המצב שלו או עובר ל-INSUFFICIENT_DATA, ואף אחד לא מקבל קריאה.</li>
+<li><code>notBreaching</code> מתאים לספירת שגיאות, שקיימת רק כשיש שגיאות.</li>
+<li><code>breaching</code> מתאים ל-heartbeats: אם אין נתונים, הדבר מת.</li>
+<li><code>ignore</code> משאיר את המצב הנוכחי.</li>
+</ul>
+<p>כדאי להכיר עוד שני סוגים. <strong>Anomaly detection</strong> משווה את ה-metric לפס שנלמד מההיסטוריה שלו, ומחויב כמו 3 metrics. <strong>Composite alarms</strong> משלבים alarms אחרים עם <code>AND</code>, <code>OR</code> ו-<code>NOT</code>, כך שתקלה אחת מביאה קריאה אחת.</p>
+<p>אלה המגבלות שאתה עשוי לפגוש, נכון ל-2026. הראשונה שאנשים פוגשים היא מספר ה-subscription filters:</p>
 <table>
 <tr><th>מגבלה</th><th>ערך</th></tr>
 <tr><td>Dimensions ל-metric</td><td>30</td></tr>
@@ -902,15 +1085,17 @@ print(json.load(data.get_thing_shadow(thingName="thermo-00042", shadowName="conf
 <tr><td>Metric filters ל-log group</td><td>100</td></tr>
 <tr><td>Log groups ל-account ול-region</td><td>1,000,000</td></tr>
 <tr><td>Sessions של Live Tail במקביל</td><td>15</td></tr>
-</table>`
+</table>
+<p>מספיק תיאוריה. בוא נפרסם משהו ונשבור אותו.</p>`
         )
       },
       {
-        h: t("Hands-on: publish, query, alarm", "Hands-on: לפרסם, לשאול, להתריע"),
+        h: t("Hands-on: stop the leak, ask the logs, wake one person", "Hands-on: לעצור את הנזילה, לשאול את ה-logs, להעיר אדם אחד"),
         body: t(
-`<pre># set retention on every log group that has none (the #1 cost fix)
+`<p>The first command below is the most profitable one in the lesson: it finds every log group with no retention and sets 30 days. Then come a custom metric with two dimensions that have few values, and an alarm. In the alarm, look for the M-of-N setting and the missing-data setting.</p>
+<pre># set retention on every log group that has none (the #1 cost fix)
 aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text \\
-  | tr '\t' '\n' | xargs -I{} aws logs put-retention-policy --log-group-name {} --retention-in-days 30
+  | tr '\\t' '\\n' | xargs -I{} aws logs put-retention-policy --log-group-name {} --retention-in-days 30
 
 # a custom metric with two low-cardinality dimensions
 aws cloudwatch put-metric-data --namespace Shop/Checkout --metric-name OrdersFailed \\
@@ -923,7 +1108,8 @@ aws cloudwatch put-metric-alarm --alarm-name checkout-p99-high \\
   --extended-statistic p99 --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 \\
   --threshold 0.8 --comparison-operator GreaterThanThreshold \\
   --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>
-<p><strong>Logs Insights</strong> queries you'll actually use (run in the console or with <code>aws logs start-query</code>):</p>
+<p>Before you run the first command on a real account, check that no log group has to be kept longer for legal reasons, because expired logs are gone. The alarm fires when p99 latency is above 0.8 seconds in 3 out of 5 minutes. If nobody visits the site and there is no data, <code>notBreaching</code> keeps it quiet, which is right for latency and would be wrong for a heartbeat.</p>
+<p>Next, <strong>Logs Insights</strong>. You can run these four queries in the console or with <code>aws logs start-query</code>. They all have the same shape: choose, filter, then group with <code>stats</code>.</p>
 <pre># errors per 5 minutes
 fields @timestamp, @message
 | filter @message like /ERROR/
@@ -944,9 +1130,10 @@ filter @type = "REPORT"
         pct(@duration, 99) as p99_ms by bin(1h)
 
 # which log groups cost the most? (run on a few big groups; billed per GB scanned)
-stats sum(strlen(@message)) / 1024 / 1024 as mb by @logStream
+stats sum(strlen(@message)) / 1024 / 1024 as mb by @log
 | sort mb desc | limit 10</pre>
-<p>Terraform: log group with retention and KMS, plus a composite alarm that pages only when users are actually hurt:</p>
+<p>The second query is the one to keep: it gives the failing paths, with a count and a p99 for each. The third turns Lambda's REPORT lines into cold starts and memory headroom. The last one tells you which log group fills up fastest, but run it on a few groups and a short time range, because you pay for every GB scanned.</p>
+<p>Now the alarm that calls a person. In Terraform, look at <code>alarm_rule</code>:</p>
 <pre>resource "aws_cloudwatch_log_group" "checkout" {
   name              = "/ecs/checkout"
   retention_in_days = 30
@@ -959,7 +1146,8 @@ resource "aws_cloudwatch_composite_alarm" "checkout_down" {
   alarm_rule    = "ALARM(checkout-p99-high) AND ALARM(checkout-5xx-rate)"
   alarm_actions = [aws_sns_topic.oncall.arn]
 }</pre>
-<p>EMF from code (Python Lambda): one log line, three metrics, and the high-cardinality <code>orderId</code> stays a <em>property</em>, not a dimension:</p>
+<p>The pager rings only when latency is high <em>and</em> requests fail. Each of the two alarms still exists and still helps you investigate, but alone it doesn't wake anybody.</p>
+<p>Finally, EMF from a Python Lambda. One log line creates two metrics, <code>LatencyMs</code> and <code>Failed</code>. Notice where <code>order_id</code> goes:</p>
 <pre>import json, time
 def emit(latency_ms, ok, order_id):
     print(json.dumps({
@@ -970,10 +1158,12 @@ def emit(latency_ms, ok, order_id):
                                                     {"Name": "Failed", "Unit": "Count"}]}]},
         "Service": "checkout", "PaymentProvider": "cardco",
         "LatencyMs": latency_ms, "Failed": 0 if ok else 1,
-        "orderId": order_id}))      # searchable in Logs Insights, NOT a billed metric</pre>`,
-`<pre># set retention on every log group that has none (the #1 cost fix)
+        "orderId": order_id}))      # searchable in Logs Insights, NOT a billed metric</pre>
+<p>It is outside the <code>CloudWatchMetrics</code> block, so it is a <em>property</em> and not a dimension. You can search for one order in Logs Insights, and you don't pay for a metric per order. Hold on to that difference, because the bill section is built on it. Before the bill, one more question: who may read all these logs?</p>`,
+`<p>הפקודה הראשונה כאן היא הרווחית ביותר בשיעור: היא מוצאת כל log group בלי retention ומגדירה לו 30 ימים. אחריה באים custom metric עם שני dimensions שיש להם מעט ערכים, ו-alarm. ב-alarm חפש את ההגדרה של M מתוך N ואת ההגדרה של missing data.</p>
+<pre># set retention on every log group that has none (the #1 cost fix)
 aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text \\
-  | tr '\t' '\n' | xargs -I{} aws logs put-retention-policy --log-group-name {} --retention-in-days 30
+  | tr '\\t' '\\n' | xargs -I{} aws logs put-retention-policy --log-group-name {} --retention-in-days 30
 
 # a custom metric with two low-cardinality dimensions
 aws cloudwatch put-metric-data --namespace Shop/Checkout --metric-name OrdersFailed \\
@@ -986,7 +1176,8 @@ aws cloudwatch put-metric-alarm --alarm-name checkout-p99-high \\
   --extended-statistic p99 --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 \\
   --threshold 0.8 --comparison-operator GreaterThanThreshold \\
   --treat-missing-data notBreaching --alarm-actions arn:aws:sns:eu-west-1:111122223333:oncall</pre>
-<p>שאילתות <strong>Logs Insights</strong> שבאמת תשתמש בהן (ב-console או עם <code>aws logs start-query</code>):</p>
+<p>לפני שאתה מריץ את הפקודה הראשונה על account אמיתי, בדוק שאין log group שחייבים לשמור יותר זמן מסיבות משפטיות, כי logs שפגו לא חוזרים. ה-alarm מופעל כשה-latency ב-p99 הוא מעל 0.8 שניות ב-3 מתוך 5 דקות. אם אף אחד לא נכנס לאתר ואין נתונים, <code>notBreaching</code> משאיר אותו שקט. זה נכון ל-latency, והיה שגוי ל-heartbeat.</p>
+<p>עכשיו <strong>Logs Insights</strong>. את ארבע השאילתות האלה אפשר להריץ ב-console או עם <code>aws logs start-query</code>. לכולן אותו מבנה: בוחרים, מסננים, ואז מקבצים עם <code>stats</code>.</p>
 <pre># errors per 5 minutes
 fields @timestamp, @message
 | filter @message like /ERROR/
@@ -1007,9 +1198,10 @@ filter @type = "REPORT"
         pct(@duration, 99) as p99_ms by bin(1h)
 
 # which log groups cost the most? (run on a few big groups; billed per GB scanned)
-stats sum(strlen(@message)) / 1024 / 1024 as mb by @logStream
+stats sum(strlen(@message)) / 1024 / 1024 as mb by @log
 | sort mb desc | limit 10</pre>
-<p>Terraform: log group עם retention ו-KMS, ועוד composite alarm שמזעיק רק כשמשתמשים באמת נפגעים:</p>
+<p>את השאילתה השנייה כדאי לשמור: היא נותנת את ה-paths שנכשלים, עם ספירה ו-p99 לכל אחד. השלישית הופכת את שורות ה-REPORT של Lambda ל-cold starts ולמרווח זיכרון. האחרונה מגלה איזה log group מתמלא הכי מהר, אבל הרץ אותה על כמה groups בודדים ועל טווח זמן קצר, כי משלמים על כל GB שנסרק.</p>
+<p>ועכשיו ה-alarm שמזעיק אדם. ב-Terraform הסתכל על <code>alarm_rule</code>:</p>
 <pre>resource "aws_cloudwatch_log_group" "checkout" {
   name              = "/ecs/checkout"
   retention_in_days = 30
@@ -1022,7 +1214,8 @@ resource "aws_cloudwatch_composite_alarm" "checkout_down" {
   alarm_rule    = "ALARM(checkout-p99-high) AND ALARM(checkout-5xx-rate)"
   alarm_actions = [aws_sns_topic.oncall.arn]
 }</pre>
-<p>EMF מהקוד (Lambda ב-Python): שורת log אחת, שלושה metrics, וה-<code>orderId</code> עם ה-cardinality הגבוה נשאר <em>property</em> ולא dimension:</p>
+<p>הטלפון מצלצל רק כשה-latency גבוה <em>וגם</em> בקשות נכשלות. כל אחד משני ה-alarms עדיין קיים ועוזר לך לחקור, אבל לבד הוא לא מעיר אף אחד.</p>
+<p>ולבסוף, EMF מתוך Lambda ב-Python. שורת log אחת יוצרת שני metrics, את <code>LatencyMs</code> ואת <code>Failed</code>. שים לב לאן הולך <code>order_id</code>:</p>
 <pre>import json, time
 def emit(latency_ms, ok, order_id):
     print(json.dumps({
@@ -1033,36 +1226,52 @@ def emit(latency_ms, ok, order_id):
                                                     {"Name": "Failed", "Unit": "Count"}]}]},
         "Service": "checkout", "PaymentProvider": "cardco",
         "LatencyMs": latency_ms, "Failed": 0 if ok else 1,
-        "orderId": order_id}))      # searchable in Logs Insights, NOT a billed metric</pre>`
+        "orderId": order_id}))      # searchable in Logs Insights, NOT a billed metric</pre>
+<p>הוא נמצא מחוץ לבלוק <code>CloudWatchMetrics</code>, ולכן הוא <em>property</em> ולא dimension. אפשר לחפש הזמנה אחת ב-Logs Insights, ולא משלמים על metric לכל הזמנה. זכור את ההבדל הזה, כי החלק על החשבון בנוי עליו. לפני החשבון, עוד שאלה אחת: מי רשאי לקרוא את כל ה-logs האלה?</p>`
         )
       },
       {
-        h: t("Security and networking", "אבטחה ורשת"),
+        h: t("Logs know too much: access, encryption, many accounts", "ה-logs יודעים יותר מדי: גישה, הצפנה והרבה accounts"),
         body: t(
-`<ul>
-<li><strong>Identity:</strong> workloads publish with their IAM role (instance profile, ECS task role, IRSA/Pod Identity on EKS, Lambda execution role), never access keys baked into an agent config. <code>cloudwatch:PutMetricData</code> doesn't support resource ARNs; restrict it with the <code>cloudwatch:namespace</code> condition key. Logs permissions are per log group ARN, so give teams <code>logs:StartQuery</code> on their own groups only.</li>
-<li><strong>Encryption:</strong> logs are always encrypted; associate a KMS CMK per log group for control and crypto-shredding. The key policy must allow the <code>logs.&lt;region&gt;.amazonaws.com</code> service principal, or writes fail.</li>
-<li><strong>Sensitive data:</strong> logs leak secrets and PII more than any database. Use <strong>data protection policies</strong> on log groups to detect and mask emails, card numbers, keys; only principals with <code>logs:Unmask</code> see the raw value. Fix the logger too.</li>
-<li><strong>Private networking:</strong> interface VPC endpoints for <code>monitoring</code> (metrics/alarms) and <code>logs</code> let private subnets ship telemetry without a NAT gateway (and its per-GB charge).</li>
-<li><strong>Cross-account observability:</strong> link source accounts to a central <em>monitoring account</em> (Observability Access Manager sink + links, usually via Organizations). The monitoring account can search metrics, logs, traces and Application Signals of all linked accounts without copying data.</li>
-<li><strong>Common misconfigurations:</strong> retention "never expire" on everything, debug logging left on in prod, broad <code>logs:*</code> for every developer on production groups (logs contain customer data), alarms whose SNS topic has no subscribers, and an SNS topic in another region from the alarm.</li>
-</ul>`,
-`<ul>
-<li><strong>זהות:</strong> workloads מפרסמים עם ה-IAM role שלהם (instance profile, ECS task role, IRSA או Pod Identity ב-EKS, execution role של Lambda), אף פעם לא עם access keys שקבורים בקונפיגורציה של agent. <code>cloudwatch:PutMetricData</code> לא תומך ב-resource ARNs; מגבילים אותו עם ה-condition key <code>cloudwatch:namespace</code>. ההרשאות ב-Logs הן לפי ARN של log group, אז נותנים לצוותים <code>logs:StartQuery</code> רק על ה-groups שלהם.</li>
-<li><strong>הצפנה:</strong> logs תמיד מוצפנים; מחברים CMK של KMS לכל log group בשביל שליטה ו-crypto-shredding. ה-key policy חייב להתיר את ה-service principal <code>logs.&lt;region&gt;.amazonaws.com</code>, אחרת הכתיבות נכשלות.</li>
-<li><strong>מידע רגיש:</strong> logs מדליפים secrets ו-PII יותר מכל database. משתמשים ב-<strong>data protection policies</strong> על log groups כדי לזהות ולמסך כתובות מייל, מספרי כרטיסים ומפתחות; רק principals עם <code>logs:Unmask</code> רואים את הערך המקורי. ומתקנים גם את ה-logger.</li>
-<li><strong>רשת פרטית:</strong> interface VPC endpoints ל-<code>monitoring</code> (metrics ו-alarms) ול-<code>logs</code> מאפשרים ל-subnets פרטיים לשלוח telemetry בלי NAT gateway (ובלי החיוב שלו לכל GB).</li>
-<li><strong>Cross-account observability:</strong> מחברים source accounts ל-<em>monitoring account</em> מרכזי (sink ו-links של Observability Access Manager, בדרך כלל דרך Organizations). ה-monitoring account יכול לחפש metrics, logs, traces ו-Application Signals של כל ה-accounts המחוברים בלי להעתיק נתונים.</li>
-<li><strong>טעויות קונפיגורציה נפוצות:</strong> retention של "לא פג לעולם" על הכול, debug logging שנשאר דלוק ב-prod, <code>logs:*</code> רחב לכל מפתח על groups של production (ה-logs מכילים מידע של לקוחות), alarms שה-SNS topic שלהם בלי subscribers, ו-SNS topic ב-region אחר מה-alarm.</li>
-</ul>`
+`<p>Logs leak more secrets and personal data than databases do, because nobody plans what goes into them. So begin with <strong>sensitive data</strong>. A <strong>data protection policy</strong> on a log group finds and masks emails, card numbers and keys, and only principals with <code>logs:Unmask</code> see the original. That is a safety net; fix the logger as well.</p>
+<p><strong>Writing</strong> should use the workload's own IAM role: an instance profile, an ECS task role, IRSA or Pod Identity on EKS, or a Lambda execution role. Never put access keys in an agent's configuration. <code>cloudwatch:PutMetricData</code> doesn't support resource ARNs, so limit it with the condition key <code>cloudwatch:namespace</code>.</p>
+<p><strong>Reading</strong> is controlled per log group ARN. Give each team <code>logs:StartQuery</code> on its own groups only.</p>
+<p><strong>Encryption</strong> is always on. Attach your own KMS key to a log group if you want control over it, including the option of destroying the key and with it the data (crypto-shredding). The key policy must allow the service principal <code>logs.&lt;region&gt;.amazonaws.com</code>, or writes fail.</p>
+<p><strong>In private subnets</strong>, interface VPC endpoints for <code>monitoring</code> (metrics and alarms) and <code>logs</code> let workloads send telemetry without a NAT gateway, and without its charge per GB.</p>
+<p><strong>With many accounts</strong>, you don't want to log in to each one during an incident. Cross-account observability links the source accounts to one central <em>monitoring account</em>, with a sink and links of the Observability Access Manager, usually through Organizations. From there you can search the metrics, logs, traces and Application Signals of all the linked accounts, and no data is copied.</p>
+<p>When you check an existing account, look for these first:</p>
+<ul>
+<li>Retention of "never expire" on everything.</li>
+<li>Debug logging that was left on in production.</li>
+<li><code>logs:*</code> for every developer on production groups, which hold customer data.</li>
+<li>Alarms whose SNS topic has no subscribers.</li>
+<li>An SNS topic in a different region from its alarm.</li>
+</ul>
+<p>The first two cost money, and the last two are alarms that never ring. Money is our next stop.</p>`,
+`<p>logs מדליפים יותר סודות ומידע אישי מאשר databases, כי אף אחד לא מתכנן מה נכנס אליהם. לכן נתחיל <strong>במידע רגיש</strong>. <strong>data protection policy</strong> על log group מוצא וממסך כתובות מייל, מספרי כרטיסים ומפתחות, ורק principals עם <code>logs:Unmask</code> רואים את המקור. זאת רשת ביטחון, אז תקן גם את ה-logger.</p>
+<p><strong>כתיבה</strong> צריכה להשתמש ב-IAM role של ה-workload עצמו: instance profile, ECS task role, IRSA או Pod Identity ב-EKS, או execution role של Lambda. אף פעם לא שמים access keys בקונפיגורציה של agent. <code>cloudwatch:PutMetricData</code> לא תומך ב-resource ARNs, אז הגבל אותו עם ה-condition key שנקרא <code>cloudwatch:namespace</code>.</p>
+<p><strong>קריאה</strong> נשלטת לפי ARN של log group. תן לכל צוות <code>logs:StartQuery</code> רק על ה-groups שלו.</p>
+<p><strong>הצפנה</strong> תמיד פעילה. חבר KMS key משלך ל-log group אם אתה רוצה שליטה בו, כולל האפשרות להשמיד את ה-key ואיתו את המידע (crypto-shredding). ה-key policy חייב לאשר את ה-service principal בשם <code>logs.&lt;region&gt;.amazonaws.com</code>, אחרת הכתיבות נכשלות.</p>
+<p><strong>ב-subnets פרטיים</strong>, interface VPC endpoints של <code>monitoring</code> (metrics ו-alarms) ושל <code>logs</code> מאפשרים ל-workloads לשלוח telemetry בלי NAT gateway, ובלי החיוב שלו על כל GB.</p>
+<p><strong>כשיש הרבה accounts</strong>, אתה לא רוצה להתחבר לכל אחד מהם באמצע תקלה. cross-account observability מחבר את ה-source accounts ל-<em>monitoring account</em> מרכזי אחד, בעזרת sink ו-links של Observability Access Manager, בדרך כלל דרך Organizations. משם אפשר לחפש ב-metrics, ב-logs, ב-traces וב-Application Signals של כל ה-accounts המחוברים, ושום מידע לא מועתק.</p>
+<p>כשאתה בודק account קיים, חפש קודם את אלה:</p>
+<ul>
+<li>retention של "לא פג לעולם" על הכל.</li>
+<li>debug logging שנשאר דלוק ב-production.</li>
+<li>הרשאת <code>logs:*</code> לכל מפתח על groups של production, שיש בהם מידע של לקוחות.</li>
+<li>alarms שאין subscribers ל-SNS topic שלהם.</li>
+<li>SNS topic שנמצא ב-region אחר מה-alarm שלו.</li>
+</ul>
+<p>השניים הראשונים עולים כסף, והשניים האחרונים הם alarms שלא מצלצלים. הכסף הוא התחנה הבאה שלנו.</p>`
         )
       },
       {
-        h: t("Scale, reliability and cost", "Scale, אמינות ועלות"),
+        h: t("Finding the line in the bill that grew", "למצוא את השורה בחשבון שגדלה"),
         body: t(
-`<p><strong>Higher-level features.</strong> <strong>Container Insights</strong> (with enhanced observability on EKS and ECS) collects cluster, node, Pod and container metrics through the CloudWatch agent / observability add-on. <strong>Application Signals</strong> auto-instruments services with OpenTelemetry (ADOT) and gives RED metrics, a service map and SLOs without hand-built dashboards. <strong>Traces:</strong> the X-Ray SDKs and daemon entered maintenance mode on 25 February 2026 (end of support 25 February 2027); new instrumentation should use OpenTelemetry SDKs with the ADOT collector or CloudWatch agent sending to X-Ray.</p>
-<p><strong>Reliability notes:</strong> metrics and alarms are regional, so put the alarm in the same region as the metric (and an SNS topic there). Watching a region from inside itself is blind during a regional outage: add a Synthetics canary or external probe from another region. Alarm on <code>AWS/Logs</code> <code>IncomingBytes</code> per log group so a logging explosion pages you before the invoice does.</p>
-<p><strong>Pricing (us-east-1, as of 2026, check the pricing page):</strong></p>
+`<p>First, two services that save you work, and one that is on its way out. <strong>Container Insights</strong>, with enhanced observability on EKS and ECS, collects metrics of clusters, nodes, pods and containers through the CloudWatch agent or the observability add-on. <strong>Application Signals</strong> instruments your services automatically with OpenTelemetry (ADOT, the AWS distribution of it) and gives you RED metrics (rate, errors, duration), a service map and SLOs without building dashboards by hand.</p>
+<p>What is leaving is the X-Ray SDK and daemon. They entered maintenance mode on 25 February 2026, and support ends on 25 February 2027. X-Ray itself stays. For new code, use the OpenTelemetry SDKs, with the ADOT collector or the CloudWatch agent sending the traces to X-Ray.</p>
+<p><strong>A word on reliability.</strong> Metrics and alarms are regional, so keep the alarm and its SNS topic in the region of the metric. But a region that watches itself is blind when it goes down. Add a Synthetics canary or an external probe from another region.</p>
+<p>Now the prices, for us-east-1 as of 2026. Look at what each row multiplies by: metrics, requests or GB.</p>
 <table>
 <tr><th>Item</th><th>Price</th></tr>
 <tr><td>Custom metrics</td><td>$0.30 per metric/month (first 10k), $0.10 (to 250k), $0.05 above</td></tr>
@@ -1073,17 +1282,16 @@ def emit(latency_ms, ok, order_id):
 <tr><td>Logs Insights</td><td>Per GB scanned</td></tr>
 <tr><td>Free tier</td><td>10 custom metrics, 10 alarms, 3 dashboards (50 metrics each), 5 GB logs</td></tr>
 </table>
-<p><strong>The classic surprise bills, with numbers:</strong></p>
-<ul>
-<li><strong>High cardinality:</strong> a developer adds <code>CustomerId</code> as a dimension to 3 metrics. 50,000 customers → 150,000 metrics → 10,000 × $0.30 + 140,000 × $0.10 ≈ <strong>$17,000/month</strong>. Keep IDs as EMF properties and query them in Logs Insights.</li>
-<li><strong>Log ingestion:</strong> debug logging at 1 TB/day = ~30 TB/month × $0.50 ≈ <strong>$15,000/month</strong> before storage. VPC Flow Logs and Lambda chatty logs are frequent culprits. Sample, raise levels, use Essentials for audit-style logs, or send bulk logs to S3.</li>
-<li><strong>GetMetricData polling:</strong> a third-party tool or a wall of dashboards fetching 20,000 metrics every minute = 20,000 × 43,200 ≈ 864 million metrics/month ≈ <strong>$8,600/month</strong>. Lower the polling interval, scope the integration to used namespaces, or use metric streams.</li>
-<li><strong>Never-expire storage</strong> that grows forever, and Logs Insights queries over 30 days of a busy group run by a dashboard widget every refresh.</li>
-</ul>
-<p>Find the culprit in Cost Explorer by usage type (<code>CW:MetricMonitorUsage</code>, <code>DataProcessing-Bytes</code>, <code>TimedStorage-ByteHrs</code>, <code>CW:GMD-Metrics</code>).</p>`,
-`<p><strong>פיצ'רים ברמה גבוהה.</strong> <strong>Container Insights</strong> (עם enhanced observability ב-EKS וב-ECS) אוסף metrics של cluster, node, Pod ו-container דרך ה-CloudWatch agent או ה-observability add-on. <strong>Application Signals</strong> עושה instrumentation אוטומטי לשירותים עם OpenTelemetry (ADOT) ונותן RED metrics, service map ו-SLOs בלי dashboards שבונים ביד. <strong>Traces:</strong> ה-SDKs וה-daemon של X-Ray נכנסו ל-maintenance mode ב-25 בפברואר 2026 (סוף תמיכה ב-25 בפברואר 2027); instrumentation חדש צריך להשתמש ב-SDKs של OpenTelemetry עם ה-collector של ADOT או עם ה-CloudWatch agent ששולחים ל-X-Ray.</p>
-<p><strong>הערות אמינות:</strong> metrics ו-alarms הם אזוריים, אז שמים את ה-alarm באותו region של ה-metric (ואת ה-SNS topic שם). לנטר region מתוכו זה עיוור בזמן תקלה אזורית: מוסיפים canary של Synthetics או probe חיצוני מ-region אחר. מגדירים alarm על <code>IncomingBytes</code> של <code>AWS/Logs</code> לכל log group, כדי שפיצוץ של logging יזעיק אותך לפני שהחשבונית מגיעה.</p>
-<p><strong>תמחור (us-east-1, נכון ל-2026, תבדוק בדף התמחור):</strong></p>
+<p>Small numbers, but the multiplication does the damage. Three calculations show how:</p>
+<p><strong>One dimension too many.</strong> A developer adds <code>CustomerId</code> as a dimension to 3 metrics. With 50,000 customers that makes 150,000 metrics: 10,000 × $0.30 plus 140,000 × $0.10 ≈ <strong>$17,000/month</strong>. Keep IDs as EMF properties, as we did with the order, and query them in Logs Insights.</p>
+<p><strong>Debug logs.</strong> 1 TB a day is about 30 TB a month, × $0.50 ≈ <strong>$15,000/month</strong> before storage. Common sources are VPC Flow Logs and Lambda functions that write too much. Sample, raise the log level, use Essentials for audit-style logs, or send the bulk to S3.</p>
+<p><strong>Tools that ask too often.</strong> An outside tool or a wall of dashboards that fetches 20,000 metrics every minute makes 20,000 × 43,200 ≈ 864 million metric requests a month ≈ <strong>$8,600/month</strong> in <code>GetMetricData</code>. Poll less often, limit the integration to the namespaces you use, or move to metric streams.</p>
+<p>Two slower leaks complete the list: storage that never expires, and a dashboard widget that scans 30 days of a busy log group on every refresh.</p>
+<p>To find yours, open Cost Explorer and group CloudWatch by usage type. <code>CW:MetricMonitorUsage</code> is custom metrics, <code>DataProcessing-Bytes</code> is log ingestion, <code>TimedStorage-ByteHrs</code> is log storage, and <code>CW:GMD-Metrics</code> is polling. Then set an alarm on <code>IncomingBytes</code> in <code>AWS/Logs</code> per log group, so that the next explosion calls you before the invoice does.</p>`,
+`<p>קודם שני שירותים שחוסכים לך עבודה, ואחד שבדרך החוצה. <strong>Container Insights</strong>, עם enhanced observability ב-EKS וב-ECS, אוסף metrics של clusters, nodes, Pods ו-containers דרך ה-CloudWatch agent או ה-observability add-on. <strong>Application Signals</strong> עושה instrumentation אוטומטי לשירותים שלך עם OpenTelemetry (דרך ADOT, ההפצה של AWS), ונותן לך RED metrics (קצב, שגיאות ומשך), service map ו-SLOs בלי לבנות dashboards ביד.</p>
+<p>מי שעוזבים הם ה-SDK וה-daemon של X-Ray. הם נכנסו ל-maintenance mode ב-25 בפברואר 2026, והתמיכה מסתיימת ב-25 בפברואר 2027. X-Ray עצמו נשאר. בקוד חדש השתמש ב-SDKs של OpenTelemetry, כשה-collector של ADOT או ה-CloudWatch agent שולחים את ה-traces ל-X-Ray.</p>
+<p><strong>מילה על אמינות.</strong> metrics ו-alarms הם אזוריים, אז השאר את ה-alarm ואת ה-SNS topic שלו ב-region של ה-metric. אבל region שמשגיח על עצמו עיוור כשהוא נופל. הוסף canary של Synthetics או probe חיצוני מ-region אחר.</p>
+<p>ועכשיו המחירים, ל-us-east-1 נכון ל-2026. שים לב במה כל שורה מוכפלת: ב-metrics, בבקשות או ב-GB.</p>
 <table>
 <tr><th>פריט</th><th>מחיר</th></tr>
 <tr><td>Custom metrics</td><td>$0.30 ל-metric לחודש (10k הראשונים), $0.10 (עד 250k), $0.05 מעל</td></tr>
@@ -1094,20 +1302,19 @@ def emit(latency_ms, ok, order_id):
 <tr><td>Logs Insights</td><td>לפי GB שנסרק</td></tr>
 <tr><td>Free tier</td><td>10 custom metrics, 10 alarms, 3 dashboards (50 metrics כל אחד), 5 GB של logs</td></tr>
 </table>
-<p><strong>החשבונות המפתיעים הקלאסיים, עם מספרים:</strong></p>
-<ul>
-<li><strong>Cardinality גבוה:</strong> מפתח מוסיף <code>CustomerId</code> כ-dimension לשלושה metrics. 50,000 לקוחות ← 150,000 metrics ← 10,000 × $0.30 ועוד 140,000 × $0.10 ≈ <strong>$17,000 בחודש</strong>. משאירים מזהים כ-properties ב-EMF ושואלים עליהם ב-Logs Insights.</li>
-<li><strong>Ingestion של logs:</strong> debug logging של 1 TB ביום = ~30 TB בחודש × $0.50 ≈ <strong>$15,000 בחודש</strong> עוד לפני storage. VPC Flow Logs ו-Lambdas פטפטניות הן אשמות קבועות. עושים sampling, מעלים את רמת ה-log, משתמשים ב-Essentials ל-logs בסגנון audit, או שולחים logs בכמויות ל-S3.</li>
-<li><strong>Polling של GetMetricData:</strong> כלי צד שלישי או קיר של dashboards שמושך 20,000 metrics כל דקה = 20,000 × 43,200 ≈ 864 מיליון metrics בחודש ≈ <strong>$8,600 בחודש</strong>. מורידים את תדירות ה-polling, מצמצמים את האינטגרציה ל-namespaces שבשימוש, או משתמשים ב-metric streams.</li>
-<li><strong>Storage שלא פג לעולם</strong> וגדל בלי סוף, ושאילתות Logs Insights על 30 ימים של group עמוס שרצות מ-widget ב-dashboard בכל רענון.</li>
-</ul>
-<p>מוצאים את האשם ב-Cost Explorer לפי usage type (<code>CW:MetricMonitorUsage</code>, <code>DataProcessing-Bytes</code>, <code>TimedStorage-ByteHrs</code>, <code>CW:GMD-Metrics</code>).</p>`
+<p>אלה מספרים קטנים, אבל הנזק מגיע מהכפל. שלושה חישובים מראים איך:</p>
+<p><strong>dimension אחד יותר מדי.</strong> מפתח מוסיף <code>CustomerId</code> כ-dimension ל-3 metrics. עם 50,000 לקוחות נוצרים 150,000 metrics: 10,000 × $0.30 ועוד 140,000 × $0.10 ≈ <strong>$17,000 בחודש</strong>. השאר מזהים כ-properties ב-EMF, כמו שעשינו עם ההזמנה, ושאל עליהם ב-Logs Insights.</p>
+<p><strong>logs של debug.</strong> 1 TB ביום הם בערך 30 TB בחודש, × $0.50 ≈ <strong>$15,000 בחודש</strong> עוד לפני storage. מקורות נפוצים הם VPC Flow Logs ופונקציות Lambda שכותבות יותר מדי. עשה sampling, העלה את רמת ה-log, השתמש ב-Essentials ל-logs בסגנון audit, או שלח את הכמויות הגדולות ל-S3.</p>
+<p><strong>כלים ששואלים יותר מדי.</strong> כלי חיצוני או קיר של dashboards שמושך 20,000 metrics בכל דקה יוצר 20,000 × 43,200 ≈ 864 מיליון בקשות metric בחודש ≈ <strong>$8,600 בחודש</strong> על <code>GetMetricData</code>. הורד את תדירות ה-polling, הגבל את האינטגרציה ל-namespaces שבשימוש, או עבור ל-metric streams.</p>
+<p>שתי נזילות איטיות יותר משלימות את הרשימה: storage שלא פג לעולם, ו-widget ב-dashboard שסורק 30 ימים של log group עמוס בכל רענון.</p>
+<p>כדי למצוא את שלך, פתח את Cost Explorer וקבץ את CloudWatch לפי usage type. <code>CW:MetricMonitorUsage</code> הוא custom metrics, <code>DataProcessing-Bytes</code> הוא ingestion של logs, <code>TimedStorage-ByteHrs</code> הוא storage של logs, ו-<code>CW:GMD-Metrics</code> הוא polling. אחר כך הגדר alarm על <code>IncomingBytes</code> ב-<code>AWS/Logs</code> לכל log group, כדי שהפיצוץ הבא יצלצל אליך לפני שהחשבונית מגיעה.</p>`
         )
       },
       {
-        h: t("Equivalents in other clouds", "המקבילות בעננים האחרים"),
+        h: t("The same tools in Azure and GCP", "אותם כלים ב-Azure וב-GCP"),
         body: t(
-`<table>
+`<p>The ideas are the same in every cloud, but the defaults and the billing units are not. The last column holds the differences that will show up in your bill or in your queries:</p>
+<table>
 <tr><th>CloudWatch</th><th>Azure</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>Metrics (namespaces, dimensions)</td><td>Azure Monitor Metrics</td><td>Cloud Monitoring (+ Managed Service for Prometheus)</td><td>GCP bills custom metrics by samples/bytes ingested, AWS per metric per month</td></tr>
 <tr><td>Logs + Logs Insights</td><td>Log Analytics workspace + KQL</td><td>Cloud Logging (log buckets, Log Analytics with SQL)</td><td>KQL is richer; GCP's _Default bucket keeps 30 days by default, AWS keeps forever by default</td></tr>
@@ -1116,8 +1323,11 @@ def emit(latency_ms, ok, order_id):
 <tr><td>Container Insights</td><td>Container Insights (Azure Monitor) / managed Prometheus</td><td>GKE observability, Managed Prometheus</td><td>Same name, different products</td></tr>
 <tr><td>Cross-account observability</td><td>Workspace per subscription or central workspace</td><td>Metrics scopes, log sinks / log scopes</td><td>AWS links accounts without copying data</td></tr>
 </table>
-<p><strong>Migrating from Azure Monitor:</strong> translate KQL to Logs Insights QL (or use the OpenSearch PPL/SQL dialects Logs Insights now accepts), rebuild alert rules as alarms with explicit missing-data treatment, and replace Application Insights SDKs with OpenTelemetry so the same instrumentation can export to either cloud. Set retention per log group on day one; Azure's workspace-level retention habits don't carry over.</p>`,
-`<table>
+<p>If you are <strong>moving from Azure Monitor</strong>, translate your KQL queries to the Logs Insights language, or use the OpenSearch PPL and SQL dialects that it now accepts. Rebuild the alert rules as alarms, and choose the missing-data treatment for each one yourself. Replace the Application Insights SDKs with OpenTelemetry, so the same instrumentation can send to either cloud. And set retention on every log group from the first day, because Azure's habit of retention per workspace doesn't come with you.</p>
+<p>Back to the week we started with. The night alarm was silent because the metric had stopped arriving, and the default treatment of missing data doesn't call anybody; <code>breaching</code> would have. The bill grew because somebody added a dimension, left debug logging on, or connected a tool that polls every minute, and the usage type tells you which.</p>
+<p>Remember three things: dimensions multiply, logs never expire on their own, and asking for data costs money too. To go on, <a href="#/lesson/obs-golden-signals">the golden signals lesson</a> helps you decide what deserves an alarm, and <a href="#/lesson/obs-logging-pipeline">the logging pipeline lesson</a> shows how to send fewer logs without losing the ones you need.</p>`,
+`<p>הרעיונות זהים בכל ענן, אבל ברירות המחדל ויחידות החיוב לא. בעמודה האחרונה נמצאים ההבדלים שיופיעו בחשבון או בשאילתות שלך:</p>
+<table>
 <tr><th>CloudWatch</th><th>Azure</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Metrics (namespaces, dimensions)</td><td>Azure Monitor Metrics</td><td>Cloud Monitoring (ועוד Managed Service for Prometheus)</td><td>ב-GCP משלמים על custom metrics לפי samples או bytes שנקלטו, ב-AWS לפי metric לחודש</td></tr>
 <tr><td>Logs ועוד Logs Insights</td><td>Log Analytics workspace ועוד KQL</td><td>Cloud Logging (log buckets, Log Analytics עם SQL)</td><td>KQL עשיר יותר; ה-bucket של _Default ב-GCP שומר 30 ימים כברירת מחדל, AWS שומר לנצח כברירת מחדל</td></tr>
@@ -1126,7 +1336,9 @@ def emit(latency_ms, ok, order_id):
 <tr><td>Container Insights</td><td>Container Insights (Azure Monitor) או managed Prometheus</td><td>GKE observability, Managed Prometheus</td><td>אותו שם, מוצרים שונים</td></tr>
 <tr><td>Cross-account observability</td><td>Workspace לכל subscription או workspace מרכזי</td><td>Metrics scopes, log sinks או log scopes</td><td>AWS מקשר accounts בלי להעתיק נתונים</td></tr>
 </table>
-<p><strong>מיגרציה מ-Azure Monitor:</strong> מתרגמים KQL לשפה של Logs Insights (או משתמשים בניבים של OpenSearch PPL/SQL ש-Logs Insights מקבל היום), בונים מחדש alert rules כ-alarms עם טיפול מפורש ב-missing data, ומחליפים את ה-SDKs של Application Insights ב-OpenTelemetry כדי שאותו instrumentation יוכל לייצא לכל אחד מהעננים. מגדירים retention לכל log group מהיום הראשון; ההרגלים של retention ברמת ה-workspace ב-Azure לא עוברים איתך.</p>`
+<p>אם אתה <strong>עובר מ-Azure Monitor</strong>, תרגם את שאילתות ה-KQL לשפה של Logs Insights, או השתמש בניבים PPL ו-SQL של OpenSearch, שהוא מקבל היום. בנה מחדש את ה-alert rules בתור alarms, ובחר בעצמך לכל אחד מה עושים עם missing data. החלף את ה-SDKs של Application Insights ב-OpenTelemetry, כדי שאותו instrumentation יוכל לשלוח לכל אחד מהעננים. והגדר retention לכל log group מהיום הראשון, כי ההרגל של Azure, שבו ה-retention מוגדר לכל workspace, לא עובר איתך.</p>
+<p>נחזור לשבוע שבו התחלנו. ה-alarm של הלילה שתק כי ה-metric הפסיק להגיע, וברירת המחדל ל-missing data לא מזעיקה אף אחד. ההגדרה <code>breaching</code> הייתה מזעיקה. החשבון גדל כי מישהו הוסיף dimension, השאיר debug logging דלוק או חיבר כלי ששואל בכל דקה, וה-usage type מגלה מה מהם קרה.</p>
+<p>זכור שלושה דברים: dimensions מוכפלים זה בזה, logs לא פגים מעצמם, וגם לבקש נתונים עולה כסף. להמשך, השיעור על <a href="#/lesson/obs-golden-signals">golden signals</a> עוזר להחליט מה ראוי ל-alarm, והשיעור על <a href="#/lesson/obs-logging-pipeline">logging pipeline</a> מראה איך לשלוח פחות logs בלי לאבד את אלה שאתה צריך.</p>`
         )
       }
     ],

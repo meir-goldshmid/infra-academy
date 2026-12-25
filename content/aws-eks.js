@@ -15,6 +15,12 @@ INFRA.lessons.push({
     en: "The service names map almost one to one, the semantics don't. In AWS the account (not a resource group) is the unit of isolation, IAM is policy documents evaluated per request (identity + resource policies, roles you assume), subnets live in one AZ, security groups can reference each other, and Front Door is split into four services. Translate concepts, not names.",
     he: "שמות השירותים ממופים כמעט אחד לאחד, אבל ההתנהגות לא. ב-AWS ה-account (ולא resource group) הוא יחידת הבידוד, IAM הוא מסמכי policy שנבדקים בכל בקשה (identity ו-resource policies, roles שעושים להם assume), subnet חי ב-AZ אחד, security groups יכולים להפנות אחד לשני, ו-Front Door מתפצל לארבעה שירותים. תתרגם מושגים, לא שמות."
   },
+  intro: { en: `<p>You know Azure well, and this week you got your first AWS account. A deploy fails with AccessDenied, although your role has AdministratorAccess. A colleague asks which resource group the cluster is in, and there is no such thing. The names on the screen look familiar, and the results keep surprising you.</p>
+<p>This lesson translates what you already know. It goes layer by layer: the account hierarchy, identity, networking, secrets and monitoring, and the CLI. For each layer it shows the AWS name, and then the part that behaves differently, because that is the part that causes incidents.</p>
+<p>By the end you will be able to read an AWS setup with Azure eyes, say where the comparison breaks, and know where to look when an administrator is denied.</p>`,
+    he: `<p>אתה מכיר את Azure טוב, והשבוע קיבלת את ה-account הראשון שלך ב-AWS. deploy נכשל עם AccessDenied, למרות שלתפקיד שלך יש AdministratorAccess. מישהו בצוות שואל באיזה resource group נמצא ה-cluster, ומתברר שאין דבר כזה. השמות על המסך נראים מוכרים, והתוצאות מפתיעות שוב ושוב.</p>
+<p>השיעור הזה מתרגם את מה שאתה כבר יודע, שכבה אחרי שכבה: היררכיית ה-accounts, זהויות, רשת, סודות וניטור, ולבסוף ה-CLI. בכל שכבה תראה את השם ב-AWS, ואחריו את החלק שמתנהג אחרת, כי הוא זה שגורם לתקלות.</p>
+<p>בסוף תוכל לקרוא סביבת AWS בעיניים של Azure, לומר איפה ההשוואה נשברת, ולדעת איפה לחפש כשגם אדמין נחסם.</p>` },
   analogy: {
     en: "Moving from Azure to AWS is like a British driver renting a car in New York. The pedals are in the same place and the road signs look familiar, so you feel at home for ten minutes. Then you turn into the wrong lane, because the rules underneath (which side you drive on, who yields at a roundabout) are different. The dangerous part isn't the unknown; it's what looks familiar but behaves differently.",
     he: "מעבר מ-Azure ל-AWS זה כמו נהג בריטי ששוכר רכב בניו יורק. הדוושות באותו מקום והשלטים נראים מוכרים, אז עשר דקות אתה מרגיש בבית. ואז אתה פונה לנתיב הלא נכון, כי החוקים מתחת (באיזה צד נוסעים, מי נותן זכות קדימה בכיכר) שונים. החלק המסוכן הוא לא מה שלא מוכר, אלא מה שנראה מוכר ומתנהג אחרת."
@@ -23,14 +29,17 @@ INFRA.lessons.push({
     {
       h: { en: "Hierarchy and guardrails: Organizations vs management groups", he: "היררכיה ו-guardrails: Organizations מול management groups" },
       body: {
-        en: `<table>
+        en: `<p>Start at the top, with the containers that hold everything else. AWS has an <strong>Organization</strong> that holds <strong>accounts</strong>, grouped in Organizational Units (OUs). In the table, look at the third column, and at the resource group row, which has no match.</p>
+<table>
 <tr><th>Azure</th><th>AWS</th><th>What actually differs</th></tr>
 <tr><td>Tenant (Entra ID)</td><td>Organization (management account)</td><td>The AWS org is a billing + policy container, not an identity directory.</td></tr>
 <tr><td>Management groups</td><td>Organizational Units (OUs)</td><td>Both nest; OUs max 5 levels below root.</td></tr>
 <tr><td>Subscription</td><td>Account</td><td>The account is a much harder boundary: IAM, quotas, VPCs and billing are all per account. Cross-account access always needs an explicit trust.</td></tr>
 <tr><td>Resource group</td><td>(nothing equivalent)</td><td>AWS "Resource Groups" are just tag queries. No lifecycle, no RBAC scope, no "delete the RG to clean up".</td></tr>
-<tr><td>Azure Policy (deny / audit / modify / deployIfNotExists)</td><td>SCPs + RCPs (deny-only ceilings), AWS Config rules (audit / remediate), declarative policies, tag policies</td><td>An SCP never grants anything: it only caps what IAM in that account can do. It doesn't apply to the management account. Remediation is a separate service (Config).</td></tr>
+<tr><td>Azure Policy (deny / audit / modify / deployIfNotExists)</td><td>SCPs + RCPs (permission ceilings, they never grant), AWS Config rules (audit / remediate), declarative policies, tag policies</td><td>An SCP never grants anything: it only caps what IAM in that account can do. It doesn't apply to the management account. Remediation is a separate service (Config).</td></tr>
 </table>
+<p>Two things follow from the table. The account does most of the work that you gave to the subscription and to the resource group, so AWS setups have many more accounts than Azure setups have subscriptions. And central policy comes as a ceiling: a Service Control Policy (SCP) limits principals in the accounts, and a Resource Control Policy (RCP) limits access to their resources.</p>
+<p>Here is what such a ceiling looks like. This SCP locks an organization to two regions.</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [{
@@ -41,16 +50,20 @@ INFRA.lessons.push({
     "Condition": { "StringNotEquals": { "aws:RequestedRegion": ["eu-west-1", "eu-central-1"] } }
   }]
 }</pre>
-<p>This is the classic region-lock SCP. The <code>NotAction</code> list matters: global services (IAM, Route 53, CloudFront) are served from <code>us-east-1</code>, so a naive region deny breaks them.</p>
-<blockquote>💡 Real world: a multi-region production setup is usually one account per environment per workload (prod-payments, staging-payments...), created by Control Tower / Account Factory or a Terraform vending pipeline, with a shared "network" account owning Transit Gateway and a "log archive" + "security" account. See <code>cloud-landing-zones</code>.</blockquote>`,
-        he: `<table>
+<p>The policy denies every action outside the approved regions, except those in <code>NotAction</code>. That list matters: global services (IAM, Route 53, CloudFront) are served from <code>us-east-1</code>, so a naive region deny breaks them.</p>
+<blockquote>💡 Real world: a multi-region production setup is usually one account per environment per workload (prod-payments, staging-payments...). Control Tower with Account Factory or a Terraform vending pipeline creates them. Next to them there is a shared "network" account that owns the Transit Gateway, a "log archive" account and a "security" account. <a href="#/lesson/cloud-landing-zones">The landing zones lesson</a> shows the full structure.</blockquote>
+<p>An SCP only caps permissions. So who grants them, and how does a person get into one of these accounts?</p>`,
+        he: `<p>נתחיל מלמעלה, מהמכלים שמחזיקים את כל השאר. ב-AWS יש <strong>Organization</strong> שמחזיק <strong>accounts</strong>, והם מקובצים ב-Organizational Units (OUs). בטבלה כדאי להתמקד בעמודה השלישית, ובשורה של ה-resource group, שאין לו מקבילה בכלל.</p>
+<table>
 <tr><th>Azure</th><th>AWS</th><th>מה באמת שונה</th></tr>
 <tr><td>Tenant (Entra ID)</td><td>Organization (management account)</td><td>ה-org של AWS הוא מכל של billing ו-policy, לא directory של זהויות.</td></tr>
 <tr><td>Management groups</td><td>Organizational Units (OUs)</td><td>שניהם מקוננים; עד 5 רמות של OUs מתחת ל-root.</td></tr>
 <tr><td>Subscription</td><td>Account</td><td>ה-account הוא גבול הרבה יותר קשיח: IAM, quotas, VPCs ו-billing הם כולם לכל account. גישה בין accounts תמיד דורשת trust מפורש.</td></tr>
 <tr><td>Resource group</td><td>(אין מקבילה)</td><td>ה-Resource Groups של AWS הם רק שאילתות על tags. אין lifecycle, אין scope של הרשאות, ואין "מוחקים את ה-RG ומנקים הכל".</td></tr>
-<tr><td>Azure Policy (deny / audit / modify / deployIfNotExists)</td><td>SCPs ו-RCPs (תקרות של deny בלבד), חוקי AWS Config (audit ו-remediation), declarative policies, tag policies</td><td>SCP אף פעם לא נותן הרשאה: הוא רק מגביל את מה ש-IAM באותו account יכול לעשות. הוא לא חל על ה-management account. ה-remediation הוא שירות נפרד (Config).</td></tr>
+<tr><td>Azure Policy (deny / audit / modify / deployIfNotExists)</td><td>SCPs ו-RCPs (תקרות הרשאה, שאף פעם לא נותנות הרשאה), חוקי AWS Config (audit ו-remediation), declarative policies, tag policies</td><td>SCP אף פעם לא נותן הרשאה: הוא רק מגביל את מה ש-IAM באותו account יכול לעשות. הוא לא חל על ה-management account. ה-remediation הוא שירות נפרד (Config).</td></tr>
 </table>
+<p>מהטבלה נובעים שני דברים. ה-account עושה את רוב העבודה שנתת ל-subscription ול-resource group, ולכן ב-AWS יש הרבה יותר accounts ממה שיש subscriptions ב-Azure. והמדיניות המרכזית מגיעה כתקרה: Service Control Policy (SCP) מגבילה את ה-principals שב-accounts, ו-Resource Control Policy (RCP) מגבילה את הגישה למשאבים שלהם.</p>
+<p>כך נראית תקרה כזאת. ה-SCP הבא נועל את הארגון לשני regions.</p>
 <pre>{
   "Version": "2012-10-17",
   "Statement": [{
@@ -61,21 +74,23 @@ INFRA.lessons.push({
     "Condition": { "StringNotEquals": { "aws:RequestedRegion": ["eu-west-1", "eu-central-1"] } }
   }]
 }</pre>
-<p>זה ה-SCP הקלאסי לנעילת regions. רשימת ה-<code>NotAction</code> קריטית: שירותים גלובליים (IAM, Route 53, CloudFront) מוגשים מ-<code>us-east-1</code>, ו-deny נאיבי על regions שובר אותם.</p>
-<blockquote>💡 Real world: setup של production רב-אזורי הוא בדרך כלל account לכל סביבה לכל workload (prod-payments, staging-payments...). יוצרים אותם עם Control Tower ו-Account Factory או עם pipeline של Terraform, ולצידם account של "network" שמחזיק את ה-Transit Gateway, ו-accounts של "log archive" ו-"security". ראה <code>cloud-landing-zones</code>.</blockquote>`
+<p>ה-policy חוסמת כל פעולה מחוץ ל-regions המאושרים, חוץ מהפעולות שברשימת ה-<code>NotAction</code>. הרשימה הזאת קריטית: שירותים גלובליים (IAM, Route 53, CloudFront) מוגשים מ-<code>us-east-1</code>, ולכן deny נאיבי על regions שובר אותם.</p>
+<blockquote>💡 Real world: סביבת production שפרוסה על כמה regions בנויה בדרך כלל מ-account לכל סביבה של כל workload (prod-payments, staging-payments...). יוצרים אותם עם Control Tower ו-Account Factory או עם pipeline של Terraform. לצידם יש account משותף בשם "network" שמחזיק את ה-Transit Gateway, ועוד שניים: "log archive" ו-"security". המבנה המלא מוסבר ב<a href="#/lesson/cloud-landing-zones">שיעור על landing zones</a>.</blockquote>
+<p>SCP רק מגביל הרשאות. אז מי נותן אותן, ואיך אדם נכנס לאחד מה-accounts האלה?</p>`
       }
     },
     {
       h: { en: "Identity: Entra ID + Azure RBAC vs IAM policies and roles", he: "זהות: Entra ID ו-Azure RBAC מול IAM policies ו-roles" },
       body: {
-        en: `<p>Azure RBAC is <em>role assignment at a scope</em>: principal + role definition + scope (MG / subscription / RG / resource). AWS IAM is <em>policy documents evaluated per API call</em>:</p>
+        en: `<p>Azure RBAC is <em>role assignment at a scope</em>: you connect a principal, a role definition and a scope (management group, subscription, resource group or resource), and the levels below inherit it. AWS IAM works from the other end. It is a set of <em>policy documents that are evaluated on every API call</em>, and there is no scope to inherit from.</p>
+<p>Policies come from several places, and one request can meet all of them:</p>
 <ul>
-<li><strong>Identity-based policies</strong> attached to users, groups or roles ("what may this principal do").</li>
-<li><strong>Resource-based policies</strong> on the resource itself: S3 bucket policy, KMS key policy, SQS queue policy, role trust policy ("who may touch me"). There is no Azure equivalent for most resources. A KMS key policy that doesn't trust the account locks out even administrators.</li>
-<li><strong>Roles + AssumeRole</strong>: humans and workloads don't hold permanent keys; they call <code>sts:AssumeRole</code> and get temporary credentials (default 1 hour, role max up to 12 hours, role chaining capped at 1 hour). Cross-account = the role's trust policy names the other account and the caller's policy allows <code>sts:AssumeRole</code>: both sides must agree.</li>
-<li><strong>Permission boundaries</strong>: a max-permissions policy on a role. Used to let platform teams delegate "create roles" without privilege escalation. Azure's closest idea is ABAC conditions on role assignments.</li>
-<li><strong>IAM Identity Center</strong>: the SSO front door. Entra ID stays your IdP (SAML + SCIM provisioning); Identity Center maps groups to <em>permission sets</em>, which become roles in each account.</li>
+<li><strong>Identity-based policies</strong> are attached to users, groups or roles. They answer "what may this principal do".</li>
+<li><strong>Resource-based policies</strong> sit on the resource itself and answer "who may touch me": an S3 bucket policy, a KMS key policy, an SQS queue policy, the trust policy of a role. Most Azure resources have no equivalent. A KMS key policy that doesn't trust the account locks out even administrators.</li>
+<li><strong>Permission boundaries</strong> are a policy of maximum permissions on a role. Platform teams use them to let others create roles without privilege escalation. The closest idea in Azure is ABAC conditions on role assignments.</li>
 </ul>
+<p>Permissions reach people and workloads through <strong>roles</strong>. Nobody should hold permanent keys. The caller calls <code>sts:AssumeRole</code> and gets temporary credentials: 1 hour by default, up to 12 hours if the role allows it, and at most 1 hour when one role assumes another (role chaining). Access between accounts needs both sides to agree: the role's trust policy names the other account, and the caller's own policy allows <code>sts:AssumeRole</code>.</p>
+<p>For people, the front door is <strong>IAM Identity Center</strong>. Entra ID stays your identity provider, with SAML for sign-in and SCIM for provisioning. Identity Center maps its groups to <em>permission sets</em>, and each permission set becomes a role in every account you assign it to. After signing in, ask AWS who you are, and look at the <code>Arn</code>:</p>
 <pre>aws sso login --profile prod-admin
 aws sts get-caller-identity --profile prod-admin
 {
@@ -83,15 +98,18 @@ aws sts get-caller-identity --profile prod-admin
   "Account": "111122223333",
   "Arn": "arn:aws:sts::111122223333:assumed-role/AWSReservedSSO_PlatformAdmin_0a1b2c3d/dana@corp.example"
 }</pre>
-<p>Compute identity translates like this: <strong>managed identity on a VM</strong> = an <strong>IAM role in an instance profile</strong> (credentials served by IMDS at <code>169.254.169.254</code>). <strong>AKS Workload Identity</strong> = <strong>IRSA</strong> (OIDC federation, same idea) or <strong>EKS Pod Identity</strong> (an agent on the node; no OIDC provider per cluster). Policy evaluation details are in <code>cloud-aws-iam-deep</code>.</p>`,
-        he: `<p>Azure RBAC הוא <em>role assignment ב-scope</em>: principal, role definition ו-scope (MG, subscription, RG או resource). AWS IAM הוא <em>מסמכי policy שנבדקים בכל קריאת API</em>:</p>
+<p>The answer is an <code>assumed-role</code>, not a user. The name starts with <code>AWSReservedSSO_</code>, so you can see that the role came from a permission set, and the session name at the end tells you which person it is.</p>
+<p>Workload identity translates as follows. A <strong>managed identity on a VM</strong> is an <strong>IAM role in an instance profile</strong>, with credentials served by the instance metadata service (IMDS) at <code>169.254.169.254</code>. <strong>AKS Workload Identity</strong> is <strong>IRSA</strong>, which uses the same OIDC federation, or <strong>EKS Pod Identity</strong>, which uses an agent on the node and needs no OIDC provider per cluster. The order in which policies are evaluated is covered in <a href="#/lesson/cloud-aws-iam-deep">the IAM deep dive</a>.</p>
+<p>You are now signed in with the right role. The next surprise usually waits in the network, on the day you create the first subnet.</p>`,
+        he: `<p>Azure RBAC הוא <em>role assignment ב-scope</em>: מחברים principal, role definition ו-scope (management group, subscription, resource group או resource), והרמות שמתחת יורשות. ב-AWS הכיוון הפוך. IAM הוא אוסף של <em>מסמכי policy שנבדקים בכל קריאת API</em>, ואין scope שאפשר לרשת ממנו.</p>
+<p>ה-policies מגיעות מכמה מקומות, ובקשה אחת יכולה לפגוש את כולן:</p>
 <ul>
-<li><strong>Identity-based policies</strong> שמוצמדות ל-users, groups או roles ("מה ה-principal הזה רשאי לעשות").</li>
-<li><strong>Resource-based policies</strong> על המשאב עצמו: bucket policy ב-S3, key policy ב-KMS, queue policy ב-SQS, trust policy של role ("מי רשאי לגעת בי"). לרוב המשאבים אין לזה מקבילה ב-Azure. Key policy ב-KMS שלא סומכת על ה-account נועלת בחוץ גם אדמינים.</li>
-<li><strong>Roles ו-AssumeRole</strong>: בני אדם ו-workloads לא מחזיקים keys קבועים. הם קוראים ל-<code>sts:AssumeRole</code> ומקבלים credentials זמניים (שעה כברירת מחדל, עד 12 שעות לפי הגדרת ה-role, ו-role chaining מוגבל לשעה). גישה בין accounts עובדת רק כשהצדדים מסכימים: ה-trust policy של ה-role מציינת את ה-account השני, וה-policy של הקורא מתירה <code>sts:AssumeRole</code>.</li>
-<li><strong>Permission boundaries</strong>: policy של הרשאות מקסימליות על role. משתמשים בזה כדי לתת לצוותים ליצור roles בלי privilege escalation. הרעיון הכי קרוב ב-Azure הוא ABAC conditions על role assignments.</li>
-<li><strong>IAM Identity Center</strong>: דלת הכניסה של SSO. ה-Entra ID נשאר ה-IdP שלך (SAML ו-SCIM provisioning); ה-Identity Center ממפה groups ל-<em>permission sets</em>, שהופכים ל-roles בכל account.</li>
+<li><strong>Identity-based policies</strong> מוצמדות ל-users, ל-groups או ל-roles. הן עונות על השאלה "מה ה-principal הזה רשאי לעשות".</li>
+<li><strong>Resource-based policies</strong> יושבות על המשאב עצמו ועונות על השאלה "מי רשאי לגעת בי": bucket policy ב-S3, key policy ב-KMS, queue policy ב-SQS, וגם ה-trust policy של role. לרוב המשאבים ב-Azure אין לזה מקבילה. Key policy ב-KMS שלא סומכת על ה-account נועלת בחוץ גם אדמינים.</li>
+<li><strong>Permission boundaries</strong> הן policy של הרשאות מקסימליות על role. צוותי פלטפורמה משתמשים בהן כדי לאפשר לאחרים ליצור roles בלי privilege escalation. הרעיון הכי קרוב ב-Azure הוא ABAC conditions על role assignments.</li>
 </ul>
+<p>אנשים ו-workloads מקבלים את ההרשאות דרך <strong>roles</strong>, ואף אחד לא אמור להחזיק keys קבועים. הקורא פונה ל-<code>sts:AssumeRole</code> ומקבל credentials זמניים: לשעה כברירת מחדל, עד 12 שעות אם ה-role מתיר, ולכל היותר שעה כש-role אחד עושה assume ל-role אחר (role chaining). גישה בין accounts עובדת רק כששני הצדדים מסכימים: ה-trust policy של ה-role מציינת את ה-account השני, וה-policy של הקורא מתירה <code>sts:AssumeRole</code>.</p>
+<p>בשביל אנשים, דלת הכניסה היא <strong>IAM Identity Center</strong>. ה-Entra ID נשאר ספק הזהויות שלך, עם SAML לכניסה ו-SCIM ל-provisioning. ה-Identity Center ממפה את הקבוצות שלו ל-<em>permission sets</em>, וכל permission set הופך ל-role בכל account שהקצית לו. אחרי הכניסה, שאל את AWS מי אתה והסתכל על השדה <code>Arn</code>:</p>
 <pre>aws sso login --profile prod-admin
 aws sts get-caller-identity --profile prod-admin
 {
@@ -99,42 +117,51 @@ aws sts get-caller-identity --profile prod-admin
   "Account": "111122223333",
   "Arn": "arn:aws:sts::111122223333:assumed-role/AWSReservedSSO_PlatformAdmin_0a1b2c3d/dana@corp.example"
 }</pre>
-<p>זהות של compute מתורגמת כך: <strong>managed identity על VM</strong> שווה ל-<strong>IAM role בתוך instance profile</strong> (ה-credentials מוגשים מ-IMDS בכתובת <code>169.254.169.254</code>). <strong>AKS Workload Identity</strong> שווה ל-<strong>IRSA</strong> (federation של OIDC, אותו רעיון) או ל-<strong>EKS Pod Identity</strong> (agent על ה-node, בלי OIDC provider לכל cluster). הפרטים של הערכת policies נמצאים ב-<code>cloud-aws-iam-deep</code>.</p>`
+<p>התשובה היא <code>assumed-role</code> ולא user. השם מתחיל ב-<code>AWSReservedSSO_</code>, ומכאן שה-role נוצר מ-permission set. שם ה-session שבסוף אומר מי האדם.</p>
+<p>זהות של workloads מתורגמת כך. ל-<strong>managed identity על VM</strong> מקביל <strong>IAM role בתוך instance profile</strong>, וה-credentials מוגשים משירות ה-metadata של המכונה (IMDS) בכתובת <code>169.254.169.254</code>. ל-<strong>AKS Workload Identity</strong> מקביל <strong>IRSA</strong>, שמשתמש באותו federation של OIDC, או <strong>EKS Pod Identity</strong>, שמשתמש ב-agent על ה-node ולא צריך OIDC provider לכל cluster. הסדר שבו נבדקות ה-policies מוסבר ב<a href="#/lesson/cloud-aws-iam-deep">שיעור המעמיק על IAM</a>.</p>
+<p>עכשיו אתה מחובר עם ה-role הנכון. ההפתעה הבאה מחכה בדרך כלל ברשת, ביום שבו אתה יוצר את ה-subnet הראשון.</p>`
       }
     },
     {
       h: { en: "Networking: VPC vs VNet, the differences that bite", he: "רשת: VPC מול VNet, ההבדלים שנושכים" },
       body: {
-        en: `<table>
+        en: `<p>A VPC and a VNet look alike: a regional private network with a CIDR, subnets and route tables. The first difference changes every design, though. An Azure subnet spans all the zones of the region, and an AWS subnet lives in exactly one Availability Zone (AZ). Start with that row of the table, then read the firewall row, where one Azure object becomes two in AWS.</p>
+<table>
 <tr><th>Topic</th><th>Azure VNet</th><th>AWS VPC</th></tr>
 <tr><td>Scope</td><td>Regional; a subnet spans all zones</td><td>Regional; <strong>a subnet lives in exactly one AZ</strong>. Three AZs = at least three subnets per tier.</td></tr>
-<tr><td>Internet egress</td><td>NAT Gateway, LB outbound rules, (legacy) default outbound access</td><td>Public subnet = route <code>0.0.0.0/0</code> to an Internet Gateway. Private subnet = route to a NAT Gateway, which is <strong>zonal</strong>: one per AZ for HA.</td></tr>
+<tr><td>Internet egress</td><td>NAT Gateway, LB outbound rules, (legacy) default outbound access</td><td>Public subnet = route <code>0.0.0.0/0</code> to an Internet Gateway. Private subnet = route to a NAT Gateway. The classic one is <strong>zonal</strong>: one per AZ for HA. A newer <em>regional</em> NAT Gateway spreads across the AZs by itself (priced per AZ).</td></tr>
 <tr><td>Routing</td><td>System routes + UDR (route tables)</td><td>Route table per subnet; the "main" table is the implicit default</td></tr>
 <tr><td>Firewalling</td><td>NSG: stateful, allow + deny, priorities, on subnet or NIC; ASGs as groups</td><td><strong>Security Group</strong>: stateful, allow-only, on the ENI, and a rule can reference <em>another SG</em> ("allow 5432 from sg-app"). <strong>NACL</strong>: stateless, subnet-level, numbered allow + deny, you must open ephemeral return ports (1024-65535).</td></tr>
 <tr><td>Reserved IPs</td><td>5 per subnet</td><td>5 per subnet (network, router <code>.1</code>, DNS <code>.2</code>, future <code>.3</code>, broadcast)</td></tr>
 <tr><td>Private PaaS access</td><td>Private Endpoint + Private DNS zone</td><td>Interface VPC endpoint (PrivateLink) with private DNS, or free gateway endpoints for S3 and DynamoDB</td></tr>
 <tr><td>Hub-and-spoke</td><td>VNet peering, Virtual WAN</td><td>VPC peering (non-transitive), Transit Gateway, Cloud WAN</td></tr>
 </table>
-<p>The global edge splits differently too. <strong>Azure Front Door</strong> (anycast L7 + CDN + WAF + global routing) maps to <strong>CloudFront</strong> (CDN + L7 edge) + <strong>AWS WAF</strong> + <strong>Route 53</strong> routing policies (Traffic Manager's role) + <strong>Global Accelerator</strong> (anycast static IPs, L4). Application Gateway ≈ ALB, Azure Load Balancer ≈ NLB. Details in <code>aws-networking-edge</code>.</p>
-<blockquote>⚠️ Production tip: AZ <em>names</em> are shuffled per account: <code>us-east-1a</code> in your account may be a different data center than in another account. Use AZ <em>IDs</em> (<code>use1-az1</code>) when coordinating across accounts (shared subnets, PrivateLink, latency tests). Azure's logical zones 1-2-3 are also mapped per subscription.</blockquote>`,
-        he: `<table>
+<p>In daily work you will mostly use security groups, because a rule that names another group keeps working when IPs change. The NACL is stateless, so a missing rule for the return ports makes connections hang.</p>
+<p>The global edge also splits differently. <strong>Azure Front Door</strong> gives you anycast L7, a CDN, a WAF and global routing in one service. In AWS you combine <strong>CloudFront</strong> (CDN and L7 edge), <strong>AWS WAF</strong>, <strong>Route 53</strong> routing policies (the role of Traffic Manager) and <strong>Global Accelerator</strong> (anycast static IPs, L4). Inside the region, Application Gateway is close to an ALB, and Azure Load Balancer is close to an NLB. <a href="#/lesson/aws-networking-edge">The networking and edge lesson</a> goes into the details.</p>
+<blockquote>⚠️ Production tip: in some of the older regions (<code>us-east-1</code> and Ireland among them), AZ <em>names</em> were shuffled per account. For accounts created before November 2025, <code>us-east-1a</code> may be a different location in each account. Use AZ <em>IDs</em> (<code>use1-az1</code>) when you coordinate across accounts, for example for shared subnets, PrivateLink or latency tests. Azure's logical zones 1-2-3 are also mapped per subscription.</blockquote>
+<p>The network is ready. Now the application needs its secrets, someone has to see its logs, and all of this should be written as code.</p>`,
+        he: `<p>VPC ו-VNet נראים דומים: רשת פרטית אזורית עם CIDR, subnets ו-route tables. אבל ההבדל הראשון משנה כל תכנון. subnet ב-Azure פרוס על כל ה-zones של ה-region, ואילו subnet ב-AWS חי ב-Availability Zone (AZ) אחד בדיוק. התחל מהשורה הזאת בטבלה, ואחר כך קרא את שורת ה-firewall, שבה אובייקט אחד של Azure הופך לשניים ב-AWS.</p>
+<table>
 <tr><th>נושא</th><th>Azure VNet</th><th>AWS VPC</th></tr>
 <tr><td>Scope</td><td>אזורי; subnet פרוס על כל ה-zones</td><td>אזורי; <strong>subnet חי ב-AZ אחד בדיוק</strong>. שלושה AZs אומר לפחות שלושה subnets לכל שכבה.</td></tr>
-<tr><td>יציאה לאינטרנט</td><td>NAT Gateway, outbound rules ב-LB, ו-default outbound access (legacy)</td><td>Subnet ציבורי הוא subnet עם route של <code>0.0.0.0/0</code> ל-Internet Gateway. Subnet פרטי מנתב ל-NAT Gateway, שהוא <strong>zonal</strong>: אחד לכל AZ בשביל HA.</td></tr>
+<tr><td>יציאה לאינטרנט</td><td>NAT Gateway, outbound rules ב-LB, ו-default outbound access (legacy)</td><td>Subnet ציבורי הוא subnet עם route של <code>0.0.0.0/0</code> ל-Internet Gateway. Subnet פרטי מנתב ל-NAT Gateway. הסוג הקלאסי הוא <strong>zonal</strong>: אחד לכל AZ בשביל HA. הסוג החדש, <em>regional</em>, נפרס על ה-AZs לבד (והמחיר לפי AZ).</td></tr>
 <tr><td>Routing</td><td>System routes ו-UDR (route tables)</td><td>Route table לכל subnet; ה-"main" table הוא ברירת המחדל המובלעת</td></tr>
 <tr><td>Firewall</td><td>NSG: stateful, allow ו-deny, עדיפויות, על subnet או NIC; ASGs כקבוצות</td><td><strong>Security Group</strong>: stateful, allow בלבד, יושב על ה-ENI, וחוק יכול להפנות ל-<em>SG אחר</em> ("תתיר 5432 מ-sg-app"). <strong>NACL</strong>: stateless, ברמת ה-subnet, חוקים ממוספרים של allow ו-deny, וחייבים לפתוח פורטים ephemeral לחזרה (1024-65535).</td></tr>
 <tr><td>IPs שמורים</td><td>5 לכל subnet</td><td>5 לכל subnet (network, router ב-<code>.1</code>, DNS ב-<code>.2</code>, שמור ב-<code>.3</code>, broadcast)</td></tr>
 <tr><td>גישה פרטית ל-PaaS</td><td>Private Endpoint ו-Private DNS zone</td><td>Interface VPC endpoint (PrivateLink) עם private DNS, או gateway endpoints חינמיים ל-S3 ו-DynamoDB</td></tr>
 <tr><td>Hub-and-spoke</td><td>VNet peering, Virtual WAN</td><td>VPC peering (לא טרנזיטיבי), Transit Gateway, Cloud WAN</td></tr>
 </table>
-<p>גם ה-edge הגלובלי מתפצל אחרת. <strong>Azure Front Door</strong> (anycast ב-L7, CDN, WAF ו-routing גלובלי) ממופה ל-<strong>CloudFront</strong> (CDN ו-edge של L7), <strong>AWS WAF</strong>, routing policies של <strong>Route 53</strong> (התפקיד של Traffic Manager) ו-<strong>Global Accelerator</strong> (IPs סטטיים של anycast ב-L4). Application Gateway מקביל ל-ALB, ו-Azure Load Balancer מקביל ל-NLB. הפירוט ב-<code>aws-networking-edge</code>.</p>
-<blockquote>⚠️ Production tip: <em>שמות</em> ה-AZs מעורבבים לכל account: ה-<code>us-east-1a</code> שלך יכול להיות data center אחר מאשר ב-account אחר. תשתמש ב-<em>AZ IDs</em> (<code>use1-az1</code>) כשמתאמים בין accounts (shared subnets, PrivateLink, בדיקות latency). גם ה-zones הלוגיים 1-2-3 של Azure ממופים לכל subscription בנפרד.</blockquote>`
+<p>בעבודה היומיומית תשתמש בעיקר ב-security groups, כי חוק שמפנה לקבוצה אחרת ממשיך לעבוד גם כשה-IPs מתחלפים. ה-NACL הוא stateless, ולכן חוק חסר לפורטים של התשובה גורם לחיבורים להיתקע.</p>
+<p>גם ה-edge הגלובלי מתחלק אחרת. <strong>Azure Front Door</strong> נותן בשירות אחד anycast ב-L7, CDN, WAF וניתוב גלובלי. ב-AWS מרכיבים את זה מ-<strong>CloudFront</strong> (שהוא CDN ו-edge של L7), מ-<strong>AWS WAF</strong>, מ-routing policies של <strong>Route 53</strong> (התפקיד של Traffic Manager) ומ-<strong>Global Accelerator</strong> (כתובות IP סטטיות של anycast ב-L4). בתוך ה-region, Application Gateway קרוב ל-ALB, ו-Azure Load Balancer קרוב ל-NLB. הפירוט נמצא ב<a href="#/lesson/aws-networking-edge">שיעור על רשת ו-edge</a>.</p>
+<blockquote>⚠️ Production tip: בחלק מה-regions הוותיקים (בהם <code>us-east-1</code> ואירלנד) <em>שמות</em> ה-AZs עורבבו לכל account בנפרד. ב-accounts שנוצרו לפני נובמבר 2025, <code>us-east-1a</code> יכול להיות מיקום אחר בכל account. השתמש ב-<em>AZ IDs</em> (למשל <code>use1-az1</code>) כשאתה מתאם בין accounts: ב-shared subnets, ב-PrivateLink או בבדיקות latency. גם ה-zones הלוגיים של Azure (1, 2 ו-3) ממופים לכל subscription בנפרד.</blockquote>
+<p>הרשת מוכנה. עכשיו האפליקציה צריכה את הסודות שלה, מישהו צריך לראות את הלוגים, ואת הכל כדאי לכתוב כקוד.</p>`
       }
     },
     {
-      h: { en: "Secrets, monitoring and IaC", he: "Secrets, ניטור ו-IaC" },
+      h: { en: "Secrets, monitoring and IaC", he: "סודות, ניטור ו-IaC" },
       body: {
-        en: `<table>
+        en: `<p>Here the names map well, but the packaging is different. Key Vault becomes four services, and a few defaults cost money if you don't know them. While reading the table, look for the words "Never expire" and for the notes on what costs extra.</p>
+<table>
 <tr><th>Azure</th><th>AWS</th><th>Translation notes</th></tr>
 <tr><td>Key Vault (keys + secrets + certs)</td><td><strong>KMS</strong> (keys, envelope encryption) + <strong>Secrets Manager</strong> (secrets, rotation via Lambda) + <strong>SSM Parameter Store</strong> (config, standard tier free) + <strong>ACM</strong> (TLS certs, free public certs for ALB/CloudFront)</td><td>One Azure service becomes four. KMS access is governed by the key policy first, IAM second.</td></tr>
 <tr><td>Azure Monitor metrics</td><td>CloudWatch metrics + alarms</td><td>Default EC2 metrics are 5-minute; detailed monitoring (1-minute) costs extra. No memory/disk metrics without the CloudWatch agent.</td></tr>
@@ -144,6 +171,8 @@ aws sts get-caller-identity --profile prod-admin
 <tr><td>ARM / Bicep</td><td>CloudFormation / CDK</td><td>Bicep is stateless (ARM is the state). CloudFormation keeps <em>stacks</em> with rollback and drift detection; StackSets deploy across accounts/regions.</td></tr>
 <tr><td>Terraform azurerm</td><td>Terraform aws</td><td>The usual choice for multi-account AWS: one state per account/region/component, a provider per role via <code>assume_role</code>.</td></tr>
 </table>
+<p>Two of these rows deserve action in the first week: set retention on every log group, and create the organization trail, because CloudTrail is where you will later find out who did what.</p>
+<p>For infrastructure as code, many multi-account teams stay with Terraform. The next sample shows the part that differs from <code>azurerm</code>: how the provider gets into another account.</p>
 <pre>provider "aws" {
   region = "eu-west-1"
   alias  = "prod"
@@ -151,8 +180,11 @@ aws sts get-caller-identity --profile prod-admin
     role_arn = "arn:aws:iam::111122223333:role/terraform-deployer"
   }
   default_tags { tags = { owner = "platform", env = "prod" } }
-}</pre>`,
-        he: `<table>
+}</pre>
+<p>Terraform starts with your credentials, assumes the role <code>terraform-deployer</code> in the target account, and works there. The <code>default_tags</code> block puts the same tags on everything the provider creates, and that will matter soon, because there is no resource group to hold things together.</p>
+<p>With the main concepts mapped, you can translate the commands you type every day.</p>`,
+        he: `<p>כאן השמות ממופים היטב, אבל האריזה שונה. Key Vault הופך לארבעה שירותים, וכמה ברירות מחדל עולות כסף למי שלא מכיר אותן. כשאתה קורא את הטבלה, חפש את המילים "Never expire" ואת ההערות על מה שעולה בתוספת תשלום.</p>
+<table>
 <tr><th>Azure</th><th>AWS</th><th>הערות תרגום</th></tr>
 <tr><td>Key Vault (keys, secrets ו-certs)</td><td><strong>KMS</strong> (keys, envelope encryption), <strong>Secrets Manager</strong> (secrets, rotation דרך Lambda), <strong>SSM Parameter Store</strong> (קונפיגורציה, ה-tier הבסיסי חינמי) ו-<strong>ACM</strong> (תעודות TLS, תעודות ציבוריות חינמיות ל-ALB ו-CloudFront)</td><td>שירות אחד של Azure הופך לארבעה. הגישה ל-KMS נקבעת קודם לפי ה-key policy, ורק אחר כך לפי IAM.</td></tr>
 <tr><td>Azure Monitor metrics</td><td>CloudWatch metrics ו-alarms</td><td>המטריקות הבסיסיות של EC2 הן ברזולוציה של 5 דקות; detailed monitoring (דקה) עולה כסף. אין מטריקות של זיכרון ודיסק בלי ה-CloudWatch agent.</td></tr>
@@ -162,6 +194,8 @@ aws sts get-caller-identity --profile prod-admin
 <tr><td>ARM / Bicep</td><td>CloudFormation / CDK</td><td>Bicep הוא stateless (ה-ARM הוא ה-state). CloudFormation מחזיק <em>stacks</em> עם rollback ו-drift detection; StackSets פורסים על פני accounts ו-regions.</td></tr>
 <tr><td>Terraform azurerm</td><td>Terraform aws</td><td>הבחירה הנפוצה ל-AWS עם הרבה accounts: state אחד לכל account, region ורכיב, ו-provider לכל role דרך <code>assume_role</code>.</td></tr>
 </table>
+<p>שתי שורות כאן מצדיקות פעולה כבר בשבוע הראשון: הגדר retention לכל log group, וצור trail ארגוני, כי ב-CloudTrail תגלה בהמשך מי עשה מה.</p>
+<p>בשביל infrastructure as code, הרבה צוותים עם כמה accounts נשארים עם Terraform. הדוגמה הבאה מראה את החלק ששונה מ-<code>azurerm</code>: איך ה-provider נכנס ל-account אחר.</p>
 <pre>provider "aws" {
   region = "eu-west-1"
   alias  = "prod"
@@ -169,13 +203,15 @@ aws sts get-caller-identity --profile prod-admin
     role_arn = "arn:aws:iam::111122223333:role/terraform-deployer"
   }
   default_tags { tags = { owner = "platform", env = "prod" } }
-}</pre>`
+}</pre>
+<p>Terraform מתחיל עם ה-credentials שלך, עושה assume ל-role בשם <code>terraform-deployer</code> ב-account היעד, ועובד שם. הבלוק <code>default_tags</code> שם את אותם tags על כל מה שה-provider יוצר. זה יהיה חשוב בהמשך, כי אין resource group שמחזיק את הדברים ביחד.</p>
+<p>אחרי שהמושגים העיקריים ממופים, אפשר לתרגם את הפקודות שאתה מקליד כל יום.</p>`
       }
     },
     {
-      h: { en: "CLI cheat sheet: az vs aws", he: "שליפה מהירה של CLI: az מול aws" },
+      h: { en: "CLI cheat sheet: az vs aws", he: "שליפה מהירה של CLI: פקודות az מול aws" },
       body: {
-        en: `<p>Good news: both CLIs use <strong>JMESPath</strong> for <code>--query</code>, so your filtering muscle memory transfers.</p>
+        en: `<p>Both CLIs use <strong>JMESPath</strong> for <code>--query</code>, so the filters you already know how to write carry over. The structure of the commands is different: <code>az</code> goes by resource type, and <code>aws</code> goes by service and API call.</p>
 <pre># who am I / switch context
 az account show                               aws sts get-caller-identity
 az account set -s prod-sub                    export AWS_PROFILE=prod-admin
@@ -195,8 +231,10 @@ az monitor log-analytics query -w WS --analytics-query '...'
                                               aws logs start-query --log-group-name /aws/eks/prod/cluster --start-time $(date -d '-1 hour' +%s) --end-time $(date +%s) --query-string 'fields @timestamp, @message | limit 20'
 
 # "everything with this tag"
-az resource list --tag env=prod               aws resourcegroupstaggingapi get-resources --tag-filters Key=env,Values=prod</pre>`,
-        he: `<p>החדשות הטובות: שני ה-CLIs משתמשים ב-<strong>JMESPath</strong> ל-<code>--query</code>, כך שזיכרון השריר של הסינון עובר איתך.</p>
+az resource list --tag env=prod               aws resourcegroupstaggingapi get-resources --tag-filters Key=env,Values=prod</pre>
+<p>There is no real "set subscription" command: the account comes from the profile, so <code>AWS_PROFILE</code> is the variable to check before every dangerous command.</p>
+<p>The commands translate one by one. Habits don't, and that is where the last group of problems comes from.</p>`,
+        he: `<p>שני ה-CLIs משתמשים ב-<strong>JMESPath</strong> בתוך <code>--query</code>, כך שהפילטרים שאתה כבר יודע לכתוב עוברים איתך. מבנה הפקודות שונה: <code>az</code> מסודר לפי סוג המשאב, ו-<code>aws</code> מסודר לפי שירות וקריאת API.</p>
 <pre># who am I / switch context
 az account show                               aws sts get-caller-identity
 az account set -s prod-sub                    export AWS_PROFILE=prod-admin
@@ -216,36 +254,46 @@ az monitor log-analytics query -w WS --analytics-query '...'
                                               aws logs start-query --log-group-name /aws/eks/prod/cluster --start-time $(date -d '-1 hour' +%s) --end-time $(date +%s) --query-string 'fields @timestamp, @message | limit 20'
 
 # "everything with this tag"
-az resource list --tag env=prod               aws resourcegroupstaggingapi get-resources --tag-filters Key=env,Values=prod</pre>`
+az resource list --tag env=prod               aws resourcegroupstaggingapi get-resources --tag-filters Key=env,Values=prod</pre>
+<p>אין פקודה אמיתית של "החלף subscription": ה-account נקבע לפי ה-profile, ולכן <code>AWS_PROFILE</code> הוא המשתנה שבודקים לפני כל פקודה מסוכנת.</p>
+<p>פקודות אפשר לתרגם אחת לאחת. הרגלים לא, ומהם מגיעה קבוצת הבעיות האחרונה.</p>`
       }
     },
     {
       h: { en: "Mental model traps", he: "מלכודות של מודל מחשבתי" },
       body: {
-        en: `<ol>
-<li><strong>"Owner on the subscription" ≠ AdministratorAccess.</strong> An admin role can still be denied by an SCP, a KMS key policy, an S3 bucket policy or a permission boundary. When AccessDenied makes no sense, check the layers above and on the resource.</li>
-<li><strong>Subnets are zonal.</strong> An ASG, EKS node group or RDS subnet group needs subnets in each AZ, and pod/node IP capacity is per AZ. One full subnet means one AZ can't scale even if the others are empty.</li>
-<li><strong>The region is in every call.</strong> The AWS console and CLI are region-scoped; "my instance disappeared" usually means a different <code>--region</code>. IAM, Route 53, CloudFront and Organizations are global (control plane in <code>us-east-1</code>).</li>
-<li><strong>NAT Gateway bills per GB processed</strong> (in <code>us-east-1</code>: $0.045/hour + $0.045/GB). Pulling container images or calling S3 through it is a classic surprise; use VPC endpoints.</li>
-<li><strong>Cross-AZ traffic is not free</strong>: about $0.01/GB in each direction. Chatty services and cross-AZ replication show up on the bill.</li>
-<li><strong>No resource-group cleanup.</strong> Tag everything at creation (<code>default_tags</code>), and treat the account as the real disposal unit for sandboxes.</li>
-<li><strong>Quotas are per account per region</strong> and many are low by default (EC2 vCPU per instance family, EIPs, VPCs). Request increases before a launch, through Service Quotas.</li>
-</ol>`,
-        he: `<ol>
-<li><strong>"Owner על ה-subscription" זה לא AdministratorAccess.</strong> גם role של אדמין יכול להיחסם על ידי SCP, key policy ב-KMS, bucket policy ב-S3 או permission boundary. כש-AccessDenied לא הגיוני, תבדוק את השכבות מעל ועל המשאב עצמו.</li>
-<li><strong>Subnets הם zonal.</strong> ל-ASG, ל-node group של EKS או ל-subnet group של RDS צריך subnet בכל AZ, וקיבולת ה-IPs של Pods ו-nodes היא לכל AZ. Subnet אחד מלא אומר ש-AZ אחד לא יכול לגדול, גם אם האחרים ריקים.</li>
-<li><strong>ה-region נמצא בכל קריאה.</strong> ה-console וה-CLI של AWS הם לפי region. "ה-instance שלי נעלם" אומר בדרך כלל <code>--region</code> אחר. IAM, Route 53, CloudFront ו-Organizations הם גלובליים, וה-control plane שלהם יושב ב-<code>us-east-1</code>.</li>
-<li><strong>NAT Gateway מחויב לפי GB שעובר דרכו</strong> (ב-<code>us-east-1</code>: $0.045 לשעה ועוד $0.045 ל-GB). משיכת container images או קריאות ל-S3 דרכו הן הפתעה קלאסית; תשתמש ב-VPC endpoints.</li>
-<li><strong>תעבורה בין AZs לא חינמית</strong>: בערך $0.01 ל-GB לכל כיוון. שירותים פטפטנים ו-replication בין AZs מופיעים בחשבון.</li>
-<li><strong>אין ניקוי לפי resource group.</strong> תתייג הכל ביצירה (<code>default_tags</code>), ותתייחס ל-account כיחידת הניקוי האמיתית של sandboxes.</li>
-<li><strong>Quotas הם לכל account ולכל region</strong>, והרבה מהם נמוכים כברירת מחדל (vCPU של EC2 לכל משפחת instances, EIPs, VPCs). תבקש הגדלה דרך Service Quotas לפני launch.</li>
-</ol>`
+        en: `<p>These assumptions are reasonable in Azure and wrong here.</p>
+<ol>
+<ul>
+<li><strong>"Owner on the subscription" is not AdministratorAccess.</strong> An admin role can still be denied by an SCP, a KMS key policy, an S3 bucket policy or a permission boundary. When AccessDenied makes no sense, check the layers above the role and the policy on the resource.</li>
+<li><strong>Subnets are zonal.</strong> An Auto Scaling group, an EKS node group or an RDS subnet group needs a subnet in each AZ it should use, and IP capacity for pods and nodes is counted per AZ. One full subnet means that one AZ can't scale, even if the others are empty.</li>
+<li><strong>The region is in every call.</strong> The console and the CLI are region-scoped, so "my instance disappeared" usually means a different <code>--region</code>. IAM, Route 53, CloudFront and Organizations are global, with their control plane in <code>us-east-1</code>.</li>
+<li><strong>NAT Gateway bills per GB processed.</strong> In <code>us-east-1</code> it costs $0.045 per hour plus $0.045 per GB. Pulling container images or calling S3 through it is a classic surprise on the bill, and VPC endpoints are the fix.</li>
+<li><strong>Traffic between AZs is not free.</strong> It costs about $0.01 per GB in each direction, so chatty services and cross-AZ replication show up on the bill.</li>
+<li><strong>There is no resource-group cleanup.</strong> Tag everything at creation with <code>default_tags</code>, and for sandboxes treat the account as the unit you dispose of.</li>
+<li><strong>Quotas are per account and per region</strong>, and many are low by default (EC2 vCPUs per instance family, Elastic IPs, VPCs). Ask for an increase through Service Quotas before a launch.</li>
+</ul>
+</ol>
+<p>Now go back to the AccessDenied from the beginning. AdministratorAccess is only one input to the decision. The SCP above the account may cap it, and the key policy or bucket policy on the resource may refuse it, so those are the next two places to look. If you remember one thing, remember that the account is the boundary, roles are assumed and each subnet belongs to one AZ. To go deeper into the decision itself, continue to <a href="#/lesson/cloud-aws-iam-deep">the IAM deep dive</a>, and to see these pieces in a running cluster read <a href="#/lesson/aws-eks-production">EKS in production</a>.</p>`,
+        he: `<p>ההנחות האלה הגיוניות ב-Azure ושגויות כאן.</p>
+<ol>
+<ul>
+<li><strong>להיות Owner על ה-subscription זה לא AdministratorAccess.</strong> גם role של אדמין יכול להיחסם על ידי SCP, key policy ב-KMS, bucket policy ב-S3 או permission boundary. כש-AccessDenied לא נראה הגיוני, בדוק את השכבות שמעל ה-role ואת ה-policy שעל המשאב.</li>
+<li><strong>כל subnet שייך ל-zone אחד.</strong> Auto Scaling group, node group של EKS או subnet group של RDS צריכים subnet בכל AZ שבו הם אמורים לרוץ, וקיבולת ה-IPs של Pods ו-nodes נספרת לכל AZ. Subnet אחד מלא אומר ש-AZ אחד לא יכול לגדול, גם אם האחרים ריקים.</li>
+<li><strong>ה-region נמצא בכל קריאה.</strong> ה-console וה-CLI עובדים מול region אחד, ולכן "ה-instance שלי נעלם" אומר בדרך כלל <code>--region</code> אחר. IAM, Route 53, CloudFront ו-Organizations הם גלובליים, וה-control plane שלהם יושב ב-<code>us-east-1</code>.</li>
+<li><strong>NAT Gateway מחויב לפי כל GB שעובר דרכו.</strong> ב-<code>us-east-1</code> הוא עולה $0.045 לשעה ועוד $0.045 לכל GB. משיכת container images או קריאות ל-S3 דרכו הן הפתעה קלאסית בחשבון, והפתרון הוא VPC endpoints.</li>
+<li><strong>תעבורה בין AZs לא חינמית.</strong> היא עולה בערך $0.01 לכל GB בכל כיוון, ולכן שירותים פטפטנים ו-replication בין AZs מופיעים בחשבון.</li>
+<li><strong>אין ניקוי לפי resource group.</strong> תייג הכל בזמן היצירה עם <code>default_tags</code>, וב-sandboxes התייחס ל-account כיחידה שאותה מנקים.</li>
+<li><strong>Quotas נקבעים לכל account ולכל region</strong>, והרבה מהם נמוכים כברירת מחדל (vCPU של EC2 לכל משפחת instances, Elastic IPs, VPCs). בקש הגדלה דרך Service Quotas לפני השקה.</li>
+</ul>
+</ol>
+<p>נחזור ל-AccessDenied מההתחלה. AdministratorAccess הוא רק קלט אחד בהחלטה. ה-SCP שמעל ה-account יכול להגביל אותו, וה-key policy או ה-bucket policy שעל המשאב יכולות לסרב, ולכן אלה שני המקומות הבאים לבדוק. אם תזכור דבר אחד, זכור שה-account הוא הגבול, ש-roles עושים להם assume, ושכל subnet שייך ל-AZ אחד. כדי להעמיק בהחלטה עצמה המשך ל<a href="#/lesson/cloud-aws-iam-deep">שיעור המעמיק על IAM</a>, וכדי לראות את החלקים האלה ב-cluster שעובד קרא את השיעור <a href="#/lesson/aws-eks-production">EKS ב-production</a>.</p>`
       }
     }
   ],
   diagram: `Azure                                   AWS
 Tenant (Entra ID) ............ IdP      Organization + IAM Identity Center (Entra ID as IdP)
- └ Management group                       └ OU            <- SCP / RCP (deny ceilings)
+ └ Management group                       └ OU            <- SCP / RCP (ceilings)
     └ Subscription                           └ Account     <- hard boundary: IAM, quotas, billing
        └ Resource group                         └ (tags only)
           └ VNet (subnets span zones)              └ VPC (regional)
@@ -261,12 +309,12 @@ Front Door  =  CloudFront + WAF + Route 53 policies + Global Accelerator`,
     { cmd: "aws logs describe-log-groups --query 'logGroups[?!retentionInDays].[logGroupName,storedBytes]' --output table", what: { en: "Find log groups with no retention (Never expire): the classic CloudWatch cost leak.", he: "מוצא log groups בלי retention (Never expire): דליפת העלויות הקלאסית של CloudWatch." } }
   ],
   mnemonic: {
-    en: "ARAS: Account is the boundary, Roles are assumed, AZ owns the subnet, SCPs only deny.",
-    he: "ARAS: ה-Account הוא הגבול, Roles עושים להם assume, ה-AZ מחזיק את ה-subnet, ו-SCPs רק חוסמים."
+    en: "ARAS: Account is the boundary, Roles are assumed, AZ owns the subnet, SCPs only cap.",
+    he: "ARAS: ה-Account הוא הגבול, Roles עושים להם assume, ה-AZ מחזיק את ה-subnet, ו-SCPs רק מגבילים."
   },
   pitfalls: [
     { en: "Writing an SCP that denies everything outside your regions without exempting global services (IAM, STS, Route 53, CloudFront, support). Console logins and DNS changes break in every account under that OU.", he: "כתיבת SCP שחוסם הכל מחוץ ל-regions שלך בלי להחריג שירותים גלובליים (IAM, STS, Route 53, CloudFront, support). כניסות ל-console ושינויי DNS נשברים בכל account תחת ה-OU." },
-    { en: "Creating one NAT Gateway for three AZs to save money. When that AZ fails, private subnets in the other two lose egress, and you pay cross-AZ data charges on every byte the whole time.", he: "יצירת NAT Gateway אחד לשלושה AZs כדי לחסוך. כשה-AZ הזה נופל, ה-subnets הפרטיים בשני האחרים מאבדים יציאה, ובינתיים אתה משלם על תעבורה בין AZs על כל byte." },
+    { en: "Creating one zonal NAT Gateway for three AZs to save money. When that AZ fails, private subnets in the other two lose egress, and you pay cross-AZ data charges on every byte the whole time.", he: "יצירת NAT Gateway אחד מסוג zonal לשלושה AZs כדי לחסוך. כשה-AZ הזה נופל, ה-subnets הפרטיים בשני האחרים מאבדים יציאה, ובינתיים אתה משלם על תעבורה בין AZs על כל byte." },
     { en: "Assuming Azure-style inheritance: an IAM policy on a role in account A grants nothing in account B. Cross-account needs a role in B whose trust policy allows A, and A's principal must be allowed to call sts:AssumeRole.", he: "הנחה של הורשה בסגנון Azure: IAM policy על role ב-account A לא נותנת כלום ב-account B. גישה בין accounts דורשת role ב-B שה-trust policy שלו מתירה את A, וה-principal ב-A צריך הרשאה ל-sts:AssumeRole." },
     { en: "Using long-lived IAM user access keys for CI because 'it's like a service principal secret'. Use OIDC federation from your CI (GitHub Actions, GitLab) to an IAM role; no stored keys. See leaked-aws-key.", he: "שימוש ב-access keys קבועים של IAM user ל-CI כי 'זה כמו secret של service principal'. תשתמש ב-OIDC federation מה-CI (GitHub Actions, GitLab) ל-IAM role, בלי keys שמורים בכלל." }
   ],
@@ -307,7 +355,7 @@ Front Door  =  CloudFront + WAF + Route 53 policies + Global Accelerator`,
         { en: "A Transit Gateway between the AZs", he: "Transit Gateway בין ה-AZs" }
       ],
       answer: 2,
-      explain: { en: "An AWS subnet belongs to exactly one AZ. Multi-AZ means one subnet per AZ per tier, and also one NAT Gateway per AZ for HA egress.", he: "Subnet ב-AWS שייך ל-AZ אחד בדיוק. Multi-AZ אומר subnet לכל AZ בכל שכבה, וגם NAT Gateway לכל AZ בשביל יציאה עם HA." }
+      explain: { en: "An AWS subnet belongs to exactly one AZ. Multi-AZ means one subnet per AZ per tier, and also one zonal NAT Gateway per AZ (or a regional one) for HA egress.", he: "Subnet ב-AWS שייך ל-AZ אחד בדיוק. Multi-AZ אומר subnet לכל AZ בכל שכבה, וגם NAT Gateway מסוג zonal לכל AZ (או אחד מסוג regional) בשביל יציאה עם HA." }
     },
     {
       q: { en: "Which AWS setup is closest to what Azure Front Door gives you?", he: "איזה setup ב-AWS הכי קרוב למה ש-Azure Front Door נותן?" },
@@ -348,21 +396,28 @@ INFRA.lessons.push({
     en: "A production EKS cluster is the control plane plus a set of pieces you choose and own: managed add-ons (VPC CNI, CoreDNS, kube-proxy, EBS CSI, Pod Identity agent), access entries for who may use kubectl, the AWS Load Balancer Controller for ALB/NLB, Karpenter (or Auto Mode) for nodes, Bottlerocket or AL2023 as the node OS, and Pod Identity for AWS credentials. Day 2 is keeping all of them versioned, upgraded and cheap.",
     he: "Cluster של EKS ב-production הוא ה-control plane ועוד סט רכיבים שאתה בוחר ומחזיק: managed add-ons (VPC CNI, CoreDNS, kube-proxy, EBS CSI, ה-agent של Pod Identity), access entries שקובעים מי משתמש ב-kubectl, ה-AWS Load Balancer Controller בשביל ALB ו-NLB, Karpenter (או Auto Mode) בשביל nodes, Bottlerocket או AL2023 כמערכת ההפעלה, ו-Pod Identity בשביל credentials של AWS. Day 2 זה לשמור על כולם עם גרסאות מנוהלות, מעודכנים וזולים."
   },
+  intro: { en: `<p>The first EKS cluster took one command and twenty minutes, and everyone was happy. Now the same cluster should run production. Suddenly the questions pile up: who may run kubectl, which IAM role do the pods use, who replaces the nodes, why did the last deploy return 502, and who upgrades all of it?</p>
+<p>AWS runs the control plane for you. Everything around it is a set of pieces that you choose and own. This lesson builds such a cluster in the order a platform team would: creation, add-ons and access, load balancing, nodes, and finally monitoring and cost.</p>
+<p>At the end you will be able to read a production EKS setup, explain why each piece is there, and spot the settings that cause trouble months later.</p>`,
+    he: `<p>ה-cluster הראשון ב-EKS קם בפקודה אחת ובעשרים דקות, וכולם היו מרוצים. עכשיו אותו cluster אמור להריץ production, והשאלות נערמות: מי רשאי להריץ kubectl, באיזה IAM role משתמשים ה-Pods, מי מחליף את ה-nodes, למה ה-deploy האחרון החזיר 502, ומי משדרג את כל זה?</p>
+<p>את ה-control plane מריצים AWS בשבילך. כל מה שמסביב הוא אוסף רכיבים שאתה בוחר ואחראי עליהם. השיעור בונה cluster כזה בסדר שבו צוות פלטפורמה היה עובד: יצירה, add-ons וגישה, load balancing, nodes, ולבסוף ניטור ועלות.</p>
+<p>בסוף תוכל לקרוא setup של EKS ב-production, להסביר למה כל רכיב נמצא שם, ולזהות את ההגדרות שיעשו צרות בעוד כמה חודשים.</p>` },
   analogy: {
     en: "EKS is like leasing an empty restaurant with a working kitchen manager (the control plane). The manager keeps the orders flowing, but you still hire the cooks (nodes), buy the stoves (add-ons), decide who gets a key (access entries), hire the doorman (load balancer controller) and the staffing agency (Karpenter). Auto Mode is the same restaurant with the agency, stoves and doorman included in the rent.",
     he: "EKS זה כמו לשכור מסעדה ריקה עם מנהל מטבח שעובד (ה-control plane). המנהל דואג שההזמנות יזרמו, אבל אתה עדיין מגייס את הטבחים (nodes), קונה את הכיריים (add-ons), מחליט למי יש מפתח (access entries), שוכר את השומר בכניסה (ה-load balancer controller) ואת חברת כוח האדם (Karpenter). Auto Mode זו אותה מסעדה, כשחברת כוח האדם, הכיריים והשומר כלולים בשכירות."
   },
   sections: [
     {
-      h: { en: "Creating the cluster: eksctl and Terraform", he: "יצירת ה-cluster: eksctl ו-Terraform" },
+      h: { en: "Creating the cluster: eksctl and Terraform", he: "יצירת ה-cluster: עם eksctl ועם Terraform" },
       body: {
-        en: `<p><code>eksctl</code> is great for learning and for small teams; most platform teams run Terraform so the cluster lives with the VPC, IAM and the rest of the account baseline.</p>
+        en: `<p>There are two common ways to create the cluster. <code>eksctl</code> is a command-line tool that takes one YAML file, and it is great for learning and for small teams. Most platform teams use Terraform, so that the cluster lives next to the VPC, IAM and the rest of the account baseline.</p>
+<p>Here is the <code>eksctl</code> version. Look at four decisions in it: the API endpoint is private, the access mode is <code>API</code>, the add-ons are listed explicitly, and the only node group has a taint.</p>
 <pre>apiVersion: eksctl.io/v1alpha5
 kind: ClusterConfig
 metadata:
   name: prod-euw1
   region: eu-west-1
-  version: "1.34"
+  version: "1.36"
 vpc:
   id: vpc-0abc1234
   subnets:
@@ -389,13 +444,14 @@ managedNodeGroups:
     maxSize: 6
     privateNetworking: true
     taints: [{ key: CriticalAddonsOnly, value: "true", effect: NoSchedule }]</pre>
-<p>The same with <code>terraform-aws-modules/eks</code> (v21 renamed most inputs and dropped the <code>cluster_</code> prefix; check the module's upgrade notes for your version):</p>
+<p>The taint keeps ordinary workloads off the three system nodes, and the add-ons get their AWS permissions through Pod Identity. Both ideas return later in the lesson.</p>
+<p>The next sample builds a similar cluster with <code>terraform-aws-modules/eks</code>. Version 21 of the module renamed most inputs and dropped the <code>cluster_</code> prefix, so check the upgrade notes if you copy older examples. Look at <code>before_compute</code>:</p>
 <pre>module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.0"
 
   name               = "prod-euw1"
-  kubernetes_version = "1.34"
+  kubernetes_version = "1.36"
   vpc_id             = module.vpc.vpc_id
   subnet_ids         = module.vpc.private_subnets
   endpoint_public_access = false
@@ -416,14 +472,17 @@ managedNodeGroups:
     }
   }
 }</pre>
-<p>A common production shape: a small managed node group for system pods (Karpenter itself, CoreDNS) and Karpenter for everything else. Karpenter must not run on nodes it manages.</p>`,
-        he: `<p><code>eksctl</code> מצוין ללמידה ולצוותים קטנים; רוב צוותי הפלטפורמה מריצים Terraform, כדי שה-cluster יחיה לצד ה-VPC, ה-IAM ושאר ה-baseline של ה-account.</p>
+<p><code>before_compute</code> installs the network plugin and the Pod Identity agent before the first node joins, because nodes need them to run pods.</p>
+<p>Both files show a common production shape: a small managed node group for system pods (CoreDNS, and Karpenter itself), and Karpenter, which adds nodes on demand, for everything else. Karpenter must not run on nodes that it manages, because it could remove the node under its own feet.</p>
+<p>The cluster exists. Now you have to keep its add-ons current and decide who may enter.</p>`,
+        he: `<p>יש שתי דרכים נפוצות ליצור את ה-cluster. <code>eksctl</code> הוא כלי שורת פקודה שמקבל קובץ YAML אחד, והוא מצוין ללמידה ולצוותים קטנים. רוב צוותי הפלטפורמה משתמשים ב-Terraform, כדי שה-cluster יחיה לצד ה-VPC, ה-IAM ושאר ה-baseline של ה-account.</p>
+<p>זו הגרסה של <code>eksctl</code>. שים לב לארבע החלטות: ה-endpoint של ה-API פרטי, מצב הגישה הוא <code>API</code>, ה-add-ons רשומים במפורש, ול-node group היחיד יש taint.</p>
 <pre>apiVersion: eksctl.io/v1alpha5
 kind: ClusterConfig
 metadata:
   name: prod-euw1
   region: eu-west-1
-  version: "1.34"
+  version: "1.36"
 vpc:
   id: vpc-0abc1234
   subnets:
@@ -450,13 +509,14 @@ managedNodeGroups:
     maxSize: 6
     privateNetworking: true
     taints: [{ key: CriticalAddonsOnly, value: "true", effect: NoSchedule }]</pre>
-<p>אותו דבר עם <code>terraform-aws-modules/eks</code> (גרסה 21 שינתה את שמות רוב ה-inputs והורידה את הקידומת <code>cluster_</code>; תבדוק את ה-upgrade notes של המודול לגרסה שלך):</p>
+<p>ה-taint מרחיק workloads רגילים משלושת ה-nodes של המערכת, וה-add-ons מקבלים את ההרשאות שלהם ב-AWS דרך Pod Identity. שני הרעיונות יחזרו בהמשך השיעור.</p>
+<p>הדוגמה הבאה בונה cluster דומה עם <code>terraform-aws-modules/eks</code>. גרסה 21 של המודול שינתה את שמות רוב ה-inputs והורידה את הקידומת <code>cluster_</code>, ולכן בדוק את ה-upgrade notes אם אתה מעתיק דוגמאות ישנות. הסתכל על <code>before_compute</code>:</p>
 <pre>module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.0"
 
   name               = "prod-euw1"
-  kubernetes_version = "1.34"
+  kubernetes_version = "1.36"
   vpc_id             = module.vpc.vpc_id
   subnet_ids         = module.vpc.private_subnets
   endpoint_public_access = false
@@ -477,66 +537,73 @@ managedNodeGroups:
     }
   }
 }</pre>
-<p>מבנה נפוץ ב-production: node group מנוהל וקטן ל-Pods של המערכת (Karpenter עצמו, CoreDNS), ו-Karpenter לכל השאר. אסור ש-Karpenter ירוץ על nodes שהוא עצמו מנהל.</p>`
+<p>האפשרות <code>before_compute</code> מתקינה את ה-plugin של הרשת ואת ה-agent של Pod Identity לפני שה-node הראשון מצטרף, כי בלעדיהם ה-nodes לא יכולים להריץ Pods.</p>
+<p>שני הקבצים מראים מבנה נפוץ ב-production: node group מנוהל וקטן ל-Pods של המערכת (CoreDNS, וגם Karpenter עצמו), ולכל השאר Karpenter, שמוסיף nodes לפי הצורך. אסור ש-Karpenter ירוץ על nodes שהוא מנהל, כי הוא עלול להוריד את ה-node שהוא עצמו רץ עליו.</p>
+<p>ה-cluster קיים. עכשיו צריך לשמור על ה-add-ons מעודכנים, ולהחליט מי רשאי להיכנס.</p>`
       }
     },
     {
       h: { en: "Add-ons, access entries and identity", he: "Add-ons, access entries וזהות" },
       body: {
-        en: `<p><strong>Managed add-ons</strong> are versioned per Kubernetes minor. They don't auto-upgrade with the control plane; an upgrade is: control plane → add-ons → nodes.</p>
-<pre>aws eks describe-addon-versions --addon-name vpc-cni --kubernetes-version 1.34 \\
+        en: `<p><strong>Managed add-ons</strong> are cluster components, such as the VPC CNI and CoreDNS, that EKS installs and versions for you. Each Kubernetes minor version has its own list of compatible versions, and the add-ons don't upgrade together with the control plane. An upgrade is therefore three steps in a fixed order: control plane, then add-ons, then nodes. These commands list the versions for a minor and then update one add-on:</p>
+<pre>aws eks describe-addon-versions --addon-name vpc-cni --kubernetes-version 1.36 \\
   --query 'addons[0].addonVersions[0:3].addonVersion'
 aws eks update-addon --cluster-name prod-euw1 --addon-name vpc-cni \\
-  --addon-version v1.20.4-eksbuild.1 --resolve-conflicts PRESERVE</pre>
-<p><code>--resolve-conflicts PRESERVE</code> keeps fields you changed (like <code>ENABLE_PREFIX_DELEGATION</code>); <code>OVERWRITE</code> resets them to the add-on defaults. Better: set config through <code>--configuration-values</code> so it lives in IaC.</p>
-<p><strong>Access entries</strong> replace the <code>aws-auth</code> ConfigMap. With <code>authenticationMode: API</code>, cluster access is an EKS API object you manage with IAM-style tooling, not a YAML file one bad edit can wipe out.</p>
+  --addon-version v1.23.2-eksbuild.12 --resolve-conflicts PRESERVE</pre>
+<p>Look at the last flag. <code>PRESERVE</code> keeps fields that you changed by hand, like <code>ENABLE_PREFIX_DELEGATION</code>, and <code>OVERWRITE</code> resets them to the add-on defaults. It is better to set such options through <code>--configuration-values</code>, so that they live in your infrastructure code.</p>
+<p>People need access too. In the past, access was a ConfigMap named <code>aws-auth</code>, and one bad edit could lock everybody out. <strong>Access entries</strong> replace it. With <code>authenticationMode: API</code>, access to the cluster is an object in the EKS API that connects an IAM role to a set of Kubernetes permissions:</p>
 <pre>aws eks create-access-entry --cluster-name prod-euw1 \\
-  --principal-arn arn:aws:iam::111122223333:role/AWSReservedSSO_PlatformAdmin_0a1b2c3d
+  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_PlatformAdmin_0a1b2c3d
 aws eks associate-access-policy --cluster-name prod-euw1 \\
-  --principal-arn arn:aws:iam::111122223333:role/AWSReservedSSO_PlatformAdmin_0a1b2c3d \\
+  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_PlatformAdmin_0a1b2c3d \\
   --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \\
   --access-scope type=cluster
 # read-only for developers, limited to two namespaces
 aws eks associate-access-policy ... --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy \\
   --access-scope type=namespace,namespaces=payments,orders</pre>
-<p>Migration path: <code>CONFIG_MAP</code> → <code>API_AND_CONFIG_MAP</code> (both work, entries win) → <code>API</code>. The switch is one-way.</p>
-<p><strong>Pod Identity</strong> for workloads, and lock down IMDS so pods can't borrow the node role:</p>
+<p>The first two commands make the platform team's SSO role a cluster admin, and note that its ARN includes the full path. The last one gives developers read access in two namespaces only. An existing cluster moves in steps: <code>CONFIG_MAP</code>, then <code>API_AND_CONFIG_MAP</code>, where both work and the entries win, and finally <code>API</code>. The switch is one-way.</p>
+<p>Workloads also need AWS permissions. With <strong>Pod Identity</strong> you connect a Kubernetes service account to an IAM role, and pods that use that account get temporary credentials for the role:</p>
 <pre>aws eks create-pod-identity-association --cluster-name prod-euw1 \\
   --namespace payments --service-account invoicer \\
   --role-arn arn:aws:iam::111122223333:role/invoicer
 # role trust policy principal: { "Service": "pods.eks.amazonaws.com" },
 # actions: sts:AssumeRole, sts:TagSession</pre>
-<blockquote>⚠️ Production tip: set <code>HttpTokens=required</code> (IMDSv2) and <code>HttpPutResponseHopLimit=1</code> on node launch templates (or in the Karpenter EC2NodeClass). With hop limit 1, the IMDSv2 token response can't cross the extra network hop into a pod's namespace, so pods can't reach the node role. Hop limit 2 is needed only if pods must call IMDS (some older agents); then the node role is effectively shared by every pod.</blockquote>`,
-        he: `<p><strong>Managed add-ons</strong> מנוהלים בגרסאות לכל minor של Kubernetes. הם לא משתדרגים אוטומטית עם ה-control plane. הסדר של upgrade הוא: control plane, אחריו add-ons, ואחריהם nodes.</p>
-<pre>aws eks describe-addon-versions --addon-name vpc-cni --kubernetes-version 1.34 \\
+<p>The trust policy names the service <code>pods.eks.amazonaws.com</code> and not a specific cluster, so the same role can serve several clusters. What remains is a back door. Every node has its own IAM role, and a pod that reaches the instance metadata service (IMDS) can borrow it.</p>
+<blockquote>⚠️ Production tip: set <code>HttpTokens=required</code> (IMDSv2) and <code>HttpPutResponseHopLimit=1</code> on the node launch templates, or in the Karpenter EC2NodeClass. The way into a pod's network namespace is one more network hop, so with a limit of 1 the token response never arrives and pods can't reach the node role. You need a hop limit of 2 only if pods must call IMDS (some older agents), and then every pod effectively shares the node role.</blockquote>
+<p>People and pods now have exactly the access they need. The next thing to arrive is traffic from outside.</p>`,
+        he: `<p><strong>Managed add-ons</strong> הם רכיבים של ה-cluster, כמו VPC CNI ו-CoreDNS, ש-EKS מתקין ומנהל את הגרסאות שלהם בשבילך. לכל minor של Kubernetes יש רשימת גרסאות תואמות, וה-add-ons לא משתדרגים יחד עם ה-control plane. לכן upgrade הוא שלושה שלבים בסדר קבוע: קודם control plane, אחריו add-ons, ואחריהם nodes. הפקודות האלה מציגות את הגרסאות ל-minor מסוים, ואז מעדכנות add-on אחד:</p>
+<pre>aws eks describe-addon-versions --addon-name vpc-cni --kubernetes-version 1.36 \\
   --query 'addons[0].addonVersions[0:3].addonVersion'
 aws eks update-addon --cluster-name prod-euw1 --addon-name vpc-cni \\
-  --addon-version v1.20.4-eksbuild.1 --resolve-conflicts PRESERVE</pre>
-<p>האפשרות <code>--resolve-conflicts PRESERVE</code> שומרת על שדות ששינית (כמו <code>ENABLE_PREFIX_DELEGATION</code>); <code>OVERWRITE</code> מחזירה אותם לברירת המחדל של ה-add-on. עדיף להגדיר דרך <code>--configuration-values</code>, כדי שזה יחיה ב-IaC.</p>
-<p><strong>Access entries</strong> מחליפים את ה-ConfigMap בשם <code>aws-auth</code>. עם <code>authenticationMode: API</code>, הגישה ל-cluster היא אובייקט ב-API של EKS שמנהלים עם כלים בסגנון IAM, ולא קובץ YAML שעריכה גרועה אחת יכולה למחוק.</p>
+  --addon-version v1.23.2-eksbuild.12 --resolve-conflicts PRESERVE</pre>
+<p>הסתכל על ה-flag האחרון. <code>PRESERVE</code> שומר על שדות ששינית ידנית, כמו <code>ENABLE_PREFIX_DELEGATION</code>, ואילו <code>OVERWRITE</code> מחזיר אותם לברירת המחדל של ה-add-on. עדיף להגדיר אפשרויות כאלה דרך <code>--configuration-values</code>, כדי שיהיו חלק מקוד התשתית שלך.</p>
+<p>גם אנשים צריכים גישה. בעבר היא נשמרה ב-ConfigMap בשם <code>aws-auth</code>, ועריכה גרועה אחת הייתה יכולה לנעול את כולם בחוץ. <strong>Access entries</strong> מחליפים אותו. עם <code>authenticationMode: API</code>, הגישה ל-cluster היא אובייקט ב-API של EKS, שמחבר IAM role לקבוצת הרשאות ב-Kubernetes:</p>
 <pre>aws eks create-access-entry --cluster-name prod-euw1 \\
-  --principal-arn arn:aws:iam::111122223333:role/AWSReservedSSO_PlatformAdmin_0a1b2c3d
+  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_PlatformAdmin_0a1b2c3d
 aws eks associate-access-policy --cluster-name prod-euw1 \\
-  --principal-arn arn:aws:iam::111122223333:role/AWSReservedSSO_PlatformAdmin_0a1b2c3d \\
+  --principal-arn arn:aws:iam::111122223333:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_PlatformAdmin_0a1b2c3d \\
   --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \\
   --access-scope type=cluster
 # read-only for developers, limited to two namespaces
 aws eks associate-access-policy ... --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy \\
   --access-scope type=namespace,namespaces=payments,orders</pre>
-<p>מסלול המיגרציה: <code>CONFIG_MAP</code>, אחר כך <code>API_AND_CONFIG_MAP</code> (שניהם עובדים, וה-entries גוברים), ובסוף <code>API</code>. המעבר הוא חד-כיווני.</p>
-<p><strong>Pod Identity</strong> בשביל ה-workloads, ונעילה של IMDS כדי ש-Pods לא ישאלו את ה-role של ה-node:</p>
+<p>שתי הפקודות הראשונות הופכות את ה-role של צוות הפלטפורמה (שנוצר מ-SSO) לאדמין של ה-cluster. שים לב שה-ARN שלו כולל את הנתיב המלא. הפקודה האחרונה נותנת למפתחים הרשאת קריאה בשני namespaces בלבד. Cluster קיים עובר בשלבים: מתחילים ב-<code>CONFIG_MAP</code>, עוברים ל-<code>API_AND_CONFIG_MAP</code>, שבו שניהם עובדים וה-entries גוברים, ומסיימים ב-<code>API</code>. המעבר הוא חד-כיווני.</p>
+<p>גם workloads צריכים הרשאות ב-AWS. עם <strong>Pod Identity</strong> מחברים service account של Kubernetes ל-IAM role, ו-Pods שמשתמשים בו מקבלים credentials זמניים של ה-role:</p>
 <pre>aws eks create-pod-identity-association --cluster-name prod-euw1 \\
   --namespace payments --service-account invoicer \\
   --role-arn arn:aws:iam::111122223333:role/invoicer
 # role trust policy principal: { "Service": "pods.eks.amazonaws.com" },
 # actions: sts:AssumeRole, sts:TagSession</pre>
-<blockquote>⚠️ Production tip: תגדיר <code>HttpTokens=required</code> (IMDSv2) ו-<code>HttpPutResponseHopLimit=1</code> ב-launch templates של ה-nodes (או ב-EC2NodeClass של Karpenter). עם hop limit של 1, התשובה עם ה-token של IMDSv2 לא עוברת את ה-hop הנוסף לתוך ה-namespace של ה-Pod, ולכן Pods לא מגיעים ל-role של ה-node. צריך hop limit של 2 רק אם Pods חייבים לקרוא ל-IMDS (חלק מה-agents הישנים), ואז ה-role של ה-node בעצם משותף לכל Pod.</blockquote>`
+<p>ה-trust policy מציינת את השירות <code>pods.eks.amazonaws.com</code> ולא cluster מסוים, ולכן אותו role יכול לשרת כמה clusters. נשארה דלת אחורית אחת. לכל node יש IAM role משלו, ו-Pod שמגיע לשירות ה-metadata של המכונה (IMDS) יכול לשאול אותו.</p>
+<blockquote>⚠️ Production tip: הגדר <code>HttpTokens=required</code> (כלומר IMDSv2) וגם <code>HttpPutResponseHopLimit=1</code> ב-launch templates של ה-nodes, או ב-EC2NodeClass של Karpenter. הדרך אל ה-network namespace של ה-Pod היא hop אחד נוסף, ולכן עם מגבלה של 1 התשובה עם ה-token לא מגיעה, ו-Pods לא יכולים להשתמש ב-role של ה-node. צריך hop limit של 2 רק אם Pods חייבים לקרוא ל-IMDS (חלק מה-agents הישנים), ואז ה-role של ה-node בעצם משותף לכל Pod.</blockquote>
+<p>לאנשים ול-Pods יש עכשיו בדיוק את הגישה שהם צריכים. הדבר הבא שמגיע הוא תעבורה מבחוץ.</p>`
       }
     },
     {
       h: { en: "Load balancing: the AWS Load Balancer Controller", he: "Load balancing: ה-AWS Load Balancer Controller" },
       body: {
-        en: `<p>The in-tree cloud provider still creates Classic/NLB load balancers, but production clusters install the <strong>AWS Load Balancer Controller</strong> (Helm chart, needs an IAM role via Pod Identity). It turns Ingress into an <strong>ALB</strong> and <code>Service type: LoadBalancer</code> into an <strong>NLB</strong>; recent versions also support Gateway API (check the release notes for your version).</p>
+        en: `<p>Kubernetes can create AWS load balancers without any extra component, but the built-in code creates only Classic and basic NLB load balancers. Production clusters install the <strong>AWS Load Balancer Controller</strong>, a Helm chart that needs an IAM role through Pod Identity. It turns an Ingress into an <strong>ALB</strong> (HTTP) and a <code>Service type: LoadBalancer</code> into an <strong>NLB</strong> (TCP and UDP). Recent versions also support Gateway API; check the release notes for yours.</p>
+<p>The sample has one of each. Most of the behaviour sits in annotations, so read those first, and especially <code>target-type</code> and <code>group.name</code>.</p>
 <pre>apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -570,19 +637,23 @@ spec:
   type: LoadBalancer
   ports: [{ port: 443, targetPort: 8443, protocol: TCP }]
   selector: { app: grpc-edge }</pre>
+<p>The Ingress shares one ALB with every other Ingress in the group <code>public-shared</code>, which saves money. The Service gets an internal NLB. Both send traffic to pod IPs, and that choice has consequences:</p>
 <ul>
-<li><strong><code>target-type: ip</code></strong> registers pod IPs directly in the target group: no NodePort hop, no kube-proxy SNAT, real client-to-pod health checks. <code>instance</code> mode goes through NodePort on every node.</li>
-<li><strong>Pod readiness gates</strong>: label the namespace <code>elbv2.k8s.aws/pod-readiness-gate-inject=enabled</code> so a rolling update waits until the new pod is <em>healthy in the target group</em>. Without it, a fast rollout can leave the ALB with zero healthy targets.</li>
-<li><strong>TargetGroupBinding</strong>: a CRD that attaches pods to a target group created outside Kubernetes (by Terraform). Use it when the ALB/NLB must outlive the cluster, for example during blue/green cluster migration or when Global Accelerator points at a fixed load balancer.</li>
+<li><strong><code>target-type: ip</code></strong> registers the pod IPs directly in the target group. There is no NodePort hop and no kube-proxy SNAT, and the health check tests the real pod. The <code>instance</code> mode goes through a NodePort on every node.</li>
+<li><strong>Pod readiness gates</strong> connect a rollout to the load balancer. Label the namespace <code>elbv2.k8s.aws/pod-readiness-gate-inject=enabled</code>, and a rolling update waits until the new pod is <em>healthy in the target group</em>. Without it, a fast rollout can leave the ALB with zero healthy targets, and that is a typical source of 502 errors during a deploy.</li>
+<li><strong>TargetGroupBinding</strong> is a custom resource that attaches pods to a target group created outside Kubernetes, for example by Terraform. Use it when the load balancer must outlive the cluster: in a blue/green cluster migration, or when Global Accelerator points at a fixed load balancer.</li>
 </ul>
+<p>A TargetGroupBinding is short. It names a Service on one side and an existing target group on the other:</p>
 <pre>apiVersion: elbv2.k8s.aws/v1beta1
 kind: TargetGroupBinding
 metadata: { name: api-tgb, namespace: api }
 spec:
   serviceRef: { name: api, port: 8080 }
   targetGroupARN: arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/api-blue/0123456789abcdef
-  targetType: ip</pre>`,
-        he: `<p>ה-cloud provider המובנה עדיין יוצר load balancers מסוג Classic או NLB, אבל clusters של production מתקינים את <strong>AWS Load Balancer Controller</strong> (Helm chart, צריך IAM role דרך Pod Identity). הוא הופך Ingress ל-<strong>ALB</strong>, ו-Service מסוג LoadBalancer ל-<strong>NLB</strong>. גרסאות חדשות תומכות גם ב-Gateway API (תבדוק את ה-release notes לגרסה שלך).</p>
+  targetType: ip</pre>
+<p>The controller registers the pods behind the <code>api</code> Service in the target group <code>api-blue</code>, and deleting the cluster doesn't delete the load balancer. Traffic now reaches the pods. But where do the pods run, and who buys those machines?</p>`,
+        he: `<p>Kubernetes יודע ליצור load balancers ב-AWS גם בלי רכיב נוסף, אבל הקוד המובנה יוצר רק Classic או NLB בסיסי. ב-clusters של production מתקינים את <strong>AWS Load Balancer Controller</strong>, שהוא Helm chart שצריך IAM role דרך Pod Identity. הוא הופך Ingress ל-<strong>ALB</strong> (בשביל HTTP), ו-Service מסוג LoadBalancer ל-<strong>NLB</strong> (בשביל TCP ו-UDP). גרסאות חדשות תומכות גם ב-Gateway API; בדוק את ה-release notes של הגרסה שלך.</p>
+<p>בדוגמה יש אחד מכל סוג. רוב ההתנהגות נקבעת ב-annotations, ולכן קרא אותן קודם, ובעיקר את <code>target-type</code> ואת <code>group.name</code>.</p>
 <pre>apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -616,24 +687,27 @@ spec:
   type: LoadBalancer
   ports: [{ port: 443, targetPort: 8443, protocol: TCP }]
   selector: { app: grpc-edge }</pre>
+<p>ה-Ingress חולק ALB אחד עם כל Ingress אחר בקבוצה <code>public-shared</code>, וזה חוסך כסף. ה-Service מקבל NLB פנימי. שניהם שולחים תעבורה ישירות ל-IPs של ה-Pods, ולבחירה הזאת יש השלכות:</p>
 <ul>
-<li><strong><code>target-type: ip</code></strong> רושם את ה-IPs של ה-Pods ישירות ב-target group: בלי hop של NodePort, בלי SNAT של kube-proxy, ועם health checks אמיתיים מה-LB עד ה-Pod. מצב <code>instance</code> עובר דרך NodePort על כל node.</li>
-<li><strong>Pod readiness gates</strong>: תסמן את ה-namespace עם הלייבל <code>elbv2.k8s.aws/pod-readiness-gate-inject=enabled</code>, כדי ש-rolling update יחכה עד שה-Pod החדש <em>בריא ב-target group</em>. בלי זה, rollout מהיר יכול להשאיר את ה-ALB עם אפס targets בריאים.</li>
-<li><strong>TargetGroupBinding</strong>: CRD שמחבר Pods ל-target group שנוצר מחוץ ל-Kubernetes (ב-Terraform). משתמשים בו כשה-ALB או ה-NLB צריכים לחיות יותר מה-cluster, למשל במיגרציית blue/green בין clusters, או כש-Global Accelerator מצביע על load balancer קבוע.</li>
+<li><strong><code>target-type: ip</code></strong> רושם את ה-IPs של ה-Pods ישירות ב-target group. אין hop של NodePort ואין SNAT של kube-proxy, וה-health check בודק את ה-Pod האמיתי. מצב <code>instance</code> עובר דרך NodePort על כל node.</li>
+<li><strong>Pod readiness gates</strong> מחברים את ה-rollout ל-load balancer. סמן את ה-namespace בלייבל <code>elbv2.k8s.aws/pod-readiness-gate-inject=enabled</code>, ו-rolling update יחכה עד שה-Pod החדש <em>בריא ב-target group</em>. בלי זה, rollout מהיר יכול להשאיר את ה-ALB עם אפס targets בריאים, וזה מקור טיפוסי לשגיאות 502 בזמן deploy.</li>
+<li><strong>TargetGroupBinding</strong> הוא custom resource שמחבר Pods ל-target group שנוצר מחוץ ל-Kubernetes, למשל ב-Terraform. השתמש בו כשה-load balancer צריך לחיות יותר מה-cluster: במיגרציית blue/green בין clusters, או כש-Global Accelerator מצביע על load balancer קבוע.</li>
 </ul>
+<p>ה-TargetGroupBinding עצמו קצר. בצד אחד יש שם של Service, ובצד השני target group קיים:</p>
 <pre>apiVersion: elbv2.k8s.aws/v1beta1
 kind: TargetGroupBinding
 metadata: { name: api-tgb, namespace: api }
 spec:
   serviceRef: { name: api, port: 8080 }
   targetGroupARN: arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/api-blue/0123456789abcdef
-  targetType: ip</pre>`
+  targetType: ip</pre>
+<p>ה-controller רושם את ה-Pods שמאחורי ה-Service בשם <code>api</code> ב-target group בשם <code>api-blue</code>, ומחיקה של ה-cluster לא מוחקת את ה-load balancer. התעבורה מגיעה עכשיו ל-Pods. אבל איפה הם רצים, ומי קונה את המכונות?</p>`
       }
     },
     {
-      h: { en: "Nodes: Karpenter, Auto Mode, Bottlerocket vs AL2023", he: "Nodes: Karpenter, Auto Mode, ו-Bottlerocket מול AL2023" },
+      h: { en: "Nodes: Karpenter, Auto Mode, Bottlerocket vs AL2023", he: "Nodes: בחירה בין Karpenter ל-Auto Mode, ובין Bottlerocket ל-AL2023" },
       body: {
-        en: `<p><strong>Karpenter</strong> (v1 API) looks at pending pods and launches the cheapest instances that fit, then consolidates underused nodes away.</p>
+        en: `<p><strong>Karpenter</strong> watches for pending pods, launches the cheapest instances that fit them, and later consolidates: it moves pods together and removes underused nodes. You describe the limits of what it may do in two objects. The NodePool says which machines are allowed and when nodes may be replaced, and the EC2NodeClass holds the AWS details. In the sample, look at <code>limits</code> and at the <code>disruption</code> block.</p>
 <pre>apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata: { name: general }
@@ -666,7 +740,9 @@ spec:
   subnetSelectorTerms: [{ tags: { karpenter.sh/discovery: prod-euw1 } }]
   securityGroupSelectorTerms: [{ tags: { karpenter.sh/discovery: prod-euw1 } }]
   metadataOptions: { httpTokens: required, httpPutResponseHopLimit: 1 }</pre>
-<p><strong>EKS Auto Mode</strong> runs Karpenter, the VPC CNI, CoreDNS, kube-proxy, EBS CSI, Pod Identity and the load balancer controller as AWS-owned components off your nodes, and nodes run a Bottlerocket-based, immutable, AWS-patched OS with a maximum lifetime (21 days at most). You pay a management fee per instance on top of EC2 (check current pricing). Trade: far less Day-2 toil, less control (no SSH, no custom AMI, AWS chooses component versions).</p>
+<p>Karpenter may use Spot or on-demand, arm64 or amd64, up to 2,000 CPUs in total. It replaces every node after 30 days, disrupts at most 10% of the nodes at a time, and does nothing voluntary during working hours. The comment on <code>bottlerocket@latest</code> matters: in production pin a version, so that a new image doesn't reach your nodes untested.</p>
+<p><strong>EKS Auto Mode</strong> is the managed alternative. AWS runs Karpenter, the VPC CNI, CoreDNS, kube-proxy, the EBS CSI driver, Pod Identity and the load balancer controller as components that it owns. The nodes run an immutable, Bottlerocket-based OS that AWS patches, and each node lives 21 days at most. You pay a management fee per instance on top of EC2 (check current pricing). You get far less daily maintenance and less control: no SSH, no custom AMI, and AWS chooses the component versions.</p>
+<p>If you run your own nodes, you also choose their operating system. The table compares the two that EKS publishes today for most Linux nodes:</p>
 <table>
 <tr><th></th><th>Bottlerocket</th><th>Amazon Linux 2023</th></tr>
 <tr><td>Design</td><td>Container-only OS, read-only root, dm-verity, A/B image updates</td><td>General-purpose Linux, dnf, SSH-friendly</td></tr>
@@ -674,8 +750,9 @@ spec:
 <tr><td>Debug</td><td>Admin/control containers, <code>apiclient</code></td><td>SSH / SSM and usual tools</td></tr>
 <tr><td>Fits</td><td>Hardened, immutable fleets</td><td>Agents that need host packages, custom kernels</td></tr>
 </table>
-<p>Amazon Linux 2 AMIs for EKS reached end of support in November 2025; Kubernetes 1.32 was the last version with AL2 AMIs. Any AL2 node group is now a migration item.</p>`,
-        he: `<p><strong>Karpenter</strong> (API גרסה v1) מסתכל על Pods ב-Pending ומרים את ה-instances הזולים ביותר שמתאימים, ואחר כך מאחד ומוריד nodes לא מנוצלים.</p>
+<p>Choose Bottlerocket unless something on your nodes needs host packages or a custom kernel. Amazon Linux 2 is no longer a choice: its EKS AMIs reached end of support in November 2025, and Kubernetes 1.32 was the last version that had them. Any AL2 node group is now a migration task.</p>
+<p>The cluster runs and scales by itself. What is left is to see what it does, and to control what it costs.</p>`,
+        he: `<p><strong>Karpenter</strong> מחפש Pods שנמצאים ב-Pending, מרים את ה-instances הזולים ביותר שמתאימים להם, ובהמשך עושה consolidation: מרכז Pods ביחד ומוריד nodes שלא מנוצלים. את הגבולות שלו מתארים בשני אובייקטים. ה-NodePool אומר אילו מכונות מותרות ומתי מותר להחליף nodes, וה-EC2NodeClass מחזיק את הפרטים של AWS. בדוגמה הסתכל על <code>limits</code> ועל הבלוק <code>disruption</code>.</p>
 <pre>apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata: { name: general }
@@ -708,7 +785,9 @@ spec:
   subnetSelectorTerms: [{ tags: { karpenter.sh/discovery: prod-euw1 } }]
   securityGroupSelectorTerms: [{ tags: { karpenter.sh/discovery: prod-euw1 } }]
   metadataOptions: { httpTokens: required, httpPutResponseHopLimit: 1 }</pre>
-<p><strong>EKS Auto Mode</strong> מריץ את Karpenter, ה-VPC CNI, CoreDNS, kube-proxy, EBS CSI, Pod Identity וה-load balancer controller כרכיבים בבעלות AWS, מחוץ ל-nodes שלך. ה-nodes רצים על מערכת הפעלה immutable מבוססת Bottlerocket, ש-AWS מעדכנים, עם אורך חיים מקסימלי (עד 21 יום). משלמים management fee לכל instance מעל מחיר ה-EC2 (תבדוק תמחור עדכני). ה-tradeoff: הרבה פחות עבודת Day 2, ופחות שליטה (אין SSH, אין AMI מותאם, ו-AWS בוחרים את גרסאות הרכיבים).</p>
+<p>Karpenter רשאי להשתמש ב-Spot או ב-on-demand, ב-arm64 או ב-amd64, עד 2,000 CPUs בסך הכל. הוא מחליף כל node אחרי 30 יום, מפנה לכל היותר 10% מה-nodes בכל רגע, ולא עושה שום שינוי יזום בשעות העבודה. ההערה ליד <code>bottlerocket@latest</code> חשובה: ב-production נועלים גרסה, כדי ש-image חדש לא יגיע ל-nodes בלי שנבדק.</p>
+<p><strong>EKS Auto Mode</strong> הוא החלופה המנוהלת. AWS מריצים בעצמם את Karpenter, ה-VPC CNI, CoreDNS, kube-proxy, ה-driver של EBS CSI, Pod Identity וה-load balancer controller. ה-nodes רצים על מערכת הפעלה immutable מבוססת Bottlerocket ש-AWS מעדכנים, וכל node חי 21 יום לכל היותר. משלמים management fee לכל instance מעל מחיר ה-EC2 (בדוק תמחור עדכני). מקבלים הרבה פחות תחזוקה יומיומית, ופחות שליטה: אין SSH, אין AMI מותאם, ו-AWS בוחרים את גרסאות הרכיבים.</p>
+<p>אם אתה מריץ nodes בעצמך, אתה בוחר גם את מערכת ההפעלה שלהם. הטבלה משווה בין השתיים ש-EKS מפרסם היום לרוב ה-nodes של Linux:</p>
 <table>
 <tr><th></th><th>Bottlerocket</th><th>Amazon Linux 2023</th></tr>
 <tr><td>תכנון</td><td>מערכת הפעלה רק ל-containers, root לקריאה בלבד, dm-verity, עדכוני image בשיטת A/B</td><td>Linux כללי, dnf, נוח ל-SSH</td></tr>
@@ -716,36 +795,47 @@ spec:
 <tr><td>דיבאג</td><td>Admin ו-control containers, <code>apiclient</code></td><td>SSH או SSM והכלים הרגילים</td></tr>
 <tr><td>מתאים ל</td><td>צי nodes מוקשח ו-immutable</td><td>Agents שצריכים חבילות על ה-host או kernel מותאם</td></tr>
 </table>
-<p>תמיכת EKS ב-AMIs של Amazon Linux 2 הסתיימה בנובמבר 2025, ו-Kubernetes 1.32 הייתה הגרסה האחרונה עם AMIs כאלה. כל node group על AL2 הוא עכשיו משימת מיגרציה.</p>`
+<p>בחר ב-Bottlerocket, אלא אם משהו על ה-nodes שלך צריך חבילות על ה-host או kernel מותאם. Amazon Linux 2 כבר לא אפשרות: התמיכה ב-AMIs שלו ל-EKS הסתיימה בנובמבר 2025, ו-Kubernetes 1.32 הייתה הגרסה האחרונה שיש לה AMIs כאלה. כל node group על AL2 הוא עכשיו משימת מיגרציה.</p>
+<p>ה-cluster רץ וגדל לבד. נשאר לראות מה הוא עושה, ולשלוט בכמה הוא עולה.</p>`
       }
     },
     {
       h: { en: "Observability and cost levers", he: "Observability ומנופי עלות" },
       body: {
-        en: `<p><strong>CloudWatch Container Insights</strong> (the <code>amazon-cloudwatch-observability</code> add-on, with enhanced observability) gives node/pod/container metrics, control-plane dashboards and logs with zero Prometheus to run. It's billed per observation and per GB of logs, which grows with pod count. <strong>Prometheus</strong> (self-hosted, or Amazon Managed Service for Prometheus with an agentless managed scraper) is what most platform teams standardize on for app metrics, PromQL alerts and Grafana. A common split: Container Insights or vendor for infra, Prometheus for SLO alerts. Turn on control-plane logs selectively (<code>audit</code> and <code>authenticator</code> are the useful ones; <code>api</code> is expensive).</p>
+        en: `<p>Two tools share the monitoring work. <strong>CloudWatch Container Insights</strong> comes as the add-on <code>amazon-cloudwatch-observability</code>. With enhanced observability it gives you node, pod and container metrics, control-plane dashboards and logs, and you don't run any Prometheus. You pay per observation and per GB of logs, so the bill grows with the number of pods.</p>
+<p><strong>Prometheus</strong> is what most platform teams standardize on for application metrics, PromQL alerts and Grafana. You can host it yourself, or use Amazon Managed Service for Prometheus with a managed scraper that needs no agent. A common split is Container Insights or a vendor for the infrastructure, and Prometheus for SLO alerts.</p>
+<p>The control plane can write logs too, but each type costs money. <code>audit</code> (who did what) and <code>authenticator</code> (who tried to log in) are the useful ones, and <code>api</code> is expensive. This command turns on only the first two:</p>
 <pre>aws eks update-cluster-config --name prod-euw1 \\
   --logging '{"clusterLogging":[{"types":["audit","authenticator"],"enabled":true}]}'</pre>
-<p><strong>Cost levers, roughly in order of impact:</strong></p>
+<p><strong>Now the cost.</strong> These are the levers, roughly in order of impact:</p>
 <ol>
-<li><strong>Right-size requests</strong>. Karpenter bin-packs on requests, not usage. Inflated requests = idle nodes.</li>
-<li><strong>Spot + Graviton</strong>: diversified Spot (many instance types, all AZs) for stateless workloads, arm64 images for 20-40% better price-performance in many workloads (benchmark yours).</li>
-<li><strong>Consolidation</strong> on, with disruption budgets and PDBs so it's safe.</li>
-<li><strong>Network</strong>: VPC endpoints for ECR, S3, STS and CloudWatch instead of NAT; topology-aware routing to cut cross-AZ traffic.</li>
-<li><strong>Control plane hygiene</strong>: stay on standard support. A cluster that ages into extended support costs 6x per hour; set <code>upgradePolicy.supportType=STANDARD</code> on non-critical clusters.</li>
-<li><strong>Commitments</strong>: Compute Savings Plans for the on-demand floor (they cover EC2, Fargate and Lambda).</li>
-</ol>`,
-        he: `<p><strong>CloudWatch Container Insights</strong> (ה-add-on בשם <code>amazon-cloudwatch-observability</code>, עם enhanced observability) נותן מטריקות של nodes, Pods ו-containers, dashboards ל-control plane ולוגים, בלי להריץ Prometheus בכלל. החיוב לפי observation ולפי GB של לוגים, ולכן גדל עם מספר ה-Pods. <strong>Prometheus</strong> (self-hosted, או Amazon Managed Service for Prometheus עם managed scraper בלי agent) הוא הסטנדרט של רוב צוותי הפלטפורמה למטריקות אפליקטיביות, alerts ב-PromQL ו-Grafana. חלוקה נפוצה: Container Insights או ספק חיצוני לתשתית, ו-Prometheus ל-alerts של SLO. תפעיל לוגים של ה-control plane באופן סלקטיבי (<code>audit</code> ו-<code>authenticator</code> הם השימושיים; <code>api</code> יקר).</p>
+<ul>
+<li><strong>Right-size the requests.</strong> Karpenter packs nodes by requests, not by real usage, so inflated requests become idle nodes.</li>
+<li><strong>Spot and Graviton.</strong> Use diversified Spot (many instance types, all AZs) for stateless workloads, and arm64 images for 20-40% better price-performance in many workloads. Benchmark yours.</li>
+<li><strong>Consolidation.</strong> Keep it on, with disruption budgets and PodDisruptionBudgets that make it safe.</li>
+<li><strong>Network.</strong> Reach ECR, S3, STS and CloudWatch through VPC endpoints instead of NAT, and use topology-aware routing to cut traffic between AZs.</li>
+<li><strong>Control plane hygiene.</strong> Stay on standard support, which lasts 14 months per version. A cluster that ages into extended support costs 6x per hour. On non-critical clusters set <code>upgradePolicy.supportType=STANDARD</code>, and EKS upgrades them instead of charging more.</li>
+<li><strong>Commitments.</strong> Compute Savings Plans cover the on-demand floor, and they apply to EC2, Fargate and Lambda.</li>
+</ul>
+</ol>
+<p>Look again at the questions from the beginning. Access entries say who may run kubectl, Pod Identity gives pods their role, Karpenter replaces the nodes, readiness gates stop the 502 errors during deploys, and upgrades go in the order control plane, add-ons, nodes. Remember that order, because the calendar will bring it back every few months. <a href="#/lesson/k8s-day2-upgrades">The upgrades lesson</a> walks through one in detail, and <a href="#/lesson/aws-networking-edge">the networking and edge lesson</a> shows what stands in front of the cluster.</p>`,
+        he: `<p>שני כלים מתחלקים בניטור. <strong>CloudWatch Container Insights</strong> מגיע כ-add-on בשם <code>amazon-cloudwatch-observability</code>. עם enhanced observability הוא נותן מטריקות של nodes, Pods ו-containers, dashboards ל-control plane ולוגים, בלי להריץ Prometheus בכלל. משלמים לפי observation ולפי GB של לוגים, ולכן החשבון גדל עם מספר ה-Pods.</p>
+<p><strong>Prometheus</strong> הוא הסטנדרט של רוב צוותי הפלטפורמה למטריקות של אפליקציות, ל-alerts ב-PromQL ול-Grafana. אפשר להריץ אותו לבד, או להשתמש ב-Amazon Managed Service for Prometheus עם scraper מנוהל שלא צריך agent. חלוקה נפוצה היא Container Insights או ספק חיצוני לתשתית, ו-Prometheus ל-alerts של SLO.</p>
+<p>גם ה-control plane יכול לכתוב לוגים, אבל כל סוג עולה כסף. השימושיים הם <code>audit</code> (מי עשה מה) ו-<code>authenticator</code> (מי ניסה להתחבר), ואילו <code>api</code> יקר. הפקודה הזאת מפעילה רק את שני הראשונים:</p>
 <pre>aws eks update-cluster-config --name prod-euw1 \\
   --logging '{"clusterLogging":[{"types":["audit","authenticator"],"enabled":true}]}'</pre>
-<p><strong>מנופי עלות, בערך לפי סדר ההשפעה:</strong></p>
+<p><strong>ועכשיו העלות.</strong> אלה המנופים, בערך לפי סדר ההשפעה:</p>
 <ol>
-<li><strong>Right-size ל-requests</strong>. Karpenter אורז לפי requests, לא לפי שימוש בפועל. requests מנופחים שווים nodes סרק.</li>
-<li><strong>Spot ו-Graviton</strong>: Spot מגוון (הרבה סוגי instances, כל ה-AZs) ל-workloads בלי state, ו-images של arm64 שנותנים price-performance טוב ב-20-40% בהרבה workloads (תמדוד אצלך).</li>
-<li><strong>Consolidation</strong> מופעל, עם disruption budgets ו-PDBs כדי שיהיה בטוח.</li>
-<li><strong>רשת</strong>: VPC endpoints ל-ECR, S3, STS ו-CloudWatch במקום NAT; topology-aware routing כדי לצמצם תעבורה בין AZs.</li>
-<li><strong>היגיינה של ה-control plane</strong>: להישאר ב-standard support. Cluster שמזדקן לתוך extended support עולה פי 6 לשעה; ב-clusters לא קריטיים תגדיר <code>upgradePolicy.supportType=STANDARD</code>.</li>
-<li><strong>Commitments</strong>: Compute Savings Plans לרצפת ה-on-demand (הם מכסים EC2, Fargate ו-Lambda).</li>
-</ol>`
+<ul>
+<li><strong>Requests בגודל הנכון.</strong> Karpenter אורז nodes לפי requests ולא לפי שימוש בפועל, ולכן requests מנופחים הופכים ל-nodes סרק.</li>
+<li><strong>Spot ו-Graviton.</strong> השתמש ב-Spot מגוון (הרבה סוגי instances, בכל ה-AZs) ל-workloads בלי state, וב-images של arm64, שנותנים price-performance טוב יותר ב-20-40% בהרבה workloads. מדוד אצלך.</li>
+<li><strong>Consolidation.</strong> השאר אותו פעיל, עם disruption budgets ו-PodDisruptionBudgets שהופכים אותו לבטוח.</li>
+<li><strong>רשת.</strong> גש ל-ECR, S3, STS ו-CloudWatch דרך VPC endpoints ולא דרך NAT, והשתמש ב-topology-aware routing כדי לצמצם תעבורה בין AZs.</li>
+<li><strong>היגיינה של ה-control plane.</strong> הישאר ב-standard support, שנמשך 14 חודשים לכל גרסה. Cluster שמזדקן לתוך extended support עולה פי 6 לשעה. ב-clusters לא קריטיים הגדר <code>upgradePolicy.supportType=STANDARD</code>, ואז EKS משדרג אותם במקום לגבות יותר.</li>
+<li><strong>Commitments.</strong> Compute Savings Plans מכסים את הרצפה של ה-on-demand, והם חלים על EC2, על Fargate ועל Lambda.</li>
+</ul>
+</ol>
+<p>נחזור לשאלות מההתחלה. Access entries קובעים מי מריץ kubectl, Pod Identity נותן ל-Pods את ה-role שלהם, Karpenter מחליף את ה-nodes, readiness gates עוצרים את שגיאות ה-502 בזמן deploy, ואת ה-upgrade עושים לפי הסדר: control plane, אחריו add-ons ואחריהם nodes. זכור את הסדר הזה, כי לוח השנה יחזיר אותו כל כמה חודשים. <a href="#/lesson/k8s-day2-upgrades">השיעור על upgrades</a> עובר על אחד כזה לפרטים, ו<a href="#/lesson/aws-networking-edge">השיעור על רשת ו-edge</a> מראה מה עומד לפני ה-cluster.</p>`
       }
     }
   ],
@@ -768,7 +858,7 @@ spec:
     { cmd: "aws eks list-access-entries --cluster-name prod-euw1 && aws eks list-associated-access-policies --cluster-name prod-euw1 --principal-arn <role-arn>", what: { en: "Answer 'who can run kubectl on prod' from the EKS API, not from a ConfigMap.", he: "תענה על 'מי יכול להריץ kubectl על prod' מתוך ה-API של EKS, ולא מתוך ConfigMap." } },
     { cmd: "kubectl get nodepools,nodeclaims -o wide && kubectl get nodes -L karpenter.sh/capacity-type,node.kubernetes.io/instance-type,topology.kubernetes.io/zone", what: { en: "See which instance types, capacity types and AZs Karpenter actually chose.", he: "תראה אילו סוגי instances, capacity types ו-AZs ש-Karpenter בחר בפועל." } },
     { cmd: "aws eks list-pod-identity-associations --cluster-name prod-euw1 --namespace payments", what: { en: "Map service accounts to IAM roles; check that no workload falls back to the node role.", he: "מיפוי של service accounts ל-IAM roles, ובדיקה שאף workload לא נופל חזרה ל-role של ה-node." } },
-    { cmd: "aws eks list-insights --cluster-name prod-euw1 --filter kubernetesVersions=1.35", what: { en: "Upgrade insights: deprecated APIs in use, add-on compatibility, node version skew before moving to the next minor.", he: "Upgrade insights: APIs שיוצאים משימוש ועדיין בשימוש, תאימות add-ons ו-version skew של nodes, לפני מעבר ל-minor הבא." } }
+    { cmd: "aws eks list-insights --cluster-name prod-euw1 --filter kubernetesVersions=1.37", what: { en: "Upgrade insights: deprecated APIs in use, add-on compatibility, node version skew before moving to the next minor.", he: "Upgrade insights: APIs שיוצאים משימוש ועדיין בשימוש, תאימות add-ons ו-version skew של nodes, לפני מעבר ל-minor הבא." } }
   ],
   mnemonic: {
     en: "CANIL: Control plane, Add-ons, Nodes in that upgrade order; Identity via Pod Identity; Load balancers via the controller.",
@@ -782,10 +872,10 @@ spec:
   ],
   interview: [
     {
-      q: { en: "Walk me through upgrading a production EKS cluster from 1.33 to 1.34 with zero downtime.", he: "תעביר אותי דרך upgrade של cluster של EKS ב-production מ-1.33 ל-1.34 בלי downtime." },
+      q: { en: "Walk me through upgrading a production EKS cluster from 1.35 to 1.36 with zero downtime.", he: "תעביר אותי דרך upgrade של cluster של EKS ב-production מ-1.35 ל-1.36 בלי downtime." },
       a: {
-        en: "Before: read the Kubernetes changelog and EKS release notes, run aws eks list-insights and a tool like pluto/kubent for removed APIs, check add-on and Helm chart compatibility (LBC, Karpenter, CSI drivers, service mesh), upgrade in a staging cluster first. Make sure PDBs exist and are not blocking (minAvailable = replicas blocks drains forever). Then: upgrade the control plane (in-place, about 10-15 minutes, API stays available); upgrade managed add-ons (vpc-cni, coredns, kube-proxy, ebs-csi) to versions listed for 1.34; then nodes: for Karpenter, update the EC2NodeClass AMI (or let drift detection replace nodes when the alias resolves to a new AMI) and let disruption budgets roll nodes gradually; for managed node groups, update the node group version which does a surge-and-drain. Watch error rates and pending pods during the roll. Strong answers mention: you can only move one minor at a time, kubelet may lag the API server (skew policy), rollback of the control plane isn't possible, so the real rollback is a blue/green cluster behind weighted Route 53 or Global Accelerator.",
-        he: "לפני: לקרוא את ה-changelog של Kubernetes ואת ה-release notes של EKS, להריץ aws eks list-insights וכלי כמו pluto או kubent בשביל APIs שהוסרו, לבדוק תאימות של add-ons ו-Helm charts (LBC, Karpenter, CSI drivers, service mesh), ולשדרג קודם cluster של staging. לוודא שיש PDBs ושהם לא חוסמים (minAvailable ששווה למספר ה-replicas חוסם drain לנצח). ואז: upgrade ל-control plane (in-place, בערך 10-15 דקות, ה-API נשאר זמין); upgrade ל-managed add-ons (vpc-cni, coredns, kube-proxy, ebs-csi) לגרסאות שמופיעות עבור 1.34; ואז nodes: עם Karpenter מעדכנים את ה-AMI ב-EC2NodeClass (או נותנים ל-drift detection להחליף nodes כשה-alias מצביע על AMI חדש) ונותנים ל-disruption budgets לגלגל nodes בהדרגה; ב-managed node groups מעדכנים את גרסת ה-node group, והוא עושה surge ו-drain. במהלך הגלגול עוקבים אחרי error rates ו-Pods ב-Pending. תשובה חזקה מזכירה: אפשר לזוז רק minor אחד בכל פעם, ה-kubelet יכול לפגר אחרי ה-API server (skew policy), ואין rollback ל-control plane, ולכן ה-rollback האמיתי הוא cluster של blue/green מאחורי Route 53 משוקלל או Global Accelerator."
+        en: "Before: read the Kubernetes changelog and EKS release notes, run aws eks list-insights and a tool like pluto/kubent for removed APIs, check add-on and Helm chart compatibility (LBC, Karpenter, CSI drivers, service mesh), upgrade in a staging cluster first. Make sure PDBs exist and are not blocking (minAvailable = replicas blocks drains forever). Then: upgrade the control plane (in-place, about 10-15 minutes, API stays available); upgrade managed add-ons (vpc-cni, coredns, kube-proxy, ebs-csi) to versions listed for 1.36; then nodes: for Karpenter, update the EC2NodeClass AMI (or let drift detection replace nodes when the alias resolves to a new AMI) and let disruption budgets roll nodes gradually; for managed node groups, update the node group version which does a surge-and-drain. Watch error rates and pending pods during the roll. Strong answers mention: you can only move one minor at a time, kubelet may lag the API server (skew policy), EKS can roll the control plane back only one minor and only within 7 days of the upgrade (nodes first if they already run the new version, and add-ons are yours to check), so for a risky upgrade the safer way back is a blue/green cluster behind weighted Route 53 or Global Accelerator.",
+        he: "לפני: לקרוא את ה-changelog של Kubernetes ואת ה-release notes של EKS, להריץ aws eks list-insights וכלי כמו pluto או kubent בשביל APIs שהוסרו, לבדוק תאימות של add-ons ו-Helm charts (LBC, Karpenter, CSI drivers, service mesh), ולשדרג קודם cluster של staging. לוודא שיש PDBs ושהם לא חוסמים (minAvailable ששווה למספר ה-replicas חוסם drain לנצח). ואז: upgrade ל-control plane (in-place, בערך 10-15 דקות, ה-API נשאר זמין); upgrade ל-managed add-ons (vpc-cni, coredns, kube-proxy, ebs-csi) לגרסאות שמופיעות עבור 1.36; ואז nodes: עם Karpenter מעדכנים את ה-AMI ב-EC2NodeClass (או נותנים ל-drift detection להחליף nodes כשה-alias מצביע על AMI חדש) ונותנים ל-disruption budgets לגלגל nodes בהדרגה; ב-managed node groups מעדכנים את גרסת ה-node group, והוא עושה surge ו-drain. במהלך הגלגול עוקבים אחרי error rates ו-Pods ב-Pending. תשובה חזקה מזכירה: אפשר לזוז רק minor אחד בכל פעם, ה-kubelet יכול לפגר אחרי ה-API server (skew policy), ו-EKS מאפשר rollback ל-control plane רק ל-minor אחד אחורה ורק בתוך 7 ימים מה-upgrade (קודם nodes, אם הם כבר על הגרסה החדשה, ואת ה-add-ons בודקים בעצמך). לכן ב-upgrade מסוכן דרך החזרה הבטוחה יותר היא cluster של blue/green מאחורי Route 53 משוקלל או Global Accelerator."
       }
     },
     {
@@ -865,15 +955,22 @@ INFRA.lessons.push({
     en: "At scale, AWS networking is an IP plan (IPAM, non-overlapping CIDRs), a hub (Transit Gateway route tables for segmentation, peered across regions, or Cloud WAN), private service access (gateway endpoints, PrivateLink), deliberate egress (centralized NAT, firewall), and a global front: Route 53 policies with health checks for DNS steering, CloudFront for HTTP caching and edge logic, Global Accelerator for anycast static IPs and fast failover.",
     he: "ב-scale, רשת ב-AWS היא תוכנית IP (IPAM, CIDRs בלי חפיפות), hub (route tables של Transit Gateway בשביל הפרדה, עם peering בין regions, או Cloud WAN), גישה פרטית לשירותים (gateway endpoints, PrivateLink), יציאה מתוכננת (NAT ו-firewall מרוכזים), וחזית גלובלית: policies של Route 53 עם health checks לניתוב ב-DNS, CloudFront ל-caching של HTTP ולוגיקה ב-edge, ו-Global Accelerator בשביל IPs סטטיים של anycast ו-failover מהיר."
   },
+  intro: { en: `<p>The company starts with one VPC. Then come staging, a second region, an acquisition and an office that needs a VPN, and one day two networks that both use <code>10.0.0.0/16</code> have to talk to each other. The same week someone asks how users in another continent will reach the service when the main region is down.</p>
+<p>These look like separate problems, but they are layers of one design. This lesson builds it from the inside out: the address plan, the hub that connects the VPCs, private access to services, DNS, and finally the global edge in front of the users.</p>
+<p>By the end you will be able to choose between peering, Transit Gateway and Cloud WAN, keep heavy traffic off the NAT bill, and plan a failover that still works during the outage.</p>`,
+    he: `<p>חברה מתחילה עם VPC אחד. אחר כך מגיעים staging, region שני, רכישה של חברה אחרת ומשרד שצריך VPN, ויום אחד שתי רשתות שמשתמשות ב-<code>10.0.0.0/16</code> צריכות לדבר ביניהן. באותו שבוע מישהו שואל איך משתמשים ביבשת אחרת יגיעו לשירות כשה-region הראשי למטה.</p>
+<p>אלה נראות כמו בעיות נפרדות, אבל הן שכבות של תכנון אחד. השיעור בונה אותו מבפנים החוצה: תוכנית הכתובות, ה-hub שמחבר את ה-VPCs, גישה פרטית לשירותים, DNS, ולבסוף ה-edge הגלובלי שעומד מול המשתמשים.</p>
+<p>בסוף תוכל לבחור בין peering, Transit Gateway ו-Cloud WAN, להוציא תעבורה כבדה מהחשבון של ה-NAT, ולתכנן failover שעובד גם בזמן התקלה.</p>` },
   analogy: {
     en: "Think of a country's transport system. IPAM is the address registry that guarantees no two streets share a name. Transit Gateway is the central train station with separate platforms (route tables) so freight never mixes with passengers. PrivateLink is a private tunnel straight into one specific building. Route 53 is the signposting that sends drivers to the nearest open city. CloudFront is a chain of local warehouses stocking popular goods, and Global Accelerator is the toll highway: you enter at the nearest on-ramp and ride the private road all the way.",
     he: "תחשוב על מערכת התחבורה של מדינה. IPAM הוא רשם הכתובות שמבטיח שאין שני רחובות עם אותו שם. Transit Gateway הוא תחנת הרכבת המרכזית עם רציפים נפרדים (route tables), כך שמשא לא מתערבב עם נוסעים. PrivateLink הוא מנהרה פרטית ישר לבניין מסוים אחד. Route 53 הוא השילוט ששולח נהגים לעיר הפתוחה הקרובה. CloudFront הוא רשת מחסנים מקומיים שמחזיקים את המוצרים הפופולריים, ו-Global Accelerator הוא כביש האגרה: נכנסים במחלף הקרוב ונוסעים על הכביש הפרטי עד הסוף."
   },
   sections: [
     {
-      h: { en: "The IP plan: IPAM and multi-account, multi-region VPCs", he: "תוכנית ה-IP: IPAM ו-VPCs על פני accounts ו-regions" },
+      h: { en: "The IP plan: IPAM and multi-account, multi-region VPCs", he: "תוכנית ה-IP: עם IPAM, על פני accounts ו-regions" },
       body: {
-        en: `<p>Everything later (TGW routing, hybrid DNS, VPN to on-prem, EKS pod IPs) assumes <strong>no overlapping CIDRs</strong>. Fixing overlap afterwards means re-IPing live VPCs. Plan a hierarchy in <strong>VPC IPAM</strong> (delegated to the network account, shared via RAM):</p>
+        en: `<p>Everything in the later sections assumes one thing: <strong>no overlapping CIDRs</strong>. Transit Gateway routing, hybrid DNS, the VPN to on-prem and the pod IPs in EKS all break when two networks use the same range. Fixing it afterwards means changing the addresses of live VPCs, so plan before you create.</p>
+<p>AWS has a service for this, <strong>VPC IPAM</strong> (IP Address Manager). You delegate it to the network account, share its pools with the other accounts through RAM (Resource Access Manager), and every VPC takes its range from a pool. Look at how the ranges are nested: organization, then region, then environment.</p>
 <pre>10.0.0.0/8            top-level pool (org)
 ├── 10.16.0.0/12      eu-west-1
 │   ├── 10.16.0.0/14  prod      (allocation rule: netmask /20, tag env=prod)
@@ -884,9 +981,12 @@ INFRA.lessons.push({
 
 aws ec2 create-vpc --ipv4-ipam-pool-id ipam-pool-0prod-euw1 --ipv4-netmask-length 20 \\
   --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=payments-prod-euw1}]'</pre>
-<p>Sizing an EKS VPC: VPC CNI gives every pod a VPC IP. A /20 (4,091 usable) sounds big until 3 AZs × node subnets + warm IP pools eat it. Typical pattern: a routable /20 for nodes, load balancers and endpoints, plus a non-routable <code>100.64.0.0/16</code> secondary CIDR for pods (custom networking) or IPv6 for pods. AWS allows up to 5 IPv4 CIDRs per VPC by default (adjustable).</p>
-<blockquote>💡 Real world: IPAM also audits. Its compliance view flags VPCs created outside pools and overlapping CIDRs across accounts, which is how you find the shadow VPC someone created by hand in 2023.</blockquote>`,
-        he: `<p>כל מה שבא אחר כך (routing ב-TGW, DNS היברידי, VPN ל-on-prem, IPs של Pods ב-EKS) מניח שאין <strong>CIDRs חופפים</strong>. לתקן חפיפה בדיעבד זה להחליף כתובות ל-VPCs חיים. תתכנן היררכיה ב-<strong>VPC IPAM</strong> (מואצל ל-account של הרשת, משותף דרך RAM):</p>
+<p>The command at the end doesn't name a CIDR. It asks a pool for a <code>/20</code>, and IPAM picks a free one, so two teams can't choose the same range by accident.</p>
+<p>EKS needs special care in the plan, because the VPC CNI gives every pod an IP from the VPC. A /20 has 4,091 usable addresses if it is one subnet. That sounds big, until node subnets in 3 AZs and the warm IP pools use it up. The typical pattern keeps a routable /20 for nodes, load balancers and endpoints. Pods get a secondary CIDR that is never routed outside the VPC, <code>100.64.0.0/16</code> (custom networking), or IPv6. By default a VPC can have up to 5 IPv4 CIDRs, and the quota is adjustable.</p>
+<blockquote>💡 Real world: IPAM also audits. Its compliance view flags VPCs that were created outside the pools and CIDRs that overlap between accounts. That is how you find the shadow VPC that someone created by hand in 2023.</blockquote>
+<p>Every VPC now has its own range. The next question is how they reach each other, and which of them should not.</p>`,
+        he: `<p>כל מה שיבוא בהמשך מניח דבר אחד: <strong>אין CIDRs חופפים</strong>. הניתוב ב-Transit Gateway, ה-DNS ההיברידי, ה-VPN ל-on-prem וה-IPs של Pods ב-EKS נשברים כששתי רשתות משתמשות באותו טווח. לתקן את זה בדיעבד פירושו להחליף כתובות ל-VPCs חיים, ולכן מתכננים לפני שיוצרים.</p>
+<p>ל-AWS יש שירות בשביל זה, <strong>VPC IPAM</strong> (ראשי תיבות של IP Address Manager). מאצילים אותו ל-account של הרשת, משתפים את ה-pools שלו עם שאר ה-accounts דרך RAM (ראשי תיבות של Resource Access Manager), וכל VPC מקבל את הטווח שלו מ-pool. הסתכל איך הטווחים מקוננים: קודם הארגון, בתוכו region, ובתוכו סביבה.</p>
 <pre>10.0.0.0/8            top-level pool (org)
 ├── 10.16.0.0/12      eu-west-1
 │   ├── 10.16.0.0/14  prod      (allocation rule: netmask /20, tag env=prod)
@@ -897,14 +997,17 @@ aws ec2 create-vpc --ipv4-ipam-pool-id ipam-pool-0prod-euw1 --ipv4-netmask-lengt
 
 aws ec2 create-vpc --ipv4-ipam-pool-id ipam-pool-0prod-euw1 --ipv4-netmask-length 20 \\
   --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=payments-prod-euw1}]'</pre>
-<p>תכנון גודל ל-VPC של EKS: ה-VPC CNI נותן לכל Pod כתובת IP מה-VPC. /20 (4,091 כתובות שמישות) נשמע גדול, עד ששלושה AZs כפול subnets של nodes ועוד warm pools של IPs אוכלים אותו. הדפוס הנפוץ: /20 שניתן לניתוב בשביל nodes, load balancers ו-endpoints, ועוד CIDR משני שלא מנותב, <code>100.64.0.0/16</code>, בשביל Pods (custom networking) או IPv6 ל-Pods. AWS מתירים עד 5 CIDRs של IPv4 לכל VPC כברירת מחדל (ניתן להגדלה).</p>
-<blockquote>💡 Real world: IPAM גם עושה ביקורת. תצוגת ה-compliance שלו מסמנת VPCs שנוצרו מחוץ ל-pools ו-CIDRs חופפים בין accounts. ככה מוצאים את ה-VPC הצללי שמישהו יצר ידנית לפני שלוש שנים.</blockquote>`
+<p>הפקודה שבסוף לא מציינת CIDR. היא מבקשת מה-pool טווח בגודל <code>/20</code>, ו-IPAM בוחר אחד פנוי, ולכן שני צוותים לא יכולים לבחור בטעות את אותו טווח.</p>
+<p>EKS דורש תשומת לב מיוחדת בתוכנית, כי ה-VPC CNI נותן לכל Pod כתובת IP מה-VPC. בטווח של /20 יש 4,091 כתובות שמישות אם הוא subnet אחד. זה נשמע הרבה, עד ש-subnets של nodes בשלושה AZs וה-warm pools של ה-IPs אוכלים אותו. הדפוס הנפוץ שומר טווח /20 שניתן לניתוב בשביל nodes, load balancers ו-endpoints. ה-Pods מקבלים CIDR משני שלא מנותב אל מחוץ ל-VPC, <code>100.64.0.0/16</code> (נקרא custom networking), או כתובות IPv6. כברירת מחדל VPC יכול להחזיק עד 5 טווחי CIDR של IPv4, ואפשר להגדיל את ה-quota.</p>
+<blockquote>💡 Real world: IPAM גם עושה ביקורת. תצוגת ה-compliance שלו מסמנת VPCs שנוצרו מחוץ ל-pools, וטווחים שחופפים בין accounts. ככה מוצאים את ה-VPC הצללי שמישהו יצר ידנית ב-2023.</blockquote>
+<p>לכל VPC יש עכשיו טווח משלו. השאלה הבאה היא איך הם מגיעים זה לזה, ומי מהם לא אמור להגיע.</p>`
       }
     },
     {
       h: { en: "Transit Gateway, segmentation and Cloud WAN", he: "Transit Gateway, הפרדה ו-Cloud WAN" },
       body: {
-        en: `<p>VPC peering is 1:1 and non-transitive, so it stops scaling past a handful of VPCs. A <strong>Transit Gateway</strong> is a regional router: VPCs, VPNs and Direct Connect gateways attach to it, and <strong>TGW route tables</strong> decide who can reach whom.</p>
+        en: `<p>The simplest connection is VPC peering, but it joins exactly two VPCs and it is non-transitive: if A peers with B and B with C, A still can't reach C. It stops scaling after a handful of VPCs. A <strong>Transit Gateway</strong> (TGW) is a regional router in the middle. VPCs, VPNs and Direct Connect gateways attach to it, and its <strong>route tables</strong> decide who can reach whom.</p>
+<p>Two words explain those tables. <strong>Association</strong> says in which route table an attachment's <em>outgoing</em> traffic is looked up. <strong>Propagation</strong> says which route tables learn the attachment's CIDRs. Read the sample with these two words in mind, and check what <code>rt-prod</code> never learns.</p>
 <pre>TGW route tables (segmentation)
   rt-prod      associated: prod VPCs        propagated from: prod VPCs, shared-services, egress
   rt-nonprod   associated: non-prod VPCs    propagated from: non-prod VPCs, shared-services, egress
@@ -914,14 +1017,17 @@ aws ec2 create-vpc --ipv4-ipam-pool-id ipam-pool-0prod-euw1 --ipv4-netmask-lengt
 
 aws ec2 search-transit-gateway-routes --transit-gateway-route-table-id tgw-rtb-0prod \\
   --filters Name=type,Values=propagated,static --query 'Routes[].[DestinationCidrBlock,State,Type]'</pre>
+<p>Prod never learns the non-prod CIDRs, and non-prod never learns the prod ones, so the two can't reach each other although they share the same router. Both reach shared services and the internet.</p>
+<p>Four things to know before you build it:</p>
 <ul>
-<li><strong>Association</strong> = which route table an attachment's <em>outgoing</em> traffic is looked up in. <strong>Propagation</strong> = which route tables learn the attachment's CIDRs.</li>
-<li><strong>Inter-region</strong>: TGW peering attachments between regions run over the AWS backbone, encrypted, but support <strong>static routes only</strong> (no dynamic propagation across the peering). With many regions that becomes a mesh of static routes to maintain.</li>
-<li><strong>Cost</strong> (us-east-1, check current pricing): about $0.05/hour per attachment plus $0.02/GB processed. Every hop through an inspection VPC is processed again.</li>
-<li><strong>Cloud WAN</strong> is the managed global layer: you write one core network policy (JSON) with <em>segments</em> (prod, non-prod, shared) and regions; AWS builds the core network edges, routes dynamically between regions and enforces segment isolation. Pick it when you have many regions or want policy-driven segmentation; TGW + peering is still common and cheaper to reason about for 2-3 regions.</li>
+<li><strong>Between regions</strong>, TGW peering runs over the AWS backbone and is encrypted, but it supports <strong>static routes only</strong>. Nothing propagates across the peering, so with many regions you maintain a mesh of static routes.</li>
+<li><strong>Cost</strong>: in us-east-1 about $0.05 per hour for each attachment plus $0.02 per GB processed (check current pricing). Traffic that passes through an inspection VPC is processed again.</li>
+<li><strong>Cloud WAN</strong> is the managed global layer. You write one core network policy (JSON) with <em>segments</em> (prod, non-prod, shared) and regions, and AWS builds the core network edges, routes dynamically between regions and keeps the segments apart. Pick it when you have many regions or want segmentation driven by policy. For 2-3 regions, TGW with peering is still common and easier to reason about.</li>
+<li><strong>Centralized egress</strong>: the spoke VPCs have no NAT. Their default route points to the TGW, which sends it to an egress VPC with NAT Gateways and optionally AWS Network Firewall. You get one set of NAT Gateways and one place to inspect traffic. You pay TGW processing on top of NAT processing, and the egress VPC becomes a shared dependency.</li>
 </ul>
-<p><strong>Centralized egress</strong>: spoke VPCs have no NAT; their default route points to TGW, which sends it to an egress VPC with NAT Gateways (and optionally AWS Network Firewall). One set of NAT GWs and one place to inspect, but you pay TGW processing on top of NAT processing, and that egress VPC becomes a shared dependency. Pair it with VPC endpoints in each spoke for heavy AWS traffic (S3, ECR, CloudWatch) so it never touches NAT.</p>`,
-        he: `<p>VPC peering הוא אחד לאחד ולא טרנזיטיבי, ולכן הוא מפסיק להתרחב אחרי כמה VPCs. <strong>Transit Gateway</strong> הוא router אזורי: VPCs, חיבורי VPN ו-Direct Connect gateways מתחברים אליו, ו-<strong>route tables של TGW</strong> קובעים מי מגיע למי.</p>
+<p>In that last design, heavy traffic to AWS services such as S3, ECR and CloudWatch would pay twice on its way out. It doesn't have to leave at all.</p>`,
+        he: `<p>החיבור הפשוט ביותר הוא VPC peering, אבל הוא מחבר בדיוק שני VPCs והוא לא טרנזיטיבי: אם A מחובר ל-B, ו-B מחובר ל-C, עדיין אין דרך מ-A ל-C. אחרי כמה VPCs הוא מפסיק להתאים. <strong>Transit Gateway</strong> (בקיצור TGW) הוא router אזורי שעומד באמצע. VPCs, חיבורי VPN ו-Direct Connect gateways מתחברים אליו, וה-<strong>route tables</strong> שלו קובעים מי מגיע למי.</p>
+<p>שתי מילים מסבירות את הטבלאות האלה. <strong>Association</strong> קובע באיזה route table מחפשים את התעבורה <em>היוצאת</em> של attachment. <strong>Propagation</strong> קובע אילו route tables לומדים את ה-CIDRs של ה-attachment. קרא את הדוגמה עם שתי המילים האלה בראש, ובדוק מה <code>rt-prod</code> אף פעם לא לומד.</p>
 <pre>TGW route tables (segmentation)
   rt-prod      associated: prod VPCs        propagated from: prod VPCs, shared-services, egress
   rt-nonprod   associated: non-prod VPCs    propagated from: non-prod VPCs, shared-services, egress
@@ -931,108 +1037,142 @@ aws ec2 search-transit-gateway-routes --transit-gateway-route-table-id tgw-rtb-0
 
 aws ec2 search-transit-gateway-routes --transit-gateway-route-table-id tgw-rtb-0prod \\
   --filters Name=type,Values=propagated,static --query 'Routes[].[DestinationCidrBlock,State,Type]'</pre>
+<p>ה-prod לא לומד את ה-CIDRs של ה-non-prod, וגם לא להפך, ולכן השניים לא מגיעים זה לזה למרות שהם חולקים את אותו router. שניהם מגיעים לשירותים המשותפים ולאינטרנט.</p>
+<p>ארבעה דברים שכדאי לדעת לפני שבונים:</p>
 <ul>
-<li><strong>Association</strong> קובע באיזה route table מחפשים את התעבורה <em>היוצאת</em> של attachment. <strong>Propagation</strong> קובע אילו route tables לומדים את ה-CIDRs של ה-attachment.</li>
-<li><strong>בין regions</strong>: peering attachments של TGW בין regions רצים על ה-backbone של AWS, מוצפנים, אבל תומכים <strong>רק ב-static routes</strong> (אין propagation דינמי דרך ה-peering). עם הרבה regions זה הופך ל-mesh של static routes שצריך לתחזק.</li>
-<li><strong>עלות</strong> (ב-us-east-1, תבדוק תמחור עדכני): בערך $0.05 לשעה לכל attachment ועוד $0.02 לכל GB שעובר. כל מעבר דרך VPC של inspection מחויב שוב.</li>
-<li><strong>Cloud WAN</strong> היא השכבה הגלובלית המנוהלת: כותבים core network policy אחת (JSON) עם <em>segments</em> (prod, non-prod, shared) ו-regions, ו-AWS בונים את ה-core network edges, מנתבים דינמית בין regions ואוכפים הפרדה בין segments. תבחר בזה כשיש הרבה regions או כשאתה רוצה הפרדה מונחית policy. עבור שניים או שלושה regions, TGW עם peering עדיין נפוץ, ויותר פשוט להבין אותו.</li>
+<li><strong>בין regions</strong>, ה-peering של TGW עובר על ה-backbone של AWS ומוצפן, אבל הוא תומך <strong>רק ב-static routes</strong>. שום דבר לא עובר propagation דרך ה-peering, ולכן עם הרבה regions מתחזקים mesh של static routes.</li>
+<li><strong>עלות</strong>: ב-us-east-1 בערך $0.05 לשעה לכל attachment, ועוד $0.02 לכל GB שעובר (בדוק תמחור עדכני). תעבורה שעוברת דרך VPC של inspection מחויבת שוב.</li>
+<li><strong>Cloud WAN</strong> היא השכבה הגלובלית המנוהלת. כותבים core network policy אחת (JSON) עם <em>segments</em> (prod, non-prod, shared) ועם regions, ו-AWS בונים את ה-core network edges, מנתבים דינמית בין regions ושומרים על הפרדה בין ה-segments. בחר בה כשיש הרבה regions או כשאתה רוצה שההפרדה תיקבע ב-policy. לשניים או שלושה regions, TGW עם peering עדיין נפוץ וקל יותר להבנה.</li>
+<li><strong>Egress מרוכז</strong>: ל-VPCs ה-spoke אין NAT. ה-default route שלהם מצביע על ה-TGW, והוא מעביר ל-VPC של egress עם NAT Gateways, ואפשר להוסיף שם AWS Network Firewall. מקבלים סט אחד של NAT Gateways ומקום אחד לבדוק בו תעבורה. משלמים על העיבוד ב-TGW מעל העיבוד ב-NAT, וה-VPC של ה-egress הופך לתלות משותפת.</li>
 </ul>
-<p><strong>Egress מרוכז</strong>: ל-VPCs ה-spoke אין NAT. ה-default route שלהם מצביע ל-TGW, שמעביר ל-VPC של egress עם NAT Gateways (ואופציונלית AWS Network Firewall). סט אחד של NAT GWs ומקום אחד לבדוק תעבורה, אבל משלמים על העיבוד ב-TGW מעל העיבוד ב-NAT, וה-VPC של ה-egress הופך לתלות משותפת. תשלב את זה עם VPC endpoints בכל spoke בשביל תעבורה כבדה ל-AWS (S3, ECR, CloudWatch), כדי שהיא לא תעבור ב-NAT בכלל.</p>`
+<p>בתכנון האחרון, תעבורה כבדה לשירותי AWS כמו S3, ECR ו-CloudWatch תשלם פעמיים בדרך החוצה. אבל היא לא חייבת לצאת בכלל.</p>`
       }
     },
     {
       h: { en: "VPC endpoints and PrivateLink", he: "VPC endpoints ו-PrivateLink" },
       body: {
-        en: `<table>
+        en: `<p>A <strong>VPC endpoint</strong> gives a VPC a private path to a service, without NAT and without the internet. There are two kinds, and they work in different ways. In the table, compare the rows for cost and for reach.</p>
+<table>
 <tr><th></th><th>Gateway endpoint</th><th>Interface endpoint (PrivateLink)</th></tr>
 <tr><td>Services</td><td>S3 and DynamoDB only</td><td>Most AWS APIs (ECR, STS, KMS, SQS, Secrets Manager, CloudWatch...) and your own or partner services</td></tr>
 <tr><td>How</td><td>A route-table entry to a prefix list</td><td>An ENI with a private IP in each chosen subnet/AZ; private DNS overrides the public name</td></tr>
 <tr><td>Cost</td><td>Free</td><td>About $0.01/hour per AZ + $0.01/GB (check current pricing)</td></tr>
 <tr><td>Reach from on-prem / other VPCs</td><td>No (route-table based, local VPC only)</td><td>Yes, via TGW/DX, with DNS forwarding to the endpoint</td></tr>
 </table>
-<p>An EKS cluster in private subnets with no NAT needs at least: <code>ecr.api</code>, <code>ecr.dkr</code>, S3 gateway (image layers), <code>sts</code> (Pod Identity/IRSA), <code>ec2</code> (VPC CNI/Karpenter), <code>logs</code>, <code>elasticloadbalancing</code>, and <code>eks-auth</code> for Pod Identity. Use endpoint policies to restrict which buckets/accounts are reachable (data-exfiltration control).</p>
-<p><strong>PrivateLink for your own services</strong>: a provider puts an NLB in front of a service and creates an <em>endpoint service</em>; consumers in other accounts create interface endpoints to it. Traffic is one-way (consumer → provider), CIDRs may overlap, and there's no routing between the VPCs at all. It's the cleanest way to expose a platform API to hundreds of tenant VPCs. Since late 2024 an interface endpoint can also reach an endpoint service in another region, and <em>resource endpoints</em> can expose a single resource (an RDS database, an IP or a domain name) without putting an NLB in front of it.</p>
+<p>Gateway endpoints for S3 and DynamoDB are free, so there is rarely a reason to create a VPC without them. Interface endpoints cost money per AZ, but they cover most AWS services and can be reached from on-prem.</p>
+<p>A useful test is an EKS cluster in private subnets with no NAT. It needs at least <code>ecr.api</code> and <code>ecr.dkr</code> for the registry, the S3 gateway endpoint for the image layers, <code>ec2</code> for the VPC CNI and Karpenter, <code>logs</code>, <code>elasticloadbalancing</code>, and a source of credentials: <code>eks-auth</code> for Pod Identity, <code>sts</code> for IRSA. Endpoint policies can also restrict which buckets and accounts are reachable, which makes it harder to copy data out.</p>
+<p>The same technology works for your own services, and then it is called <strong>PrivateLink</strong>. A provider puts an NLB in front of a service and creates an <em>endpoint service</em>, and consumers in other accounts create interface endpoints to it. In the sample, the first command belongs to the provider and the second to the consumer:</p>
 <pre>aws ec2 create-vpc-endpoint-service-configuration --network-load-balancer-arns arn:aws:elasticloadbalancing:...:loadbalancer/net/platform-api/abc \\
   --acceptance-required
 aws ec2 create-vpc-endpoint --vpc-id vpc-0consumer --vpc-endpoint-type Interface \\
-  --service-name com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0 --subnet-ids subnet-a subnet-b subnet-c</pre>`,
-        he: `<table>
+  --service-name com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0 --subnet-ids subnet-a subnet-b subnet-c</pre>
+<p>Traffic goes one way, from consumer to provider. There is no routing between the VPCs, so their CIDRs may even overlap. This makes it the cleanest way to expose a platform API to hundreds of tenant VPCs. Since late 2024 an interface endpoint can also reach an endpoint service in another region, and <em>resource endpoints</em> can expose a single resource (an RDS database, an IP or a domain name) without an NLB in front of it.</p>
+<p>Private paths work only if names resolve to private addresses. That brings us to DNS.</p>`,
+        he: `<p><strong>VPC endpoint</strong> נותן ל-VPC דרך פרטית אל שירות, בלי NAT ובלי האינטרנט. יש שני סוגים, והם עובדים בדרכים שונות. בטבלה השווה בין שורת העלות לשורת הגישה.</p>
+<table>
 <tr><th></th><th>Gateway endpoint</th><th>Interface endpoint (PrivateLink)</th></tr>
 <tr><td>שירותים</td><td>רק S3 ו-DynamoDB</td><td>רוב ה-APIs של AWS (ECR, STS, KMS, SQS, Secrets Manager, CloudWatch...) ושירותים שלך או של שותפים</td></tr>
 <tr><td>איך</td><td>רשומה ב-route table שמצביעה ל-prefix list</td><td>ENI עם IP פרטי בכל subnet או AZ שבחרת; ה-private DNS דורס את השם הציבורי</td></tr>
 <tr><td>עלות</td><td>חינם</td><td>בערך $0.01 לשעה לכל AZ ועוד $0.01 ל-GB (תבדוק תמחור עדכני)</td></tr>
 <tr><td>גישה מ-on-prem או מ-VPCs אחרים</td><td>לא (מבוסס route table, רק ה-VPC המקומי)</td><td>כן, דרך TGW או DX, עם הפניית DNS ל-endpoint</td></tr>
 </table>
-<p>Cluster של EKS ב-subnets פרטיים בלי NAT צריך לפחות: <code>ecr.api</code>, <code>ecr.dkr</code>, gateway ל-S3 (שכבות ה-images), <code>sts</code> (בשביל Pod Identity או IRSA), <code>ec2</code> (בשביל VPC CNI ו-Karpenter), <code>logs</code>, <code>elasticloadbalancing</code>, ו-<code>eks-auth</code> בשביל Pod Identity. תשתמש ב-endpoint policies כדי להגביל לאילו buckets ו-accounts אפשר להגיע (שליטה על הוצאת מידע).</p>
-<p><strong>PrivateLink לשירותים שלך</strong>: הספק שם NLB מול השירות ויוצר <em>endpoint service</em>; הצרכנים ב-accounts אחרים יוצרים אליו interface endpoints. התעבורה חד-כיוונית (מהצרכן לספק), ה-CIDRs יכולים לחפוף, ואין בכלל routing בין ה-VPCs. זו הדרך הנקייה ביותר לחשוף API של פלטפורמה למאות VPCs של tenants. מסוף 2024 interface endpoint יכול להגיע גם ל-endpoint service ב-region אחר, ו-<em>resource endpoints</em> חושפים משאב יחיד (database של RDS, כתובת IP או שם דומיין) בלי לשים לפניו NLB.</p>
+<p>ה-gateway endpoints ל-S3 ול-DynamoDB חינמיים, ולכן כמעט אין סיבה ליצור VPC בלעדיהם. ה-interface endpoints עולים כסף לכל AZ, אבל הם מכסים את רוב שירותי AWS ואפשר להגיע אליהם מ-on-prem.</p>
+<p>מבחן שימושי הוא cluster של EKS ב-subnets פרטיים בלי NAT. הוא צריך לפחות <code>ecr.api</code> ו-<code>ecr.dkr</code> בשביל ה-registry, gateway endpoint ל-S3 בשביל שכבות ה-images, <code>ec2</code> בשביל ה-VPC CNI ו-Karpenter, <code>logs</code>, <code>elasticloadbalancing</code>, ומקור ל-credentials: <code>eks-auth</code> עבור Pod Identity או <code>sts</code> עבור IRSA. עם endpoint policies אפשר גם להגביל לאילו buckets ו-accounts מותר להגיע, וזה מקשה על העתקת מידע החוצה.</p>
+<p>אותה טכנולוגיה עובדת גם לשירותים שלך, ואז היא נקראת <strong>PrivateLink</strong>. הספק שם NLB מול השירות ויוצר <em>endpoint service</em>, והצרכנים ב-accounts אחרים יוצרים אליו interface endpoints. בדוגמה, הפקודה הראשונה שייכת לספק והשנייה לצרכן:</p>
 <pre>aws ec2 create-vpc-endpoint-service-configuration --network-load-balancer-arns arn:aws:elasticloadbalancing:...:loadbalancer/net/platform-api/abc \\
   --acceptance-required
 aws ec2 create-vpc-endpoint --vpc-id vpc-0consumer --vpc-endpoint-type Interface \\
-  --service-name com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0 --subnet-ids subnet-a subnet-b subnet-c</pre>`
+  --service-name com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0 --subnet-ids subnet-a subnet-b subnet-c</pre>
+<p>התעבורה הולכת בכיוון אחד, מהצרכן לספק. אין routing בין ה-VPCs, ולכן ה-CIDRs שלהם יכולים אפילו לחפוף. זו הדרך הנקייה ביותר לחשוף API של פלטפורמה למאות VPCs של tenants. מסוף 2024 interface endpoint יכול להגיע גם ל-endpoint service ב-region אחר, ו-<em>resource endpoints</em> חושפים משאב יחיד (database של RDS, כתובת IP או שם דומיין) בלי NLB לפניו.</p>
+<p>דרכים פרטיות עובדות רק אם השמות מתורגמים לכתובות פרטיות. כאן מגיע תור ה-DNS.</p>`
       }
     },
     {
-      h: { en: "Route 53: zones, routing policies, health checks, hybrid DNS", he: "Route 53: zones, routing policies, health checks ו-DNS היברידי" },
+      h: { en: "Route 53: zones, routing policies, health checks, hybrid DNS", he: "Route 53: סוגי zones, routing policies, health checks ו-DNS היברידי" },
       body: {
-        en: `<ul>
-<li><strong>Hosted zones</strong>: public (internet) and private (associated with VPCs, can be shared across accounts by association). Same name in both = split-horizon.</li>
-<li><strong>Alias records</strong>: Route 53-specific, point at AWS resources (ALB, CloudFront, S3 website, another record), work at the zone apex, follow IP changes, and queries to alias targets are free.</li>
-<li><strong>Routing policies</strong>: simple, <strong>weighted</strong> (canary, blue/green cluster migration), <strong>latency</strong> (lowest measured latency region), <strong>failover</strong> (primary/secondary with health check), <strong>geolocation</strong> (by country/continent: compliance, localized content), <strong>geoproximity</strong> (by distance with a bias to shift load), multivalue answer, and IP-based (by client CIDR).</li>
-<li><strong>Health checks</strong>: checkers in multiple regions probe your endpoint every 30 s (or 10 s fast), failing after 3 consecutive failures by default. Health checkers can't reach private IPs: for private endpoints use a CloudWatch-alarm-based health check. <em>Calculated</em> health checks combine children ("healthy if 2 of 3 are healthy").</li>
-</ul>
-<pre>api.example.com  A  ALIAS  latency  region=eu-west-1     -> alb-euw1   health-check=hc-euw1  (evaluate target health: yes)
-api.example.com  A  ALIAS  latency  region=eu-central-1  -> alb-euc1   health-check=hc-euc1
-# a region whose health check fails drops out of latency answers; clients move within TTL (use 60 s)</pre>
-<p><strong>Hybrid DNS with Resolver endpoints</strong>: the VPC resolver (at VPC base + 2) answers inside AWS. An <strong>inbound endpoint</strong> (ENIs in your VPC) lets on-prem DNS servers forward <code>aws.corp.example</code> queries to Route 53 private zones. An <strong>outbound endpoint</strong> + <strong>forwarding rules</strong> sends <code>corp.example</code> queries from VPCs to on-prem DNS. Put both in the network account and share the rules with RAM to every VPC.</p>
-<blockquote>⚠️ Production tip: the Route 53 <em>control plane</em> (changing records) lives in <code>us-east-1</code>; the <em>data plane</em> (answering queries, health checks) is global and far more available. Design failover so it needs only the data plane: pre-built failover records driven by health checks or Route 53 ARC routing controls, not "we'll update the record during the outage". (Public zones can opt into <em>accelerated recovery</em>, which moves record changes to <code>us-west-2</code> within about 60 minutes of a <code>us-east-1</code> outage; still too slow to be your failover plan.)</blockquote>`,
-        he: `<ul>
-<li><strong>Hosted zones</strong>: ציבוריים (אינטרנט) ופרטיים (מקושרים ל-VPCs, ואפשר לשתף אותם בין accounts דרך association). אותו שם בשניהם יוצר split-horizon.</li>
-<li><strong>Alias records</strong>: ייחודיים ל-Route 53. הם מצביעים על משאבי AWS (ALB, CloudFront, אתר ב-S3, רשומה אחרת), עובדים ב-apex של ה-zone, עוקבים אחרי שינויי IP, ושאילתות ל-alias targets הן בחינם.</li>
-<li><strong>Routing policies</strong>: simple, <strong>weighted</strong> (canary, מיגרציית blue/green בין clusters), <strong>latency</strong> (ה-region עם ה-latency הנמוך שנמדד), <strong>failover</strong> (ראשי ומשני עם health check), <strong>geolocation</strong> (לפי מדינה או יבשת: רגולציה, תוכן מקומי), <strong>geoproximity</strong> (לפי מרחק, עם bias להזזת עומס), multivalue answer, ו-IP-based (לפי ה-CIDR של הלקוח).</li>
-<li><strong>Health checks</strong>: בודקים מכמה regions פונים ל-endpoint שלך כל 30 שניות (או 10 במצב מהיר), ומסמנים כשל אחרי 3 כישלונות רצופים כברירת מחדל. הם לא מגיעים ל-IPs פרטיים: ל-endpoints פרטיים תשתמש ב-health check שמבוסס על CloudWatch alarm. <em>Calculated</em> health checks משלבים כמה בדיקות ("בריא אם 2 מתוך 3 בריאים").</li>
-</ul>
-<pre>api.example.com  A  ALIAS  latency  region=eu-west-1     -> alb-euw1   health-check=hc-euw1  (evaluate target health: yes)
-api.example.com  A  ALIAS  latency  region=eu-central-1  -> alb-euc1   health-check=hc-euc1
-# a region whose health check fails drops out of latency answers; clients move within TTL (use 60 s)</pre>
-<p><strong>DNS היברידי עם Resolver endpoints</strong>: ה-resolver של ה-VPC (בכתובת הבסיס של ה-VPC ועוד 2) עונה בתוך AWS. <strong>Inbound endpoint</strong> (ENIs ב-VPC שלך) מאפשר לשרתי DNS ב-on-prem להעביר שאילתות על <code>aws.corp.example</code> ל-private zones של Route 53. <strong>Outbound endpoint</strong> יחד עם <strong>forwarding rules</strong> שולח שאילתות על <code>corp.example</code> מה-VPCs ל-DNS של ה-on-prem. תשים את שניהם ב-account של הרשת, ותשתף את החוקים לכל VPC דרך RAM.</p>
-<blockquote>⚠️ Production tip: ה-<em>control plane</em> של Route 53 (שינוי רשומות) יושב ב-<code>us-east-1</code>; ה-<em>data plane</em> (מענה לשאילתות, health checks) גלובלי וזמין הרבה יותר. תתכנן failover שתלוי רק ב-data plane: רשומות failover מוכנות מראש שמונעות על ידי health checks או routing controls של Route 53 ARC, ולא "נעדכן את הרשומה בזמן התקלה". (ל-zones ציבוריים אפשר להפעיל <em>accelerated recovery</em>, שמעביר את שינויי הרשומות ל-<code>us-west-2</code> תוך כ-60 דקות מנפילה של <code>us-east-1</code>; זה עדיין איטי מדי בשביל תוכנית failover.)</blockquote>`
-      }
-    },
-    {
-      h: { en: "The edge: CloudFront, Global Accelerator, and active-active traffic", he: "ה-edge: CloudFront, Global Accelerator ותעבורת active-active" },
-      body: {
-        en: `<p><strong>CloudFront</strong>: a CDN and L7 reverse proxy at hundreds of edge locations, backed by regional edge caches.</p>
+        en: `<p><strong>Route 53</strong> keeps records in <strong>hosted zones</strong>. A public zone answers the internet, and a private zone answers only the VPCs associated with it, also from other accounts. If the same name exists in both, each side gets its own answer (split-horizon).</p>
+<p>For AWS resources use <strong>alias records</strong>, a Route 53 feature. An alias points at an ALB, CloudFront, an S3 website or another record. It works at the zone apex, follows IP changes, and queries to alias targets are free.</p>
+<p>A <strong>routing policy</strong> decides which answer a client gets when a name has several records:</p>
 <ul>
-<li><strong>Origins</strong>: S3, ALB/NLB, any HTTP server, or a <em>VPC origin</em> (private ALB/EC2 with no public exposure). Origin groups give origin failover for GET/HEAD.</li>
-<li><strong>Cache policy</strong> (what goes in the cache key: headers, cookies, query strings) vs <strong>origin request policy</strong> (what is forwarded to the origin but not part of the key). Putting <code>Authorization</code> or all cookies in the key destroys the hit ratio.</li>
-<li><strong>Origin Shield</strong>: an extra caching layer in one region close to your origin, collapsing requests from all edges. Good for expensive origins or live video; costs per request.</li>
-<li><strong>OAC (Origin Access Control)</strong>: CloudFront signs requests to S3 with SigV4; the bucket stays private and its policy allows only <code>cloudfront.amazonaws.com</code> with <code>AWS:SourceArn</code> = your distribution. It replaces the legacy OAI and supports SSE-KMS.</li>
-<li><strong>CloudFront Functions</strong> (lightweight JavaScript, viewer request/response only, sub-millisecond, at most one network call, to an origin of the same distribution; header rewrites, redirects, simple auth tokens) vs <strong>Lambda@Edge</strong> (Node.js/Python, viewer and origin events, seconds of runtime, network access, deployed from <code>us-east-1</code>; costlier and slower to deploy).</li>
+<li><strong>Simple</strong> returns the record as it is, and <strong>multivalue answer</strong> returns several healthy ones.</li>
+<li><strong>Weighted</strong> splits by percentage, for a canary or a blue/green cluster migration.</li>
+<li><strong>Latency</strong> picks the region with the lowest measured latency.</li>
+<li><strong>Failover</strong> has a primary and a secondary, chosen by a health check.</li>
+<li><strong>Geolocation</strong> goes by country or continent, for compliance or localized content. <strong>Geoproximity</strong> goes by distance, with a bias to shift load.</li>
+<li><strong>IP-based</strong> goes by the client's CIDR.</li>
 </ul>
-<p><strong>Global Accelerator</strong>: two static anycast IPv4 addresses announced from AWS edge locations. Clients enter the AWS backbone at the nearest edge; GA forwards TCP/UDP to endpoint groups (ALB, NLB, EC2, EIP) in each region, with <em>traffic dials</em> per region and endpoint weights. No caching, no HTTP features. Failover is driven by GA's own health checks and doesn't wait for DNS TTLs or client caches.</p>
+<p><strong>Health checks</strong> make these policies react to failures. Checkers in multiple regions probe your endpoint every 30 seconds (or 10 in fast mode), and by default 3 consecutive failures mark it as failed. They can't reach private IPs, so for a private endpoint base the health check on a CloudWatch alarm. A <em>calculated</em> health check combines others, for example "healthy if 2 of 3 are healthy".</p>
+<p>Here latency routing and health checks work together for two regions:</p>
+<pre>api.example.com  A  ALIAS  latency  region=eu-west-1     -> alb-euw1   health-check=hc-euw1  (evaluate target health: yes)
+api.example.com  A  ALIAS  latency  region=eu-central-1  -> alb-euc1   health-check=hc-euc1
+# a region whose health check fails drops out of latency answers; clients move within TTL (use 60 s)</pre>
+<p>Users normally go to the closest region. When a health check fails, its region drops out of the answers, and clients move once the TTL ends.</p>
+<p>The last DNS problem is <strong>hybrid</strong>: servers on-prem need names from AWS, and VPCs need names from on-prem. Inside AWS the VPC resolver answers, at the VPC base address + 2. An <strong>inbound endpoint</strong> (network interfaces in your VPC) lets on-prem DNS servers forward <code>aws.corp.example</code> queries to private zones. An <strong>outbound endpoint</strong> with <strong>forwarding rules</strong> sends <code>corp.example</code> queries to the on-prem DNS. Put both in the network account and share the rules with every VPC through RAM.</p>
+<blockquote>⚠️ Production tip: the Route 53 <em>control plane</em> (changing records) lives in <code>us-east-1</code>. The <em>data plane</em> (answering queries, health checks) is global and far more available. Design a failover that needs only the data plane: records prepared in advance and driven by health checks or by Route 53 ARC routing controls, not "we'll update the record during the outage". Public zones can opt into <em>accelerated recovery</em>, which moves record changes to <code>us-west-2</code> within about 60 minutes of a <code>us-east-1</code> outage. That is still too slow to be your failover plan.</blockquote>
+<p>DNS chooses a region, but clients cache its answers, and it doesn't make a single byte travel faster. For that you need something at the edge.</p>`,
+        he: `<p><strong>Route 53</strong> שומר רשומות ב-<strong>hosted zones</strong>. zone ציבורי עונה לאינטרנט, ו-zone פרטי עונה רק ל-VPCs שמקושרים אליו, גם מ-accounts אחרים. אם אותו שם קיים בשניהם, כל צד מקבל תשובה משלו (split-horizon).</p>
+<p>למשאבי AWS משתמשים ב-<strong>alias records</strong>, יכולת שייחודית ל-Route 53. alias מצביע על ALB, על CloudFront, על אתר ב-S3 או על רשומה אחרת. הוא עובד ב-apex של ה-zone, עוקב אחרי שינויי IP, ושאילתות ל-alias targets הן בחינם.</p>
+<p><strong>Routing policy</strong> קובעת איזו תשובה מקבל לקוח כשלשם אחד יש כמה רשומות:</p>
+<ul>
+<li><strong>Simple</strong> מחזירה את הרשומה כמו שהיא, ו-<strong>multivalue answer</strong> מחזירה כמה רשומות בריאות.</li>
+<li><strong>Weighted</strong> מחלקת לפי אחוזים, בשביל canary או מיגרציית blue/green בין clusters.</li>
+<li><strong>Latency</strong> בוחרת את ה-region עם ה-latency הנמוך ביותר שנמדד.</li>
+<li><strong>Failover</strong> מחזיקה רשומה ראשית ורשומה משנית, ו-health check בוחר ביניהן.</li>
+<li><strong>Geolocation</strong> פועלת לפי מדינה או יבשת, בשביל רגולציה או תוכן מקומי. <strong>Geoproximity</strong> פועלת לפי מרחק, עם bias שמזיז עומס.</li>
+<li><strong>IP-based</strong> פועלת לפי ה-CIDR של הלקוח.</li>
+</ul>
+<p><strong>Health checks</strong> גורמים ל-policies האלה להגיב לתקלות. בודקים מכמה regions פונים ל-endpoint שלך כל 30 שניות (או כל 10 במצב מהיר), וכברירת מחדל 3 כישלונות רצופים מסמנים אותו ככושל. הם לא מגיעים ל-IPs פרטיים, ולכן ל-endpoint פרטי מבססים את ה-health check על CloudWatch alarm. health check מסוג <em>calculated</em> משלב כמה בדיקות, למשל "בריא אם 2 מתוך 3 בריאות".</p>
+<p>כאן ניתוב לפי latency ו-health checks עובדים ביחד בשביל שני regions:</p>
+<pre>api.example.com  A  ALIAS  latency  region=eu-west-1     -> alb-euw1   health-check=hc-euw1  (evaluate target health: yes)
+api.example.com  A  ALIAS  latency  region=eu-central-1  -> alb-euc1   health-check=hc-euc1
+# a region whose health check fails drops out of latency answers; clients move within TTL (use 60 s)</pre>
+<p>בדרך כלל המשתמשים מגיעים ל-region הקרוב. כשה-health check נכשל, ה-region שלו יוצא מהתשובות, והלקוחות עוברים כשה-TTL נגמר.</p>
+<p>בעיית ה-DNS האחרונה היא <strong>היברידית</strong>: שרתים ב-on-prem צריכים שמות מ-AWS, ו-VPCs צריכים שמות מ-on-prem. בתוך AWS עונה ה-resolver של ה-VPC, בכתובת הבסיס של ה-VPC ועוד 2. <strong>Inbound endpoint</strong> (ממשקי רשת ב-VPC שלך) מאפשר לשרתי DNS ב-on-prem להעביר שאילתות על <code>aws.corp.example</code> ל-private zones. <strong>Outbound endpoint</strong> עם <strong>forwarding rules</strong> שולח שאילתות על <code>corp.example</code> ל-DNS של ה-on-prem. שים את שניהם ב-account של הרשת, ושתף את החוקים עם כל VPC דרך RAM.</p>
+<blockquote>⚠️ Production tip: ה-<em>control plane</em> של Route 53 (שינוי רשומות) יושב ב-<code>us-east-1</code>. ה-<em>data plane</em> (מענה לשאילתות, health checks) גלובלי וזמין הרבה יותר. תכנן failover שצריך רק את ה-data plane: רשומות שהוכנו מראש, ומונעות על ידי health checks או על ידי routing controls של Route 53 ARC, ולא "נעדכן את הרשומה בזמן התקלה". ב-zones ציבוריים אפשר להפעיל <em>accelerated recovery</em>, שמעביר את שינויי הרשומות ל-<code>us-west-2</code> תוך כ-60 דקות מנפילה של <code>us-east-1</code>. זה עדיין איטי מדי בשביל תוכנית failover.</blockquote>
+<p>ה-DNS בוחר region, אבל לקוחות שומרים את התשובות שלו ב-cache, והוא לא גורם לשום byte להגיע מהר יותר. בשביל זה צריך משהו ב-edge.</p>`
+      }
+    },
+    {
+      h: { en: "The edge: CloudFront, Global Accelerator, and active-active traffic", he: "ה-edge: עם CloudFront, Global Accelerator ותעבורת active-active" },
+      body: {
+        en: `<p>AWS has two services at the edge. <strong>CloudFront</strong> is a CDN and an L7 reverse proxy at hundreds of edge locations, with regional edge caches behind them. It understands HTTP, so most of its settings are about what to cache and what to pass on:</p>
+<ul>
+<li><strong>Origins</strong>: S3, an ALB or NLB, any HTTP server, or a <em>VPC origin</em> (a private ALB or EC2 instance with no public exposure). Origin groups add failover between origins for GET and HEAD.</li>
+<li><strong>Cache policy</strong> decides what goes into the cache key (headers, cookies, query strings). <strong>Origin request policy</strong> decides what is forwarded to the origin without being part of the key. Putting <code>Authorization</code> or all the cookies in the key destroys the hit ratio.</li>
+<li><strong>Origin Shield</strong> is one more caching layer, in a region close to your origin, that merges requests from all the edges. It is good for expensive origins and live video, and it costs per request.</li>
+<li><strong>Origin Access Control (OAC)</strong> keeps an S3 bucket private. CloudFront signs its requests with SigV4, and the bucket policy allows only <code>cloudfront.amazonaws.com</code> with an <code>AWS:SourceArn</code> equal to your distribution. It replaces the legacy OAI and supports SSE-KMS.</li>
+<li><strong>Code at the edge</strong> comes in two sizes. <strong>CloudFront Functions</strong> are light JavaScript for viewer request and response only. They run in under a millisecond, with at most one network call, to an origin of the same distribution, and fit header rewrites, redirects and simple token checks. <strong>Lambda@Edge</strong> runs Node.js or Python on viewer and origin events, for seconds and with network access. It is deployed from <code>us-east-1</code>, costs more and is slower to deploy.</li>
+</ul>
+<p><strong>Global Accelerator</strong> (GA) doesn't look at HTTP at all. It gives you two static anycast IPv4 addresses, announced from the AWS edge locations. Clients enter the AWS backbone at the nearest edge, and GA forwards TCP or UDP to endpoint groups (ALB, NLB, EC2, Elastic IP) in each region. A <em>traffic dial</em> sets how much each region receives, and endpoints have weights. There is no caching, but failover is driven by GA's own health checks and doesn't wait for DNS TTLs or client caches.</p>
+<p>The table puts these two next to plain DNS:</p>
 <table>
 <tr><th>Need</th><th>Pick</th></tr>
 <tr><td>Cache static/dynamic HTTP, WAF, edge logic</td><td>CloudFront (+ WAF)</td></tr>
 <tr><td>Non-HTTP (gRPC over raw TCP, UDP, MQTT, gaming), static IPs for allow-lists, fastest regional failover</td><td>Global Accelerator</td></tr>
 <tr><td>Cheapest, simplest regional steering</td><td>Route 53 latency/failover records</td></tr>
 </table>
-<p><strong>Multi-region active-active pattern</strong>: Route 53 latency records (or GA endpoint groups) over per-region ALBs → EKS clusters in each region; CloudFront in front for cacheable traffic and WAF. The hard part is data, not traffic: decide per dataset between a single writer region with failover, partitioned ownership (users homed to a region), or multi-writer (DynamoDB global tables, Aurora Global Database for fast cross-region reads with one writer). Test it: shift traffic dials to 0% for a region monthly. See <code>staff-multi-region-data</code>.</p>`,
-        he: `<p><strong>CloudFront</strong>: CDN ו-reverse proxy של L7 במאות מיקומי edge, עם regional edge caches מאחוריהם.</p>
+<p>Start from the simplest row that covers your need. CloudFront can also give you a list of anycast static IPs on request, so fixed IPs alone don't force you to GA for an HTTP site.</p>
+<p><strong>Active-active in several regions</strong> combines all the layers. Route 53 latency records (or GA endpoint groups) lead to an ALB and an EKS cluster in each region, with CloudFront in front for WAF and cacheable traffic. The hard part is the data, not the traffic. For each dataset choose one of three: a single writer region with failover (Aurora Global Database adds fast reads in the other regions), partitioned ownership, where each user belongs to a region, or multi-writer, as in DynamoDB global tables. And test it: once a month, shift the traffic dial of one region to 0%.</p>
+<p>Go back to the company from the beginning. With IPAM its own networks don't overlap, the acquired network, which does overlap, is reached through PrivateLink, and users far away reach a healthy region because the failover was prepared before the outage. Remember the order: addresses, hub, endpoints before NAT, DNS with health checks, and the edge last. The data question continues in <a href="#/lesson/staff-multi-region-data">the multi-region data lesson</a>, and the link to on-prem in <a href="#/lesson/net-hybrid-connectivity">the hybrid connectivity lesson</a>.</p>`,
+        he: `<p>ל-AWS יש שני שירותים ב-edge. <strong>CloudFront</strong> הוא CDN ו-reverse proxy של L7 במאות מיקומי edge, עם regional edge caches מאחוריהם. הוא מבין HTTP, ולכן רוב ההגדרות שלו עוסקות במה לשמור ב-cache ומה להעביר הלאה:</p>
 <ul>
-<li><strong>Origins</strong>: S3, ALB או NLB, כל שרת HTTP, או <em>VPC origin</em> (ALB או EC2 פרטיים, בלי חשיפה ציבורית). Origin groups נותנים failover בין origins לבקשות GET ו-HEAD.</li>
-<li><strong>Cache policy</strong> (מה נכנס ל-cache key: headers, cookies, query strings) מול <strong>origin request policy</strong> (מה מועבר ל-origin בלי להיות חלק מה-key). הכנסה של <code>Authorization</code> או של כל ה-cookies ל-key הורסת את ה-hit ratio.</li>
-<li><strong>Origin Shield</strong>: שכבת cache נוספת ב-region אחד קרוב ל-origin שלך, שמאחדת בקשות מכל ה-edges. טוב ל-origins יקרים או לווידאו חי; מחויב לפי בקשה.</li>
-<li><strong>OAC (Origin Access Control)</strong>: ה-CloudFront חותם על הבקשות ל-S3 עם SigV4; ה-bucket נשאר פרטי, וה-policy שלו מתירה רק את <code>cloudfront.amazonaws.com</code> עם <code>AWS:SourceArn</code> ששווה ל-distribution שלך. הוא מחליף את ה-OAI הישן ותומך ב-SSE-KMS.</li>
-<li><strong>CloudFront Functions</strong> (JavaScript קליל, רק viewer request ו-response, פחות ממילישנייה, לכל היותר קריאת רשת אחת, ל-origin של אותו distribution; שכתוב headers, redirects, tokens פשוטים) מול <strong>Lambda@Edge</strong> (Node.js או Python, אירועי viewer ו-origin, שניות של ריצה, גישה לרשת, נפרס מ-<code>us-east-1</code>; יקר יותר ואיטי יותר לפריסה).</li>
+<li><strong>Origins</strong>: אפשר להשתמש ב-S3, ב-ALB או NLB, בכל שרת HTTP, או ב-<em>VPC origin</em> (ALB או EC2 פרטיים, בלי חשיפה ציבורית). Origin groups מוסיפים failover בין origins לבקשות GET ו-HEAD.</li>
+<li><strong>Cache policy</strong> קובעת מה נכנס ל-cache key (headers, cookies, query strings). <strong>Origin request policy</strong> קובעת מה מועבר ל-origin בלי להיות חלק מה-key. הכנסה של <code>Authorization</code> או של כל ה-cookies ל-key הורסת את ה-hit ratio.</li>
+<li><strong>Origin Shield</strong> היא שכבת cache נוספת, ב-region אחד קרוב ל-origin שלך, שמאחדת בקשות מכל ה-edges. היא טובה ל-origins יקרים ולווידאו חי, ומחויבת לפי בקשה.</li>
+<li><strong>Origin Access Control (OAC)</strong> שומר על bucket פרטי ב-S3. CloudFront חותם על הבקשות עם SigV4, וה-bucket policy מתירה רק את <code>cloudfront.amazonaws.com</code> עם <code>AWS:SourceArn</code> ששווה ל-distribution שלך. הוא מחליף את ה-OAI הישן ותומך ב-SSE-KMS.</li>
+<li><strong>קוד ב-edge</strong> מגיע בשני גדלים. <strong>CloudFront Functions</strong> הן JavaScript קליל, רק ל-viewer request ול-viewer response. הן רצות בפחות ממילישנייה, עם קריאת רשת אחת לכל היותר, אל origin של אותו distribution, ומתאימות לשכתוב headers, ל-redirects ולבדיקת token פשוטה. <strong>Lambda@Edge</strong> מריץ Node.js או Python באירועי viewer ו-origin, במשך שניות ועם גישה לרשת. הוא נפרס מ-<code>us-east-1</code>, עולה יותר ואיטי יותר לפריסה.</li>
 </ul>
-<p><strong>Global Accelerator</strong>: שתי כתובות IPv4 סטטיות של anycast שמוכרזות ממיקומי ה-edge של AWS. הלקוחות נכנסים ל-backbone של AWS ב-edge הקרוב, וה-GA מעביר TCP או UDP ל-endpoint groups (ALB, NLB, EC2, EIP) בכל region, עם <em>traffic dials</em> לכל region ומשקלים לכל endpoint. אין caching ואין יכולות HTTP. ה-failover מונע על ידי ה-health checks של GA עצמו, ולא מחכה ל-TTL של DNS או ל-cache של הלקוח.</p>
+<p><strong>Global Accelerator</strong> (בקיצור GA) לא מסתכל על HTTP בכלל. הוא נותן שתי כתובות IPv4 סטטיות של anycast, שמוכרזות ממיקומי ה-edge של AWS. הלקוחות נכנסים ל-backbone של AWS ב-edge הקרוב, ו-GA מעביר TCP או UDP ל-endpoint groups (ALB, NLB, EC2 או Elastic IP) בכל region. <em>traffic dial</em> קובע כמה תעבורה מקבל כל region, ול-endpoints יש משקלים. אין caching, אבל ה-failover מונע על ידי ה-health checks של GA עצמו, ולא מחכה ל-TTL של DNS או ל-cache של הלקוח.</p>
+<p>הטבלה שמה את השניים האלה לצד DNS רגיל:</p>
 <table>
 <tr><th>צורך</th><th>בחירה</th></tr>
 <tr><td>Caching של HTTP סטטי ודינמי, WAF, לוגיקה ב-edge</td><td>CloudFront (ועוד WAF)</td></tr>
 <tr><td>תעבורה שאינה HTTP (gRPC על TCP גולמי, UDP, MQTT, gaming), IPs סטטיים ל-allow-lists, ה-failover האזורי המהיר ביותר</td><td>Global Accelerator</td></tr>
 <tr><td>ניתוב אזורי הכי זול ופשוט</td><td>רשומות latency או failover ב-Route 53</td></tr>
 </table>
-<p><strong>דפוס active-active רב-אזורי</strong>: רשומות latency ב-Route 53 (או endpoint groups ב-GA) מעל ALB בכל region, שמובילים ל-clusters של EKS בכל region; ו-CloudFront מקדימה בשביל תעבורה שאפשר לשמור ב-cache וה-WAF. החלק הקשה הוא הדאטה, לא התעבורה: לכל dataset מחליטים בין region כותב יחיד עם failover, בעלות מחולקת (משתמשים משויכים ל-region), או כתיבה מרובה (DynamoDB global tables, או Aurora Global Database לקריאות מהירות בין regions עם כותב יחיד). ובודקים את זה: פעם בחודש מורידים את ה-traffic dial של region ל-0%. ראה <code>staff-multi-region-data</code>.</p>`
+<p>התחל מהשורה הפשוטה ביותר שעונה על הצורך שלך. גם CloudFront יכול לתת רשימה של כתובות anycast סטטיות לפי בקשה, ולכן באתר HTTP הצורך בכתובות קבועות לבדו לא מחייב GA.</p>
+<p><strong>Active-active בכמה regions</strong> משלב את כל השכבות. רשומות latency ב-Route 53 (או endpoint groups ב-GA) מובילות ל-ALB ול-cluster של EKS בכל region, ו-CloudFront עומד לפניהם בשביל ה-WAF ותעבורה שאפשר לשמור ב-cache. החלק הקשה הוא הדאטה ולא התעבורה. לכל dataset בוחרים אחת משלוש דרכים: region כותב יחיד עם failover (וב-Aurora Global Database יש גם קריאות מהירות ב-regions האחרים), בעלות מחולקת, שבה כל משתמש שייך ל-region, או כתיבה מרובה, כמו ב-DynamoDB global tables. ובודקים את זה: פעם בחודש מורידים את ה-traffic dial של region אחד ל-0%.</p>
+<p>נחזור לחברה מההתחלה. עם IPAM הרשתות שלה לא חופפות, לרשת של החברה הנרכשת, שכן חופפת, מגיעים דרך PrivateLink, ומשתמשים רחוקים מגיעים ל-region בריא כי ה-failover הוכן לפני התקלה. זכור את הסדר: כתובות, hub, endpoints לפני NAT, DNS עם health checks, וה-edge בסוף. שאלת הדאטה ממשיכה ב<a href="#/lesson/staff-multi-region-data">שיעור על דאטה בכמה regions</a>, והחיבור ל-on-prem ב<a href="#/lesson/net-hybrid-connectivity">שיעור על קישוריות היברידית</a>.</p>`
       }
     }
   ],
