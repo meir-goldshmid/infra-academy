@@ -18,6 +18,12 @@ INFRA.lessons.push({
     en: "A commit earns its way to production through gates: fast local checks, PR checks (tests, SAST, secrets, SCA), review, a reproducible signed image with an SBOM, a GitOps change, admission that verifies the signature, and a canary that promotes itself only if the metrics say so — with a one-click rollback at every step.",
     he: "commit מרוויח את הדרך שלו לפרודקשן דרך שערים: בדיקות מקומיות מהירות, בדיקות PR (טסטים, SAST, סודות, SCA), review, image חתום ו-reproducible עם SBOM, שינוי GitOps, admission שמאמת את החתימה, ו-canary שמקדם את עצמו רק אם המטריקות מסכימות — עם rollback בלחיצה בכל שלב."
   },
+  intro: {
+    en: `<p>You've added a retry to the payments client. You open a pull request, and a colleague asks: "How will we know that what runs in production tomorrow is exactly this change, and what happens if it's bad?"</p>
+<p>The answer is the delivery pipeline: everything between your commit and the customers. By the end you'll be able to name each stop, say which problem it catches, and explain how a bad change comes back out.</p>`,
+    he: `<p>כתבת retry ל-client של התשלומים. אתה פותח pull request, וחבר לצוות שואל: "איך נדע שמה שירוץ מחר בפרודקשן הוא בדיוק השינוי הזה, ומה קורה אם הוא רע?"</p>
+<p>התשובה היא צינור ה-delivery: כל מה שנמצא בין ה-commit שלך ללקוחות. בסוף השיעור תוכל לתת שם לכל תחנה, להגיד איזו בעיה היא תופסת, ולהסביר איך שינוי רע יוצא בחזרה החוצה.</p>`
+  },
   analogy: {
     en: "Think of an airport. Pre-commit hooks are you checking your own bag at home. PR checks are the security scanner — every bag, every time, automated. Code review is the passport officer: a human who can ask 'why?'. The signed image is the boarding pass with a hologram: the gate (admission controller) refuses anyone whose pass wasn't issued by the airline. The canary is the first few passengers boarding while ground crew watch for trouble — and the rollback is the gate agent who can stop boarding instantly.",
     he: "תחשוב על שדה תעופה. pre-commit hooks זה אתה בודק את המזוודה בבית. בדיקות ה-PR הן מכונת השיקוף — כל תיק, כל פעם, אוטומטית. Code review הוא פקיד הדרכונים: בן אדם שיכול לשאול 'למה?'. ה-image החתום הוא כרטיס העלייה עם הולוגרמה: השער (admission controller) לא מכניס מי שהכרטיס שלו לא הונפק ע\"י חברת התעופה. ה-canary הם הנוסעים הראשונים שעולים בזמן שצוות הקרקע מסתכל אם יש בעיה — וה-rollback הוא נציג השער שיכול לעצור את העלייה מיד."
@@ -26,11 +32,7 @@ INFRA.lessons.push({
     {
       h: { en: "The big picture: gates, not hope", he: "התמונה הגדולה: שערים, לא תקווה" },
       body: {
-        en: `<p>A principal designs the delivery pipeline as a <strong>sequence of gates</strong>, each cheap where it's early and strict where it's late. Two properties matter more than any single tool:</p>
-<ul>
-<li><strong>Build once, promote the same artifact.</strong> The exact image digest that passed tests in staging is the one that runs in prod. Never rebuild per environment.</li>
-<li><strong>Provenance end to end.</strong> You can prove which commit, which pipeline run and which dependencies produced the bytes running in prod (SLSA levels, signatures, SBOM).</li>
-</ul>
+        en: `<p>Think of the pipeline as a <strong>sequence of gates</strong>. The early ones are cheap, so they run on every change. The late ones are slower and stricter, because the change is already close to real users. Each gate in the table catches something the previous ones can't see:</p>
 <table><tr><th>Gate</th><th>Catches</th><th>Typical time</th></tr>
 <tr><td>pre-commit</td><td>format, lint, obvious secrets</td><td>2–10 s</td></tr>
 <tr><td>PR checks</td><td>unit tests, SAST, SCA, secret scan, IaC policy</td><td>3–10 min</td></tr>
@@ -38,12 +40,11 @@ INFRA.lessons.push({
 <tr><td>Build + sign</td><td>reproducibility, provenance</td><td>2–6 min</td></tr>
 <tr><td>Admission</td><td>unsigned / unapproved images, bad config</td><td>&lt; 1 s</td></tr>
 <tr><td>Canary + analysis</td><td>real-traffic regressions</td><td>10–60 min</td></tr></table>
-<blockquote>💡 Real world: DORA metrics (deploy frequency, lead time, change failure rate, time to restore) are how you know the pipeline is healthy. Elite teams have lead time under a day and change failure rate under 15% — speed and safety come from the same automation.</blockquote>`,
-        he: `<p>Principal מתכנן את צינור ה-delivery כ<strong>רצף של שערים</strong>, כל אחד זול כשהוא מוקדם וקפדני כשהוא מאוחר. שתי תכונות חשובות יותר מכל כלי בודד:</p>
-<ul>
-<li><strong>בונים פעם אחת, מקדמים את אותו artifact.</strong> אותו image digest בדיוק שעבר טסטים ב-staging הוא זה שרץ בפרודקשן. אף פעם לא בונים מחדש לכל סביבה.</li>
-<li><strong>Provenance מקצה לקצה.</strong> אפשר להוכיח איזה commit, איזו ריצת pipeline ואילו dependencies ייצרו את הבייטים שרצים בפרודקשן (רמות SLSA, חתימות, SBOM).</li>
-</ul>
+<p>Two properties of the whole chain matter more than any tool in it. The first is <strong>build once, promote the same artifact</strong>. The image digest, a hash of its exact bytes, that passed the tests in staging is the one that runs in prod. Rebuild per environment, and you ship something nobody tested.</p>
+<p>The second is <strong>provenance end to end</strong>: you can prove which commit, which pipeline run and which dependencies produced the bytes in prod. That takes signatures, an SBOM (a list of everything in the image) and SLSA, levels of trust in a build.</p>
+<blockquote>💡 Real world: the DORA metrics (deploy frequency, lead time, change failure rate, time to restore) tell you if the pipeline is healthy. In the 2024 report, elite teams had lead time under a day and a change failure rate of about 5%. Speed and safety come from the same automation.</blockquote>
+<p>All this helps only if nobody can walk around the gates.</p>`,
+        he: `<p>חשוב על הצינור כ<strong>רצף של שערים</strong>. המוקדמים זולים, ולכן הם רצים על כל שינוי. המאוחרים איטיים וקפדניים יותר, כי השינוי כבר קרוב למשתמשים אמיתיים. שים לב בטבלה איך כל שער תופס משהו שהקודמים לא מסוגלים לראות:</p>
 <table><tr><th>שער</th><th>תופס</th><th>זמן טיפוסי</th></tr>
 <tr><td>pre-commit</td><td>פורמט, lint, סודות ברורים</td><td>2–10 שניות</td></tr>
 <tr><td>בדיקות PR</td><td>unit tests, SAST, SCA, סריקת סודות, policy ל-IaC</td><td>3–10 דקות</td></tr>
@@ -51,20 +52,25 @@ INFRA.lessons.push({
 <tr><td>Build + חתימה</td><td>reproducibility, provenance</td><td>2–6 דקות</td></tr>
 <tr><td>Admission</td><td>images לא חתומים/לא מאושרים, קונפיג שגוי</td><td>&lt; 1 שנייה</td></tr>
 <tr><td>Canary + analysis</td><td>רגרסיות על תעבורה אמיתית</td><td>10–60 דקות</td></tr></table>
-<blockquote>💡 מהשטח: מדדי DORA (תדירות deploy, lead time, change failure rate, זמן התאוששות) הם הדרך לדעת שהצינור בריא. צוותי elite מגיעים ל-lead time של פחות מיום ול-change failure rate מתחת ל-15% — מהירות ובטיחות באות מאותה אוטומציה.</blockquote>`
+<p>שתי תכונות של השרשרת כולה חשובות יותר מכל כלי שבתוכה. הראשונה: <strong>בונים פעם אחת ומקדמים את אותו artifact</strong>. לכל image יש digest, כלומר hash של הבייטים המדויקים שלו, וה-digest שעבר את הטסטים ב-staging חייב להיות זה שרץ בפרודקשן. אם בונים מחדש לכל סביבה, שולחים משהו שאף אחד לא בדק.</p>
+<p>השנייה היא <strong>provenance מקצה לקצה</strong>: אפשר להוכיח איזה commit, איזו ריצת pipeline ואילו dependencies ייצרו את הבייטים שבפרודקשן. בשביל זה צריך חתימות, SBOM (רשימה של כל מה שנמצא בתוך ה-image) ו-SLSA, מסגרת שמדרגת כמה אפשר לסמוך על build.</p>
+<blockquote>💡 מהשטח: מדדי DORA (תדירות deploy, lead time, change failure rate וזמן התאוששות) אומרים לך אם הצינור בריא. בדוח של 2024, צוותי elite הגיעו ל-lead time של פחות מיום ול-change failure rate של בערך 5%. מהירות ובטיחות באות מאותה אוטומציה.</blockquote>
+<p>כל זה עוזר רק אם אי אפשר לעקוף את השערים.</p>`
       }
     },
     {
       h: { en: "Security checkpoints along the way", he: "נקודות בדיקת אבטחה לאורך הדרך" },
       body: {
-        en: `<ul>
-<li><strong>Source</strong>: branch protection, required reviews (CODEOWNERS), signed commits, no direct pushes to main.</li>
-<li><strong>CI identity</strong>: the runner authenticates to the cloud and registry with short-lived <strong>OIDC</strong> tokens — no long-lived keys in CI secrets.</li>
-<li><strong>Dependencies</strong>: SCA (Dependabot/Renovate/Snyk/Trivy), lockfiles, pinned base images by digest.</li>
-<li><strong>Artifact</strong>: SBOM (Syft, CycloneDX/SPDX), keyless signature + provenance attestation (cosign, SLSA generator).</li>
-<li><strong>Deploy</strong>: GitOps (the cluster pulls; CI has no cluster credentials), admission policy that rejects unsigned images and <code>:latest</code> tags.</li>
-<li><strong>Runtime</strong>: least-privilege service accounts, NetworkPolicy, runtime detection (Falco/Tetragon).</li>
+        en: `<p>Follow the change again, this time as an attacker with their own code. At every stop something is in the way:</p>
+<ul>
+<li><strong>Source</strong>: branch protection, required reviews (CODEOWNERS), signed commits, and no direct pushes to main.</li>
+<li><strong>CI identity</strong>: the runner logs in to the cloud and the registry with short-lived <strong>OIDC</strong> tokens, not long-lived keys.</li>
+<li><strong>Dependencies</strong>: SCA tools (Dependabot, Renovate, Snyk, Trivy) look for known vulnerabilities, and versions are fixed by lockfiles and base image digests.</li>
+<li><strong>Artifact</strong>: an SBOM (Syft, in CycloneDX or SPDX format), a keyless signature and a provenance attestation (cosign, SLSA generator).</li>
+<li><strong>Deploy</strong>: with GitOps the cluster pulls from Git, so CI has no cluster credentials. An admission policy rejects unsigned images and <code>:latest</code> tags.</li>
+<li><strong>Runtime</strong>: least-privilege service accounts, NetworkPolicy, and runtime detection (Falco, Tetragon) for whatever got through.</li>
 </ul>
+<p>A signature matters only if someone checks it. This Kyverno admission policy does. Look at which images it covers and whose signature it accepts:</p>
 <pre># Kyverno: only signed images from our registry may run
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
@@ -86,15 +92,19 @@ spec:
       ctlog: { url: https://rekor.sigstore.dev }
   validations:
   - message: "The image must be signed by our CI."
-    expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e &gt; 0)"</pre>`,
-        he: `<ul>
-<li><strong>קוד מקור</strong>: branch protection, reviews חובה (CODEOWNERS), commits חתומים, אין push ישיר ל-main.</li>
-<li><strong>זהות ה-CI</strong>: ה-runner מזדהה מול הענן וה-registry עם טוקני <strong>OIDC</strong> קצרי-חיים — בלי מפתחות ארוכי-טווח בסודות של ה-CI.</li>
-<li><strong>Dependencies</strong>: SCA (Dependabot/Renovate/Snyk/Trivy), lockfiles, base images מוצמדים לפי digest.</li>
-<li><strong>Artifact</strong>: SBOM (Syft, CycloneDX/SPDX), חתימה keyless + provenance attestation (cosign, SLSA generator).</li>
-<li><strong>Deploy</strong>: GitOps (הקלאסטר מושך; ל-CI אין credentials לקלאסטר), admission policy שדוחה images לא חתומים ותגיות <code>:latest</code>.</li>
-<li><strong>Runtime</strong>: service accounts עם הרשאות מינימליות, NetworkPolicy, זיהוי בזמן ריצה (Falco/Tetragon).</li>
+    expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e &gt; 0)"</pre>
+<p>It checks every Pod with an image from <code>ghcr.io/acme/*</code> and accepts only signatures made by a GitHub Actions workflow of the <code>acme</code> organization. Because of <code>Deny</code>, anything else doesn't start, no matter who typed the command.</p>
+<p>Gates block bad changes. They don't tell you that the pipeline got slow, or that a bad change passed them all.</p>`,
+        he: `<p>עבור שוב על המסלול של השינוי, הפעם בתור תוקף שרוצה להכניס קוד משלו לפרודקשן. בכל תחנה משהו צריך לעמוד לו בדרך:</p>
+<ul>
+<li><strong>קוד מקור</strong>: branch protection, חובת review (לפי CODEOWNERS), commits חתומים, ואין push ישיר ל-main.</li>
+<li><strong>זהות ה-CI</strong>: ה-runner מזדהה מול הענן וה-registry עם טוקני <strong>OIDC</strong> קצרי-חיים, ולכן אין מפתחות ארוכי-טווח שאפשר לגנוב.</li>
+<li><strong>Dependencies</strong>: כלי SCA (כמו Dependabot, Renovate, Snyk או Trivy) מחפשים חולשות ידועות, והגרסאות מקובעות בעזרת lockfiles ו-digests של base images.</li>
+<li><strong>Artifact</strong>: יוצרים SBOM (עם Syft, בפורמט CycloneDX או SPDX), חתימה keyless ו-provenance attestation (עם cosign ו-SLSA generator).</li>
+<li><strong>Deploy</strong>: ב-GitOps הקלאסטר מושך מ-Git, ולכן ל-CI אין credentials לקלאסטר. admission policy דוחה images לא חתומים ותגיות <code>:latest</code>.</li>
+<li><strong>Runtime</strong>: service accounts עם הרשאות מינימליות, NetworkPolicy, וזיהוי בזמן ריצה (Falco או Tetragon) בשביל מה שבכל זאת עבר.</li>
 </ul>
+<p>לחתימה יש משמעות רק אם מישהו בודק אותה. ה-admission policy הזאת, של Kyverno, עושה את זה. שים לב על אילו images היא חלה וחתימה של מי היא מקבלת:</p>
 <pre># Kyverno: only signed images from our registry may run
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
@@ -116,28 +126,34 @@ spec:
       ctlog: { url: https://rekor.sigstore.dev }
   validations:
   - message: "The image must be signed by our CI."
-    expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e &gt; 0)"</pre>`
+    expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.ci])).all(e, e &gt; 0)"</pre>
+<p>היא בודקת כל Pod עם image מתוך <code>ghcr.io/acme/*</code>, ומקבלת רק חתימות של workflow ב-GitHub Actions ששייך לארגון <code>acme</code>. בגלל <code>Deny</code>, כל דבר אחר לא עולה, לא משנה מי הקליד את הפקודה.</p>
+<p>שערים חוסמים שינויים רעים. הם לא מספרים לך שהצינור נהיה איטי, או ששינוי רע עבר את כולם.</p>`
       }
     },
     {
       h: { en: "What to monitor end to end", he: "מה לנטר מקצה לקצה" },
       body: {
-        en: `<ul>
-<li><strong>Pipeline health</strong>: lead time (commit → prod), queue time for runners, flaky-test rate, p95 CI duration, % of builds red on main.</li>
-<li><strong>Deploy events as annotations</strong> on every service dashboard (Grafana annotations from Argo CD notifications) — the first question in any incident is "what changed?".</li>
-<li><strong>Canary analysis inputs</strong>: error rate and p99 latency of canary vs stable, plus saturation (CPU throttling, memory).</li>
-<li><strong>Drift</strong>: Argo CD <code>OutOfSync</code> duration; anything changed by hand in the cluster.</li>
-<li><strong>Supply chain</strong>: count of running images without a valid signature (should be 0), age of base images, open critical CVEs in running images.</li>
+        en: `<p>So the pipeline needs monitoring like any production system. Five groups of signals cover it:</p>
+<ul>
+<li><strong>Pipeline health</strong>: lead time (commit to prod), queue time for runners, flaky-test rate, p95 CI duration, and the share of red builds on main.</li>
+<li><strong>Deploy events as annotations</strong> on every service dashboard (Argo CD notifications can write them to Grafana). The first question in any incident is "what changed?".</li>
+<li><strong>Canary analysis inputs</strong>: error rate and p99 latency of the canary against stable, plus saturation (CPU throttling, memory).</li>
+<li><strong>Drift</strong>: how long Argo CD shows <code>OutOfSync</code>, and anything changed in the cluster by hand.</li>
+<li><strong>Supply chain</strong>: running images without a valid signature (should be 0), the age of base images, and open critical CVEs in running images.</li>
 </ul>
-<blockquote>⚠️ Production tip: Keep main always deployable. If main is red, fixing it is the team's top priority — otherwise every later commit inherits the breakage and rollbacks become archaeology.</blockquote>`,
-        he: `<ul>
-<li><strong>בריאות ה-pipeline</strong>: lead time (commit ← prod), זמן המתנה ל-runners, שיעור טסטים flaky, p95 של משך ה-CI, אחוז ה-builds האדומים על main.</li>
-<li><strong>אירועי deploy כ-annotations</strong> על כל דשבורד של שירות (Grafana annotations מתוך Argo CD notifications) — השאלה הראשונה בכל תקלה היא "מה השתנה?".</li>
-<li><strong>קלט ל-canary analysis</strong>: שיעור שגיאות ו-p99 latency של ה-canary מול ה-stable, וגם saturation (CPU throttling, זיכרון).</li>
-<li><strong>Drift</strong>: כמה זמן Argo CD ב-<code>OutOfSync</code>; כל דבר ששונה ידנית בקלאסטר.</li>
-<li><strong>Supply chain</strong>: מספר images רצים בלי חתימה תקפה (צריך להיות 0), גיל ה-base images, CVEs קריטיים פתוחים ב-images רצים.</li>
+<blockquote>⚠️ Production tip: keep main deployable at all times. If it's red, fixing it is the team's top priority. Otherwise every later commit inherits the breakage.</blockquote>
+<p>Now you can answer your colleague. It's exactly this change, because one image was built from the reviewed commit, signed, and deployed by digest. If it's bad, the canary stops it on a small share of the traffic, or you revert one commit in Git. The hop-by-hop part of this lesson shows how each stop fails. To go deeper, read about <a href="#/lesson/staff-supply-chain">supply chain security</a> and <a href="#/lesson/k8s-argo-rollouts">canaries with Argo Rollouts</a>.</p>`,
+        he: `<p>לכן הצינור צריך ניטור כמו כל מערכת בפרודקשן. חמש קבוצות של סימנים מכסות אותו:</p>
+<ul>
+<li><strong>בריאות ה-pipeline</strong>: lead time (מה-commit ועד הפרודקשן), זמן המתנה ל-runners, שיעור הטסטים שהם flaky, ה-p95 של משך ה-CI, ואחוז ה-builds האדומים על main.</li>
+<li><strong>אירועי deploy כ-annotations</strong> על הדשבורד של כל שירות (Argo CD notifications יודע לכתוב אותם ל-Grafana). השאלה הראשונה בכל תקלה היא "מה השתנה?".</li>
+<li><strong>קלט ל-canary analysis</strong>: שיעור השגיאות ו-p99 latency של ה-canary מול הגרסה היציבה, וגם saturation (CPU throttling וזיכרון).</li>
+<li><strong>Drift</strong>: כמה זמן Argo CD מראה <code>OutOfSync</code>, וכל דבר ששונה בקלאסטר ביד.</li>
+<li><strong>Supply chain</strong>: מספר ה-images שרצים בלי חתימה תקפה (צריך להיות 0), הגיל של ה-base images, ו-CVEs קריטיים פתוחים ב-images שרצים.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: main תמיד צריך להיות deployable. אם main אדום, לתקן אותו זה העדיפות הראשונה של הצוות — אחרת כל commit אחריו יורש את השבירה ו-rollbacks הופכים לארכיאולוגיה.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: שמור על main במצב שאפשר לעשות ממנו deploy בכל רגע. אם הוא אדום, התיקון שלו הוא העדיפות הראשונה של הצוות. אחרת כל commit אחריו יורש את השבירה, ול-rollback אין גרסה טובה לחזור אליה.</blockquote>
+<p>עכשיו אפשר לענות לחבר מהצוות. זה בדיוק השינוי הזה, כי נבנה image אחד מה-commit שעבר review, הוא נחתם ועלה לפי digest. ואם הוא רע, ה-canary עוצר אותו על חלק קטן מהתעבורה, או שעושים revert ל-commit אחד ב-Git. החלק של "קפיצה אחר קפיצה" בשיעור מראה איך כל תחנה נכשלת. כדי להעמיק, קרא על <a href="#/lesson/staff-supply-chain">אבטחת supply chain</a> ועל <a href="#/lesson/k8s-argo-rollouts">canary עם Argo Rollouts</a>.</p>`
       }
     }
   ],
@@ -172,7 +188,7 @@ mypy.............................Passed</pre>` },
         fail: { en: "Rubber-stamp reviews on 2,000-line PRs. Keep PRs small (&lt; 400 lines), and require a second reviewer for risky paths (auth, payments, migrations) via CODEOWNERS.", he: "reviews של חותמת גומי על PRs של 2,000 שורות. שומרים PRs קטנים (&lt; 400 שורות), ודורשים reviewer שני לנתיבים מסוכנים (auth, תשלומים, מיגרציות) דרך CODEOWNERS." } },
       { from: 1, to: 2, ms: 20000,
         label: { en: "Merge to main triggers the release build", he: "merge ל-main מפעיל את ה-build לשחרור" },
-        detail: { en: "<p>Merge queue (GitHub merge queue / Bors) re-tests the PR rebased on the latest main so two individually-green PRs can't break main together.</p>", he: "<p>Merge queue (GitHub merge queue / Bors) מריץ שוב טסטים על ה-PR אחרי rebase על ה-main העדכני, כדי ששני PRs שכל אחד ירוק לא ישברו את main ביחד.</p>" },
+        detail: { en: "<p>A merge queue (such as GitHub's) re-tests the PR rebased on the latest main so two individually-green PRs can't break main together.</p>", he: "<p>Merge queue (כמו זה של GitHub) מריץ שוב טסטים על ה-PR אחרי rebase על ה-main העדכני, כדי ששני PRs שכל אחד ירוק לא ישברו את main ביחד.</p>" },
         fail: { en: "Without a merge queue, semantic conflicts land on main ('works on my branch'). Symptom: main red right after two merges. Mitigation: merge queue + fast revert policy.", he: "בלי merge queue, קונפליקטים סמנטיים נוחתים על main ('אצלי ב-branch זה עובד'). סימפטום: main אדום מיד אחרי שני merges. פתרון: merge queue + מדיניות revert מהירה." } },
       { from: 2, to: 2, ms: 180000,
         label: { en: "Build a reproducible image + SBOM", he: "בניית image רפרודוקבילי + SBOM" },
@@ -188,7 +204,7 @@ mypy.............................Passed</pre>` },
         fail: { en: "Two pipelines bump the same file and one overwrites the other. Use per-service files (Kustomize overlays / Argo CD Image Updater) and let Git conflicts fail loudly.", he: "שני pipelines מעדכנים את אותו קובץ ואחד דורס את השני. משתמשים בקבצים לכל שירות (Kustomize overlays / Argo CD Image Updater) ונותנים לקונפליקטים ב-Git להיכשל ברעש." } },
       { from: 5, to: 4, ms: 60000,
         label: { en: "Argo CD detects the change and syncs", he: "Argo CD מזהה את השינוי ועושה sync" },
-        detail: { en: "<p>Argo CD polls (default 3 min) or gets a webhook, renders manifests (Helm/Kustomize), diffs against live state and applies. Sync waves order dependencies (CRDs and migrations before Deployments).</p><pre>argocd app get payments-prod\nSync Status: OutOfSync -&gt; Synced (9f2c4e)\nHealth:      Progressing</pre>", he: "<p>Argo CD עושה polling (ברירת מחדל 3 דקות) או מקבל webhook, מרנדר manifests (Helm/Kustomize), משווה מול המצב החי ומחיל. Sync waves קובעים סדר תלויות (CRDs ומיגרציות לפני Deployments).</p><pre>argocd app get payments-prod\nSync Status: OutOfSync -&gt; Synced (9f2c4e)\nHealth:      Progressing</pre>" },
+        detail: { en: "<p>Argo CD polls (by default every 2 to 3 minutes) or gets a webhook, renders manifests (Helm/Kustomize), diffs against live state and applies. Sync waves order dependencies (CRDs and migrations before Deployments).</p><pre>argocd app get payments-prod\nSync Status: OutOfSync -&gt; Synced (9f2c4e)\nHealth:      Progressing</pre>", he: "<p>Argo CD עושה polling (כברירת מחדל כל 2 עד 3 דקות) או מקבל webhook, מרנדר manifests (Helm/Kustomize), משווה מול המצב החי ומחיל. Sync waves קובעים סדר תלויות (CRDs ומיגרציות לפני Deployments).</p><pre>argocd app get payments-prod\nSync Status: OutOfSync -&gt; Synced (9f2c4e)\nHealth:      Progressing</pre>" },
         fail: { en: "Sync stuck OutOfSync because a field is mutated by a controller (e.g. HPA changing replicas). Symptom: endless diffs. Fix with <code>ignoreDifferences</code> for that field; alert on OutOfSync &gt; 15 min.", he: "sync תקוע ב-OutOfSync כי controller משנה שדה (למשל HPA שמשנה replicas). סימפטום: diffs אינסופיים. מתקנים עם <code>ignoreDifferences</code> לשדה הזה; מתריעים על OutOfSync מעל 15 דקות." } },
       { from: 5, to: 6, ms: 500,
         label: { en: "Admission control verifies signature and policy", he: "Admission control מאמת חתימה ו-policy" },
@@ -204,7 +220,7 @@ mypy.............................Passed</pre>` },
         fail: { en: "Prometheus unreachable → the query returns nothing. Decide explicitly: <code>inconclusive</code> should pause, not promote. Also compare canary vs stable, not vs a fixed number, so a global incident doesn't blame the canary.", he: "Prometheus לא נגיש ← ה-query לא מחזיר כלום. מחליטים במפורש: <code>inconclusive</code> צריך לעצור, לא לקדם. וגם משווים canary מול stable, לא מול מספר קבוע, כדי שתקלה גלובלית לא תואשם ב-canary." } },
       { from: 7, to: 6, ms: 1200000,
         label: { en: "Promote step by step to 100%", he: "קידום הדרגתי ל-100%" },
-        detail: { en: "<p>Weights move 5 → 25 → 50 → 100 with analysis between. The old ReplicaSet is scaled down after <code>scaleDownDelaySeconds</code>, so an instant rollback is still possible for a few minutes.</p>", he: "<p>המשקלים זזים 5 ← 25 ← 50 ← 100 עם analysis ביניהם. ה-ReplicaSet הישן מוקטן אחרי <code>scaleDownDelaySeconds</code>, כך ש-rollback מיידי עדיין אפשרי כמה דקות.</p>" },
+        detail: { en: "<p>Weights move 5 → 25 → 50 → 100 with analysis between. The old ReplicaSet is scaled down only after <code>scaleDownDelaySeconds</code>. The default is 30 seconds, so raise it if you want an instant rollback to stay possible for several minutes.</p>", he: "<p>המשקלים זזים 5 ← 25 ← 50 ← 100 עם analysis ביניהם. ה-ReplicaSet הישן יורד רק אחרי <code>scaleDownDelaySeconds</code>. ברירת המחדל היא 30 שניות, אז הגדל אותה אם אתה רוצה ש-rollback מיידי יישאר אפשרי כמה דקות.</p>" },
         fail: { en: "Database schema changes don't roll back with pods. Use expand/contract migrations so the old and new versions both work with the schema during the whole rollout.", he: "שינויי schema בדאטהבייס לא חוזרים אחורה עם ה-pods. משתמשים במיגרציות expand/contract כך שגם הגרסה הישנה וגם החדשה עובדות עם ה-schema לאורך כל ה-rollout." } },
       { from: 8, to: 0, ms: 600000,
         label: { en: "Post-deploy verification and notification", he: "אימות אחרי deploy והודעה" },
@@ -213,7 +229,7 @@ mypy.............................Passed</pre>` },
       { from: 0, to: 4, ms: 120000,
         label: { en: "Rollback path: revert the GitOps commit", he: "נתיב rollback: revert ל-commit ב-GitOps" },
         detail: { en: "<p>Rollback is just another commit: <code>git revert</code> in the environment repo puts the previous digest back and Argo CD syncs it. During a canary, <code>kubectl argo rollouts abort payments</code> shifts 100% back to stable in seconds.</p>", he: "<p>Rollback הוא סתם עוד commit: <code>git revert</code> בריפו הסביבה מחזיר את ה-digest הקודם ו-Argo CD עושה לו sync. בזמן canary, <code>kubectl argo rollouts abort payments</code> מחזיר 100% ל-stable בתוך שניות.</p>" },
-        fail: { en: "Rolling back by <code>kubectl set image</code> by hand creates drift; Argo CD immediately re-applies the bad version. Always roll back through Git (or disable auto-sync explicitly, then re-enable).", he: "rollback ידני עם <code>kubectl set image</code> יוצר drift; Argo CD מיד מחיל שוב את הגרסה הרעה. תמיד עושים rollback דרך Git (או מכבים auto-sync במפורש ואז מדליקים מחדש)." } }
+        fail: { en: "Rolling back by <code>kubectl set image</code> by hand creates drift; with self-heal on, Argo CD re-applies the bad version right away, and without it the next sync does. Always roll back through Git (or disable auto-sync explicitly, then re-enable).", he: "rollback ידני עם <code>kubectl set image</code> יוצר drift; אם self-heal פעיל, Argo CD מחיל מיד שוב את הגרסה הרעה, ואם לא, ה-sync הבא יעשה את זה. תמיד עושים rollback דרך Git (או מכבים auto-sync במפורש ואז מדליקים מחדש)." } }
     ]
   },
   diagram: `Dev     Git     CI          Registry  GitOps   ArgoCD   K8s API   Rollouts  Prom
@@ -278,36 +294,45 @@ INFRA.lessons.push({
     en: "kubectl apply only writes desired state to etcd; a chain of independent controllers (Deployment, ReplicaSet, scheduler, kubelet, CNI, EndpointSlice, kube-proxy) each reacts to the previous one's write until traffic finally reaches a ready Pod — and termination runs the same chain in reverse.",
     he: "kubectl apply רק כותב מצב רצוי ל-etcd; שרשרת של controllers עצמאיים (Deployment, ReplicaSet, scheduler, kubelet, CNI, EndpointSlice, kube-proxy) — כל אחד מגיב לכתיבה של הקודם — עד שתעבורה מגיעה סוף סוף ל-Pod מוכן. וסיום (termination) מריץ את אותה שרשרת הפוך."
   },
+  intro: {
+    en: `<p>You run <code>kubectl apply</code>, and it answers <code>deployment.apps/web configured</code> in under a second. The site still shows the old version. Is something broken, or just not ready yet?</p>
+<p>That answer only means that your wish was written down. By the end of this lesson you'll know which component acts next, how long it should take, and where to look when the chain stops.</p>`,
+    he: `<p>אתה מריץ <code>kubectl apply</code>, והוא עונה <code>deployment.apps/web configured</code> תוך פחות משנייה. אתה פותח את האתר, והגרסה הישנה עדיין שם. משהו נשבר, או שזה פשוט עוד לא מוכן?</p>
+<p>התשובה הזאת אומרת רק שהבקשה שלך נרשמה. בסוף השיעור תדע איזה רכיב פועל אחריה, כמה זמן זה אמור לקחת, ואיפה לחפש כשהשרשרת נעצרת.</p>`
+  },
   analogy: {
     en: "It's a restaurant with no manager shouting orders. You drop an order slip in the box (API server writes to etcd). The head chef sees 'need 3 burgers' and writes 3 tickets (ReplicaSet → Pods). The host looks at tickets with no table and assigns tables (scheduler). Each table's waiter sees a ticket assigned to them and actually cooks (kubelet). Only when the plate is ready (readiness probe) does the host add the table to the 'serving' board (EndpointSlice), and only then do customers get sent there (kube-proxy). Nobody calls anybody — everyone just watches the board.",
     he: "זו מסעדה בלי מנהל שצועק פקודות. אתה זורק פתק הזמנה לקופסה (ה-API server כותב ל-etcd). השף הראשי רואה 'צריך 3 המבורגרים' וכותב 3 כרטיסים (ReplicaSet ← Pods). המארחת מסתכלת על כרטיסים בלי שולחן ומשבצת שולחנות (scheduler). המלצר של כל שולחן רואה כרטיס ששובץ אליו ובאמת מבשל (kubelet). רק כשהצלחת מוכנה (readiness probe) המארחת מוסיפה את השולחן ללוח 'מגישים' (EndpointSlice), ורק אז שולחים לשם לקוחות (kube-proxy). אף אחד לא מתקשר לאף אחד — כולם רק מסתכלים על הלוח."
   },
   sections: [
     {
-      h: { en: "Level-triggered controllers, not a pipeline", he: "Controllers מבוססי מצב, לא pipeline" },
+      h: { en: "Level-triggered controllers, not a pipeline", he: "Controllers שמגיבים למצב, לא pipeline" },
       body: {
-        en: `<p>The key mental model: Kubernetes has <strong>no orchestrator that calls step 2 after step 1</strong>. Every component <em>watches</em> the API server for objects it cares about and reconciles actual state toward desired state. That's why it self-heals (a deleted Pod is just a diff), and why debugging means asking "which controller hasn't acted yet, and why?".</p>
+        en: `<p>Kubernetes has <strong>no orchestrator that calls step 2 after step 1</strong>. Every component <em>watches</em> the API server for the objects it cares about, compares actual state with desired state, and closes the gap (this is called reconciliation). In the table, what one component writes is what the next one watches for:</p>
 <table><tr><th>Component</th><th>Watches</th><th>Writes</th></tr>
 <tr><td>Deployment controller</td><td>Deployments</td><td>ReplicaSets</td></tr>
 <tr><td>ReplicaSet controller</td><td>ReplicaSets</td><td>Pods (no node yet)</td></tr>
 <tr><td>Scheduler</td><td>Pods with empty <code>nodeName</code></td><td>Binding (sets nodeName)</td></tr>
 <tr><td>kubelet</td><td>Pods bound to its node</td><td>Pod status, conditions</td></tr>
 <tr><td>EndpointSlice controller</td><td>Services + ready Pods</td><td>EndpointSlices</td></tr>
-<tr><td>kube-proxy / Cilium</td><td>Services + EndpointSlices</td><td>iptables / IPVS / eBPF maps</td></tr></table>`,
-        he: `<p>המודל המנטלי המרכזי: ב-Kubernetes <strong>אין orchestrator שקורא לשלב 2 אחרי שלב 1</strong>. כל רכיב <em>עושה watch</em> על ה-API server לאובייקטים שמעניינים אותו ועושה reconcile מהמצב בפועל למצב הרצוי. בגלל זה הוא מרפא את עצמו (Pod שנמחק הוא סתם diff), ובגלל זה דיבאג פירושו לשאול "איזה controller עוד לא פעל, ולמה?".</p>
+<tr><td>kube-proxy / Cilium</td><td>Services + EndpointSlices</td><td>iptables / nftables rules or eBPF maps</td></tr></table>
+<p>This explains why the cluster heals itself: a deleted Pod is just one more gap to close. And debugging becomes one question: "which controller hasn't acted yet, and why?". To know that one is late, you need to know how long it normally takes.</p>`,
+        he: `<p>ב-Kubernetes <strong>אין orchestrator שקורא לשלב 2 אחרי שלב 1</strong>. כל רכיב <em>עושה watch</em> על ה-API server לאובייקטים שמעניינים אותו, משווה בין המצב בפועל למצב הרצוי, וסוגר את הפער (לזה קוראים reconciliation). בטבלה, מה שרכיב אחד כותב הוא מה שהרכיב הבא מחכה לו:</p>
 <table><tr><th>רכיב</th><th>עושה watch על</th><th>כותב</th></tr>
 <tr><td>Deployment controller</td><td>Deployments</td><td>ReplicaSets</td></tr>
 <tr><td>ReplicaSet controller</td><td>ReplicaSets</td><td>Pods (עדיין בלי node)</td></tr>
 <tr><td>Scheduler</td><td>Pods עם <code>nodeName</code> ריק</td><td>Binding (קובע nodeName)</td></tr>
 <tr><td>kubelet</td><td>Pods ששובצו ל-node שלו</td><td>status ו-conditions של ה-Pod</td></tr>
 <tr><td>EndpointSlice controller</td><td>Services + Pods מוכנים</td><td>EndpointSlices</td></tr>
-<tr><td>kube-proxy / Cilium</td><td>Services + EndpointSlices</td><td>iptables / IPVS / eBPF maps</td></tr></table>`
+<tr><td>kube-proxy / Cilium</td><td>Services + EndpointSlices</td><td>חוקי iptables או nftables, או eBPF maps</td></tr></table>
+<p>זה מסביר למה הקלאסטר מרפא את עצמו: Pod שנמחק הוא סתם עוד פער לסגור. והדיבאג הופך לשאלה אחת: "איזה controller עוד לא פעל, ולמה?". כדי לדעת שמישהו מאחר, צריך לדעת כמה זמן זה לוקח לו בדרך כלל.</p>`
       }
     },
     {
       h: { en: "Timing budget: where the seconds go", he: "תקציב זמן: לאן הולכות השניות" },
       body: {
-        en: `<table><tr><th>Phase</th><th>Typical</th><th>Bad day</th></tr>
+        en: `<p>Here is a normal rollout next to a bad one. Look for the rows that eat most of the time:</p>
+<table><tr><th>Phase</th><th>Typical</th><th>Bad day</th></tr>
 <tr><td>API write + admission</td><td>20–100 ms</td><td>seconds (slow webhook)</td></tr>
 <tr><td>Controllers create Pods</td><td>&lt; 1 s</td><td>seconds (API throttling)</td></tr>
 <tr><td>Scheduling</td><td>10–100 ms</td><td>minutes (Pending → node autoscaling 60–120 s)</td></tr>
@@ -315,8 +340,10 @@ INFRA.lessons.push({
 <tr><td>Container start + app boot</td><td>1–5 s</td><td>60 s (JVM warmup, migrations at boot)</td></tr>
 <tr><td>Readiness</td><td>5–15 s</td><td>never (probe misconfigured)</td></tr>
 <tr><td>Endpoints → proxy rules</td><td>&lt; 1 s</td><td>seconds in huge clusters</td></tr></table>
-<blockquote>💡 Real world: Most "slow scale-up" incidents are image pull and app boot, not Kubernetes. Small images, pre-pulled base layers, and fast startup paths beat any HPA tuning.</blockquote>`,
-        he: `<table><tr><th>שלב</th><th>טיפוסי</th><th>ביום רע</th></tr>
+<blockquote>💡 Real world: most "slow scale-up" incidents are image pull and app boot, not Kubernetes. Small images, pre-pulled base layers and a fast startup path beat any HPA tuning.</blockquote>
+<p>That was the way in. The way out looks simpler, and it's where users get errors.</p>`,
+        he: `<p>הנה rollout רגיל ליד אחד רע. חפש את השורות שאוכלות את רוב הזמן:</p>
+<table><tr><th>שלב</th><th>טיפוסי</th><th>ביום רע</th></tr>
 <tr><td>כתיבה ל-API + admission</td><td>20–100ms</td><td>שניות (webhook איטי)</td></tr>
 <tr><td>Controllers יוצרים Pods</td><td>&lt; 1 שנייה</td><td>שניות (throttling ב-API)</td></tr>
 <tr><td>Scheduling</td><td>10–100ms</td><td>דקות (Pending ← node autoscaling של 60–120 שניות)</td></tr>
@@ -324,24 +351,27 @@ INFRA.lessons.push({
 <tr><td>עליית container + boot של האפליקציה</td><td>1–5 שניות</td><td>60 שניות (warmup של JVM, מיגרציות ב-boot)</td></tr>
 <tr><td>Readiness</td><td>5–15 שניות</td><td>אף פעם (probe מוגדר לא נכון)</td></tr>
 <tr><td>Endpoints ← חוקי proxy</td><td>&lt; 1 שנייה</td><td>שניות בקלאסטרים ענקיים</td></tr></table>
-<blockquote>💡 מהשטח: רוב תקלות ה-"scale-up איטי" הן משיכת image ו-boot של האפליקציה, לא Kubernetes. images קטנים, שכבות בסיס שנמשכו מראש, ומסלולי startup מהירים מנצחים כל כוונון של HPA.</blockquote>`
+<blockquote>💡 מהשטח: רוב התקלות של "scale-up איטי" הן משיכת image ועלייה של האפליקציה, לא Kubernetes. images קטנים, שכבות בסיס שנמשכו מראש ומסלול startup מהיר מנצחים כל כוונון של HPA.</blockquote>
+<p>זאת הייתה הדרך פנימה. הדרך החוצה נראית פשוטה יותר, ודווקא בה משתמשים מקבלים שגיאות.</p>`
       }
     },
     {
       h: { en: "Graceful termination: the race nobody draws", he: "Graceful termination: המרוץ שאף אחד לא מצייר" },
       body: {
-        en: `<p>When a Pod is deleted, two things start <em>in parallel</em>: kubelet sends SIGTERM to the container, and the EndpointSlice controller removes the Pod from endpoints — which then has to propagate to every node's kube-proxy and every ingress controller. If your app exits on SIGTERM immediately, in-flight and still-routed requests get connection refused.</p>
+        en: `<p>When a Pod is deleted, two things start <em>in parallel</em>. The kubelet sends SIGTERM to the container, and the EndpointSlice controller takes the Pod out of the endpoints, a change that still has to reach every kube-proxy and ingress controller. If your app exits on SIGTERM at once, requests that are in flight or still routed to it get connection refused. The fix is to delay the shutdown a little:</p>
 <pre>lifecycle:
   preStop:
     exec: { command: ["sleep", "10"] }   # let endpoints propagate
 terminationGracePeriodSeconds: 45        # preStop + drain + margin</pre>
-<p>Then the app should stop accepting new connections, finish in-flight requests, close DB pools and exit. Monitor 5xx spikes during deploys — they are almost always this race.</p>`,
-        he: `<p>כש-Pod נמחק, שני דברים מתחילים <em>במקביל</em>: ה-kubelet שולח SIGTERM לקונטיינר, וה-EndpointSlice controller מוציא את ה-Pod מה-endpoints — וזה צריך להתפשט לכל kube-proxy בכל node ולכל ingress controller. אם האפליקציה יוצאת מיד על SIGTERM, בקשות באוויר ובקשות שעדיין מנותבות אליה מקבלות connection refused.</p>
+<p>The <code>preStop</code> hook runs before SIGTERM, so the app serves for 10 more seconds while the endpoints update. Then it should stop accepting connections, finish requests in flight, close DB pools and exit, all within the 45 seconds. Watch for 5xx spikes during deploys: they are almost always this race.</p>
+<p>Back to the site that still shows the old version. Follow the chain with <code>kubectl rollout status</code>, and if it stops, find the first controller that hasn't written anything. The hop-by-hop part shows how each one fails. From here, continue to <a href="#/lesson/k8s-probes">probes and graceful shutdown</a> or to the <a href="#/lesson/k8s-troubleshooting-playbook">troubleshooting playbook</a>.</p>`,
+        he: `<p>כש-Pod נמחק, שני דברים מתחילים <em>במקביל</em>. ה-kubelet שולח SIGTERM לקונטיינר, וה-EndpointSlice controller מוציא את ה-Pod מה-endpoints, שינוי שעוד צריך להגיע לכל kube-proxy ולכל ingress controller. אם האפליקציה יוצאת מיד על SIGTERM, בקשות באמצע טיפול ובקשות שעדיין מנותבות אליה מקבלות connection refused. הפתרון הוא לעכב קצת את הכיבוי:</p>
 <pre>lifecycle:
   preStop:
     exec: { command: ["sleep", "10"] }   # let endpoints propagate
 terminationGracePeriodSeconds: 45        # preStop + drain + margin</pre>
-<p>אחר כך האפליקציה צריכה להפסיק לקבל חיבורים חדשים, לסיים בקשות באוויר, לסגור DB pools ולצאת. מנטרים קפיצות 5xx בזמן deploys — זה כמעט תמיד המרוץ הזה.</p>`
+<p>ה-hook של <code>preStop</code> רץ לפני SIGTERM, ולכן האפליקציה משרתת עוד 10 שניות בזמן שה-endpoints מתעדכנים. אחר כך היא צריכה להפסיק לקבל חיבורים, לסיים את הבקשות שבטיפול, לסגור את ה-DB pools ולצאת, והכול בתוך 45 השניות. חפש קפיצות של 5xx בזמן deploys: זה כמעט תמיד המרוץ הזה.</p>
+<p>בחזרה לאתר שעדיין מראה את הגרסה הישנה. עקוב אחרי השרשרת עם <code>kubectl rollout status</code>, ואם היא נעצרת, מצא את ה-controller הראשון שלא כתב כלום. החלק של "קפיצה אחר קפיצה" מראה איך כל אחד נכשל. מכאן המשך אל <a href="#/lesson/k8s-probes">probes ו-graceful shutdown</a> או אל <a href="#/lesson/k8s-troubleshooting-playbook">ה-playbook לתחקור תקלות</a>.</p>`
       }
     }
   ],
@@ -394,7 +424,7 @@ terminationGracePeriodSeconds: 45        # preStop + drain + margin</pre>
         fail: { en: "Service selector doesn't match Pod labels → empty endpoints → 503 from the ingress. Always check endpoints when a Service 'doesn't work'.", he: "ה-selector של ה-Service לא תואם ל-labels של ה-Pod ← endpoints ריקים ← 503 מה-ingress. תמיד בודקים endpoints כש-Service 'לא עובד'." } },
       { from: 8, to: 7, ms: 1000,
         label: { en: "Ingress controller picks up the new upstream", he: "ה-Ingress controller קולט את ה-upstream החדש" },
-        detail: { en: "<p>NGINX Ingress / Envoy Gateway watch EndpointSlices too and route directly to Pod IPs (bypassing ClusterIP). Cloud LBs in IP mode (AWS LB Controller) register the Pod IP as a target and wait for their own health check.</p>", he: "<p>NGINX Ingress / Envoy Gateway גם עושים watch על EndpointSlices ומנתבים ישירות ל-IPs של Pods (בלי ClusterIP). Load balancers של הענן במצב IP (AWS LB Controller) רושמים את ה-IP של ה-Pod כ-target ומחכים ל-health check משלהם.</p>" },
+        detail: { en: "<p>Most ingress controllers and Envoy Gateway watch EndpointSlices too and route directly to Pod IPs (bypassing ClusterIP). Cloud LBs in IP mode (AWS LB Controller) register the Pod IP as a target and wait for their own health check.</p>", he: "<p>רוב ה-ingress controllers, וגם Envoy Gateway, עושים watch על EndpointSlices ומנתבים ישירות ל-IPs של Pods (בלי ClusterIP). Load balancers של הענן במצב IP (AWS LB Controller) רושמים את ה-IP של ה-Pod כ-target ומחכים ל-health check משלהם.</p>" },
         fail: { en: "Cloud LB health check slower than the rollout: old Pods removed before new targets are healthy → brief 502s. Use pod readiness gates (<code>elbv2.k8s.aws/pod-readiness-gate-inject</code>).", he: "health check של ה-LB בענן איטי יותר מה-rollout: Pods ישנים יורדים לפני שה-targets החדשים בריאים ← 502 לרגע. משתמשים ב-pod readiness gates (<code>elbv2.k8s.aws/pod-readiness-gate-inject</code>)." } },
       { from: 9, to: 8, ms: 40,
         label: { en: "First real request reaches the Pod", he: "הבקשה האמיתית הראשונה מגיעה ל-Pod" },
@@ -472,6 +502,12 @@ INFRA.lessons.push({
     en: "An event is batched on the client, accepted at the edge, durably logged in Kafka by a chosen key, validated against a schema, deduplicated and windowed by event time in a stream processor, landed in a lake table and an OLAP store, modeled with dbt, and finally read by a dashboard — and the whole thing must survive late data, replays and backfills.",
     he: "אירוע נאסף ב-batch אצל הלקוח, מתקבל ב-edge, נרשם באופן עמיד ב-Kafka לפי key שנבחר, נבדק מול schema, עובר dedupe ו-windowing לפי event time ב-stream processor, נוחת בטבלת lake וב-OLAP store, ממודל עם dbt, ולבסוף נקרא ע\"י דשבורד — וכל זה חייב לשרוד late data, replays ו-backfills."
   },
+  intro: {
+    en: `<p>At 10:01 the product manager notes how many checkout clicks the dashboard shows for 09:58. At 11:30 the same minute shows more. "So which number is right?"</p>
+<p>By the end you'll be able to answer, say how fresh each number is, and build a pipeline that survives late events and bugs.</p>`,
+    he: `<p>ב-10:01 מנהל המוצר רושם כמה קליקים על checkout הדשבורד מראה לדקה של 09:58. ב-11:30 אותה דקה מראה יותר. "אז איזה מספר נכון?"</p>
+<p>קליק עובר דרך ארוכה עד הדשבורד, וחלק מהקליקים מאחרים. בסוף השיעור תוכל להסביר את הדרך הזאת, להגיד כמה כל מספר טרי, ולבנות pipeline ששורד אירועים מאוחרים ובאגים.</p>`
+  },
   analogy: {
     en: "It's the postal system for millions of postcards. People drop postcards in the local mailbox in bundles (SDK batching). The sorting center stamps and logs every one in an append-only ledger (Kafka). An inspector rejects postcards with the wrong form (schema registry). A clerk removes duplicates, groups cards by the date written on them — not the date they arrived — and waits a bit for stragglers (watermarks). Cards go to the archive (data lake) and to a fast lookup desk (OLAP). Analysts write the official report from that (dbt), and the boss reads the summary on the wall (dashboard).",
     he: "זו מערכת הדואר למיליוני גלויות. אנשים זורקים גלויות לתיבה השכונתית בחבילות (batching ב-SDK). מרכז המיון מחתים ורושם כל אחת בפנקס שרק מוסיפים אליו (Kafka). מפקח דוחה גלויות עם טופס שגוי (schema registry). פקיד מוציא כפולות, מקבץ גלויות לפי התאריך שכתוב עליהן — לא התאריך שבו הגיעו — ומחכה קצת למאחרות (watermarks). הגלויות הולכות לארכיון (data lake) ולדלפק שליפה מהיר (OLAP). אנליסטים כותבים מזה את הדוח הרשמי (dbt), והבוס קורא את הסיכום על הקיר (דשבורד)."
@@ -480,60 +516,64 @@ INFRA.lessons.push({
     {
       h: { en: "The design decisions that matter", he: "החלטות התכנון שבאמת משנות" },
       body: {
-        en: `<ul>
-<li><strong>Event time vs processing time.</strong> Mobile clients go offline; an event from 09:58 may arrive at 11:30. Aggregate by event time, use watermarks to decide when a window is 'done', and route very late events to a correction path.</li>
-<li><strong>Delivery semantics.</strong> The SDK retries → duplicates. Give every event a client-generated <code>event_id</code> (UUIDv7) and dedupe downstream. End to end you get <em>effectively once</em>, not exactly once.</li>
-<li><strong>Partition key.</strong> Key by <code>user_id</code> or <code>session_id</code> to keep per-user order; avoid keys with skew (one giant tenant = one hot partition).</li>
-<li><strong>Schema contract.</strong> Events are a public API between product teams and data teams. A registry with compatibility rules prevents a mobile release from breaking every dashboard.</li>
-<li><strong>Replayability.</strong> Keep raw events (Kafka retention days + raw lake table forever). Every derived table must be rebuildable from raw.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Event time מול processing time.</strong> לקוחות מובייל יוצאים מכיסוי; אירוע מ-09:58 יכול להגיע ב-11:30. מצברים לפי event time, משתמשים ב-watermarks כדי להחליט מתי חלון 'נסגר', ומנתבים אירועים מאוד מאוחרים לנתיב תיקון.</li>
-<li><strong>סמנטיקת מסירה.</strong> ה-SDK עושה retry ← כפילויות. נותנים לכל אירוע <code>event_id</code> שנוצר אצל הלקוח (UUIDv7) ועושים dedupe בהמשך. מקצה לקצה מקבלים <em>effectively once</em>, לא exactly once.</li>
-<li><strong>Partition key.</strong> מפתחים לפי <code>user_id</code> או <code>session_id</code> כדי לשמור סדר לכל משתמש; נמנעים מ-keys עם skew (tenant ענק אחד = partition חם אחד).</li>
-<li><strong>חוזה schema.</strong> אירועים הם API ציבורי בין צוותי מוצר לצוותי דאטה. registry עם כללי תאימות מונע מ-release של מובייל לשבור כל דשבורד.</li>
-<li><strong>יכולת replay.</strong> שומרים אירועים גולמיים (retention של ימים ב-Kafka + טבלת raw ב-lake לתמיד). כל טבלה נגזרת חייבת להיות ניתנת לבנייה מחדש מה-raw.</li>
-</ul>`
+        en: `<p>The first decision explains those two numbers: <strong>event time vs processing time</strong>. A phone goes offline, and a click from 09:58 arrives at 11:30. Count it by when it happened. A <strong>watermark</strong> is the processor's estimate that a time window is complete and can close; events that come even later go to a correction path.</p>
+<p>Next, <strong>delivery semantics</strong>. The SDK retries, so events arrive twice. Give each one a client-generated <code>event_id</code> (UUIDv7) and drop duplicates downstream. End to end you get <em>effectively once</em>, not exactly once.</p>
+<p>The <strong>partition key</strong> decides what stays in order in Kafka: <code>user_id</code> or <code>session_id</code> keeps per-user order. Avoid keys with skew, because one giant tenant means one hot partition.</p>
+<p>The last two protect you from mistakes. A <strong>schema contract</strong> treats events as a public API between product and data teams, and a registry with compatibility rules stops a mobile release from breaking every dashboard. <strong>Replayability</strong> means keeping raw events, for days in Kafka and forever in a raw lake table, so every derived table can be rebuilt.</p>
+<p>Each step takes time. How much?</p>`,
+        he: `<p>ההחלטה הראשונה מסבירה את שני המספרים: <strong>event time מול processing time</strong>. טלפון יוצא מכיסוי, וקליק מ-09:58 מגיע ב-11:30. סופרים אותו לפי הזמן שבו הוא קרה. <strong>watermark</strong> הוא ההערכה של ה-processor שחלון זמן כבר שלם ואפשר לסגור אותו; אירועים שמגיעים עוד יותר מאוחר הולכים לנתיב תיקון.</p>
+<p>אחר כך, <strong>סמנטיקת המסירה</strong>. ה-SDK עושה retry, ולכן אירוע יכול להגיע פעמיים. תן לכל אירוע <code>event_id</code> כבר אצל הלקוח (מסוג UUIDv7), וזרוק כפילויות בהמשך הדרך. מקצה לקצה מקבלים <em>effectively once</em>, לא exactly once.</p>
+<p>ה-<strong>partition key</strong> קובע מה נשאר לפי הסדר ב-Kafka. עם <code>user_id</code> או <code>session_id</code> האירועים של כל משתמש נשארים בסדר. הימנע מ-keys עם skew: בגלל tenant ענק אחד מקבלים partition חם אחד.</p>
+<p>שתי האחרונות מגינות עליך מטעויות. <strong>חוזה schema</strong> מתייחס לאירועים כמו ל-API ציבורי בין צוותי המוצר לצוותי הדאטה, ו-registry עם כללי תאימות מונע מ-release של מובייל לשבור כל דשבורד. <strong>יכולת replay</strong> פירושה ששומרים את האירועים הגולמיים, כמה ימים ב-Kafka ולתמיד בטבלת raw ב-lake, וכך אפשר לבנות מחדש כל טבלה נגזרת אחרי באג.</p>
+<p>כל אחד מהשלבים האלה לוקח זמן. בן כמה המספר ברגע שאתה רואה אותו?</p>`
       }
     },
     {
       h: { en: "Latency and freshness budget", he: "תקציב latency ו-freshness" },
       body: {
-        en: `<table><tr><th>Hop</th><th>Typical added delay</th></tr>
+        en: `<p>Look for the hops measured in minutes:</p>
+<table><tr><th>Hop</th><th>Typical added delay</th></tr>
 <tr><td>SDK batch (every 10 s or 50 events)</td><td>0–10 s</td></tr>
 <tr><td>Edge collector → Kafka (acks=all)</td><td>10–50 ms</td></tr>
 <tr><td>Stream processing (1-min tumbling window + 2-min watermark)</td><td>~3 min</td></tr>
 <tr><td>ClickHouse insert (batched)</td><td>1–5 s</td></tr>
 <tr><td>Iceberg commit (every 5 min)</td><td>≤ 5 min</td></tr>
 <tr><td>dbt hourly models</td><td>≤ 60 min</td></tr></table>
-<p>So "real-time" dashboards from ClickHouse are ~3–4 minutes fresh, while finance-grade numbers from dbt are hourly. Say that explicitly in the dashboard — <strong>freshness is a feature with an SLO</strong> (e.g. "99% of minutes, data is &lt; 5 min old").</p>`,
-        he: `<table><tr><th>קפיצה</th><th>עיכוב טיפוסי שנוסף</th></tr>
+<p>The live dashboard reads from ClickHouse, so it's about 3–4 minutes behind, mostly waiting for the window to close. Finance-grade numbers come from dbt, hourly. Write that on the dashboard: <strong>freshness is a feature with an SLO</strong>, for example "99% of minutes, data is &lt; 5 min old".</p>
+<p>That's speed. What is an event allowed to carry?</p>`,
+        he: `<p>חפש את הקפיצות שנמדדות בדקות:</p>
+<table><tr><th>קפיצה</th><th>עיכוב טיפוסי שנוסף</th></tr>
 <tr><td>batch ב-SDK (כל 10 שניות או 50 אירועים)</td><td>0–10 שניות</td></tr>
 <tr><td>Edge collector ← Kafka (acks=all)</td><td>10–50ms</td></tr>
 <tr><td>Stream processing (חלון tumbling של דקה + watermark של 2 דקות)</td><td>~3 דקות</td></tr>
 <tr><td>insert ל-ClickHouse (ב-batch)</td><td>1–5 שניות</td></tr>
 <tr><td>commit ל-Iceberg (כל 5 דקות)</td><td>≤ 5 דקות</td></tr>
 <tr><td>מודלים שעתיים ב-dbt</td><td>≤ 60 דקות</td></tr></table>
-<p>אז דשבורדים "בזמן אמת" מ-ClickHouse טריים בערך ל-3–4 דקות, בזמן שמספרים ברמת finance מ-dbt הם שעתיים. אומרים את זה במפורש בדשבורד — <strong>freshness הוא feature עם SLO</strong> (למשל "ב-99% מהדקות, הדאטה בן פחות מ-5 דקות").</p>`
+<p>הדשבורד החי קורא מ-ClickHouse, ולכן הוא מפגר בערך 3–4 דקות, ורוב הזמן הזה הוא המתנה לסגירת החלון. המספרים ברמת finance מגיעים מ-dbt ומתעדכנים כל שעה. כתוב את זה על הדשבורד עצמו. <strong>freshness הוא feature עם SLO</strong>, למשל "ב-99% מהדקות, הדאטה בן פחות מ-5 דקות".</p>
+<p>זה לגבי המהירות. ומה מותר לאירוע לשאת איתו?</p>`
       }
     },
     {
       h: { en: "Privacy and security checkpoints", he: "נקודות בדיקה של פרטיות ואבטחה" },
       body: {
-        en: `<ul>
-<li>Consent check in the SDK before sending (no consent → no event, or anonymous-only).</li>
-<li>Strip or hash PII at the edge (IP → coarse geo, then drop the IP). Never put emails in event properties.</li>
-<li>Authenticate producers (per-app write keys, rate limits per key) — the collector is a public endpoint.</li>
-<li>Per-topic ACLs in Kafka; column-level access in the warehouse; retention per data class.</li>
-<li>Right-to-erasure: keep a <code>user_id</code> → deletion job across lake (Iceberg row-level deletes) and OLAP (ClickHouse lightweight deletes / TTL).</li>
-</ul>`,
-        he: `<ul>
-<li>בדיקת consent ב-SDK לפני שליחה (אין consent ← אין אירוע, או רק אנונימי).</li>
-<li>מסירים או עושים hash ל-PII ב-edge (IP ← geo גס, ואז זורקים את ה-IP). אף פעם לא שמים אימיילים ב-properties של אירוע.</li>
-<li>מאמתים producers (write keys לכל אפליקציה, rate limits לכל key) — ה-collector הוא endpoint ציבורי.</li>
-<li>ACLs לכל topic ב-Kafka; גישה ברמת עמודה ב-warehouse; retention לפי סוג דאטה.</li>
-<li>זכות למחיקה: מחזיקים job מחיקה לפי <code>user_id</code> לאורך ה-lake (row-level deletes ב-Iceberg) וה-OLAP (lightweight deletes / TTL ב-ClickHouse).</li>
-</ul>`
+        en: `<p>Personal data is easier to stop at the entrance than to collect back later:</p>
+<ul>
+<li>The SDK checks consent before sending: no consent means no event, or an anonymous one only.</li>
+<li>The edge removes or hashes PII (IP to coarse location, then drop the IP). Emails never go into event properties.</li>
+<li>The collector is a public endpoint, so producers authenticate with a write key per app, with a rate limit per key.</li>
+<li>Storage has ACLs per topic in Kafka, column-level access in the warehouse, and retention per data class.</li>
+<li>For the right to erasure, a deletion job by <code>user_id</code> covers the lake (Iceberg row-level deletes) and the OLAP store (ClickHouse lightweight deletes / TTL).</li>
+</ul>
+<p>Back to the question. The number grew because phones came back online, and their clicks were counted in the right minute. The live number may still change; the hourly one is official. Remember: an id on every event, count by event time, keep the raw data. Then read how <a href="#/lesson/staff-exactly-once">exactly-once works in practice</a>, or go deeper into <a href="#/lesson/data-stream-processing">stream processing</a>.</p>`,
+        he: `<p>קל יותר לעצור מידע אישי בכניסה מאשר לאסוף אותו בחזרה אחר כך. הבדיקות מלוות את האירוע לאורך הדרך:</p>
+<ul>
+<li>ה-SDK בודק consent לפני שליחה: בלי הסכמה אין אירוע, או שיש רק אירוע אנונימי.</li>
+<li>ה-edge מוריד PII או עושה לו hash. הוא הופך את ה-IP למיקום גס וזורק את ה-IP. אימיילים אף פעם לא נכנסים ל-properties של אירוע.</li>
+<li>ה-collector הוא endpoint ציבורי, ולכן producers מזדהים עם write key לכל אפליקציה, ולכל key יש rate limit.</li>
+<li>באחסון יש ACLs לכל topic ב-Kafka, גישה ברמת עמודה ב-warehouse, ו-retention לפי סוג הדאטה.</li>
+<li>בשביל הזכות למחיקה, job לפי <code>user_id</code> מכסה גם את ה-lake (עם row-level deletes של Iceberg) וגם את ה-OLAP (עם lightweight deletes או TTL של ClickHouse).</li>
+</ul>
+<p>בחזרה לשאלה. המספר גדל כי טלפונים חזרו לרשת, והקליקים שלהם נספרו בדקה שהם שייכים אליה. המספר החי מהיר ועוד יכול להשתנות, והמספר השעתי הוא הרשמי. זכור: תן ID לכל אירוע, ספור לפי event time, ושמור את הנתונים הגולמיים. אחר כך קרא איך <a href="#/lesson/staff-exactly-once">exactly-once עובד בפועל</a>, או העמק ב<a href="#/lesson/data-stream-processing">עיבוד streams</a>.</p>`
       }
     }
   ],
@@ -651,6 +691,12 @@ INFRA.lessons.push({
     en: "A new customer is not a row in a table — it's a durable, idempotent provisioning workflow that creates identity, billing, data isolation (schema/RLS, KMS key, bucket prefix), DNS and SSO, then starts metering; offboarding is the same workflow in reverse, ending in provable deletion.",
     he: "לקוח חדש הוא לא שורה בטבלה — זה workflow של provisioning עמיד ואידמפוטנטי שיוצר זהות, חיוב, בידוד דאטה (schema/RLS, מפתח KMS, prefix ב-bucket), DNS ו-SSO, ואז מתחיל metering; offboarding הוא אותו workflow הפוך, שמסתיים במחיקה שאפשר להוכיח."
   },
+  intro: {
+    en: `<p>A new customer signs up, pays, and gets a blank page. The tenant row exists and the billing works, but there's no encryption key and no subdomain. The signup request timed out in the middle, and nobody knows what was created.</p>
+<p>By the end you'll be able to design onboarding that survives a crash at any step, choose how isolated each customer should be, and prove that a customer who left is really deleted.</p>`,
+    he: `<p>לקוח חדש נרשם, משלם, ומקבל דף ריק. שורת ה-tenant קיימת והחיוב עובד, אבל אין מפתח הצפנה ואין subdomain. בקשת ההרשמה נפלה על timeout באמצע, ואף אחד לא יודע מה נוצר ומה לא.</p>
+<p>בסוף השיעור תוכל לתכנן onboarding ששורד קריסה בכל שלב, לבחור כמה כל לקוח צריך להיות מבודד, ולהוציא לקוח כך שאפשר להוכיח שהדאטה שלו נמחק.</p>`
+  },
   analogy: {
     en: "Moving a new company into a shared office building. Reception checks who they are (signup + email verify), the leasing office opens an account and a payment plan (Stripe), facilities then do a checklist: a locked floor (DB schema + RLS), their own key safe (KMS key), a mailbox with their name (bucket prefix), a sign on the building directory (DNS subdomain + cert), badges linked to their HR system (SSO/SCIM). The checklist is done by a foreman who writes down every completed item, so if he's interrupted he resumes, not restarts (Temporal). When they move out, everything is reversed — and someone signs that the floor was emptied.",
     he: "להכניס חברה חדשה לבניין משרדים משותף. הקבלה בודקת מי הם (הרשמה + אימות אימייל), משרד ההשכרה פותח חשבון ותוכנית תשלום (Stripe), ואז אחזקה עוברת על צ'קליסט: קומה נעולה (DB schema + RLS), כספת מפתחות משלהם (מפתח KMS), תיבת דואר עם השם שלהם (prefix ב-bucket), שלט בלוח הדיירים (subdomain ב-DNS + cert), כרטיסי כניסה שמחוברים למערכת ה-HR שלהם (SSO/SCIM). את הצ'קליסט עושה מנהל עבודה שרושם כל פריט שהושלם, כך שאם מפריעים לו הוא ממשיך, לא מתחיל מחדש (Temporal). כשהם עוזבים, הכול מתהפך — ומישהו חותם שהקומה התרוקנה."
@@ -659,62 +705,76 @@ INFRA.lessons.push({
     {
       h: { en: "Why a workflow engine, not a signup handler", he: "למה workflow engine ולא signup handler" },
       body: {
-        en: `<p>Provisioning touches 6–10 systems (DB, KMS, object storage, DNS, cert manager, IdP, billing, CRM, email). Any of them can fail or time out. A single request handler that does them in sequence leaves half-created tenants behind. A durable workflow (Temporal, Step Functions) gives you:</p>
+        en: `<p>Provisioning touches 6–10 systems: DB, KMS, object storage, DNS, cert manager, identity provider, billing, CRM, email. Any of them can fail or time out, and a single request handler that calls them in sequence leaves half-created tenants behind. A <strong>durable workflow</strong> (Temporal, Step Functions) records every completed step, and gives you:</p>
 <ul>
-<li><strong>Durable progress</strong>: each completed activity is recorded; a crash resumes from the next step.</li>
-<li><strong>Retries with backoff</strong> per activity, with timeouts per step.</li>
-<li><strong>Idempotent activities</strong> keyed by <code>tenant_id</code> ("create bucket prefix if not exists"), so retries are safe.</li>
-<li><strong>Compensation</strong>: if SSO setup permanently fails, mark the tenant <code>provisioning_failed</code> and alert — or roll back created resources (saga).</li>
-<li><strong>Visibility</strong>: support can see exactly which step a stuck tenant is in.</li>
+<li><strong>Durable progress</strong>: after a crash it resumes from the next step.</li>
+<li><strong>Retries with backoff</strong>, with a timeout for each step.</li>
+<li><strong>Idempotent activities</strong> keyed by <code>tenant_id</code> ("create the bucket prefix if it doesn't exist"), so a retry is safe.</li>
+<li><strong>Compensation</strong>: if a step fails for good, for example SSO, mark the tenant <code>provisioning_failed</code> and alert, or undo what was created (a saga).</li>
+<li><strong>Visibility</strong>: support sees where a tenant is stuck.</li>
 </ul>
+<p>The tenant row also carries an explicit status:</p>
 <pre>tenant.status: PENDING_VERIFY -&gt; PROVISIONING -&gt; ACTIVE
-               -&gt; SUSPENDED (unpaid) -&gt; OFFBOARDING -&gt; DELETED</pre>`,
-        he: `<p>Provisioning נוגע ב-6–10 מערכות (DB, KMS, object storage, DNS, cert manager, IdP, חיוב, CRM, אימייל). כל אחת מהן יכולה להיכשל או לעשות timeout. handler אחד שעושה אותן ברצף משאיר אחריו tenants חצי-נוצרים. workflow עמיד (Temporal, Step Functions) נותן:</p>
+               -&gt; SUSPENDED (unpaid) -&gt; OFFBOARDING -&gt; DELETED</pre>
+<p>Our customer would be in <code>PROVISIONING</code>, with the failed step visible. But what should the workflow create for them?</p>`,
+        he: `<p>Provisioning נוגע ב-6–10 מערכות: DB, KMS, object storage, DNS, cert manager, ספק הזהויות, חיוב, CRM ואימייל. כל אחת מהן יכולה להיכשל או לעשות timeout, ו-handler אחד שקורא להן ברצף משאיר אחריו tenants חצי-נוצרים. <strong>workflow עמיד</strong> (Temporal או Step Functions) רושם כל שלב שהושלם, ונותן לך:</p>
 <ul>
-<li><strong>התקדמות עמידה</strong>: כל activity שהושלמה נרשמת; קריסה ממשיכה מהשלב הבא.</li>
-<li><strong>Retries עם backoff</strong> לכל activity, עם timeout לכל שלב.</li>
-<li><strong>Activities אידמפוטנטיות</strong> לפי <code>tenant_id</code> ("צור prefix ב-bucket אם לא קיים"), כך ש-retries בטוחים.</li>
-<li><strong>Compensation</strong>: אם הגדרת SSO נכשלת סופית, מסמנים את ה-tenant כ-<code>provisioning_failed</code> ומתריעים — או מגלגלים אחורה משאבים שנוצרו (saga).</li>
-<li><strong>שקיפות</strong>: התמיכה רואה בדיוק באיזה שלב tenant תקוע.</li>
+<li><strong>התקדמות עמידה</strong>: אחרי קריסה ממשיכים מהשלב הבא, לא מההתחלה.</li>
+<li><strong>Retries עם backoff</strong>, ו-timeout לכל שלב.</li>
+<li><strong>Activities אידמפוטנטיות</strong> לפי <code>tenant_id</code> ("צור prefix ב-bucket אם הוא לא קיים"), ולכן retry הוא בטוח.</li>
+<li><strong>Compensation</strong>: אם שלב נכשל סופית, למשל SSO, מסמנים את ה-tenant כ-<code>provisioning_failed</code> ומתריעים, או מבטלים את מה שנוצר (saga).</li>
+<li><strong>שקיפות</strong>: התמיכה רואה בדיוק איפה tenant תקוע.</li>
 </ul>
+<p>גם על שורת ה-tenant יש status מפורש:</p>
 <pre>tenant.status: PENDING_VERIFY -&gt; PROVISIONING -&gt; ACTIVE
-               -&gt; SUSPENDED (unpaid) -&gt; OFFBOARDING -&gt; DELETED</pre>`
+               -&gt; SUSPENDED (unpaid) -&gt; OFFBOARDING -&gt; DELETED</pre>
+<p>הלקוח שלנו היה נמצא ב-<code>PROVISIONING</code>, והיו רואים איזה שלב נכשל. אבל מה ה-workflow צריך ליצור בשבילו?</p>`
       }
     },
     {
       h: { en: "Isolation decisions made at onboarding", he: "החלטות בידוד שמתקבלות ב-onboarding" },
       body: {
-        en: `<table><tr><th>Tier</th><th>Data</th><th>Compute</th><th>Keys</th></tr>
+        en: `<p>That depends on what they bought. As you go down the table, less is shared:</p>
+<table><tr><th>Tier</th><th>Data</th><th>Compute</th><th>Keys</th></tr>
 <tr><td>Free / Pro (pool)</td><td>shared tables + <code>tenant_id</code> + RLS</td><td>shared</td><td>shared key, per-tenant data key</td></tr>
 <tr><td>Business (bridge)</td><td>schema per tenant</td><td>shared, per-tenant quotas</td><td>KMS key per tenant</td></tr>
 <tr><td>Enterprise (silo)</td><td>dedicated DB / cell</td><td>dedicated namespace or cluster</td><td>customer-managed key (BYOK)</td></tr></table>
-<p>The tier is a provisioning parameter: the same workflow with different activities. Put the tenant's <strong>cell/shard assignment</strong> in a routing table at onboarding — it's very hard to move later.</p>
-<blockquote>⚠️ Production tip: Write a cross-tenant isolation test that runs in CI and in prod (synthetic tenants A and B): A's token must get 404 on every B resource. It's the cheapest insurance against the worst SaaS incident.</blockquote>`,
-        he: `<table><tr><th>Tier</th><th>דאטה</th><th>Compute</th><th>מפתחות</th></tr>
+<p>With RLS (row-level security) Postgres itself filters rows by tenant. The tier is a parameter: the same workflow with different activities. Also record the tenant's <strong>cell or shard assignment</strong> in a routing table now, because moving a tenant later is very hard.</p>
+<blockquote>⚠️ Production tip: write a cross-tenant test that runs in CI and in prod, with synthetic tenants A and B. A's token must get 404 on every resource of B. It's the cheapest insurance against the worst SaaS incident.</blockquote>
+<p>These choices come back on the day the customer leaves.</p>`,
+        he: `<p>תלוי מה הוא קנה. ככל שיורדים בטבלה יש פחות שיתוף, וכל לקוח עולה יותר להפעיל:</p>
+<table><tr><th>Tier</th><th>דאטה</th><th>Compute</th><th>מפתחות</th></tr>
 <tr><td>Free / Pro (pool)</td><td>טבלאות משותפות + <code>tenant_id</code> + RLS</td><td>משותף</td><td>מפתח משותף, data key לכל tenant</td></tr>
 <tr><td>Business (bridge)</td><td>schema לכל tenant</td><td>משותף, quotas לכל tenant</td><td>מפתח KMS לכל tenant</td></tr>
 <tr><td>Enterprise (silo)</td><td>DB / cell ייעודי</td><td>namespace או cluster ייעודי</td><td>מפתח שבשליטת הלקוח (BYOK)</td></tr></table>
-<p>ה-tier הוא פרמטר של ה-provisioning: אותו workflow עם activities שונות. רושמים את <strong>השיוך ל-cell/shard</strong> של ה-tenant בטבלת ניתוב כבר ב-onboarding — מאוד קשה להעביר את זה אחר כך.</p>
-<blockquote>⚠️ טיפ לפרודקשן: כתוב טסט בידוד בין tenants שרץ ב-CI ובפרודקשן (tenants סינתטיים A ו-B): הטוקן של A חייב לקבל 404 על כל משאב של B. זה הביטוח הכי זול נגד התקלה הכי גרועה ב-SaaS.</blockquote>`
+<p>ב-RLS (row-level security), Postgres עצמו מסנן את השורות לפי tenant. ה-tier הוא רק פרמטר של ה-provisioning: אותו workflow עם activities שונות. רשום כבר עכשיו בטבלת ניתוב לאיזה <strong>cell או shard</strong> ה-tenant שייך, כי מאוד קשה להעביר אותו אחר כך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כתוב טסט בין tenants שרץ ב-CI וגם בפרודקשן, עם tenants סינתטיים A ו-B. הטוקן של A חייב לקבל 404 על כל משאב של B. זה הביטוח הכי זול נגד התקלה הכי גרועה ב-SaaS.</blockquote>
+<p>הבחירות האלה חוזרות אליך ביום שהלקוח עוזב.</p>`
       }
     },
     {
       h: { en: "Offboarding and provable deletion", he: "Offboarding ומחיקה שאפשר להוכיח" },
       body: {
-        en: `<ol>
-<li>Cancel subscription; status <code>OFFBOARDING</code>; block logins and API keys.</li>
+        en: `<p>Offboarding is the same workflow in reverse:</p>
+<ol>
+<li>Cancel the subscription, set the status to <code>OFFBOARDING</code>, and block logins and API keys.</li>
 <li>Export: give the customer their data (contractual, often 30 days).</li>
-<li>Grace period, then delete: drop schema / delete rows, delete bucket prefix, delete DNS record and cert, remove IdP config.</li>
-<li><strong>Crypto-shredding</strong>: schedule deletion of the tenant's KMS key (7–30 day window) — data in backups becomes unreadable without restoring and scrubbing every backup.</li>
+<li>After a grace period, delete: schema or rows, bucket prefix, DNS record and cert, IdP config.</li>
+<li><strong>Crypto-shredding</strong>: schedule deletion of the tenant's KMS key (7–30 day window). Backups that were encrypted with it become unreadable, so you don't have to restore and scrub every one.</li>
 <li>Write a deletion certificate (what, when, by which workflow run) to the audit log.</li>
-</ol>`,
-        he: `<ol>
-<li>מבטלים מנוי; status <code>OFFBOARDING</code>; חוסמים התחברויות ו-API keys.</li>
-<li>Export: נותנים ללקוח את הדאטה שלו (לפי חוזה, בדרך כלל 30 יום).</li>
-<li>תקופת חסד, ואז מחיקה: drop ל-schema / מחיקת שורות, מחיקת ה-prefix ב-bucket, מחיקת רשומת DNS ו-cert, הסרת קונפיג ה-IdP.</li>
-<li><strong>Crypto-shredding</strong>: מתזמנים מחיקה של מפתח ה-KMS של ה-tenant (חלון של 7–30 יום) — הדאטה בגיבויים הופך לבלתי קריא בלי לשחזר ולנקות כל גיבוי.</li>
-<li>כותבים תעודת מחיקה (מה, מתי, ע\"י איזו ריצת workflow) ל-audit log.</li>
-</ol>`
+</ol>
+<p>Step 4 works only if the tenant got its own key at onboarding, so design both ends together.</p>
+<p>And the blank page? With a durable workflow the timeout is just a retry. Remember: record every step, make it safe to repeat, and know from day one how to undo it. Continue with <a href="#/lesson/arch-durable-execution">durable execution</a> and <a href="#/lesson/pr-tenant-isolation-deep">tenant isolation in depth</a>.</p>`,
+        he: `<p>Offboarding הוא אותו workflow בכיוון ההפוך, וכאן הסדר חשוב:</p>
+<ol>
+<li>מבטלים את המנוי, מעבירים את ה-status ל-<code>OFFBOARDING</code>, וחוסמים התחברויות ו-API keys.</li>
+<li>Export: נותנים ללקוח את הדאטה שלו (לפי החוזה, בדרך כלל 30 יום).</li>
+<li>אחרי תקופת חסד מוחקים: schema או שורות, prefix ב-bucket, רשומת DNS ו-cert, וקונפיג ה-IdP.</li>
+<li><strong>Crypto-shredding</strong>: מתזמנים מחיקה של מפתח ה-KMS של ה-tenant (חלון של 7–30 יום). גיבויים שהוצפנו איתו הופכים לבלתי קריאים, ולכן לא צריך לשחזר ולנקות כל אחד מהם.</li>
+<li>כותבים ל-audit log תעודת מחיקה (מה נמחק, מתי, ובאיזו ריצת workflow).</li>
+</ol>
+<p>שלב 4 עובד רק אם ה-tenant קיבל מפתח משלו ב-onboarding. לכן שני הצדדים הם תכנון אחד.</p>
+<p>ומה עם הלקוח שקיבל דף ריק? עם workflow עמיד ה-timeout הוא רק retry. זכור: רשום כל שלב, דאג שיהיה בטוח לחזור עליו, ודע מהיום הראשון איך לבטל אותו. המשך אל <a href="#/lesson/arch-durable-execution">durable execution</a> ואל <a href="#/lesson/pr-tenant-isolation-deep">בידוד tenants לעומק</a>.</p>`
       }
     }
   ],
@@ -842,6 +902,12 @@ INFRA.lessons.push({
     en: "A good incident runs on rails: a symptom-based burn-rate alert routes to the right on-call, who acks, triages from dashboards to traces to logs, declares an incident with clear roles, mitigates first (rollback / flag) and diagnoses later, communicates on a schedule, and closes with a blameless postmortem whose action items actually get done.",
     he: "תקלה טובה רצה על פסים: התראת burn-rate מבוססת סימפטום מנותבת ל-on-call הנכון, שעושה ack, עושה triage מדשבורדים ל-traces ל-logs, מכריז על incident עם תפקידים ברורים, ממתן קודם (rollback / flag) ומאבחן אחר כך, מתקשר לפי לוח זמנים, וסוגר עם postmortem ללא האשמה שה-action items שלו באמת מתבצעים."
   },
+  intro: {
+    en: `<p>It's 09:45, and your phone rings: checkout errors are burning the error budget. You're on-call alone, and a manager is already asking in the channel what happened.</p>
+<p>A good incident follows a known order. By the end you'll know what to do first, who does what, and how to turn a bad hour into fixes that really happen.</p>`,
+    he: `<p>השעה 09:45, והטלפון מצלצל: שגיאות ב-checkout שורפות את ה-error budget. אתה on-call, לבד, ומנהל כבר שואל בערוץ מה קרה.</p>
+<p>תקלה שמנוהלת טוב הולכת לפי סדר ידוע. בסוף השיעור תדע מה לעשות קודם, מי עושה מה, ואיך להפוך את השעה הרעה לתיקונים שבאמת קורים.</p>`
+  },
   analogy: {
     en: "A fire department call. The smoke detector (burn-rate alert) only goes off for real smoke, not for toast. Dispatch (Alertmanager + PagerDuty) sends the right station. The first crew on scene puts the fire out before investigating the cause (mitigate first). The incident commander directs and doesn't hold a hose; a liaison talks to the residents (status page). Afterwards the fire investigator writes a report about wiring and building codes — not about which resident is to blame — and the city actually fixes the codes (action items).",
     he: "קריאה לכבאות. גלאי העשן (התראת burn-rate) מצפצף רק על עשן אמיתי, לא על טוסט. המוקד (Alertmanager + PagerDuty) שולח את התחנה הנכונה. הצוות הראשון בזירה מכבה את האש לפני שהוא חוקר את הסיבה (קודם ממתנים). מפקד האירוע מכוון ולא מחזיק זרנוק; איש קשר מדבר עם הדיירים (status page). אחר כך חוקר השריפות כותב דוח על החיווט ותקני הבנייה — לא על איזה דייר אשם — והעירייה באמת מתקנת את התקנים (action items)."
@@ -850,68 +916,82 @@ INFRA.lessons.push({
     {
       h: { en: "Time budget: MTTA, MTTM, MTTR", he: "תקציב זמן: MTTA, MTTM, MTTR" },
       body: {
-        en: `<table><tr><th>Phase</th><th>Target (SEV1)</th><th>What drives it</th></tr>
+        en: `<p>Each phase of an incident has its own clock: the mean time to acknowledge (MTTA), to mitigate (MTTM) and to resolve (MTTR). Compare the third row with the fourth:</p>
+<table><tr><th>Phase</th><th>Target (SEV1)</th><th>What drives it</th></tr>
 <tr><td>Detect (impact → alert)</td><td>&lt; 5 min</td><td>burn-rate windows, synthetic checks</td></tr>
 <tr><td>Acknowledge (MTTA)</td><td>&lt; 5 min</td><td>paging policy, escalation, phone not email</td></tr>
 <tr><td>Mitigate (MTTM)</td><td>&lt; 30 min</td><td>rollback button, feature flags, runbooks</td></tr>
 <tr><td>Resolve</td><td>hours</td><td>root-cause fix, data repair</td></tr>
 <tr><td>Postmortem</td><td>within 5 business days</td><td>template, owner, review meeting</td></tr></table>
-<p>The single biggest lever is <strong>mitigation speed</strong>: most incidents are caused by a change, so "what changed in the last 2 hours?" plus a safe rollback beats any clever debugging.</p>`,
-        he: `<table><tr><th>שלב</th><th>יעד (SEV1)</th><th>מה קובע אותו</th></tr>
+<p>Mitigation gets minutes and the full fix gets hours: stop the pain first, understand it later. <strong>Mitigation speed</strong> is the biggest lever, because most incidents are caused by a change. "What changed in the last 2 hours?" plus a safe rollback beats any clever debugging.</p>
+<p>And who answers the manager meanwhile?</p>`,
+        he: `<p>לכל שלב בתקלה יש שעון משלו: הזמן הממוצע עד ack (שנקרא MTTA), עד מיתון (MTTM) ועד פתרון מלא (MTTR). השווה בין השורה השלישית לרביעית:</p>
+<table><tr><th>שלב</th><th>יעד (SEV1)</th><th>מה קובע אותו</th></tr>
 <tr><td>זיהוי (פגיעה ← התראה)</td><td>&lt; 5 דקות</td><td>חלונות burn-rate, בדיקות סינתטיות</td></tr>
 <tr><td>Acknowledge (MTTA)</td><td>&lt; 5 דקות</td><td>מדיניות paging, escalation, טלפון ולא אימייל</td></tr>
 <tr><td>Mitigate (MTTM)</td><td>&lt; 30 דקות</td><td>כפתור rollback, feature flags, runbooks</td></tr>
 <tr><td>Resolve</td><td>שעות</td><td>תיקון שורש, תיקון דאטה</td></tr>
 <tr><td>Postmortem</td><td>תוך 5 ימי עבודה</td><td>תבנית, בעלים, פגישת סקירה</td></tr></table>
-<p>המנוף הכי גדול הוא <strong>מהירות המיתון</strong>: רוב התקלות נגרמות משינוי, אז "מה השתנה בשעתיים האחרונות?" ועוד rollback בטוח מנצחים כל דיבאג מתוחכם.</p>`
+<p>המיתון מקבל דקות, והתיקון המלא מקבל שעות: קודם עוצרים את הכאב, אחר כך מבינים אותו. <strong>מהירות המיתון</strong> היא המנוף הכי גדול, כי רוב התקלות נגרמות משינוי. "מה השתנה בשעתיים האחרונות?" ועוד rollback בטוח מנצחים כל דיבאג מתוחכם.</p>
+<p>ומי עונה בינתיים למנהל?</p>`
       }
     },
     {
       h: { en: "Roles and severity", he: "תפקידים וחומרה" },
       body: {
-        en: `<ul>
+        en: `<p>So you declare an incident and split the work into four roles:</p>
+<ul>
 <li><strong>Incident Commander (IC)</strong>: owns decisions and coordination, not the keyboard.</li>
-<li><strong>Ops / subject-matter lead</strong>: hands on the systems, proposes and executes mitigations.</li>
-<li><strong>Comms lead</strong>: status page and stakeholder updates every 30 min (SEV1), even if "no news".</li>
-<li><strong>Scribe</strong>: timestamps every decision in the incident channel — the postmortem timeline writes itself.</li>
+<li><strong>Ops / subject-matter lead</strong>: works on the systems, proposes mitigations and carries them out.</li>
+<li><strong>Comms lead</strong>: updates the status page and stakeholders every 30 min (SEV1), even with no news. The manager talks to them.</li>
+<li><strong>Scribe</strong>: timestamps every decision in the incident channel, so the postmortem timeline writes itself.</li>
 </ul>
+<p>Severity levels say how serious it is:</p>
 <table><tr><th>SEV</th><th>Definition example</th></tr>
 <tr><td>SEV1</td><td>Core flow down or data loss for many customers</td></tr>
 <tr><td>SEV2</td><td>Major degradation or a key feature down</td></tr>
 <tr><td>SEV3</td><td>Minor impact, workaround exists</td></tr></table>
-<blockquote>💡 Real world: Declare early and downgrade later. An incident that was "not quite an incident" for 40 minutes is the classic postmortem finding.</blockquote>`,
-        he: `<ul>
-<li><strong>Incident Commander (IC)</strong>: אחראי על החלטות ותיאום, לא על המקלדת.</li>
-<li><strong>Ops / מוביל מקצועי</strong>: הידיים על המערכות, מציע ומבצע מיתונים.</li>
-<li><strong>Comms lead</strong>: status page ועדכונים לבעלי עניין כל 30 דקות (SEV1), גם אם "אין חדש".</li>
-<li><strong>Scribe</strong>: מתעד עם חותמת זמן כל החלטה בערוץ התקלה — ה-timeline של ה-postmortem נכתב לבד.</li>
+<blockquote>💡 Real world: declare early and downgrade later. An incident that was "not quite an incident" for 40 minutes is the classic postmortem finding.</blockquote>
+<p>When the errors stop, one job is left: preventing the next time.</p>`,
+        he: `<p>לכן מכריזים על incident ומחלקים את העבודה לארבעה תפקידים:</p>
+<ul>
+<li><strong>Incident Commander (IC)</strong>: אחראי על ההחלטות והתיאום, לא על המקלדת.</li>
+<li><strong>Ops / מוביל מקצועי</strong>: עובד על המערכות, מציע דרכי מיתון ומבצע אותן.</li>
+<li><strong>Comms lead</strong>: מעדכן את ה-status page ואת בעלי העניין כל 30 דקות (ב-SEV1), גם אם אין חדש. המנהל מדבר איתו.</li>
+<li><strong>Scribe</strong>: רושם בערוץ התקלה כל החלטה עם השעה שלה. מזה נבנה ה-timeline של ה-postmortem.</li>
 </ul>
+<p>רמות החומרה אומרות כמה זה רציני:</p>
 <table><tr><th>SEV</th><th>דוגמה להגדרה</th></tr>
 <tr><td>SEV1</td><td>זרימה מרכזית למטה או אובדן דאטה להרבה לקוחות</td></tr>
 <tr><td>SEV2</td><td>הידרדרות משמעותית או feature מרכזי למטה</td></tr>
 <tr><td>SEV3</td><td>פגיעה קטנה, יש עקיפה</td></tr></table>
-<blockquote>💡 מהשטח: מכריזים מוקדם ומורידים חומרה אחר כך. תקלה שהייתה "לא בדיוק תקלה" במשך 40 דקות היא הממצא הקלאסי ב-postmortems.</blockquote>`
+<blockquote>💡 מהשטח: מכריזים מוקדם ומורידים חומרה אחר כך. תקלה שהייתה "לא בדיוק תקלה" במשך 40 דקות היא הממצא הקלאסי ב-postmortems.</blockquote>
+<p>כשהשגיאות נעצרות נשארת עוד עבודה אחת: למנוע את התקלה הבאה.</p>`
       }
     },
     {
       h: { en: "Postmortems that change things", he: "Postmortems שמשנים דברים" },
       body: {
-        en: `<p>Blameless means you examine <em>systems and decisions in context</em> ("the deploy tool allowed a config push to all regions at once"), not people ("Dana pushed bad config"). Prefer <strong>contributing factors</strong> over a single root cause — real incidents are a chain: a bug, plus a missing test, plus an alert that fired late, plus a rollback that took 20 minutes.</p>
+        en: `<p>A postmortem is the written review of the incident. <strong>Blameless</strong> means it examines systems and decisions in context ("the deploy tool allowed a config push to all regions at once"), not people ("Dana pushed bad config"). People who fear blame leave out details.</p>
+<p>Look for <strong>contributing factors</strong>, not one root cause. Real incidents are a chain: a bug, a missing test, an alert that fired late, a rollback that took 20 minutes. Each link can get an action item in the template:</p>
 <pre>Postmortem template
 - Summary, impact (users, duration, SLO budget burned)
 - Timeline (UTC) from the scribe log
 - Contributing factors / what went well / where we got lucky
 - Action items: owner, priority, due date, ticket link
   (prevent, detect faster, mitigate faster)</pre>
-<p>Track action-item completion rate. A postmortem whose items sit open for months is just a story.</p>`,
-        he: `<p>Blameless אומר שבוחנים <em>מערכות והחלטות בהקשר שלהן</em> ("כלי ה-deploy איפשר לדחוף קונפיג לכל ה-regions בבת אחת"), לא אנשים ("דנה דחפה קונפיג רע"). מעדיפים <strong>גורמים תורמים</strong> על פני root cause יחיד — תקלות אמיתיות הן שרשרת: באג, ועוד טסט חסר, ועוד התראה שנורתה מאוחר, ועוד rollback שלקח 20 דקות.</p>
+<p>Track their completion rate: a postmortem whose items sit open for months is just a story.</p>
+<p>Back to 09:45. Acknowledge, check what users feel and what changed, declare, then roll back or turn off the flag. The cause can wait until checkout works. Next, read about <a href="#/lesson/rel-incident-management">incident management</a>, and about <a href="#/lesson/obs-alerting">alerts that are worth waking up for</a>.</p>`,
+        he: `<p>ה-postmortem הוא התחקיר הכתוב של התקלה. <strong>Blameless</strong> פירושו שבוחנים מערכות והחלטות בהקשר שלהן ("כלי ה-deploy איפשר לדחוף קונפיג לכל ה-regions בבת אחת"), לא אנשים ("דנה דחפה קונפיג רע"). מי שמפחד מאשמה משמיט פרטים.</p>
+<p>חפש <strong>גורמים תורמים</strong>, לא root cause יחיד. תקלות אמיתיות הן שרשרת: באג, טסט חסר, התראה שנורתה מאוחר, ו-rollback שלקח 20 דקות. כל חוליה יכולה לקבל action item בתבנית:</p>
 <pre>Postmortem template
 - Summary, impact (users, duration, SLO budget burned)
 - Timeline (UTC) from the scribe log
 - Contributing factors / what went well / where we got lucky
 - Action items: owner, priority, due date, ticket link
   (prevent, detect faster, mitigate faster)</pre>
-<p>עוקבים אחרי שיעור הביצוע של action items. postmortem שה-items שלו פתוחים חודשים הוא סתם סיפור.</p>`
+<p>עקוב אחרי שיעור הביצוע של ה-items האלה. postmortem שה-items שלו פתוחים חודשים הוא סתם סיפור.</p>
+<p>בחזרה ל-09:45. עשה ack, בדוק מה המשתמשים מרגישים ומה השתנה, הכרז על incident, ועשה rollback או כבה את ה-flag. חיפוש הסיבה יכול לחכות עד שה-checkout עובד. מכאן קרא על <a href="#/lesson/rel-incident-management">ניהול אירועים</a> ועל <a href="#/lesson/obs-alerting">התראות ששווה להתעורר בשבילן</a>.</p>`
       }
     }
   ],

@@ -52,9 +52,9 @@ model = AutoModelForCausalLM.from_pretrained(
     use_safetensors=True,            # refuse pickle .bin weights
     trust_remote_code=False)         # True = run Python from the repo
 
-ids = tok.apply_chat_template([{"role": "user", "content": "ping"}],
-                              add_generation_prompt=True, return_tensors="pt").to(model.device)
-print(len(ids[0]), "prompt tokens")</pre>
+inputs = tok.apply_chat_template([{"role": "user", "content": "ping"}], add_generation_prompt=True,
+                                 return_dict=True, return_tensors="pt").to(model.device)
+print(len(inputs["input_ids"][0]), "prompt tokens")</pre>
 <pre># Pre-fetch weights in CI or an init container, then run offline
 hf download org/model-8b-instruct --revision 3f1c9a7e... \\
    --include "*.safetensors" "*.json" --local-dir /models/m8b
@@ -136,7 +136,8 @@ const s3 = new S3Client({
   region: "eu-west-1",
   maxAttempts: 4,                 // default 3 = 1 try + 2 retries
   retryMode: "adaptive",          // "standard" + client-side rate limiting on throttles
-  requestHandler: { requestTimeout: 5_000, httpsAgent: { maxSockets: 100 } }, // default 50
+  requestHandler: { requestTimeout: 5_000, throwOnRequestTimeout: true,       // else it only warns
+                    httpsAgent: { maxSockets: 100 } },                        // default 50
   // Default chain: env -&gt; SSO/ini -&gt; web identity (IRSA) -&gt; container (ECS, EKS Pod Identity) -&gt; IMDS.
   // Cross-account: assume a role on top of whatever the chain found.
   credentials: fromTemporaryCredentials({ params: { RoleArn: process.env.REPORTS_ROLE_ARN! } }),
@@ -209,8 +210,9 @@ const res = await fetch("https://pricing.internal/v1/quote", {
   signal: AbortSignal.timeout(3_000),    // whole request deadline; fetch has none by default
 });
 if (!res.ok) { await res.body?.cancel(); throw new Error("pricing " + res.status); }
-const quote = Quote.parse(await res.json());          // zod again: responses are input too</pre>
-<pre>import pino from "pino";
+const quote = Quote.parse(await res.json());          // zod again: responses are input too</pre>`;
+
+const TS_PINO = `<pre>import pino from "pino";
 
 export const log = pino({
   level: process.env.LOG_LEVEL ?? "info",
@@ -222,7 +224,8 @@ const reqLog = log.child({ requestId, tenantId });   // every line below carries
 reqLog.info({ orderId }, "order created");
 // {"level":30,"time":1763380000000,"svc":"orders-api","requestId":"r-91","tenantId":"t-7","orderId":"o-1","msg":"order created"}</pre>`;
 
-const TS_OTEL = `<pre>// otel.ts -- loaded BEFORE the app:  node --import ./dist/otel.js dist/main.js
+const TS_OTEL = `<pre>// otel.ts -- loaded BEFORE the app. The start command for an ESM build:
+//   node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./dist/otel.js dist/main.js
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
@@ -255,7 +258,7 @@ const rows = await db.select({ id: orders.id, total: orders.totalCents })
 const rows2 = await kdb.selectFrom("orders").select(["id", "total_cents"])
   .where("tenant_id", "=", t).orderBy("created_at", "desc").limit(50).execute();
 
-// Prisma: schema.prisma + generated client, the nicest DX for CRUD
+// Prisma 6/7: schema.prisma + generated client, the nicest DX for CRUD
 const rows3 = await prisma.order.findMany({ where: { tenantId: t }, take: 50,
   include: { items: true } });                     // watch the SQL this generates</pre>
 <pre>// Integration test against a real Postgres (vitest + testcontainers)
@@ -277,7 +280,7 @@ const connection = { host: "redis", port: 6379, maxRetriesPerRequest: null };  /
 
 const emails = new Queue("emails", { connection });
 await emails.add("welcome", { userId }, {
-  jobId: "welcome:" + userId,                       // de-dupe: same id = not added twice
+  jobId: "welcome-" + userId,                       // de-dupe: same id = not added twice
   attempts: 5, backoff: { type: "exponential", delay: 1_000 },
   removeOnComplete: 1_000, removeOnFail: 5_000 });  // or Redis fills up forever
 
@@ -405,6 +408,12 @@ INFRA.lessons.push({
     en: "AI services are a stack of Python (and some TS) libraries: NumPy and pandas at the bottom, scikit-learn and PyTorch for models, Hugging Face for weights and tokenizers, vLLM or SGLang to serve, SDKs and frameworks to call them, OpenTelemetry to watch them. You don't need to train models to run them well; you need to know which layer pulls in CUDA, which file format executes code on load, and what to pin.",
     he: "שירות AI הוא ערימה של ספריות Python (וקצת TS): NumPy ו-pandas בתחתית, scikit-learn ו-PyTorch למודלים, Hugging Face למשקולות ול-tokenizers, vLLM או SGLang להגשה, SDKs ו-frameworks כדי לקרוא להם, ו-OpenTelemetry כדי לראות מה קורה. לא צריך לאמן מודלים כדי להריץ אותם טוב. צריך לדעת איזו שכבה מושכת CUDA, איזה פורמט קובץ מריץ קוד כשטוענים אותו, ומה לנעול גרסה."
   },
+  intro: {
+    en: `<p>A data scientist hands you a repository and says: "It works on my machine, please put it in the cluster." The requirements file lists 40 packages, the image is 9 GB, and the Pod crashes with <code>CUDA driver version is insufficient for CUDA runtime version</code>. You don't know what half of the packages do.</p>
+<p>You don't need to train models to fix this. You need a map: which library sits on which, which layer brings in the GPU, and which file can hurt you. We'll go up the stack from the bottom, one layer at a time. By the end you'll be able to read such a requirements file, explain why the Pod crashed, and build an image that is small, pinned and scanned.</p>`,
+    he: `<p>data scientist נותן לך repository ואומר: "אצלי זה עובד, תעלה את זה ל-cluster." בקובץ ה-requirements יש 40 חבילות, ה-image שוקל 9 GB, וה-Pod קורס עם <code>CUDA driver version is insufficient for CUDA runtime version</code>. אתה לא יודע מה חצי מהחבילות עושות.</p>
+<p>כדי לתקן את זה לא צריך לדעת לאמן מודלים. צריך מפה: איזו ספרייה יושבת על איזו, איזו שכבה מביאה את ה-GPU, ואיזה קובץ יכול להזיק לך. נעלה בערימה מלמטה, שכבה אחרי שכבה. בסוף תוכל לקרוא קובץ requirements כזה, להסביר למה ה-Pod קרס, ולבנות image קטן, נעול וסרוק.</p>`
+  },
   analogy: {
     en: "Think of a restaurant kitchen. NumPy is the knife set, pandas the prep station, PyTorch the industrial oven that only runs on a specific gas pressure (the CUDA driver). Hugging Face is the supplier who delivers ingredients, sometimes sealed (safetensors), sometimes in an unlabeled box that might contain a live animal (pickle). vLLM is the line cook plating 200 dishes at once, and the SDKs are the waiters. Your job is not to cook. It is to make sure the gas pressure matches the oven, nothing enters the kitchen unsealed, and you know which station is slow.",
     he: "תחשוב על מטבח של מסעדה. NumPy זה סט הסכינים, pandas עמדת ההכנה, ו-PyTorch הוא התנור התעשייתי שעובד רק בלחץ גז מסוים (ה-driver של CUDA). Hugging Face הוא הספק שמביא את חומרי הגלם: לפעמים באריזה אטומה (safetensors), לפעמים בקופסה בלי תווית שאולי יש בה חיה (pickle). vLLM הוא הטבח בפס שמוציא 200 מנות במקביל, וה-SDKs הם המלצרים. התפקיד שלך הוא לא לבשל. התפקיד שלך הוא לוודא שלחץ הגז מתאים לתנור, ששום דבר לא נכנס למטבח בלי אריזה אטומה, ושאתה יודע איזו עמדה איטית."
@@ -413,36 +422,48 @@ INFRA.lessons.push({
     {
       h: { en: "Layer 1: NumPy, pandas, scikit-learn (classic ML)", he: "שכבה 1: NumPy, pandas, scikit-learn (ML קלאסי)" },
       body: {
-        en: `<p><strong>NumPy</strong> is the n-dimensional array everything else is built on: contiguous memory plus C/Fortran kernels (BLAS). <strong>pandas</strong> is a table (DataFrame) on top of NumPy or Arrow. <strong>scikit-learn</strong> is classic ML (regression, trees, clustering) and still powers most fraud, churn and ranking models. It runs fine on CPU.</p>
+        en: `<p>At the bottom there's no GPU at all. <strong>NumPy</strong> is the n-dimensional array that everything else is built on: one contiguous block of memory, plus fast C and Fortran routines (BLAS) that work on it. <strong>pandas</strong> adds a table, the DataFrame, on top of NumPy or Arrow. <strong>scikit-learn</strong> is classic machine learning, such as regression, trees and clustering. It still powers most fraud, churn and ranking models, and it runs fine on CPU.</p>
+<p>These libraries are stable and well documented, and each one still has its own way to surprise the person who runs it:</p>
 <table>
 <tr><th>Library</th><th>What infra cares about</th></tr>
 <tr><td>NumPy</td><td>Ships its own OpenBLAS, which by default starts one thread per core. Ten workers on a 64-core node = 640 threads fighting. Set <code>OMP_NUM_THREADS</code> / <code>OPENBLAS_NUM_THREADS</code> to the CPU limit.</td></tr>
 <tr><td>pandas</td><td>Loads the whole table into RAM, often 2-5x the file size. A 4 GB Parquet file can OOMKill a 8 Gi pod. Pin the major: pandas 2 to 3 changed defaults (copy-on-write, string dtype).</td></tr>
 <tr><td>scikit-learn</td><td>Models are saved with pickle/joblib. A model trained on 1.5 may refuse to load, or load and behave differently, on 1.7. Pin training and serving to the same version.</td></tr>
 </table>
+<p>In short: threads, memory, versions. The next sample shows all three libraries in one small program that trains a churn model. Look at how it saves the model, because it does so twice, in two very different formats:</p>
 ${PY_SKLEARN}
-<p><strong>The pickle problem.</strong> <code>pickle</code>, <code>joblib</code>, and old PyTorch <code>.bin</code>/<code>.pt</code> files are not data. They are a small program that Python runs to rebuild the object. Loading one from an untrusted source is remote code execution:</p>
+<p>The first file, <code>model.joblib</code>, needs Python and a matching version of scikit-learn. The second one, <code>model.onnx</code>, describes the model as a graph of operations. The last three lines run it with <code>onnxruntime</code> alone, without scikit-learn or pandas in the image.</p>
+<p>Size isn't the main reason to prefer the second format. <code>pickle</code>, <code>joblib</code> and old PyTorch <code>.bin</code>/<code>.pt</code> files are not data. They are a small program that Python runs to rebuild the object, so loading one from an untrusted source is remote code execution. This is the whole attack:</p>
 ${PY_PICKLE}
-<p>Safer options: <strong>ONNX</strong> (a graph format; run it with <code>onnxruntime</code> in a small image, even from Node or Go), <code>skops</code> for scikit-learn with an allow-list of types, and <code>safetensors</code> for neural network weights. If you must accept pickles, scan them (<code>modelscan</code>, <code>picklescan</code>) and only load artifacts your own pipeline signed.</p>`,
-        he: `<p><strong>NumPy</strong> הוא המערך ה-n-ממדי שכל השאר בנוי עליו: זיכרון רציף ועוד kernels של C/Fortran (BLAS). <strong>pandas</strong> הוא טבלה (DataFrame) מעל NumPy או Arrow. <strong>scikit-learn</strong> זה ML קלאסי (רגרסיה, עצים, clustering), והוא עדיין מריץ את רוב מודלי ה-fraud, ה-churn וה-ranking. הוא רץ טוב על CPU.</p>
+<p>Nobody called a method on the object. <code>pickle.load</code> itself ran the shell command, before your code had a chance to check anything.</p>
+<p>There are safer formats. <strong>ONNX</strong> is only a graph, and it runs even from Node or Go. <code>skops</code> stores scikit-learn models with an allow-list of types, and <code>safetensors</code> holds neural network weights. If you must accept pickles, scan them (<code>modelscan</code>, <code>picklescan</code>), and load only artifacts that your own pipeline signed.</p>
+<p>So far everything ran on a CPU. The crash from our story lives one layer up.</p>`,
+        he: `<p>בתחתית אין GPU בכלל. <strong>NumPy</strong> הוא המערך ה-n-ממדי שכל השאר בנוי עליו: בלוק זיכרון אחד רציף, ועוד רוטינות מהירות ב-C וב-Fortran (שנקראות BLAS) שעובדות עליו. <strong>pandas</strong> מוסיף טבלה, ה-DataFrame, מעל NumPy או Arrow. <strong>scikit-learn</strong> הוא ML קלאסי: רגרסיה, עצים, clustering. הוא עדיין מריץ את רוב המודלים של fraud, churn ו-ranking, והוא רץ טוב על CPU.</p>
+<p>הספריות האלה יציבות ומתועדות היטב, ועדיין לכל אחת יש דרך משלה להפתיע את מי שמריץ אותה:</p>
 <table>
 <tr><th>ספרייה</th><th>מה מעניין את התשתיות</th></tr>
 <tr><td>NumPy</td><td>מגיעה עם OpenBLAS משלה, שכברירת מחדל פותח thread לכל core. עשרה workers על node עם 64 cores זה 640 threads שנלחמים זה בזה. תגדיר <code>OMP_NUM_THREADS</code> ו-<code>OPENBLAS_NUM_THREADS</code> לפי ה-CPU limit.</td></tr>
 <tr><td>pandas</td><td>טוען את כל הטבלה ל-RAM, הרבה פעמים פי 2-5 מגודל הקובץ. קובץ Parquet של 4 GB יכול לגרום ל-OOMKill ב-Pod עם 8 Gi. תנעל את ה-major: המעבר מ-pandas 2 ל-3 שינה defaults (copy-on-write, string dtype).</td></tr>
 <tr><td>scikit-learn</td><td>מודלים נשמרים עם pickle/joblib. מודל שאומן ב-1.5 יכול לסרב להיטען ב-1.7, או להיטען ולהתנהג אחרת. תנעל את אותה גרסה ב-training וב-serving.</td></tr>
 </table>
+<p>בקיצור: threads, זיכרון, גרסאות. הדוגמה הבאה מראה את שלוש הספריות בתוכנית קטנה אחת שמאמנת מודל churn. שים לב איך היא שומרת את המודל, כי היא עושה את זה פעמיים, בשני פורמטים שונים מאוד:</p>
 ${PY_SKLEARN}
-<p><strong>בעיית ה-pickle.</strong> קבצי <code>pickle</code>, <code>joblib</code> וקבצי <code>.bin</code>/<code>.pt</code> ישנים של PyTorch הם לא data. הם תוכנית קטנה ש-Python מריץ כדי לבנות מחדש את האובייקט. לטעון כזה ממקור לא מהימן זה remote code execution:</p>
+<p>הקובץ הראשון, <code>model.joblib</code>, דורש Python ו-scikit-learn בגרסה מתאימה. השני, <code>model.onnx</code>, מתאר את המודל כגרף של פעולות. שלוש השורות האחרונות מריצות אותו עם <code>onnxruntime</code> בלבד, בלי scikit-learn ובלי pandas בתוך ה-image.</p>
+<p>הגודל הוא לא הסיבה העיקרית להעדיף את הפורמט השני. קבצי <code>pickle</code>, <code>joblib</code> וקבצי <code>.bin</code>/<code>.pt</code> ישנים של PyTorch הם לא data. הם תוכנית קטנה ש-Python מריץ כדי לבנות מחדש את האובייקט, ולכן לטעון קובץ כזה ממקור לא מהימן זה remote code execution. הנה כל המתקפה:</p>
 ${PY_PICKLE}
-<p>אפשרויות בטוחות יותר: <strong>ONNX</strong> (פורמט של גרף; מריצים אותו עם <code>onnxruntime</code> ב-image קטן, אפילו מ-Node או Go), <code>skops</code> ל-scikit-learn עם allow-list של טיפוסים, ו-<code>safetensors</code> למשקולות של רשתות נוירונים. אם אין ברירה וצריך לקבל pickles, תסרוק אותם (<code>modelscan</code>, <code>picklescan</code>) ותטען רק artifacts שה-pipeline שלך חתם עליהם.</p>`
+<p>אף אחד לא קרא למתודה של האובייקט. הפונקציה <code>pickle.load</code> עצמה הריצה את פקודת ה-shell, לפני שלקוד שלך הייתה הזדמנות לבדוק משהו.</p>
+<p>יש פורמטים בטוחים יותר. <strong>ONNX</strong> הוא רק גרף, ואפשר להריץ אותו אפילו מ-Node או מ-Go. <code>skops</code> שומר מודלים של scikit-learn עם allow-list של טיפוסים, ו-<code>safetensors</code> מחזיק משקולות של רשתות נוירונים. אם אין ברירה וצריך לקבל pickles, סרוק אותם (עם <code>modelscan</code> או <code>picklescan</code>), וטען רק artifacts שה-pipeline שלך חתם עליהם.</p>
+<p>עד כאן הכול רץ על CPU. הקריסה מהסיפור שלנו גרה שכבה אחת למעלה.</p>`
       }
     },
     {
       h: { en: "Layer 2: PyTorch and the CUDA version matrix", he: "שכבה 2: PyTorch ומטריצת הגרסאות של CUDA" },
       body: {
-        en: `<p><strong>PyTorch</strong> is tensors (NumPy-like arrays that can live on a GPU) plus autograd plus a huge library of GPU kernels. <code>torch.compile</code> traces your model and generates fused kernels (via Triton the compiler, not Triton the server), often 1.3-2x faster, at the price of a slow first call.</p>
+        en: `<p><strong>PyTorch</strong> gives you three things: tensors (NumPy-like arrays that can live on a GPU), autograd (it computes the gradients for training), and a huge library of GPU kernels, the small programs that run on the card. CUDA is NVIDIA's platform for running them.</p>
+<p>There's also <code>torch.compile</code>. It traces your model and generates fused kernels, often 1.3-2x faster, at the price of a slow first call. (It uses Triton the compiler, which has nothing to do with Triton the server that we'll meet later.) In the sample, look at the comment under the first <code>print</code>:</p>
 ${PY_TORCH}
-<p><strong>Why images break: four versions must line up.</strong></p>
+<p>That one line of output tells you the PyTorch build, the CUDA runtime it brings, whether it sees a GPU, and the architecture of that GPU. It's the first thing to run in any GPU image. Notice <code>weights_only=True</code> as well: it's PyTorch's protection against the pickle problem from the previous section.</p>
+<p>Why do you need all four values? Because <strong>four versions have to line up</strong>, and they live in different places with different owners:</p>
 <table>
 <tr><th>Piece</th><th>Where it lives</th><th>Rule</th></tr>
 <tr><td>NVIDIA driver</td><td>The node (host), injected by the container toolkit</td><td>Must be new enough for the CUDA runtime: CUDA 12.x needs driver 525+ (with minor-version compatibility), CUDA 13 needs 580+</td></tr>
@@ -450,11 +471,15 @@ ${PY_TORCH}
 <tr><td>PyTorch build</td><td>Your image</td><td>Compiled for a list of GPU architectures (sm_80, sm_90, sm_100...)</td></tr>
 <tr><td>GPU</td><td>The node</td><td>Newer GPUs need a build that includes their architecture: Blackwell needs CUDA 12.8+ builds</td></tr>
 </table>
-<p>Classic failures: <code>CUDA driver version is insufficient for CUDA runtime version</code> (image newer than the node driver), <code>no kernel image is available for execution on the device</code> (wheel compiled without your GPU's architecture), and <code>torch.cuda.is_available() == False</code> because someone ran <code>pip install torch</code> without the CUDA index and got a different build. Note that <code>nvidia-smi</code>'s "CUDA Version" is the <em>maximum</em> the driver supports, not what is installed.</p>
-<p><strong>Size.</strong> The CUDA PyTorch wheel plus its NVIDIA dependencies is ~3-4 GB installed. Start from a <code>-devel</code> CUDA image, add transformers, a serving engine and a few "just in case" tools, and you land at 5-10 GB per image. That means minutes of image pull on every new GPU node, which kills autoscaling. See <code>container-slim-images</code> and the Dockerfile below.</p>`,
-        he: `<p><strong>PyTorch</strong> זה tensors (מערכים בסגנון NumPy שיכולים לשבת על GPU), ועוד autograd, ועוד ספרייה ענקית של GPU kernels. <code>torch.compile</code> עוקב אחרי המודל ומייצר kernels מאוחדים (דרך Triton הקומפיילר, לא Triton השרת). הרבה פעמים זה מהיר פי 1.3-2, והמחיר הוא קריאה ראשונה איטית.</p>
+<p>Now the errors make sense. <code>CUDA driver version is insufficient for CUDA runtime version</code> means that the image is newer than the driver on the node. That's our crash: the image was built for a newer CUDA than the node pool supports. <code>no kernel image is available for execution on the device</code> means that the wheel was compiled without the architecture of your GPU. And if <code>torch.cuda.is_available()</code> returns <code>False</code>, someone may have run <code>pip install torch</code> without the CUDA index and got a different build.</p>
+<p>One trap when you check: the "CUDA Version" that <code>nvidia-smi</code> prints is the <em>maximum</em> the driver supports, not what is installed.</p>
+<p>This layer also explains the 9 GB. PyTorch with CUDA and its NVIDIA dependencies takes about 3-4 GB installed. Start from a <code>-devel</code> CUDA image, add transformers, a serving engine and a few "just in case" tools, and you land at 5-10 GB. Every new GPU node then spends minutes pulling the image, and that kills autoscaling. We'll build a smaller one at the end, and <a href="#/lesson/container-slim-images">slim images</a> covers the general technique.</p>
+<p>PyTorch can run a model. Where does the model itself come from?</p>`,
+        he: `<p><strong>PyTorch</strong> נותן שלושה דברים: tensors (מערכים בסגנון NumPy שיכולים לשבת על GPU), autograd (שמחשב את הגרדיאנטים בשביל האימון), וספרייה ענקית של GPU kernels, התוכניות הקטנות שרצות על הכרטיס. CUDA היא הפלטפורמה של NVIDIA שמריצה אותן.</p>
+<p>יש גם את <code>torch.compile</code>. הוא עוקב אחרי המודל ומייצר kernels מאוחדים, הרבה פעמים מהירים פי 1.3-2, והמחיר הוא קריאה ראשונה איטית. (הוא משתמש ב-Triton הקומפיילר, שאין לו שום קשר ל-Triton השרת שנפגוש בהמשך.) בדוגמה, הסתכל על ההערה מתחת ל-<code>print</code> הראשון:</p>
 ${PY_TORCH}
-<p><strong>למה images נשברים: ארבע גרסאות צריכות להתאים.</strong></p>
+<p>שורת הפלט הזאת מספרת איזה build של PyTorch יש, איזה CUDA runtime הוא מביא, האם הוא רואה GPU, ומה הארכיטקטורה של אותו GPU. זה הדבר הראשון להריץ בכל image של GPU. שים לב גם ל-<code>weights_only=True</code>: זאת ההגנה של PyTorch מפני בעיית ה-pickle מהחלק הקודם.</p>
+<p>למה צריך את כל ארבעת הערכים? כי <strong>ארבע גרסאות חייבות להתאים</strong>, והן יושבות במקומות שונים אצל בעלים שונים:</p>
 <table>
 <tr><th>רכיב</th><th>איפה הוא יושב</th><th>הכלל</th></tr>
 <tr><td>NVIDIA driver</td><td>על ה-node (ה-host), מוזרק ע"י ה-container toolkit</td><td>חייב להיות חדש מספיק ל-CUDA runtime: CUDA 12.x צריך driver 525+ (עם minor-version compatibility), CUDA 13 צריך 580+</td></tr>
@@ -462,89 +487,114 @@ ${PY_TORCH}
 <tr><td>ה-build של PyTorch</td><td>ה-image שלך</td><td>מקומפל לרשימה של ארכיטקטורות GPU (sm_80, sm_90, sm_100...)</td></tr>
 <tr><td>GPU</td><td>ה-node</td><td>GPU חדש צריך build שכולל את הארכיטקטורה שלו: Blackwell צריך builds של CUDA 12.8 ומעלה</td></tr>
 </table>
-<p>תקלות קלאסיות: <code>CUDA driver version is insufficient for CUDA runtime version</code> (ה-image חדש יותר מה-driver של ה-node), <code>no kernel image is available for execution on the device</code> (ה-wheel קומפל בלי הארכיטקטורה של ה-GPU שלך), ו-<code>torch.cuda.is_available() == False</code> כי מישהו הריץ <code>pip install torch</code> בלי ה-index של CUDA וקיבל build אחר. שים לב: ה-"CUDA Version" שמופיע ב-<code>nvidia-smi</code> הוא ה<em>מקסימום</em> שה-driver תומך בו, לא מה שמותקן.</p>
-<p><strong>גודל.</strong> ה-wheel של PyTorch עם CUDA ועוד התלויות של NVIDIA זה בערך 3-4 GB אחרי התקנה. תתחיל מ-image של CUDA מסוג <code>-devel</code>, תוסיף transformers, מנוע serving וכמה כלים "ליתר ביטחון", ואתה ב-5-10 GB ל-image. זה אומר דקות של image pull בכל GPU node חדש, וזה הורג את ה-autoscaling. ראה <code>container-slim-images</code> ואת ה-Dockerfile בהמשך.</p>`
+<p>עכשיו השגיאות מובנות. <code>CUDA driver version is insufficient for CUDA runtime version</code> אומר שה-image חדש יותר מה-driver שעל ה-node. זאת הקריסה שלנו: ה-image נבנה ל-CUDA חדש יותר ממה שה-node pool תומך בו. <code>no kernel image is available for execution on the device</code> אומר שה-wheel קומפל בלי הארכיטקטורה של ה-GPU שלך. ואם <code>torch.cuda.is_available()</code> מחזיר <code>False</code>, אולי מישהו הריץ <code>pip install torch</code> בלי ה-index של CUDA וקיבל build אחר.</p>
+<p>מלכודת אחת כשבודקים: ה-"CUDA Version" שמופיע ב-<code>nvidia-smi</code> הוא ה<em>מקסימום</em> שה-driver תומך בו, לא מה שמותקן.</p>
+<p>השכבה הזאת מסבירה גם את ה-9 GB. PyTorch עם CUDA ועם התלויות של NVIDIA תופס בערך 3-4 GB אחרי התקנה. התחל מ-image של CUDA מסוג <code>-devel</code>, הוסף transformers, מנוע serving וכמה כלים "ליתר ביטחון", והגעת ל-5-10 GB. כל GPU node חדש מבזבז אז דקות על משיכת ה-image, וזה הורג את ה-autoscaling. בסוף השיעור נבנה image קטן יותר, והטכניקה הכללית נמצאת בשיעור על <a href="#/lesson/container-slim-images">images רזים</a>.</p>
+<p>PyTorch יודע להריץ מודל. מאיפה מגיע המודל עצמו?</p>`
       }
     },
     {
       h: { en: "Layer 3: Hugging Face (transformers, tokenizers, datasets, the Hub, safetensors)", he: "שכבה 3: Hugging Face (transformers, tokenizers, datasets, ה-Hub, safetensors)" },
       body: {
-        en: `<ul>
-<li><strong>transformers</strong>: Python model definitions for hundreds of architectures, plus <code>AutoModel</code>/<code>AutoTokenizer</code> loaders. Version 5 went PyTorch-only and positions itself as the reference definition that engines like vLLM and SGLang build on.</li>
-<li><strong>tokenizers</strong>: the Rust tokenizer. Token counts drive cost, context limits and rate limits, so this is the library your gateway uses to count before sending.</li>
-<li><strong>datasets</strong>: Arrow-backed datasets with memory-mapping and streaming. Its cache silently fills node disks (<code>~/.cache/huggingface</code>).</li>
-<li><strong>The Hub</strong>: git-like repos of weights, configs and tokenizers, each with commit SHAs. Treat it like a public package registry: pin, mirror, scan.</li>
-<li><strong>safetensors</strong>: a weights format that is a JSON header plus raw tensor bytes. Loading cannot run code, and it can be memory-mapped (fast, zero-copy). Prefer it over <code>.bin</code> (pickle) every time.</li>
+        en: `<p>Usually from Hugging Face. The name covers several separate things, and each one touches infrastructure in a different way:</p>
+<ul>
+<li><strong>transformers</strong> holds the Python definitions of hundreds of model architectures, with loaders such as <code>AutoModel</code> and <code>AutoTokenizer</code>. Version 5 went PyTorch-only, and it positions itself as the reference definition that engines like vLLM and SGLang build on.</li>
+<li><strong>tokenizers</strong> splits text into tokens, and it's written in Rust. Token counts drive cost, context limits and rate limits, so this is the library that your gateway uses to count before sending.</li>
+<li><strong>datasets</strong> gives Arrow-backed datasets with memory-mapping and streaming. Its cache silently fills node disks (<code>~/.cache/huggingface</code>).</li>
+<li><strong>The Hub</strong> stores weights, configs and tokenizers in git-like repos, each with commit SHAs. Treat it like a public package registry: pin, mirror, scan.</li>
+<li><strong>safetensors</strong> is a weights format: a JSON header plus raw tensor bytes. Loading it can't run code, and it can be memory-mapped (fast, zero-copy). Prefer it over <code>.bin</code> (pickle) every time.</li>
 </ul>
+<p>The next two samples load a model in a way you can defend. The first is the Python side, and the second downloads the weights ahead of time. Look for the three arguments that protect you: <code>revision</code>, <code>use_safetensors</code> and <code>trust_remote_code</code>.</p>
 ${PY_HF}
-<blockquote>⚠️ Production tip: <code>trust_remote_code=True</code> downloads and runs Python from the model repo at load time. Treat it like <code>curl | bash</code>: allow only for repos you mirrored and reviewed, pinned to a SHA. Same for a tokenizer or chat template that changed under a moving <code>main</code>: the model "got worse" overnight and nobody deployed anything.</blockquote>`,
-        he: `<ul>
-<li><strong>transformers</strong>: הגדרות מודל ב-Python למאות ארכיטקטורות, ועוד loaders כמו <code>AutoModel</code> ו-<code>AutoTokenizer</code>. גרסה 5 עברה ל-PyTorch בלבד ומציגה את עצמה כהגדרת הייחוס שמנועים כמו vLLM ו-SGLang נשענים עליה.</li>
-<li><strong>tokenizers</strong>: ה-tokenizer שכתוב ב-Rust. מספר ה-tokens קובע עלות, גבולות context ו-rate limits, אז זו הספרייה שה-gateway שלך סופר איתה לפני שליחה.</li>
-<li><strong>datasets</strong>: datasets מבוססי Arrow עם memory-mapping ו-streaming. ה-cache שלו ממלא בשקט את הדיסקים של ה-nodes (<code>~/.cache/huggingface</code>).</li>
-<li><strong>ה-Hub</strong>: repos בסגנון git של משקולות, configs ו-tokenizers, לכל אחד יש commit SHA. תתייחס אליו כמו ל-registry ציבורי של חבילות: לנעול, לעשות mirror, לסרוק.</li>
-<li><strong>safetensors</strong>: פורמט משקולות שהוא header של JSON ועוד bytes גולמיים של tensors. הטעינה לא יכולה להריץ קוד, ואפשר לעשות לו memory-map (מהיר, zero-copy). תעדיף אותו על פני <code>.bin</code> (pickle) תמיד.</li>
+<p>With a commit SHA you get the same files tomorrow. With <code>HF_HUB_OFFLINE=1</code> the Pod never downloads at startup, so an outage of the Hub, or a change in it, can't reach production.</p>
+<blockquote>⚠️ Production tip: <code>trust_remote_code=True</code> downloads and runs Python from the model repo at load time. Treat it like <code>curl | bash</code>, and allow it only for repos that you mirrored, reviewed and pinned to a SHA. Tokenizers and chat templates deserve the same care: when one changes under a moving <code>main</code>, the model "gets worse" overnight and nobody deployed anything.</blockquote>
+<p>We can load a model now. But this program answers one prompt at a time, and you have thousands of users.</p>`,
+        he: `<p>בדרך כלל מ-Hugging Face. השם הזה מכסה כמה דברים נפרדים, וכל אחד מהם נוגע בתשתית אחרת:</p>
+<ul>
+<li><strong>transformers</strong> מחזיק את ההגדרות ב-Python של מאות ארכיטקטורות מודל, עם loaders כמו <code>AutoModel</code> ו-<code>AutoTokenizer</code>. גרסה 5 עברה ל-PyTorch בלבד, והיא מציגה את עצמה כהגדרת הייחוס שמנועים כמו vLLM ו-SGLang נבנים עליה.</li>
+<li><strong>tokenizers</strong> מפרק טקסט ל-tokens, והוא כתוב ב-Rust. מספר ה-tokens קובע את העלות, את גבולות ה-context ואת ה-rate limits, ולכן זאת הספרייה שה-gateway שלך סופר איתה לפני שליחה.</li>
+<li><strong>datasets</strong> נותן datasets מבוססי Arrow עם memory-mapping ו-streaming. ה-cache שלו ממלא בשקט את הדיסקים של ה-nodes (בתיקייה <code>~/.cache/huggingface</code>).</li>
+<li><strong>ה-Hub</strong> מאחסן משקולות, configs ו-tokenizers ב-repos בסגנון git, ולכל אחד יש commit SHA. התייחס אליו כמו ל-registry ציבורי של חבילות: נעל גרסה, עשה mirror, סרוק.</li>
+<li><strong>safetensors</strong> הוא פורמט של משקולות: header של JSON ואחריו bytes גולמיים של tensors. הטעינה שלו לא יכולה להריץ קוד, ואפשר לעשות לו memory-map (מהיר, zero-copy). העדף אותו תמיד על פני <code>.bin</code> (שהוא pickle).</li>
 </ul>
+<p>שתי הדוגמאות הבאות טוענות מודל בדרך שאפשר להגן עליה. הראשונה היא הצד של Python, והשנייה מורידה את המשקולות מראש. חפש את שלושת הארגומנטים שמגינים עליך: <code>revision</code>, <code>use_safetensors</code> ו-<code>trust_remote_code</code>.</p>
 ${PY_HF}
-<blockquote>⚠️ Production tip: <code>trust_remote_code=True</code> מוריד ומריץ Python מה-repo של המודל בזמן הטעינה. תתייחס לזה כמו ל-<code>curl | bash</code>: לאשר רק ל-repos שעשית להם mirror ובדקת, נעולים ל-SHA. אותו דבר ל-tokenizer או ל-chat template שהשתנו מתחת ל-<code>main</code> זז: המודל "נהיה גרוע" בלילה ואף אחד לא עשה deploy.</blockquote>`
+<p>עם commit SHA תקבל גם מחר את אותם קבצים. עם <code>HF_HUB_OFFLINE=1</code> ה-Pod אף פעם לא מוריד כלום בעלייה, ולכן תקלה ב-Hub, או שינוי בו, לא מגיעים ל-production.</p>
+<blockquote>⚠️ טיפ מ-production: עם <code>trust_remote_code=True</code> יורד Python מה-repo של המודל ורץ בזמן הטעינה. התייחס לזה כמו ל-<code>curl | bash</code>, ואשר את זה רק ל-repos שעשית להם mirror, בדקת ונעלת ל-SHA. גם tokenizers ו-chat templates דורשים את אותה זהירות: כשאחד מהם משתנה מתחת ל-<code>main</code> שזז, המודל "נהיה גרוע" בלילה, ואף אחד לא עשה deploy.</blockquote>
+<p>עכשיו אנחנו יודעים לטעון מודל. אבל התוכנית הזאת עונה על prompt אחד בכל פעם, ולך יש אלפי משתמשים.</p>`
       }
     },
     {
       h: { en: "Layer 4: serving engines", he: "שכבה 4: מנועי serving" },
       body: {
-        en: `<table>
+        en: `<p>A serving engine is the server around the model. It keeps the weights on the GPU, runs many requests together in a batch, and manages the KV cache, the GPU memory that remembers the tokens of every running request. The names below come up in every discussion, and they don't compete for the same job:</p>
+<table>
 <tr><th>Engine</th><th>Use it for</th><th>Infra notes</th></tr>
-<tr><td><strong>vLLM</strong></td><td>The default open-source LLM server</td><td>OpenAI-compatible API, Prometheus <code>/metrics</code>, preallocates ~90% of GPU memory for KV cache at start (so the GPU always "looks full"). Large image, frequent releases: pin and test upgrades.</td></tr>
+<tr><td><strong>vLLM</strong></td><td>The default open-source LLM server</td><td>OpenAI-compatible API, Prometheus <code>/metrics</code>, takes over 90% of the GPU memory at start by default and uses what is left after the weights for the KV cache (so the GPU always "looks full"). Large image, frequent releases: pin and test upgrades.</td></tr>
 <tr><td><strong>SGLang</strong></td><td>Shared-prefix, agentic and structured-output heavy traffic</td><td>Same API shape; strong prefix reuse. Swap-in alternative to vLLM, benchmark both on your traffic.</td></tr>
-<tr><td><strong>TGI</strong> (Hugging Face)</td><td>Existing deployments only</td><td>In maintenance mode since late 2025; Hugging Face itself points new deployments to vLLM or SGLang. Plan a migration.</td></tr>
-<tr><td><strong>Triton Inference Server</strong> (NVIDIA)</td><td>Many model types in one server: ONNX, TensorRT, PyTorch, Python backends</td><td>Model repository on disk or S3, dynamic batching, gRPC/HTTP. Common for classic ML and vision; now part of NVIDIA's Dynamo platform.</td></tr>
+<tr><td><strong>TGI</strong> (Hugging Face)</td><td>Existing deployments only</td><td>In maintenance mode since late 2025, and its repository is now archived (read-only). Hugging Face itself recommends vLLM or SGLang. Plan a migration.</td></tr>
+<tr><td><strong>Triton Inference Server</strong> (NVIDIA)</td><td>Many model types in one server: ONNX, TensorRT, PyTorch, Python backends</td><td>Model repository on disk or S3, dynamic batching, gRPC/HTTP. Common for classic ML and vision. NVIDIA now calls it Dynamo-Triton.</td></tr>
 <tr><td><strong>llama.cpp / Ollama</strong></td><td>Laptops, CI, edge, CPU or Apple silicon</td><td>Quantized GGUF files, tiny footprint. Not built for multi-tenant high throughput; fine for dev and on-device.</td></tr>
 </table>
+<p>For a new LLM service, the real choice is between the first two rows. The last row is for your laptop. Look at how alike the commands are, and at the single <code>curl</code> at the end:</p>
 ${SERVE_CMDS}
-<p>Because they all speak the OpenAI API shape, the app layer can switch engines by changing a base URL. That is the seam an AI gateway sits on (<code>ai-gateway-design</code>). GPU sizing, KV cache and batching are covered in <code>ai-llm-serving</code> and <code>k8s-gpu-inference</code>.</p>`,
-        he: `<table>
+<p>One request works against all of them, because they all speak the OpenAI API shape. So the application can switch engines by changing a base URL, and that's the seam where an <a href="#/lesson/ai-gateway-design">AI gateway</a> sits. GPU sizing, KV cache and batching have their own lessons: <a href="#/lesson/ai-llm-serving">serving LLMs</a> and <a href="#/lesson/k8s-gpu-inference">GPU inference on Kubernetes</a>.</p>
+<p>From here up there's no GPU anymore. There's only code that sends HTTP requests, and it fails in more familiar ways.</p>`,
+        he: `<p>מנוע serving הוא השרת שמסביב למודל. הוא מחזיק את המשקולות על ה-GPU, מריץ הרבה בקשות ביחד ב-batch, ומנהל את ה-KV cache, הזיכרון ב-GPU שזוכר את ה-tokens של כל בקשה שרצה. השמות שבטבלה עולים בכל דיון, והם לא מתחרים על אותו תפקיד:</p>
+<table>
 <tr><th>מנוע</th><th>מתי משתמשים</th><th>הערות תשתית</th></tr>
-<tr><td><strong>vLLM</strong></td><td>ברירת המחדל לשרת LLM בקוד פתוח</td><td>API תואם OpenAI, <code>/metrics</code> של Prometheus, תופס מראש ~90% מזיכרון ה-GPU ל-KV cache בעלייה (לכן ה-GPU תמיד "נראה מלא"). image גדול, releases תכופים: לנעול גרסה ולבדוק upgrades.</td></tr>
+<tr><td><strong>vLLM</strong></td><td>ברירת המחדל לשרת LLM בקוד פתוח</td><td>API תואם OpenAI, <code>/metrics</code> של Prometheus, כברירת מחדל תופס בעלייה יותר מ-90% מזיכרון ה-GPU, ומה שנשאר אחרי המשקולות הולך ל-KV cache (לכן ה-GPU תמיד "נראה מלא"). image גדול, releases תכופים: לנעול גרסה ולבדוק upgrades.</td></tr>
 <tr><td><strong>SGLang</strong></td><td>תעבורה עם prefixes משותפים, agents ו-structured output</td><td>אותו API; שימוש חוזר חזק ב-prefix. חלופה ל-vLLM שאפשר להחליף, תעשה benchmark לשניהם על התעבורה שלך.</td></tr>
-<tr><td><strong>TGI</strong> (Hugging Face)</td><td>רק ל-deployments קיימים</td><td>ב-maintenance mode מסוף 2025; Hugging Face עצמם מפנים deployments חדשים ל-vLLM או SGLang. תתכנן מיגרציה.</td></tr>
-<tr><td><strong>Triton Inference Server</strong> (NVIDIA)</td><td>הרבה סוגי מודלים בשרת אחד: ONNX, TensorRT, PyTorch, backends של Python</td><td>Model repository על דיסק או S3, dynamic batching, gRPC/HTTP. נפוץ ל-ML קלאסי ול-vision; היום חלק מפלטפורמת Dynamo של NVIDIA.</td></tr>
+<tr><td><strong>TGI</strong> (Hugging Face)</td><td>רק ל-deployments קיימים</td><td>ב-maintenance mode מסוף 2025, וה-repository כבר בארכיון (לקריאה בלבד). ב-Hugging Face עצמם ממליצים על vLLM או SGLang. תכנן מיגרציה.</td></tr>
+<tr><td><strong>Triton Inference Server</strong> (NVIDIA)</td><td>הרבה סוגי מודלים בשרת אחד: ONNX, TensorRT, PyTorch, backends של Python</td><td>Model repository על דיסק או S3, dynamic batching, gRPC/HTTP. נפוץ ל-ML קלאסי ול-vision. היום NVIDIA קוראת לו Dynamo-Triton.</td></tr>
 <tr><td><strong>llama.cpp / Ollama</strong></td><td>לפטופים, CI, edge, CPU או Apple silicon</td><td>קבצי GGUF מכווצים (quantized), footprint קטן. לא בנוי ל-throughput גבוה עם הרבה tenants; מצוין ל-dev ול-on-device.</td></tr>
 </table>
+<p>לשירות LLM חדש, הבחירה האמיתית היא בין שתי השורות הראשונות. השורה האחרונה היא בשביל הלפטופ שלך. שים לב כמה הפקודות דומות, ול-<code>curl</code> היחיד שבסוף:</p>
 ${SERVE_CMDS}
-<p>כיוון שכולם מדברים ב-API בצורה של OpenAI, שכבת האפליקציה יכולה להחליף מנוע ע"י שינוי של base URL. זה בדיוק התפר שעליו יושב AI gateway (<code>ai-gateway-design</code>). גודל GPU, KV cache ו-batching מכוסים ב-<code>ai-llm-serving</code> וב-<code>k8s-gpu-inference</code>.</p>`
+<p>בקשה אחת עובדת מול כולם, כי כולם מדברים בצורה של ה-API של OpenAI. לכן האפליקציה יכולה להחליף מנוע בשינוי של base URL, וזה בדיוק התפר שעליו יושב <a href="#/lesson/ai-gateway-design">AI gateway</a>. לגודל ה-GPU, ל-KV cache ול-batching יש שיעורים משלהם: <a href="#/lesson/ai-llm-serving">הגשת LLMs</a> ו-<a href="#/lesson/k8s-gpu-inference">inference עם GPU על Kubernetes</a>.</p>
+<p>מכאן ולמעלה אין יותר GPU. יש רק קוד ששולח בקשות HTTP, והוא נכשל בדרכים מוכרות יותר.</p>`
       }
     },
     {
       h: { en: "Layers 5-6: the app layer and observability", he: "שכבות 5-6: שכבת האפליקציה ו-observability" },
       body: {
-        en: `<table>
+        en: `<p>These are the packages the application developers import. In the last column, notice that most of the risks are ordinary ones: timeouts, dependencies, state and secrets:</p>
+<table>
 <tr><th>Library</th><th>What it is</th><th>What infra cares about</th></tr>
 <tr><td><code>openai</code>, <code>anthropic</code> SDKs (Python and TS)</td><td>Thin typed clients for the provider APIs</td><td>Built-in retries (default 2) with backoff, a default timeout of 10 minutes (set your own), streaming over SSE. The <code>openai</code> client also talks to vLLM, SGLang, Ollama and most gateways via <code>base_url</code>.</td></tr>
 <tr><td>LangChain / LangGraph (1.x)</td><td>LangChain: integrations and a standard agent loop. LangGraph: agents as durable state graphs with checkpoints</td><td>Dependency sprawl (pin each <code>langchain-*</code> integration package). LangGraph checkpointers need a real store (Postgres), not memory, in production.</td></tr>
 <tr><td>LlamaIndex</td><td>Data and RAG framework: loaders, indexes, query engines, workflows</td><td>Loaders pull many parsers (PDF, Office); ingestion jobs are memory-hungry batch workloads.</td></tr>
 <tr><td>MCP SDKs (<code>@modelcontextprotocol/sdk</code>, Python <code>mcp</code>)</td><td>Build MCP servers and clients that expose tools to agents</td><td>Each server is a service with auth, egress and secrets; see <code>ai-mcp-servers</code>.</td></tr>
 </table>
+<p>The timeout matters most. A default of 10 minutes means that one stuck provider can hold your workers for 10 minutes each. In the sample, both clients set their own values, and the first one talks to our vLLM server and not to OpenAI:</p>
 ${PY_APP}
-<p><strong>Observability.</strong> OpenTelemetry has GenAI semantic conventions (still marked "development", so attribute names can still move) for spans and metrics of model calls. Instrumentations exist for the openai SDK, vLLM and the frameworks:</p>
+<p>Both calls return a <code>usage</code> object with token counts. That's the number you pay for, so it should reach your monitoring. OpenTelemetry has <strong>GenAI semantic conventions</strong>, agreed names for spans and metrics of model calls. They are still marked "development", so names can still move. Instrumentations exist for the openai SDK, for vLLM and for the frameworks, and a span looks like this:</p>
 ${OTEL_GENAI}
-<p><strong>Langfuse</strong> is an open-source LLM observability product (traces, prompt versions, evals, cost per user) whose current SDKs are built on OpenTelemetry. Self-hosted, it is Postgres + ClickHouse + Redis + object storage: a real stateful service to run. Prompts and completions in traces are sensitive data: decide on redaction and retention before you turn it on.</p>`,
-        he: `<table>
+<p>Now you can ask which service used how many tokens, on which model, and how long it took, with the same tools you use for any other call.</p>
+<p>If you also want to see prompts, evals and cost per user, there's <strong>Langfuse</strong>, an open-source LLM observability product whose current SDKs are built on OpenTelemetry. Self-hosted, it needs Postgres, ClickHouse, Redis and object storage, so it's a real stateful service to run. Prompts and completions are sensitive data: decide on redaction and retention before you turn it on.</p>
+<p>That's the whole map. What's left is to stop it from moving under your feet.</p>`,
+        he: `<p>אלה החבילות שמפתחי האפליקציה עושים להן import. שים לב בעמודה האחרונה שרוב הסיכונים רגילים לגמרי: timeouts, תלויות, state ו-secrets:</p>
+<table>
 <tr><th>ספרייה</th><th>מה זה</th><th>מה מעניין את התשתיות</th></tr>
 <tr><td>ה-SDKs של <code>openai</code> ו-<code>anthropic</code> (Python ו-TS)</td><td>clients דקים ו-typed ל-APIs של הספקים</td><td>retries מובנים (2 כברירת מחדל) עם backoff, timeout ברירת מחדל של 10 דקות (תגדיר משלך), streaming על SSE. ה-client של <code>openai</code> מדבר גם עם vLLM, SGLang, Ollama ורוב ה-gateways דרך <code>base_url</code>.</td></tr>
 <tr><td>LangChain / LangGraph (1.x)</td><td>LangChain: אינטגרציות ולולאת agent סטנדרטית. LangGraph: agents כגרף state עמיד עם checkpoints</td><td>התפשטות תלויות (תנעל כל חבילת אינטגרציה של <code>langchain-*</code>). ל-checkpointers של LangGraph צריך store אמיתי (Postgres) ב-production, לא זיכרון.</td></tr>
 <tr><td>LlamaIndex</td><td>framework ל-data ו-RAG: loaders, indexes, query engines, workflows</td><td>ה-loaders מושכים הרבה parsers (PDF, Office); jobs של ingestion הם batch שאוכל הרבה זיכרון.</td></tr>
 <tr><td>ה-SDKs של MCP (<code>@modelcontextprotocol/sdk</code>, ו-<code>mcp</code> של Python)</td><td>בניית MCP servers ו-clients שחושפים tools ל-agents</td><td>כל server הוא שירות עם auth, egress ו-secrets; ראה <code>ai-mcp-servers</code>.</td></tr>
 </table>
+<p>ה-timeout הוא החשוב ביותר. ברירת מחדל של 10 דקות אומרת שספק תקוע אחד יכול להחזיק כל worker שלך 10 דקות. בדוגמה שני ה-clients מגדירים ערכים משלהם, והראשון מדבר עם שרת ה-vLLM שלנו ולא עם OpenAI:</p>
 ${PY_APP}
-<p><strong>Observability.</strong> ל-OpenTelemetry יש GenAI semantic conventions ל-spans ול-metrics של קריאות למודל. הן עדיין מסומנות "development", אז שמות attributes עוד יכולים לזוז. יש instrumentations ל-SDK של openai, ל-vLLM ול-frameworks:</p>
+<p>שתי הקריאות מחזירות אובייקט <code>usage</code> עם מספר ה-tokens. זה המספר שאתה משלם עליו, אז הוא צריך להגיע לניטור שלך. ל-OpenTelemetry יש <strong>GenAI semantic conventions</strong>, שמות מוסכמים ל-spans ול-metrics של קריאות למודל. הן עדיין מסומנות "development", ולכן השמות עוד יכולים לזוז. יש instrumentations ל-SDK של openai, ל-vLLM ול-frameworks, ו-span נראה ככה:</p>
 ${OTEL_GENAI}
-<p><strong>Langfuse</strong> הוא מוצר observability ל-LLM בקוד פתוח (traces, גרסאות prompt, evals, עלות לכל משתמש), וה-SDKs העדכניים שלו בנויים על OpenTelemetry. ב-self-host זה Postgres, ClickHouse, Redis ו-object storage: שירות stateful אמיתי שצריך להריץ. prompts ו-completions בתוך traces הם מידע רגיש. תחליט על redaction ועל retention לפני שאתה מדליק את זה.</p>`
+<p>עכשיו אפשר לשאול איזה שירות השתמש בכמה tokens, על איזה מודל, וכמה זמן זה לקח, עם אותם כלים שמשמשים אותך לכל קריאה אחרת.</p>
+<p>אם אתה רוצה לראות גם prompts, evals ועלות לכל משתמש, יש את <strong>Langfuse</strong>, מוצר observability ל-LLM בקוד פתוח שה-SDKs הנוכחיים שלו בנויים על OpenTelemetry. ב-self-host הוא צריך Postgres, ClickHouse, Redis ו-object storage, כלומר זה שירות stateful אמיתי שצריך להריץ. prompts ו-completions הם מידע רגיש: החלט על redaction ועל retention לפני שאתה מדליק אותו.</p>
+<p>זאת כל המפה. נשאר לדאוג שהיא לא תזוז לך מתחת לרגליים.</p>`
       }
     },
     {
       h: { en: "What to pin and scan, and a slim CUDA image", he: "מה לנעול ומה לסרוק, ו-image רזה של CUDA" },
       body: {
-        en: `<table>
+        en: `<p>Every layer we passed has a version, and any of them can change between two builds of the same code. Pin all of them, not only the Python packages:</p>
+<table>
 <tr><th>Pin</th><th>How</th></tr>
 <tr><td>Python packages, including transitive ones</td><td>A lock file with hashes (<code>uv pip compile --generate-hashes</code>, <code>uv.lock</code>); install with <code>--require-hashes</code></td></tr>
 <tr><td>The PyTorch build variant</td><td>Exact <code>torch==2.9.1+cu128</code> from the PyTorch index, not "latest torch"</td></tr>
@@ -553,10 +603,15 @@ ${OTEL_GENAI}
 <tr><td>Model weights, tokenizer, chat template</td><td>Hub commit SHA, mirrored to your own bucket or registry with a checksum</td></tr>
 <tr><td>Serving engine</td><td>Exact vLLM/SGLang version; upgrade with a benchmark and an eval run</td></tr>
 </table>
-<p><strong>Scan:</strong> CVEs in the image (<code>trivy image</code>, <code>grype</code>); Python deps (<code>pip-audit</code>); model files (<code>modelscan</code> for pickles, and reject non-safetensors weights by policy); typosquatted packages (private index / allow-list); SBOM plus signature (<code>syft</code>, <code>cosign</code>) for image and model artifacts. See <code>staff-supply-chain</code>.</p>
+<p>The versions in the table are examples. What matters is that they're exact, and that each upgrade is a decision with a test behind it.</p>
+<p>Pinning keeps things the same, and scanning tells you if "the same" is dangerous. Scan the image for CVEs (<code>trivy image</code>, <code>grype</code>) and the Python dependencies with <code>pip-audit</code>. Scan model files with <code>modelscan</code>, and reject weights that aren't safetensors by policy. A private index or an allow-list protects you from typosquatted packages. Finally, attach an SBOM and a signature (<code>syft</code>, <code>cosign</code>) to images and model artifacts, as explained in <a href="#/lesson/staff-supply-chain">supply chain security</a>.</p>
+<p>The Dockerfile below puts it together. Follow what gets copied from the first stage to the second, and what never does:</p>
 ${DOCKERFILE}
-<p>Why this is small: the <code>base</code> CUDA image only sets up the environment the NVIDIA container toolkit needs; the CUDA libraries come from the pinned PyTorch wheel; no compilers or <code>-devel</code> headers ship; weights live outside the image. Typical result: ~4 GB instead of 9 GB, and a node can start serving as soon as the model volume is ready.</p>`,
-        he: `<table>
+<p>Only the virtual environment and your source cross over. The <code>base</code> CUDA image just prepares the environment for the NVIDIA container toolkit, and the CUDA libraries come from the pinned PyTorch wheel, so they exist once. There are no compilers and no <code>-devel</code> headers, and the weights stay outside. A typical result is ~4 GB instead of 9 GB, and a node can start serving as soon as the model volume is ready.</p>
+<p>Back to the repository you were handed. Now you can sort the 40 packages into layers, and the crash has a name: compare <code>torch.version.cuda</code> in the image with the driver on the node, then upgrade the node pool or choose an older wheel. Check for pickles, pin a SHA for the model, set timeouts, and move the weights out of the image.</p>
+<p>The sentence to remember: driver on the host, CUDA in the wheel, weights in safetensors, versions in the lock. Continue with <a href="#/lesson/ai-llm-serving">serving LLMs</a> for the GPU math, or with <a href="#/lesson/ai-mcp-servers">MCP servers</a> for the tools your agents will call.</p>`,
+        he: `<p>לכל שכבה שעברנו יש גרסה, וכל אחת מהן יכולה להשתנות בין שני builds של אותו קוד. נעל את כולן, לא רק את חבילות ה-Python:</p>
+<table>
 <tr><th>מה לנעול</th><th>איך</th></tr>
 <tr><td>חבילות Python, כולל טרנזיטיביות</td><td>lock file עם hashes (<code>uv pip compile --generate-hashes</code>, <code>uv.lock</code>); התקנה עם <code>--require-hashes</code></td></tr>
 <tr><td>ה-variant של ה-build של PyTorch</td><td><code>torch==2.9.1+cu128</code> מדויק מה-index של PyTorch, לא "ה-torch האחרון"</td></tr>
@@ -565,16 +620,20 @@ ${DOCKERFILE}
 <tr><td>משקולות, tokenizer, chat template</td><td>commit SHA ב-Hub, עם mirror ל-bucket או ל-registry שלך ו-checksum</td></tr>
 <tr><td>מנוע ה-serving</td><td>גרסה מדויקת של vLLM/SGLang; upgrade רק עם benchmark והרצת evals</td></tr>
 </table>
-<p><strong>מה לסרוק:</strong> CVEs ב-image (<code>trivy image</code>, <code>grype</code>); תלויות Python (<code>pip-audit</code>); קבצי מודל (<code>modelscan</code> ל-pickles, ומדיניות שדוחה משקולות שהן לא safetensors); חבילות typosquatting (index פרטי או allow-list); SBOM וחתימה (<code>syft</code>, <code>cosign</code>) ל-images ול-artifacts של מודלים. ראה <code>staff-supply-chain</code>.</p>
+<p>הגרסאות בטבלה הן דוגמאות. מה שחשוב הוא שהן מדויקות, ושכל upgrade הוא החלטה שיש מאחוריה בדיקה.</p>
+<p>נעילה שומרת שהכול יישאר אותו דבר, וסריקה אומרת אם "אותו דבר" מסוכן. סרוק את ה-image ל-CVEs (עם <code>trivy image</code> או <code>grype</code>) ואת תלויות ה-Python עם <code>pip-audit</code>. סרוק קבצי מודל עם <code>modelscan</code>, ודחה במדיניות משקולות שהן לא safetensors. index פרטי או allow-list מגינים עליך מחבילות typosquatting. לבסוף, צרף SBOM וחתימה (עם <code>syft</code> ו-<code>cosign</code>) ל-images ול-artifacts של מודלים, כמו שמוסבר בשיעור על <a href="#/lesson/staff-supply-chain">אבטחת supply chain</a>.</p>
+<p>ה-Dockerfile הבא מחבר את הכול. עקוב אחרי מה שמועתק מהשלב הראשון לשני, ואחרי מה שאף פעם לא עובר:</p>
 ${DOCKERFILE}
-<p>למה זה קטן: ה-image של CUDA מסוג <code>base</code> רק מכין את הסביבה שה-NVIDIA container toolkit צריך; ספריות ה-CUDA מגיעות מה-wheel הנעול של PyTorch; אין קומפיילרים ואין headers של <code>-devel</code>; המשקולות יושבות מחוץ ל-image. תוצאה טיפוסית: בערך 4 GB במקום 9 GB, ו-node יכול להתחיל לשרת ברגע שה-volume של המודל מוכן.</p>`
+<p>רק ה-virtual environment וקוד המקור שלך עוברים. ה-image של CUDA מסוג <code>base</code> רק מכין את הסביבה בשביל ה-NVIDIA container toolkit, וספריות ה-CUDA מגיעות מה-wheel הנעול של PyTorch, ולכן הן קיימות פעם אחת. אין קומפיילרים, אין headers של <code>-devel</code>, והמשקולות נשארות בחוץ. התוצאה הטיפוסית היא בערך 4 GB במקום 9 GB, ו-node יכול להתחיל לשרת ברגע שה-volume של המודל מוכן.</p>
+<p>בחזרה ל-repository שקיבלת. עכשיו אתה יודע לחלק את 40 החבילות לשכבות, ולקריסה יש שם: השווה את <code>torch.version.cuda</code> שב-image ל-driver שעל ה-node, ואז שדרג את ה-node pool או בחר wheel ישן יותר. חפש pickles, נעל את המודל ל-SHA, הגדר timeouts, והוצא את המשקולות מה-image.</p>
+<p>המשפט לזכור: ה-driver על ה-host, ה-CUDA ב-wheel, המשקולות ב-safetensors, הגרסאות ב-lock. המשך אל <a href="#/lesson/ai-llm-serving">הגשת LLMs</a> בשביל החישובים של ה-GPU, או אל <a href="#/lesson/ai-mcp-servers">MCP servers</a> בשביל ה-tools שה-agents שלך יקראו להם.</p>`
       }
     }
   ],
   diagram: `obs:      OpenTelemetry GenAI spans/metrics  ->  Langfuse / your APM
 app:      openai / anthropic SDKs | LangChain, LangGraph | LlamaIndex | MCP SDKs
              | HTTP (OpenAI-compatible API)
-serve:    vLLM | SGLang | Triton | llama.cpp / Ollama      (TGI: maintenance)
+serve:    vLLM | SGLang | Triton | llama.cpp / Ollama      (TGI: archived)
 models:   Hugging Face hub -> transformers + tokenizers + safetensors weights
 compute:  PyTorch (torch.compile)  ->  CUDA runtime, cuDNN, NCCL (in the wheel)
 host:     NVIDIA driver on the node  ->  GPU (sm_80 / sm_90 / sm_100)
@@ -640,7 +699,7 @@ classic:  NumPy -> pandas -> scikit-learn -> joblib (pickle!) | ONNX -> onnxrunt
         { en: "vLLM or SGLang behind a gateway, benchmarked on your traffic", he: "vLLM או SGLang מאחורי gateway, עם benchmark על התעבורה שלך" }
       ],
       answer: 3,
-      explain: { en: "vLLM and SGLang provide continuous batching, KV cache management and OpenAI-compatible APIs. TGI is in maintenance mode, Ollama targets local use, and raw generate() has no batching across requests.", he: "vLLM ו-SGLang נותנים continuous batching, ניהול KV cache ו-API תואם OpenAI. TGI ב-maintenance mode, Ollama מכוון לשימוש מקומי, ו-generate() גולמי לא עושה batching בין בקשות." } },
+      explain: { en: "vLLM and SGLang provide continuous batching, KV cache management and OpenAI-compatible APIs. TGI is no longer developed, Ollama targets local use, and raw generate() has no batching across requests.", he: "vLLM ו-SGLang נותנים continuous batching, ניהול KV cache ו-API תואם OpenAI. TGI כבר לא מפותח, Ollama מכוון לשימוש מקומי, ו-generate() גולמי לא עושה batching בין בקשות." } },
     { q: { en: "A scikit-learn churn model must be called from a Node.js service with a small image. What's the cleanest path?", he: "מודל churn של scikit-learn צריך להיקרא משירות Node.js עם image קטן. מה הדרך הכי נקייה?" },
       options: [
         { en: "Export to ONNX and run it with onnxruntime", he: "לייצא ל-ONNX ולהריץ עם onnxruntime" },
@@ -667,117 +726,175 @@ INFRA.lessons.push({
     en: "A production TypeScript backend is a handful of libraries used well: AWS SDK v3 clients configured once, zod at every edge where data enters, undici/fetch with keep-alive and deadlines, pino with redaction, OpenTelemetry loaded first, a deliberately chosen ORM or query builder behind a connection pooler, a queue (BullMQ or SQS) with idempotent consumers, and tests that run against real containers.",
     he: "backend של TypeScript ב-production זה קומץ ספריות שמשתמשים בהן נכון: clients של AWS SDK v3 שמוגדרים פעם אחת, zod בכל קצה שבו data נכנס, undici/fetch עם keep-alive ו-deadlines, pino עם redaction, OpenTelemetry שנטען ראשון, ORM או query builder שנבחר בכוונה מאחורי connection pooler, תור (BullMQ או SQS) עם consumers אידמפוטנטיים, ובדיקות שרצות מול containers אמיתיים."
   },
+  intro: {
+    en: `<p>You join a team that runs an orders service in TypeScript. It works, mostly. Last week it charged a customer twice, once a month it hangs until someone restarts it, and the traces show that a request came in and nothing about what happened next. Your first task is to make it boring.</p>
+<p>None of these problems comes from the business code. They come from the libraries around it, used with their default settings. We'll go through them one by one: AWS SDK, zod, undici, pino, OpenTelemetry, the database layer and queues. By the end you'll be able to say which setting caused each problem, and write a queue consumer that handles the same message twice without harm.</p>`,
+    he: `<p>אתה מצטרף לצוות שמריץ שירות הזמנות ב-TypeScript. הוא עובד, בערך. בשבוע שעבר הוא חייב לקוח פעמיים, פעם בחודש הוא נתקע עד שמישהו עושה לו restart, וה-traces מראים שבקשה נכנסה ושום דבר על מה שקרה אחר כך. המשימה הראשונה שלך היא להפוך אותו למשעמם.</p>
+<p>אף אחת מהבעיות האלה לא מגיעה מהקוד העסקי. הן מגיעות מהספריות שמסביבו, כשמשתמשים בהן עם הגדרות ברירת המחדל. נעבור עליהן אחת אחת: ה-AWS SDK, אחריו zod, undici, pino ו-OpenTelemetry, ובסוף שכבת ה-database והתורים. בסוף תוכל להגיד איזו הגדרה גרמה לכל בעיה, ולכתוב consumer של תור שמקבל את אותה הודעה פעמיים בלי לגרום נזק.</p>`
+  },
   analogy: {
     en: "TypeScript types are the building's blueprint; they vanish when the building opens (compile time). zod is the security guard at every entrance who checks what actually walks in. pino is the CCTV log with faces blurred, OpenTelemetry the visitor badge that follows a guest through every floor, and the queue's idempotency table is the stamp that says \"this delivery was already signed for\" so the second courier is sent away.",
     he: "ה-types של TypeScript הם התוכנית האדריכלית של הבניין; הם נעלמים ברגע שהבניין נפתח (compile time). zod הוא המאבטח בכל כניסה שבודק מה באמת נכנס. pino הוא יומן מצלמות האבטחה עם פנים מטושטשות, OpenTelemetry הוא תג המבקר שעוקב אחרי האורח בכל קומה, וטבלת ה-idempotency של התור היא החותמת \"המשלוח הזה כבר נחתם\", כדי שהשליח השני יישלח הביתה."
   },
   sections: [
     {
-      h: { en: "AWS SDK for JavaScript v3", he: "AWS SDK for JavaScript v3" },
+      h: { en: "AWS SDK for JavaScript v3: one client, set up once", he: "AWS SDK for JavaScript v3: client אחד, שמוגדר פעם אחת" },
       body: {
-        en: `<p>v3 is modular: one npm package per service (<code>@aws-sdk/client-s3</code>, <code>@aws-sdk/client-sqs</code>), and commands are classes you <code>send()</code>. A Lambda that used the v2 monolith bundled several MB of SDK; with v3 plus tree-shaking (esbuild) it is often tens of KB, which shows up directly in cold-start time. v2 reached end of support in September 2025, so any remaining <code>aws-sdk</code> import is tech debt.</p>
+        en: `<p>Start with the library that talks to everything else in AWS. Version 3 is modular. Each service has its own npm package (<code>@aws-sdk/client-s3</code>, <code>@aws-sdk/client-sqs</code>), and each operation is a class that you pass to <code>send()</code>.</p>
+<p>That matters for size. A Lambda with the old v2 bundled several MB of SDK. With v3 and tree-shaking (a bundler such as esbuild drops the code you don't use) it's often tens of KB, and you feel the difference in the cold start. v2 reached end of support in September 2025, so any remaining <code>aws-sdk</code> import is tech debt.</p>
+<p>The sample is long because it shows the settings people usually leave out. Look at the comments inside the <code>S3Client</code> constructor, and at the very last line:</p>
 ${TS_AWS}
+<p>The client is created once, at the top of the file, because it owns the connection pool and the cached credentials. The paginator follows the continuation tokens for you, so the loop sees every object in the bucket and not only the first 1,000. The middleware times every call in one place. Notice also <code>throwOnRequestTimeout</code>: without it, a request that passes <code>requestTimeout</code> only logs a warning and keeps waiting.</p>
+<p>Three details in this sample cause most of the trouble in production:</p>
 <ul>
-<li><strong>Retries</strong>: <code>standard</code> mode retries throttling, 5xx and transient network errors with exponential backoff and a retry quota; <code>adaptive</code> adds client-side rate limiting. Count your layers: SDK retries x your retries x the caller's retries.</li>
-<li><strong>Credentials</strong>: never put keys in env vars in a cluster. The default chain picks up EKS Pod Identity or IRSA automatically. Credentials are cached and refreshed; create the client once, not per request.</li>
-<li><strong>Streams</strong>: <code>GetObject</code> returns a stream. If you don't read or destroy it, the socket stays checked out, and after 50 calls the pool is exhausted and every new request hangs.</li>
-</ul>`,
-        he: `<p>v3 מודולרי: חבילת npm לכל שירות (<code>@aws-sdk/client-s3</code>, <code>@aws-sdk/client-sqs</code>), והפקודות הן classes שעושים להן <code>send()</code>. Lambda שהשתמשה במונולית של v2 ארזה כמה MB של SDK; עם v3 ו-tree-shaking (esbuild) זה הרבה פעמים עשרות KB, וזה מורגש ישר בזמן ה-cold start. ל-v2 נגמרה התמיכה בספטמבר 2025, אז כל import של <code>aws-sdk</code> שנשאר הוא חוב טכני.</p>
+<li><strong>Retries</strong>: <code>standard</code> mode retries throttling, 5xx and transient network errors, with exponential backoff and a retry quota. <code>adaptive</code> adds client-side rate limiting. Count your layers, because SDK retries multiply with your own retries and with those of your caller.</li>
+<li><strong>Credentials</strong>: in a cluster, never put keys in env vars. The default chain finds EKS Pod Identity or IRSA by itself, and it caches and refreshes what it gets.</li>
+<li><strong>Streams</strong>: <code>GetObject</code> returns a stream. If you don't read or destroy it, its socket stays checked out. With the default pool of 50, call number 51 waits for a free socket that never comes.</li>
+</ul>
+<p>The last one is a good suspect for the monthly hang: one code path that returns early without reading the body, 50 times. The next suspect is data that nobody checked.</p>`,
+        he: `<p>נתחיל מהספרייה שמדברת עם כל השאר ב-AWS. גרסה 3 מודולרית. לכל שירות יש חבילת npm משלו (<code>@aws-sdk/client-s3</code>, <code>@aws-sdk/client-sqs</code>), וכל פעולה היא class שמעבירים ל-<code>send()</code>.</p>
+<p>זה משנה את הגודל. Lambda עם v2 הישנה ארזה כמה MB של SDK. עם v3 ועם tree-shaking (כלומר bundler כמו esbuild שזורק קוד שלא השתמשת בו) זה הרבה פעמים עשרות KB, ומרגישים את ההבדל ב-cold start. התמיכה ב-v2 נגמרה בספטמבר 2025, ולכן כל import של <code>aws-sdk</code> שנשאר הוא חוב טכני.</p>
+<p>הדוגמה ארוכה כי היא מראה את ההגדרות שבדרך כלל משמיטים. הסתכל על ההערות בתוך ה-constructor של <code>S3Client</code>, ועל השורה האחרונה:</p>
 ${TS_AWS}
+<p>ה-client נוצר פעם אחת, בראש הקובץ, כי הוא מחזיק את ה-connection pool ואת ה-credentials שב-cache. ה-paginator עוקב אחרי ה-continuation tokens בשבילך, ולכן הלולאה רואה את כל האובייקטים ב-bucket ולא רק את 1,000 הראשונים. ה-middleware מודד כל קריאה במקום אחד. שים לב גם ל-<code>throwOnRequestTimeout</code>: בלעדיו, בקשה שעוברת את ה-<code>requestTimeout</code> רק כותבת אזהרה ללוג וממשיכה לחכות.</p>
+<p>שלושה פרטים בדוגמה הזאת גורמים לרוב הצרות ב-production:</p>
 <ul>
-<li><strong>Retries</strong>: מצב <code>standard</code> עושה retry ל-throttling, ל-5xx ולשגיאות רשת חולפות עם exponential backoff ו-retry quota; <code>adaptive</code> מוסיף rate limiting בצד ה-client. תספור את השכבות: retries של ה-SDK כפול ה-retries שלך כפול ה-retries של מי שקורא לך.</li>
-<li><strong>Credentials</strong>: אף פעם לא keys במשתני סביבה בתוך cluster. ה-chain ברירת המחדל מרים EKS Pod Identity או IRSA אוטומטית. ה-credentials נשמרים ב-cache ומתחדשים; תיצור את ה-client פעם אחת, לא לכל בקשה.</li>
-<li><strong>Streams</strong>: <code>GetObject</code> מחזיר stream. אם לא קורא אותו או סוגר אותו, ה-socket נשאר תפוס, ואחרי 50 קריאות ה-pool מוצה וכל בקשה חדשה נתקעת.</li>
-</ul>`
+<li><strong>Retries</strong>: מצב <code>standard</code> עושה retry ל-throttling, ל-5xx ולשגיאות רשת חולפות, עם exponential backoff ו-retry quota. מצב <code>adaptive</code> מוסיף rate limiting בצד ה-client. ספור את השכבות, כי ה-retries של ה-SDK מוכפלים ב-retries שלך וב-retries של מי שקורא לך.</li>
+<li><strong>Credentials</strong>: בתוך cluster, אף פעם אל תשים מפתחות במשתני סביבה. ה-chain של ברירת המחדל מוצא לבד EKS Pod Identity או IRSA, ושומר ב-cache ומחדש את מה שקיבל.</li>
+<li><strong>Streams</strong>: הפעולה <code>GetObject</code> מחזירה stream. אם לא קוראים אותו עד הסוף ולא סוגרים אותו, ה-socket שלו נשאר תפוס. עם pool ברירת מחדל של 50, קריאה מספר 51 מחכה ל-socket פנוי שלא יגיע.</li>
+</ul>
+<p>האחרון הוא חשוד טוב בתקיעה החודשית: מסלול אחד בקוד שיוצא מוקדם בלי לקרוא את ה-body, 50 פעם. החשוד הבא הוא נתונים שאף אחד לא בדק.</p>`
       }
     },
     {
       h: { en: "zod at the edges: env, API input, LLM tool arguments", he: "zod בקצוות: env, קלט API, ארגומנטים של tools ל-LLM" },
       body: {
-        en: `<p>TypeScript types disappear at runtime. Anything that crosses a boundary (env vars, HTTP bodies, queue messages, third-party responses, LLM output) is <code>unknown</code> until validated. zod gives you the validator and the static type from one schema. zod 4 is faster, smaller, and adds top-level formats (<code>z.email()</code>, <code>z.url()</code>, <code>z.uuid()</code>), <code>z.stringbool()</code>, <code>z.prettifyError()</code> and native <code>z.toJSONSchema()</code>.</p>
+        en: `<p>TypeScript types disappear when the code is compiled. At runtime nothing checks that a request body really looks like your <code>CreateOrder</code> type. So everything that crosses a boundary (env vars, HTTP bodies, queue messages, third-party responses, LLM output) is <code>unknown</code> until you validate it.</p>
+<p><strong>zod</strong> lets you write one schema and get both the runtime check and the static type from it. Version 4 is faster and smaller, and it adds top-level formats (<code>z.email()</code>, <code>z.url()</code>, <code>z.uuid()</code>), <code>z.stringbool()</code>, <code>z.prettifyError()</code> and a native <code>z.toJSONSchema()</code>. The sample validates three boundaries. In each one, ask yourself what happens when the data is wrong:</p>
 ${TS_ZOD}
-<p>The LLM case matters most: models produce well-formed but wrong arguments (an order id from another tenant, a refund of 10x the amount). The JSON Schema guides the model; the zod <code>parse</code> on the way back, plus an authorization check, is what protects you. See <code>ai-agent-runtime</code> and <code>pr-input-validation</code>.</p>`,
-        he: `<p>ה-types של TypeScript נעלמים בזמן ריצה. כל מה שחוצה גבול (משתני סביבה, HTTP bodies, הודעות בתור, תשובות של צד שלישי, פלט של LLM) הוא <code>unknown</code> עד שבדקת אותו. zod נותן לך את ה-validator ואת ה-type הסטטי מ-schema אחד. zod 4 מהיר וקטן יותר, ומוסיף formats ברמה העליונה (<code>z.email()</code>, <code>z.url()</code>, <code>z.uuid()</code>), את <code>z.stringbool()</code>, את <code>z.prettifyError()</code> ו-<code>z.toJSONSchema()</code> מובנה.</p>
+<p>A missing env var stops the process at boot, where the deploy can still roll back, and not at 3 a.m. on the first request that reads it. A bad request body gets a 400 with a readable message. And a wrong tool argument throws before any money moves.</p>
+<p>The third case matters most. A model produces arguments that are well formed and still wrong, such as an order id of another tenant or a refund of 10x the amount. The JSON Schema only guides the model. What protects you is the <code>parse</code> on the way back, followed by an authorization check. More on this in <a href="#/lesson/ai-agent-runtime">agent runtimes</a> and in <a href="#/lesson/pr-input-validation">input validation at every boundary</a>.</p>
+<p>What comes in is now checked. Next, look at what goes out.</p>`,
+        he: `<p>ה-types של TypeScript נעלמים בזמן הקומפילציה. בזמן ריצה שום דבר לא בודק ש-body של בקשה באמת נראה כמו ה-type שלך, <code>CreateOrder</code>. לכן כל מה שחוצה גבול (משתני סביבה, HTTP bodies, הודעות בתור, תשובות של צד שלישי, פלט של LLM) הוא <code>unknown</code> עד שבדקת אותו.</p>
+<p>עם <strong>zod</strong> כותבים schema אחד, ומקבלים ממנו גם את הבדיקה בזמן ריצה וגם את ה-type הסטטי. גרסה 4 מהירה וקטנה יותר, והיא מוסיפה formats ברמה העליונה (<code>z.email()</code>, <code>z.url()</code>, <code>z.uuid()</code>), את <code>z.stringbool()</code>, את <code>z.prettifyError()</code> וגם <code>z.toJSONSchema()</code> מובנה. הדוגמה בודקת שלושה גבולות. בכל אחד מהם שאל את עצמך מה קורה כשהנתונים שגויים:</p>
 ${TS_ZOD}
-<p>המקרה של ה-LLM הכי חשוב: מודלים מייצרים ארגומנטים תקינים בפורמט אבל שגויים (order id של tenant אחר, refund פי 10 מהסכום). ה-JSON Schema מכוון את המודל; ה-<code>parse</code> של zod בדרך חזרה, ועוד בדיקת הרשאות, הם מה שמגן עליך. ראה <code>ai-agent-runtime</code> ו-<code>pr-input-validation</code>.</p>`
+<p>משתנה סביבה חסר עוצר את התהליך בעלייה, כשה-deploy עוד יכול לחזור אחורה, ולא בשלוש בלילה בבקשה הראשונה שקוראת אותו. body שגוי מקבל 400 עם הודעה קריאה. וארגומנט שגוי של tool זורק שגיאה לפני שכסף זז.</p>
+<p>המקרה השלישי הוא החשוב ביותר. מודל מייצר ארגומנטים שנראים תקינים ועדיין שגויים, למשל order id של tenant אחר, או refund של פי 10 מהסכום. ה-JSON Schema רק מכוון את המודל. מה שמגן עליך הוא ה-<code>parse</code> בדרך חזרה, ואחריו בדיקת הרשאות. עוד על זה בשיעור על <a href="#/lesson/ai-agent-runtime">agent runtimes</a> ובשיעור על <a href="#/lesson/pr-input-validation">ולידציה בכל גבול</a>.</p>
+<p>מה שנכנס כבר נבדק. עכשיו נסתכל על מה שיוצא.</p>`
       }
     },
     {
       h: { en: "HTTP clients and logging: undici, fetch, pino", he: "HTTP clients ולוגים: undici, fetch, pino" },
       body: {
-        en: `<p>Node's built-in <code>fetch</code> is implemented by <strong>undici</strong>. It keeps connections alive by default, but it has <em>no overall timeout</em>, and the global pool is shared by everything in the process. For each important upstream, create an <code>Agent</code> with explicit pool size and keep-alive, put a deadline on every call with <code>AbortSignal.timeout()</code>, and retry only idempotent requests (or ones carrying an idempotency key).</p>
+        en: `<p>Node's built-in <code>fetch</code> is implemented by a library called <strong>undici</strong>. It keeps connections alive by default, which is good. But it has <em>no overall timeout</em>, and everything in the process shares one global pool. So one upstream that hangs can hold your requests for a very long time.</p>
+<p>For each important upstream, create an <code>Agent</code> of its own, with an explicit pool size and keep-alive. Put a deadline on every call with <code>AbortSignal.timeout()</code>. And retry only requests that are safe to repeat: idempotent methods, or requests that carry an idempotency key. Here are all three:</p>
 ${TS_HTTP}
-<ul>
-<li><strong>keepAliveTimeout</strong> shorter than the server's idle timeout, or you reuse a socket the server just closed and get <code>ECONNRESET</code>/<code>UND_ERR_SOCKET</code>. The mirror problem on the server side is the ALB 502 in <code>node-keepalive-502s</code>.</li>
-<li><strong>pino</strong> writes JSON fast because it does almost nothing on the main thread; formatting and shipping happen in transports (worker threads) or in the log agent. Use child loggers for request context and <code>redact</code> for secrets. Never log raw request bodies or LLM prompts by default.</li>
-</ul>`,
-        he: `<p>ה-<code>fetch</code> המובנה של Node ממומש ע"י <strong>undici</strong>. הוא שומר חיבורים ב-keep-alive כברירת מחדל, אבל <em>אין לו timeout כולל</em>, וה-pool הגלובלי משותף לכל מה שרץ בתהליך. לכל upstream חשוב תיצור <code>Agent</code> עם גודל pool ו-keep-alive מפורשים, תשים deadline על כל קריאה עם <code>AbortSignal.timeout()</code>, ותעשה retry רק לבקשות אידמפוטנטיות (או כאלה שנושאות idempotency key).</p>
+<p>This call is a <code>POST</code>, so the interceptor doesn't retry it. The idempotency key is there so that you, or your caller, can. When the answer isn't OK the code cancels the body, for the same reason as with S3: an unread body holds a socket. And the response goes through zod too, because it's also input.</p>
+<p>One number needs care. <strong>keepAliveTimeout</strong> has to be shorter than the server's idle timeout. Otherwise you send a request on a socket that the server has just closed, and get <code>ECONNRESET</code> or <code>UND_ERR_SOCKET</code>. The mirror problem, on the server side behind an ALB, is an on-call scenario you can play: <a href="#/oncall/node-keepalive-502s">the keep-alive 502s</a>.</p>
+<p>When a call does fail, you want a log line you can search. <strong>pino</strong> writes JSON, and it's fast because it does almost nothing on the main thread. Formatting and shipping happen in transports (worker threads) or in the log agent. Look at <code>redact</code>, and at what the child logger adds to the output:</p>
+${TS_PINO}
+<p>Every line of this request carries <code>requestId</code> and <code>tenantId</code>, so you can follow one customer through the log. The authorization header, cookies, passwords and API keys never reach it. Even so, don't log raw request bodies or LLM prompts by default.</p>
+<p>A log tells you what happened inside one service. To see the whole path of a request, you need traces.</p>`,
+        he: `<p>ה-<code>fetch</code> המובנה של Node ממומש בעזרת ספרייה בשם <strong>undici</strong>. כברירת מחדל הוא שומר חיבורים ב-keep-alive, וזה טוב. אבל <em>אין לו timeout כולל</em>, וכל מה שרץ בתהליך חולק pool גלובלי אחד. לכן upstream אחד שנתקע יכול להחזיק את הבקשות שלך הרבה מאוד זמן.</p>
+<p>לכל upstream חשוב צור <code>Agent</code> משלו, עם גודל pool ו-keep-alive מפורשים. שים deadline על כל קריאה עם <code>AbortSignal.timeout()</code>. ועשה retry רק לבקשות שבטוח לחזור עליהן: מתודות אידמפוטנטיות, או בקשות שנושאות idempotency key. הנה שלושתם:</p>
 ${TS_HTTP}
-<ul>
-<li><strong>keepAliveTimeout</strong> קצר מה-idle timeout של השרת, אחרת אתה משתמש שוב ב-socket שהשרת בדיוק סגר ומקבל <code>ECONNRESET</code> או <code>UND_ERR_SOCKET</code>. הבעיה ההפוכה בצד השרת היא ה-502 של ה-ALB שב-<code>node-keepalive-502s</code>.</li>
-<li><strong>pino</strong> כותב JSON מהר כי הוא כמעט לא עושה כלום על ה-main thread; הפירמוט והשליחה קורים ב-transports (worker threads) או ב-log agent. תשתמש ב-child loggers בשביל context של הבקשה וב-<code>redact</code> בשביל secrets. אל תכתוב ללוג request bodies גולמיים או prompts של LLM כברירת מחדל.</li>
-</ul>`
+<p>הקריאה הזאת היא <code>POST</code>, ולכן ה-interceptor לא עושה לה retry. ה-idempotency key נמצא שם כדי שאתה, או מי שקורא לך, תוכלו לעשות. כשהתשובה לא תקינה הקוד מבטל את ה-body, מאותה סיבה כמו ב-S3: גוף שלא נקרא מחזיק socket. וגם התשובה עוברת ב-zod, כי גם היא קלט.</p>
+<p>מספר אחד דורש תשומת לב. ה-<strong>keepAliveTimeout</strong> חייב להיות קצר מה-idle timeout של השרת. אחרת אתה שולח בקשה על socket שהשרת בדיוק סגר, ומקבל <code>ECONNRESET</code> או <code>UND_ERR_SOCKET</code>. הבעיה ההפוכה, בצד השרת מאחורי ALB, היא תרחיש on-call שאפשר לשחק: <a href="#/oncall/node-keepalive-502s">שגיאות 502 בגלל keep-alive</a>.</p>
+<p>כשקריאה בכל זאת נכשלת, אתה רוצה שורת לוג שאפשר לחפש. <strong>pino</strong> כותב JSON, והוא מהיר כי הוא כמעט לא עושה כלום על ה-main thread. הפירמוט והשליחה קורים ב-transports (שהם worker threads) או ב-log agent. הסתכל על <code>redact</code>, ועל מה שה-child logger מוסיף לפלט:</p>
+${TS_PINO}
+<p>כל שורה של הבקשה הזאת נושאת <code>requestId</code> ו-<code>tenantId</code>, ולכן אפשר לעקוב אחרי לקוח אחד לאורך הלוג. ה-header של ההרשאה, cookies, סיסמאות ו-API keys אף פעם לא מגיעים אליו. ובכל זאת, אל תכתוב ללוג request bodies גולמיים או prompts של LLM כברירת מחדל.</p>
+<p>לוג מספר מה קרה בתוך שירות אחד. כדי לראות את כל המסלול של בקשה צריך traces.</p>`
       }
     },
     {
       h: { en: "OpenTelemetry JS: auto-instrumentation and manual spans", he: "OpenTelemetry JS: auto-instrumentation ו-spans ידניים" },
       body: {
-        en: `<p>Auto-instrumentation works by patching modules (<code>http</code>, <code>undici</code>, <code>pg</code>, <code>ioredis</code>, the AWS SDK, Express/Fastify/NestJS) as they are loaded. So the SDK must start <em>before</em> your app imports them: <code>node --import ./otel.js</code> for ESM (or <code>--require</code> for CommonJS). If traces show only the inbound HTTP span and nothing below it, the load order is wrong.</p>
+        en: `<p>Our service has traces, but they end at the first span. To see why, you need to know how auto-instrumentation works. It patches modules (<code>http</code>, <code>undici</code>, <code>pg</code>, <code>ioredis</code>, the AWS SDK, Express, Fastify, NestJS) at the moment they are loaded. A module that was loaded earlier stays unpatched, and nobody warns you.</p>
+<p>So the SDK has to start <em>before</em> your app imports anything. For CommonJS, <code>--require ./otel.js</code> is enough. ESM loads modules in another way, so it needs two flags: <code>--import ./otel.js</code> and the loader hook <code>--experimental-loader=@opentelemetry/instrumentation/hook.mjs</code>. If traces show only the inbound HTTP span and nothing below it, check these flags first. The first sample is the setup file, and the second adds a span by hand:</p>
 ${TS_OTEL}
-<p>Context propagation is automatic over HTTP (W3C <code>traceparent</code> header) and through <code>async/await</code> (AsyncLocalStorage). Across a queue it needs carriers: message attributes for SQS, job data for BullMQ. The AWS SDK instrumentation injects into SQS attributes on send; the consumer below extracts explicitly. Collector setup and sampling are in <code>obs-otel-collector</code>.</p>`,
-        he: `<p>ה-auto-instrumentation עובד ע"י patching למודולים (<code>http</code>, <code>undici</code>, <code>pg</code>, <code>ioredis</code>, ה-AWS SDK, Express/Fastify/NestJS) ברגע שהם נטענים. לכן ה-SDK חייב לעלות <em>לפני</em> שהאפליקציה עושה להם import: <code>node --import ./otel.js</code> ל-ESM (או <code>--require</code> ל-CommonJS). אם ב-traces רואים רק את ה-span של ה-HTTP הנכנס ושום דבר מתחתיו, סדר הטעינה לא נכון.</p>
+<p>The setup covers the libraries, and it turns off the <code>fs</code> instrumentation, which is very noisy. Your own logic is invisible to it, and that's what the manual span is for. Its <code>finally</code> matters: a span that never ends is never exported.</p>
+<p>The spans of different services join into one trace through <strong>context propagation</strong>. Over HTTP it's automatic, with the W3C <code>traceparent</code> header, and inside the process it follows <code>async/await</code> (AsyncLocalStorage). Across a queue there's no header, so the context travels in message attributes for SQS, or in the job data for BullMQ. The AWS SDK instrumentation adds it when you send to SQS, and our consumer at the end will extract it explicitly. For the collector and sampling, see <a href="#/lesson/obs-otel-collector">the OpenTelemetry Collector</a>.</p>
+<p>With working traces, the slowest span is usually a query. That's the next layer.</p>`,
+        he: `<p>לשירות שלנו יש traces, אבל הם נגמרים ב-span הראשון. כדי להבין למה, צריך לדעת איך עובד auto-instrumentation. הוא עושה patching למודולים (<code>http</code>, <code>undici</code>, <code>pg</code>, <code>ioredis</code>, ה-AWS SDK, וגם Express, Fastify ו-NestJS) ברגע שהם נטענים. מודול שנטען לפני כן נשאר בלי patch, ואף אחד לא מזהיר אותך.</p>
+<p>לכן ה-SDK חייב לעלות <em>לפני</em> שהאפליקציה עושה import למשהו. ב-CommonJS מספיק <code>--require ./otel.js</code>. ב-ESM הטעינה עובדת אחרת, וצריך שני flags: גם <code>--import ./otel.js</code> וגם את ה-loader hook, <code>--experimental-loader=@opentelemetry/instrumentation/hook.mjs</code>. אם ב-traces רואים רק את ה-span של ה-HTTP הנכנס ושום דבר מתחתיו, בדוק קודם את ה-flags האלה. הדוגמה הראשונה היא קובץ ההגדרה, והשנייה מוסיפה span ידני:</p>
 ${TS_OTEL}
-<p>העברת ה-context אוטומטית ב-HTTP (ה-header של W3C שנקרא <code>traceparent</code>) ודרך <code>async/await</code> (AsyncLocalStorage). מעבר לתור זה דורש carriers: message attributes ב-SQS, ה-data של ה-job ב-BullMQ. ה-instrumentation של ה-AWS SDK מזריק ל-attributes של SQS בשליחה; ה-consumer למטה מחלץ את זה במפורש. הגדרת ה-collector וה-sampling נמצאות ב-<code>obs-otel-collector</code>.</p>`
+<p>קובץ ההגדרה מכסה את הספריות, ומכבה את ה-instrumentation של <code>fs</code>, שהוא רועש מאוד. את הלוגיקה שלך הוא לא רואה, ובשביל זה קיים ה-span הידני. ה-<code>finally</code> שלו חשוב: span שלא נסגר לא נשלח אף פעם.</p>
+<p>ה-spans של שירותים שונים מתחברים ל-trace אחד בעזרת <strong>context propagation</strong>. ב-HTTP זה אוטומטי, עם ה-header <code>traceparent</code> של W3C, ובתוך התהליך זה עוקב אחרי <code>async/await</code> (בעזרת AsyncLocalStorage). בתור אין header, ולכן ה-context נוסע ב-message attributes של SQS, או ב-data של ה-job ב-BullMQ. ה-instrumentation של ה-AWS SDK מוסיף אותו כששולחים ל-SQS, וה-consumer שלנו בסוף יחלץ אותו במפורש. על ה-collector ועל sampling קרא בשיעור על <a href="#/lesson/obs-otel-collector">ה-OpenTelemetry Collector</a>.</p>
+<p>כשה-traces עובדים, ה-span הכי איטי הוא בדרך כלל query. זאת השכבה הבאה.</p>`
       }
     },
     {
       h: { en: "Data access and tests: ORMs, query builders, pooling, testcontainers", he: "גישה ל-data ובדיקות: ORMs, query builders, pooling, testcontainers" },
       body: {
-        en: `<table>
+        en: `<p>Four libraries come up in every discussion about databases in TypeScript. What separates them is how far they stand from SQL. Prisma and TypeORM hide most of it, Drizzle looks like it, and Kysely is SQL with types:</p>
+<table>
 <tr><th></th><th>Prisma</th><th>TypeORM</th><th>Drizzle</th><th>Kysely</th></tr>
 <tr><td>Style</td><td>Schema file + generated client</td><td>Decorated entity classes, active record or data mapper</td><td>Schema in TS, SQL-like API</td><td>Typed query builder only</td></tr>
 <tr><td>Strength</td><td>Best DX for CRUD, migrations, relations</td><td>Familiar to Java/.NET folks; NestJS integration</td><td>Thin, close to SQL, serverless friendly</td><td>You write SQL in TS; full control</td></tr>
-<tr><td>Watch out</td><td>Codegen step; check generated SQL for N+1 and over-fetching; recent versions dropped the Rust engine binary for a TS query compiler</td><td>Decorator magic, weaker type safety on queries, lazy-relation surprises</td><td>Younger; relations API still evolving</td><td>No migrations or relations built in</td></tr>
+<tr><td>Watch out</td><td>Codegen step; check generated SQL for N+1 and over-fetching; version 7 dropped the Rust engine binary, and version 8 changed the query API</td><td>Decorator magic, weaker type safety on queries, lazy-relation surprises</td><td>Younger; relations API still evolving</td><td>No migrations or relations built in</td></tr>
 </table>
+<p>Here are three of them running the same kind of query, the latest orders of one tenant. Before you read the comments, try to imagine the SQL behind each one:</p>
 ${TS_DATA}
-<p><strong>Pooling.</strong> Each Node process holds its own pool (often 10 connections). 40 pods x 10 = 400 connections; Postgres degrades well before <code>max_connections</code> because every connection is a process. Put PgBouncer (transaction mode) or RDS Proxy in front, and size app pools small. Transaction pooling breaks session state (<code>SET</code>, advisory locks, <code>LISTEN</code>); prepared statements need PgBouncer 1.21+ with <code>max_prepared_statements</code>, or the ORM's pgbouncer mode. See <code>db-operations</code> and <code>db-managed-cloud</code>.</p>
-<p><strong>Tests.</strong> vitest (fast, native ESM and TS) or jest for units; testcontainers for integration tests against the real Postgres, Redis or LocalStack instead of mocks. The idempotency test above catches exactly the bug that mocks hide.</p>`,
-        he: `<table>
+<p>With Drizzle and Kysely you can almost read the SQL from the code. With Prisma the code is the shortest, and you have to look at the log to know which queries it ran. Neither is wrong, as long as you know which one you chose. The sample uses the client API of Prisma 6 and 7. Prisma 8 has a new query API, and it replaced <code>prisma generate</code> with a generated contract file, so check the version before you copy from a tutorial.</p>
+<p>The library matters less than the number of connections. Each Node process holds its own <strong>pool</strong>, often of 10. With 40 pods that's 400 connections, and Postgres degrades well before <code>max_connections</code>, because every connection is a process. Put PgBouncer (in transaction mode) or RDS Proxy in front, and keep the app pools small.</p>
+<p>Transaction pooling has a price. It breaks session state such as <code>SET</code>, advisory locks and <code>LISTEN</code>. Prepared statements need PgBouncer 1.21+ with <code>max_prepared_statements</code>, or the pgbouncer mode of your ORM. See <a href="#/lesson/db-operations">running databases in production</a> and <a href="#/lesson/db-managed-cloud">managed databases</a>.</p>
+<p>For <strong>tests</strong>, use vitest (fast, native ESM and TS) or jest for the units. For everything that touches storage, use testcontainers, which starts a real Postgres, Redis or LocalStack in Docker. The last test in the sample calls the handler twice with the same event and expects one invoice. A mock would happily pass it, because a mock has no unique constraint. That's exactly the bug that charged our customer twice, so let's fix it.</p>`,
+        he: `<p>ארבע ספריות עולות בכל דיון על databases ב-TypeScript. מה שמבדיל ביניהן הוא המרחק שלהן מ-SQL. Prisma ו-TypeORM מסתירות את רובו, Drizzle נראית כמוהו, ו-Kysely היא SQL עם types:</p>
+<table>
 <tr><th></th><th>Prisma</th><th>TypeORM</th><th>Drizzle</th><th>Kysely</th></tr>
 <tr><td>סגנון</td><td>קובץ schema ו-client שנוצר בקוד</td><td>classes של entities עם decorators, active record או data mapper</td><td>schema ב-TS, API שדומה ל-SQL</td><td>query builder עם types בלבד</td></tr>
 <tr><td>חוזקה</td><td>ה-DX הכי טוב ל-CRUD, migrations ו-relations</td><td>מוכר לאנשי Java/.NET; אינטגרציה עם NestJS</td><td>דק, קרוב ל-SQL, מתאים ל-serverless</td><td>כותבים SQL בתוך TS; שליטה מלאה</td></tr>
-<tr><td>לשים לב</td><td>שלב codegen; לבדוק את ה-SQL שנוצר בשביל N+1 ו-over-fetching; גרסאות חדשות החליפו את ה-binary של ה-engine ב-Rust ב-query compiler של TS</td><td>קסם של decorators, type safety חלש יותר ב-queries, הפתעות עם lazy relations</td><td>צעיר יותר; ה-API של relations עוד מתפתח</td><td>אין migrations או relations מובנים</td></tr>
+<tr><td>לשים לב</td><td>שלב codegen; לבדוק את ה-SQL שנוצר בשביל N+1 ו-over-fetching; גרסה 7 ויתרה על ה-binary של ה-engine ב-Rust, וגרסה 8 שינתה את ה-query API</td><td>קסם של decorators, type safety חלש יותר ב-queries, הפתעות עם lazy relations</td><td>צעיר יותר; ה-API של relations עוד מתפתח</td><td>אין migrations או relations מובנים</td></tr>
 </table>
+<p>הנה שלוש מהן עם אותו סוג של query, ההזמנות האחרונות של tenant אחד. לפני שאתה קורא את ההערות, נסה לדמיין את ה-SQL שמאחורי כל אחת:</p>
 ${TS_DATA}
-<p><strong>Pooling.</strong> לכל תהליך Node יש pool משלו (הרבה פעמים 10 חיבורים). 40 Pods כפול 10 זה 400 חיבורים; Postgres מתדרדר הרבה לפני <code>max_connections</code> כי כל חיבור הוא תהליך. תשים PgBouncer (ב-transaction mode) או RDS Proxy מלפנים, ותשאיר את ה-pools באפליקציה קטנים. transaction pooling שובר state של session (<code>SET</code>, advisory locks, <code>LISTEN</code>); ל-prepared statements צריך PgBouncer 1.21 ומעלה עם <code>max_prepared_statements</code>, או את מצב ה-pgbouncer של ה-ORM. ראה <code>db-operations</code> ו-<code>db-managed-cloud</code>.</p>
-<p><strong>בדיקות.</strong> vitest (מהיר, ESM ו-TS native) או jest ל-unit tests; testcontainers לבדיקות אינטגרציה מול Postgres, Redis או LocalStack אמיתיים במקום mocks. בדיקת ה-idempotency למעלה תופסת בדיוק את הבאג שה-mocks מסתירים.</p>`
+<p>עם Drizzle ו-Kysely אפשר כמעט לקרוא את ה-SQL מתוך הקוד. עם Prisma הקוד הכי קצר, וצריך להסתכל בלוג כדי לדעת אילו queries רצו. אף גישה לא שגויה, כל עוד אתה יודע במה בחרת. הדוגמה משתמשת ב-API של ה-client מגרסאות 6 ו-7 של Prisma. בגרסה 8 יש query API חדש, ובמקום <code>prisma generate</code> יש קובץ contract שנוצר, אז בדוק את הגרסה לפני שאתה מעתיק ממדריך.</p>
+<p>הספרייה פחות חשובה ממספר החיבורים. לכל תהליך Node יש <strong>pool</strong> משלו, הרבה פעמים של 10. עם 40 Pods אלה 400 חיבורים, ו-Postgres מתדרדר הרבה לפני <code>max_connections</code>, כי כל חיבור הוא תהליך. שים PgBouncer (ב-transaction mode) או RDS Proxy מלפנים, והשאר את ה-pools באפליקציה קטנים.</p>
+<p>ל-transaction pooling יש מחיר. הוא שובר state של session, כמו <code>SET</code>, advisory locks ו-<code>LISTEN</code>. ל-prepared statements צריך PgBouncer מגרסה 1.21 ומעלה עם <code>max_prepared_statements</code>, או את מצב ה-pgbouncer של ה-ORM. ראה <a href="#/lesson/db-operations">להריץ databases בפרודקשן</a> ו-<a href="#/lesson/db-managed-cloud">databases מנוהלים</a>.</p>
+<p>ל<strong>בדיקות</strong>, השתמש ב-vitest (מהיר, עם ESM ו-TS מובנים) או ב-jest בשביל unit tests. לכל מה שנוגע באחסון השתמש ב-testcontainers, שמרים ב-Docker שרת Postgres, Redis או LocalStack אמיתי. הבדיקה האחרונה בדוגמה קוראת ל-handler פעמיים עם אותו event ומצפה לחשבונית אחת. עם mock היא הייתה עוברת בקלות, כי ל-mock אין unique constraint. זה בדיוק הבאג שחייב את הלקוח שלנו פעמיים, אז בוא נתקן אותו.</p>`
       }
     },
     {
       h: { en: "Job queues: BullMQ vs SQS, and a production SQS consumer", he: "תורי jobs: BullMQ מול SQS, ו-consumer של SQS ל-production" },
       body: {
-        en: `<table>
+        en: `<p>The double charge came from a queue. There are two common choices in this world, and the third row of the table is the one that matters for our bug:</p>
+<table>
 <tr><th></th><th>BullMQ (Redis)</th><th>SQS consumer</th></tr>
 <tr><td>Ops</td><td>You run Redis (or ElastiCache) with <code>noeviction</code> and persistence</td><td>Fully managed, effectively unlimited throughput (standard queues)</td></tr>
 <tr><td>Features</td><td>Delays, cron repeats, priorities, rate limits, parent/child flows, a UI (Bull Board)</td><td>Visibility timeout, DLQ via redrive, FIFO with groups and 5-minute dedupe, delays up to 15 min</td></tr>
 <tr><td>Delivery</td><td>At-least-once (stalled jobs are retried)</td><td>At-least-once (standard); FIFO dedupes only within 5 minutes</td></tr>
 <tr><td>Best for</td><td>App-level background jobs inside one service</td><td>Cross-service events, Lambda triggers, buffering spikes</td></tr>
 </table>
+<p>If the work stays inside one service, BullMQ is pleasant to use. Look at the <code>jobId</code> and at the last comment:</p>
 ${TS_BULL}
-<p>Both deliver at least once, so the consumer must be idempotent. The key comes from the <em>producer</em> (an event id), not the SQS <code>MessageId</code>, because a producer retry creates a new MessageId for the same event. Here is a complete consumer: validated config, a zod contract, trace context extracted from message attributes, a dedupe row and the business write in one transaction, delete only after commit, poison messages left to the DLQ, and graceful drain on SIGTERM.</p>
+<p>The <code>jobId</code> stops the same welcome email from being added twice while the first job is still in Redis. Don't use a colon in it, because BullMQ rejects it as a custom id. <code>noeviction</code> isn't optional: any other policy lets Redis throw away jobs when memory runs out.</p>
+<p>Still, both systems deliver <strong>at least once</strong>. A worker can finish the job and crash before it says so, and then the job comes back. So the consumer has to be idempotent: doing the same message twice must have the effect of doing it once. It needs a key that identifies the event. That key comes from the <em>producer</em> (an event id), not from the SQS <code>MessageId</code>, because a producer that retries creates a new MessageId for the same event.</p>
+<p>Here is a complete consumer that uses everything in this lesson. It's long, so read it in this order: <code>apply</code>, then <code>handle</code>, then the loop at the bottom.</p>
 ${TS_SQS}
-<blockquote>⚠️ Production tip: set the queue's redrive policy (<code>maxReceiveCount</code> 5 or so) and alarm on DLQ depth and on <code>ApproximateAgeOfOldestMessage</code>, not just queue length. For work longer than the visibility timeout, extend it with <code>ChangeMessageVisibility</code> as a heartbeat. Poison-message handling in depth: <code>sqs-poison-message</code>.</blockquote>`,
-        he: `<table>
+<p>In <code>apply</code>, the dedupe row and the invoice are written in one transaction. A second delivery finds the row, inserts nothing and returns <code>duplicate</code>. In <code>handle</code>, the message is deleted only after the commit, so a crash in between means a redelivery and not a lost order. A message that can't be parsed isn't deleted either, and after enough attempts SQS moves it to the DLQ.</p>
+<p>The loop asks for up to 10 messages with long polling, and on SIGTERM it finishes the current batch and stops. Zod checks the config and the message, the trace context comes out of the attributes, and every log line carries the trace id.</p>
+<blockquote>⚠️ Production tip: set the queue's redrive policy (<code>maxReceiveCount</code> of 5 or so), and alarm on the DLQ depth and on <code>ApproximateAgeOfOldestMessage</code>, not just on queue length. For work longer than the visibility timeout, extend it with <code>ChangeMessageVisibility</code> as a heartbeat. You can practise the failure in the on-call scenario about <a href="#/oncall/sqs-poison-message">a poison message</a>.</blockquote>
+<p>So the three problems have three answers. The double charge needed a producer key and one transaction. The monthly hang needed deadlines, and bodies that are always read or cancelled. The empty traces needed the SDK to load first. All of them are a few lines, once you know where they belong.</p>
+<p>To remember it: types at compile, zod at the door, a deadline on every call, a key on every message. Continue with <a href="#/lesson/pr-idempotency">idempotency</a>, or with <a href="#/lesson/arch-queues">queues, acks and DLQs</a>.</p>`,
+        he: `<p>החיוב הכפול הגיע מתור. יש שתי בחירות נפוצות בעולם הזה, והשורה השלישית בטבלה היא זאת שחשובה לבאג שלנו:</p>
+<table>
 <tr><th></th><th>BullMQ (Redis)</th><th>SQS consumer</th></tr>
 <tr><td>תפעול</td><td>אתה מריץ Redis (או ElastiCache) עם <code>noeviction</code> ו-persistence</td><td>מנוהל לגמרי, throughput כמעט בלתי מוגבל (ב-standard queues)</td></tr>
 <tr><td>יכולות</td><td>delays, חזרות cron, priorities, rate limits, flows של parent/child, ממשק (Bull Board)</td><td>visibility timeout, DLQ דרך redrive, FIFO עם groups ו-dedupe של 5 דקות, delays עד 15 דקות</td></tr>
 <tr><td>Delivery</td><td>At-least-once (jobs תקועים חוזרים)</td><td>At-least-once (ב-standard); FIFO עושה dedupe רק בתוך 5 דקות</td></tr>
 <tr><td>הכי מתאים ל</td><td>background jobs ברמת האפליקציה בתוך שירות אחד</td><td>events בין שירותים, triggers ל-Lambda, ספיגת קפיצות</td></tr>
 </table>
+<p>אם העבודה נשארת בתוך שירות אחד, נעים לעבוד עם BullMQ. הסתכל על ה-<code>jobId</code> ועל ההערה האחרונה:</p>
 ${TS_BULL}
-<p>שניהם at-least-once, אז ה-consumer חייב להיות אידמפוטנטי. המפתח מגיע מה-<em>producer</em> (event id), לא מה-<code>MessageId</code> של SQS, כי retry של ה-producer יוצר MessageId חדש לאותו event. הנה consumer מלא: config שנבדק, חוזה ב-zod, trace context שמחולץ מה-message attributes, שורת dedupe וכתיבה עסקית באותה transaction, delete רק אחרי commit, poison messages שנשארים ל-DLQ, ו-drain מסודר ב-SIGTERM.</p>
+<p>ה-<code>jobId</code> מונע מאותו מייל welcome להיכנס פעמיים כל עוד ה-job הראשון נמצא ב-Redis. אל תשים בו נקודתיים, כי BullMQ דוחה custom id כזה. ההגדרה <code>noeviction</code> היא חובה: כל מדיניות אחרת מרשה ל-Redis לזרוק jobs כשהזיכרון נגמר.</p>
+<p>ועדיין, שתי המערכות מוסרות <strong>at least once</strong>. worker יכול לסיים את ה-job ולקרוס לפני שהוא מודיע על זה, ואז ה-job חוזר. לכן ה-consumer חייב להיות אידמפוטנטי: לטפל פעמיים באותה הודעה צריך להשפיע כמו לטפל בה פעם אחת. בשביל זה הוא צריך מפתח שמזהה את ה-event. המפתח מגיע מה-<em>producer</em> (כלומר event id), ולא מה-<code>MessageId</code> של SQS, כי producer שעושה retry יוצר MessageId חדש לאותו event.</p>
+<p>הנה consumer שלם שמשתמש בכל מה שהיה בשיעור. הוא ארוך, אז קרא אותו בסדר הזה: קודם <code>apply</code>, אחר כך <code>handle</code>, ובסוף הלולאה שבתחתית.</p>
 ${TS_SQS}
-<blockquote>⚠️ Production tip: תגדיר redrive policy לתור (<code>maxReceiveCount</code> בסביבות 5) ותשים alarm על העומק של ה-DLQ ועל <code>ApproximateAgeOfOldestMessage</code>, לא רק על אורך התור. לעבודה שארוכה מה-visibility timeout, תאריך אותו עם <code>ChangeMessageVisibility</code> בתור heartbeat. טיפול ב-poison messages לעומק: <code>sqs-poison-message</code>.</blockquote>`
+<p>בתוך <code>apply</code>, שורת ה-dedupe והחשבונית נכתבות ב-transaction אחת. מסירה שנייה מוצאת את השורה, לא מכניסה כלום ומחזירה <code>duplicate</code>. בתוך <code>handle</code>, ההודעה נמחקת רק אחרי ה-commit, ולכן קריסה באמצע פירושה מסירה חוזרת ולא הזמנה שאבדה. גם הודעה שאי אפשר לפענח לא נמחקת, ואחרי מספיק ניסיונות SQS מעביר אותה ל-DLQ.</p>
+<p>הלולאה מבקשת עד 10 הודעות עם long polling, וכשמגיע SIGTERM היא מסיימת את ה-batch הנוכחי ועוצרת. zod בודק את ה-config ואת ההודעה, ה-trace context יוצא מה-attributes, וכל שורת לוג נושאת את ה-trace id.</p>
+<blockquote>⚠️ טיפ מ-production: הגדר redrive policy לתור (עם <code>maxReceiveCount</code> של בערך 5), ושים alarm על העומק של ה-DLQ ועל <code>ApproximateAgeOfOldestMessage</code>, לא רק על אורך התור. לעבודה שארוכה מה-visibility timeout, הארך אותו עם <code>ChangeMessageVisibility</code> בתור heartbeat. אפשר לתרגל את הכשל בתרחיש ה-on-call על <a href="#/oncall/sqs-poison-message">הודעה מורעלת</a>.</blockquote>
+<p>אז לשלוש הבעיות יש שלוש תשובות. החיוב הכפול היה צריך מפתח מה-producer ו-transaction אחת. התקיעה החודשית הייתה צריכה deadlines, ו-bodies שתמיד נקראים או מתבטלים. ה-traces הריקים היו צריכים SDK שנטען ראשון. כל אחת מהן היא כמה שורות, ברגע שיודעים איפה לשים אותן.</p>
+<p>כדי לזכור: types בקומפילציה, zod בכניסה, deadline על כל קריאה, מפתח על כל הודעה. המשך אל <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a>, או אל <a href="#/lesson/arch-queues">תורים, acks ו-DLQs</a>.</p>`
       }
     }
   ],
@@ -790,7 +907,7 @@ SQS --> consumer: receive(10, wait 20s) -> extract trace -> zod -> BEGIN; dedupe
   handsOn: [
     { cmd: "npx esbuild src/handler.ts --bundle --platform=node --minify --analyze --outfile=dist/h.js",
       what: { en: "Bundle a Lambda handler and check its size. With v3 modular clients, a handler that only uses SQS should be tens to low hundreds of KB, not MB.", he: "אורז handler של Lambda ובודק את הגודל. עם clients מודולריים של v3, handler שמשתמש רק ב-SQS אמור להיות עשרות עד כמה מאות KB, לא MB." } },
-    { cmd: "NODE_DEBUG=undici node --import ./dist/otel.js dist/main.js 2>&1 | grep -iE 'connect|socket' | head",
+    { cmd: "NODE_DEBUG=undici node dist/main.js 2>&1 | grep -iE 'connect|socket' | head",
       what: { en: "Watch undici open and reuse connections. Many new connects per second toward one host means keep-alive isn't working or the pool is too small.", he: "רואים את undici פותח ומשתמש שוב בחיבורים. הרבה connects חדשים בשנייה לאותו host אומר ש-keep-alive לא עובד או שה-pool קטן מדי." } },
     { cmd: "aws sqs get-queue-attributes --queue-url \"$QUEUE_URL\" --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible RedrivePolicy VisibilityTimeout",
       what: { en: "Check backlog, in-flight messages, the DLQ redrive policy and the visibility timeout your consumer must stay under.", he: "בודק backlog, הודעות in-flight, את ה-redrive policy ל-DLQ ואת ה-visibility timeout שה-consumer שלך חייב להישאר מתחתיו." } },
@@ -810,8 +927,8 @@ SQS --> consumer: receive(10, wait 20s) -> extract trace -> zod -> BEGIN; dedupe
       he: "להשתמש ב-MessageId של SQS (או ב-UUID רנדומלי שנוצר ב-consumer) בתור idempotency key. retry של ה-producer שולח את אותו event עם MessageId חדש, ואתה מחייב פעמיים. המפתח חייב להגיע מה-producer ולהישמר באותה transaction כמו ה-side effect." },
     { en: "Calling fetch with no AbortSignal. Node's fetch has no total timeout, so a hung upstream holds the request, the socket and the memory until the client gives up, and your pods pile up open handlers.",
       he: "לקרוא ל-fetch בלי AbortSignal. ל-fetch של Node אין timeout כולל, אז upstream תקוע מחזיק את הבקשה, את ה-socket ואת הזיכרון עד שה-client מוותר, וה-Pods שלך צוברים handlers פתוחים." },
-    { en: "Loading the OpenTelemetry SDK after the app imports http, pg or the AWS SDK. Patching misses those modules and traces are mostly empty. Use node --import (ESM) or --require (CJS) so it runs first.",
-      he: "לטעון את ה-SDK של OpenTelemetry אחרי שהאפליקציה כבר עשתה import ל-http, ל-pg או ל-AWS SDK. ה-patching מפספס את המודולים האלה וה-traces כמעט ריקים. תשתמש ב-node --import (ESM) או --require (CJS) כדי שזה ירוץ ראשון." }
+    { en: "Loading the OpenTelemetry SDK after the app imports http, pg or the AWS SDK. Patching misses those modules and traces are mostly empty. Load it first: --require for CJS, --import plus the OpenTelemetry loader hook for ESM.",
+      he: "לטעון את ה-SDK של OpenTelemetry אחרי שהאפליקציה כבר עשתה import ל-http, ל-pg או ל-AWS SDK. ה-patching מפספס את המודולים האלה וה-traces כמעט ריקים. טען אותו ראשון: --require ב-CJS, או --import ביחד עם ה-loader hook של OpenTelemetry ב-ESM." }
   ],
   interview: [
     { q: { en: "How do you make an SQS consumer safe against duplicate deliveries?", he: "איך הופכים consumer של SQS לבטוח מול הודעות כפולות?" },
@@ -857,7 +974,7 @@ SQS --> consumer: receive(10, wait 20s) -> extract trace -> zod -> BEGIN; dedupe
         { en: "pino redaction removed the trace ids", he: "ה-redaction של pino הוריד את ה-trace ids" }
       ],
       answer: 1,
-      explain: { en: "Auto-instrumentation patches modules at load time. Start the SDK first with node --import (ESM) or --require (CJS).", he: "ה-auto-instrumentation עושה patching למודולים בזמן הטעינה. תעלה את ה-SDK ראשון עם node --import (ESM) או --require (CJS)." } }
+      explain: { en: "Auto-instrumentation patches modules at load time. Start the SDK first: --require for CJS, --import plus the loader hook for ESM.", he: "ה-auto-instrumentation עושה patching למודולים בזמן הטעינה. העלה את ה-SDK ראשון: --require ב-CJS, או --import ביחד עם ה-loader hook ב-ESM." } }
   ],
   related: ["node-web-frameworks", "web-service-production-checklist", "nestjs-in-depth", "nestjs-ddd-event-driven", "arch-queues", "pr-queue-kinds", "pr-idempotency", "pr-input-validation", "obs-otel-collector", "db-operations", "db-managed-cloud", "pr-integration-testing", "ai-agent-runtime"]
 });

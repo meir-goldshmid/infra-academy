@@ -22,6 +22,12 @@ INFRA.lessons.push({
     en: "Agents ship events over mTLS to collectors that take the tenant from the certificate; Kafka buffers and allows replay; a stream layer normalizes to one schema (OCSF), enriches and dedupes; detections run as tested code (Sigma + stateful Flink jobs); alerts flow to response. Hot search for 30 days, Parquet on object storage for a year, and the platform itself is hardened like a crown jewel.",
     he: "Agents שולחים אירועים ב-mTLS ל-collectors שלוקחים את ה-tenant מהתעודה; Kafka מחזיק buffer ומאפשר replay; שכבת stream מנרמלת לסכמה אחת (OCSF), מעשירה ומורידה כפילויות; הזיהויים רצים כקוד שנבדק (Sigma ועוד jobs עם state ב-Flink); ההתראות זורמות לתגובה. חיפוש חם ל-30 יום, Parquet על object storage לשנה, ואת הפלטפורמה עצמה מקשיחים כמו את הנכס הכי רגיש בארגון."
   },
+  intro: {
+    en: `<p>A customer calls: an attacker logged in with a stolen password on Tuesday, and your security product said nothing. The events are all there. But the login records use one format, the process records another, the rule that should have connected them was never tested, and the search for last Tuesday takes 20 minutes.</p>
+<p>Products that collect security events and find attacks in them are called SIEM or XDR. In this lesson we'll design one, from the agent on a laptop to the alert, and calculate what it costs to store. By the end you'll be able to draw the pipeline, say what protects each stage, and explain how a new rule reaches production without waking everybody up.</p>`,
+    he: `<p>לקוח מתקשר: תוקף התחבר ביום שלישי עם סיסמה גנובה, ומוצר האבטחה שלך לא אמר כלום. כל האירועים נמצאים אצלך. אבל רשומות ההתחברות כתובות בפורמט אחד ורשומות ה-process באחר, החוק שהיה אמור לחבר ביניהן אף פעם לא נבדק, והחיפוש על יום שלישי לוקח 20 דקות.</p>
+<p>למוצרים שאוספים אירועי אבטחה ומוצאים בהם מתקפות קוראים SIEM או XDR. בשיעור הזה נתכנן אחד כזה, מה-agent על הלפטופ ועד ההתראה, ונחשב כמה עולה לאחסן הכול. בסוף תוכל לצייר את ה-pipeline, להגיד מה מגן על כל שלב, ולהסביר איך חוק חדש מגיע ל-production בלי להעיר את כולם.</p>`
+  },
   analogy: {
     en: "Think of a national weather service. Thousands of stations (agents) send readings in different units and formats; regional hubs (collectors) check each station's badge and bundle the readings; a central conveyor belt (Kafka) keeps a few days of everything so nothing is lost when a forecaster's computer crashes; a translation desk (normalizer) converts everything to Celsius and one format and attaches the station's location; forecasters (detections) look for patterns like 'pressure falling fast for 3 hours'; and a storm alert goes out to the civil-defence team (SOAR). The archive of old readings is kept cheaply in the basement, because one day someone will ask 'did this happen last spring too?'",
     he: "תחשוב על שירות מטאורולוגי ארצי. אלפי תחנות (agents) שולחות מדידות ביחידות ובפורמטים שונים; מרכזים אזוריים (collectors) בודקים את התג של כל תחנה ואורזים את המדידות; מסוע מרכזי (Kafka) שומר כמה ימים של הכל, כך ששום דבר לא הולך לאיבוד כשהמחשב של חזאי קורס; שולחן תרגום (normalizer) ממיר הכל לצלזיוס ולפורמט אחד ומצמיד את המיקום של התחנה; החזאים (detections) מחפשים דפוסים כמו 'לחץ שיורד מהר במשך 3 שעות'; והתרעת סערה יוצאת לצוות פיקוד העורף (SOAR). הארכיון של המדידות הישנות נשמר בזול במרתף, כי יום אחד מישהו ישאל 'זה קרה גם באביב שעבר?'"
@@ -30,70 +36,82 @@ INFRA.lessons.push({
     {
       h: { en: "The pipeline end to end", he: "ה-pipeline מקצה לקצה" },
       body: {
-        en: `<p>Every XDR/SIEM-style platform is the same six stages. Name them before you draw anything:</p>
+        en: `<p>However different these products look from outside, inside there are the same six stages. Name them before you draw anything:</p>
 <ol>
-<li><strong>Sensors/agents</strong>: endpoint agents (process, file, network events), cloud audit logs (CloudTrail, Azure Activity, GCP Audit), identity provider logs, firewall/DNS/proxy logs, SaaS APIs.</li>
-<li><strong>Collectors</strong>: stateless HTTPS/gRPC endpoints behind a load balancer. They authenticate, validate, batch and write to Kafka. Nothing else.</li>
-<li><strong>Kafka</strong>: the shock absorber and the replay log.</li>
-<li><strong>Normalize &amp; enrich</strong>: parse each source into one schema, add context, drop duplicates.</li>
+<li><strong>Sensors and agents</strong> produce the events: endpoint agents (process, file, network), cloud audit logs (CloudTrail, Azure Activity, GCP Audit), identity provider logs, firewall, DNS and proxy logs, and SaaS APIs.</li>
+<li><strong>Collectors</strong> are stateless HTTPS or gRPC endpoints behind a load balancer. They authenticate, validate, batch and write to Kafka. Nothing else.</li>
+<li><strong>Kafka</strong> is the shock absorber, and the log you can replay.</li>
+<li><strong>Normalize and enrich</strong>: parse each source into one schema, add context, drop duplicates.</li>
 <li><strong>Detect</strong>: stateless rules, stateful correlation, ML scoring.</li>
-<li><strong>Alert &amp; respond</strong>: dedupe alerts into incidents, notify, run SOAR playbooks (isolate host, disable user).</li>
+<li><strong>Alert and respond</strong>: group alerts into incidents, notify people, and run SOAR playbooks, automated responses such as isolating a host or disabling a user.</li>
 </ol>
-<p>Storage hangs off the side: a <strong>hot</strong> search store for investigations and a <strong>cold</strong> columnar archive for hunting and compliance.</p>
-<blockquote>💡 Real world: the main design pressure is not the happy path. It is a 10x burst when one tenant gets attacked (or misconfigures debug logging), and it arrives exactly when the detection must not lag.</blockquote>`,
-        he: `<p>כל פלטפורמה בסגנון XDR/SIEM היא אותם שישה שלבים. תן להם שם לפני שאתה מצייר משהו:</p>
+<p>Storage hangs off the side. A <strong>hot</strong> search store serves investigations, and a <strong>cold</strong> columnar archive serves hunting and compliance.</p>
+<blockquote>💡 Real world: the main design pressure is not the happy path. It's a 10x burst when one tenant gets attacked (or turns on debug logging by mistake), and it arrives exactly when detection must not lag.</blockquote>
+<p>That burst hits the collectors first, so let's start there.</p>`,
+        he: `<p>המוצרים האלה נראים שונים מבחוץ, אבל מבפנים יש בהם אותם שישה שלבים. תן להם שם לפני שאתה מצייר משהו:</p>
 <ol>
-<li><strong>חיישנים ו-agents</strong>: agents על endpoints (אירועי process, קבצים, רשת), audit logs של הענן (CloudTrail, Azure Activity, GCP Audit), לוגים של ה-identity provider, לוגים של firewall/DNS/proxy, ו-APIs של SaaS.</li>
-<li><strong>Collectors</strong>: endpoints של HTTPS/gRPC בלי state, מאחורי load balancer. הם מאמתים, בודקים תקינות, אורזים ל-batches וכותבים ל-Kafka. לא יותר.</li>
-<li><strong>Kafka</strong>: בולם הזעזועים ויומן ה-replay.</li>
-<li><strong>נרמול והעשרה</strong>: מפרקים כל מקור לסכמה אחת, מוסיפים הקשר, מורידים כפילויות.</li>
-<li><strong>זיהוי</strong>: חוקים בלי state, קורלציה עם state, ניקוד ML.</li>
-<li><strong>התראה ותגובה</strong>: מאחדים התראות לאירועים, מודיעים, ומריצים playbooks של SOAR (בידוד מחשב, נטרול משתמש).</li>
+<li><strong>חיישנים ו-agents</strong> מייצרים את האירועים: agents על endpoints (אירועי process, קבצים ורשת), audit logs של הענן (CloudTrail, Azure Activity, GCP Audit), לוגים של ספק הזהויות, לוגים של firewall, DNS ו-proxy, וגם APIs של SaaS.</li>
+<li><strong>Collectors</strong> הם endpoints של HTTPS או gRPC בלי state, מאחורי load balancer. הם מאמתים, בודקים תקינות, אורזים ל-batches וכותבים ל-Kafka. לא יותר.</li>
+<li><strong>Kafka</strong> הוא בולם הזעזועים, והלוג שאפשר לעשות לו replay.</li>
+<li><strong>נרמול והעשרה</strong>: מפרקים כל מקור לסכמה אחת, מוסיפים הקשר ומורידים כפילויות.</li>
+<li><strong>זיהוי</strong>: חוקים בלי state, קורלציה עם state, וניקוד של ML.</li>
+<li><strong>התראה ותגובה</strong>: מאחדים התראות ל-incidents, מודיעים לאנשים, ומריצים playbooks של SOAR, כלומר תגובות אוטומטיות כמו בידוד מחשב או נטרול משתמש.</li>
 </ol>
-<p>האחסון יושב בצד: store חם לחיפוש בזמן חקירה, וארכיון קר בפורמט עמודות ל-hunting ול-compliance.</p>
-<blockquote>💡 מהשטח: הלחץ העיקרי על התכנון הוא לא המסלול השמח. זה burst של פי 10 כש-tenant אחד מותקף (או מדליק בטעות debug logging), והוא מגיע בדיוק ברגע שהזיהוי אסור לו לפגר.</blockquote>`
+<p>האחסון יושב בצד. store <strong>חם</strong> משרת חיפוש בזמן חקירה, וארכיון <strong>קר</strong> בפורמט עמודות משרת hunting ו-compliance.</p>
+<blockquote>💡 מהשטח: הלחץ העיקרי על התכנון הוא לא המסלול השמח. זה burst של פי 10 כש-tenant אחד מותקף (או מדליק בטעות debug logging), והוא מגיע בדיוק כשאסור לזיהוי לפגר.</blockquote>
+<p>ה-burst הזה פוגע קודם ב-collectors, אז נתחיל מהם.</p>`
       }
     },
     {
       h: { en: "Collectors: identity from the certificate, backpressure, local buffers", he: "Collectors: זהות מהתעודה, backpressure ו-buffer מקומי" },
       body: {
-        en: `<p><strong>Authentication:</strong> each agent gets a client certificate at enrollment (short-lived, auto-rotated). The collector terminates <strong>mTLS</strong> and derives <code>tenant_id</code> and <code>agent_id</code> from the certificate subject/SAN. A <code>tenant_id</code> field inside the payload is ignored or must match; otherwise one compromised agent could write fake events into another tenant's stream.</p>
+        en: `<p>The first question about every batch is whose it is. Each agent gets a client certificate when it enrolls, short-lived and rotated automatically. The collector terminates <strong>mTLS</strong>, TLS in which the client proves its identity too, and takes <code>tenant_id</code> and <code>agent_id</code> from the certificate's subject or SAN.</p>
+<p>The payload may also contain a <code>tenant_id</code>, but the collector doesn't believe it. If it did, one compromised agent could write fake events into another customer's stream. In the code, look at where <code>tenant</code> comes from:</p>
 <pre>// collector, per request
 tenant := cert.URIs[0]   // spiffe://ingest/tenant/tenant-42/agent/7f3c
 if body.TenantID != "" &amp;&amp; body.TenantID != tenant { return 403 }
 batch.Headers["tenant_id"] = tenant
 kafka.Produce(topic, key = tenant + ":" + sourceID, batch)</pre>
-<p><strong>Batching:</strong> agents send compressed batches (for example up to 1 MB or 5 s, whichever first). Collectors write to Kafka with <code>acks=all</code>, <code>linger.ms=20</code>, <code>compression.type=zstd</code>, and answer <code>202</code> only after the broker ack.</p>
-<p><strong>Backpressure:</strong> when Kafka is slow or a tenant exceeds its quota, the collector returns <code>429</code> with <code>Retry-After</code>. The agent keeps a <strong>local disk buffer</strong> (for example 1-2 GB or 24 h) and retries with jitter, so a 20-minute backend incident loses nothing. Per-tenant rate limits at the collector stop one noisy tenant from starving the rest.</p>
-<blockquote>⚠️ Production tip: decide what the agent drops first when its buffer fills: low-value verbose events (for example every DNS answer) before process-creation and authentication events. Make that priority list explicit and visible in the agent's health metrics.</blockquote>`,
-        he: `<p><strong>אימות:</strong> כל agent מקבל client certificate בזמן ה-enrollment (קצר-חיים, מתחלף אוטומטית). ה-collector מסיים את ה-<strong>mTLS</strong> וגוזר את <code>tenant_id</code> ואת <code>agent_id</code> מה-subject/SAN של התעודה. שדה <code>tenant_id</code> בתוך ה-payload נזרק, או שהוא חייב להתאים; אחרת agent אחד שנפרץ יכול לכתוב אירועים מזויפים ל-stream של tenant אחר.</p>
+<p>The identity comes from the certificate, a payload that disagrees gets 403, and the verified tenant travels on in the Kafka header and key.</p>
+<p>Next, how the data moves. Agents send compressed <strong>batches</strong>, for example up to 1 MB or 5 s, whichever comes first. The collector writes to Kafka with <code>acks=all</code>, <code>linger.ms=20</code> and <code>compression.type=zstd</code>, and answers <code>202</code> only after the broker confirmed. So a 202 is a promise that the events are safe.</p>
+<p>And when it can't keep that promise, it says so. This is <strong>backpressure</strong>: if Kafka is slow or a tenant is over its quota, the collector returns <code>429</code> with <code>Retry-After</code>. The agent keeps the events in a <strong>local disk buffer</strong> (for example 1-2 GB or 24 h) and retries with jitter, so a 20-minute backend incident loses nothing. The quota is per tenant, so one noisy customer can't starve the rest.</p>
+<blockquote>⚠️ Production tip: decide what the agent drops first when its buffer fills. Verbose, low-value events (for example every DNS answer) should go before process-creation and authentication events. Make that priority list explicit, and show it in the agent's health metrics.</blockquote>
+<p>The events are in Kafka now, but every vendor still speaks its own language.</p>`,
+        he: `<p>השאלה הראשונה על כל batch היא של מי הוא. כל agent מקבל client certificate בזמן ה-enrollment, קצר-חיים ומתחלף אוטומטית. ה-collector מסיים את ה-<strong>mTLS</strong>, כלומר TLS שבו גם הלקוח מוכיח את הזהות שלו, ולוקח את <code>tenant_id</code> ואת <code>agent_id</code> מה-subject או מה-SAN של התעודה.</p>
+<p>גם ב-payload יכול להיות <code>tenant_id</code>, אבל ה-collector לא מאמין לו. אם היה מאמין, agent אחד שנפרץ היה יכול לכתוב אירועים מזויפים ל-stream של לקוח אחר. בקוד, שים לב מאיפה מגיע <code>tenant</code>:</p>
 <pre>// collector, per request
 tenant := cert.URIs[0]   // spiffe://ingest/tenant/tenant-42/agent/7f3c
 if body.TenantID != "" &amp;&amp; body.TenantID != tenant { return 403 }
 batch.Headers["tenant_id"] = tenant
 kafka.Produce(topic, key = tenant + ":" + sourceID, batch)</pre>
-<p><strong>Batching:</strong> ה-agents שולחים batches דחוסים (למשל עד 1 MB או 5 שניות, מה שמגיע קודם). ה-collectors כותבים ל-Kafka עם <code>acks=all</code>, <code>linger.ms=20</code> ו-<code>compression.type=zstd</code>, ומחזירים <code>202</code> רק אחרי אישור מה-broker.</p>
-<p><strong>Backpressure:</strong> כש-Kafka איטי או כש-tenant עובר את ה-quota שלו, ה-collector מחזיר <code>429</code> עם <code>Retry-After</code>. ה-agent מחזיק <strong>buffer מקומי על דיסק</strong> (למשל 1-2 GB או 24 שעות) ומנסה שוב עם jitter, כך שתקלה של 20 דקות ב-backend לא מאבדת כלום. Rate limit לכל tenant ב-collector מונע מ-tenant רועש אחד להרעיב את כל השאר.</p>
-<blockquote>⚠️ טיפ מ-production: תחליט מראש מה ה-agent זורק קודם כשה-buffer מתמלא: אירועים מפורטים וזולי ערך (למשל כל תשובת DNS) לפני אירועי יצירת process ואימות. תהפוך את רשימת העדיפויות למפורשת ותציג אותה במטריקות הבריאות של ה-agent.</blockquote>`
+<p>הזהות מגיעה מהתעודה, payload שלא מסכים איתה מקבל 403, וה-tenant המאומת ממשיך הלאה ב-header וב-key של Kafka.</p>
+<p>עכשיו, איך הנתונים זזים. ה-agents שולחים <strong>batches</strong> דחוסים, למשל עד 1 MB או 5 שניות, מה שמגיע קודם. ה-collector כותב ל-Kafka עם <code>acks=all</code>, <code>linger.ms=20</code> ו-<code>compression.type=zstd</code>, ומחזיר <code>202</code> רק אחרי שה-broker אישר. לכן 202 הוא הבטחה שהאירועים שמורים.</p>
+<p>וכשהוא לא יכול לעמוד בהבטחה, הוא אומר את זה. זה <strong>backpressure</strong>: אם Kafka איטי או ש-tenant עבר את ה-quota שלו, ה-collector מחזיר <code>429</code> עם <code>Retry-After</code>. ה-agent שומר את האירועים ב-<strong>buffer מקומי על דיסק</strong> (למשל 1-2 GB או 24 שעות) ומנסה שוב עם jitter, ולכן תקלה של 20 דקות ב-backend לא מאבדת כלום. ה-quota היא לכל tenant, ולכן לקוח רועש אחד לא יכול להרעיב את השאר.</p>
+<blockquote>⚠️ טיפ מ-production: החלט מראש מה ה-agent זורק קודם כשה-buffer מתמלא. אירועים מפורטים וזולי ערך (למשל כל תשובת DNS) צריכים ללכת לפני אירועים של יצירת process ושל אימות. כתוב את רשימת העדיפויות במפורש, והצג אותה במטריקות הבריאות של ה-agent.</blockquote>
+<p>האירועים כבר ב-Kafka, אבל כל vendor עדיין מדבר בשפה שלו.</p>`
       }
     },
     {
       h: { en: "Kafka, normalization and enrichment", he: "Kafka, נרמול והעשרה" },
       body: {
-        en: `<p><strong>Kafka layout:</strong> <code>raw.events</code> keyed by <code>tenant:source</code> (not just tenant: one huge tenant would become one hot partition), RF=3, <code>min.insync.replicas=2</code>, 48-72 h retention (longer with tiered storage). Big tenants can get their own topic so a burst or a replay touches only them. Retention is your <strong>replay</strong> window: when a parser bug ships, you fix it, reset the consumer group to before the bug, and reprocess.</p>
-<p><strong>Normalize</strong> every source into one schema so a single rule works for every vendor. <strong>OCSF</strong> (Open Cybersecurity Schema Framework) defines event classes like Process Activity, Authentication and Network Activity with typed fields; Elastic Common Schema is the other common choice. Keep the original raw event (or a pointer to it) next to the normalized one; investigators and future re-parsing need it.</p>
-<p><strong>Enrich</strong> in the stream with things the detection will need: asset info (owner, criticality, OS), user info (department, privileged?), GeoIP/ASN, threat intel matches (known bad IPs, domains, hashes). Load these as broadcast state or a local cache refreshed every few minutes; never call an external API per event at 2M events/s.</p>
-<p><strong>Dedupe</strong> by a stable <code>event_uid</code> (agent id + sequence number, or a hash of the raw event). Agents retry, collectors retry, so duplicates are normal; a keyed dedupe with a short TTL (minutes) catches nearly all of them, and idempotent writes downstream (document id = <code>event_uid</code>) catch the rest.</p>`,
-        he: `<p><strong>מבנה ב-Kafka:</strong> <code>raw.events</code> עם מפתח <code>tenant:source</code> (לא רק tenant: tenant ענק אחד יהפוך ל-partition חם אחד), RF=3, <code>min.insync.replicas=2</code>, ו-retention של 48-72 שעות (יותר עם tiered storage). tenant-ים גדולים יכולים לקבל topic משלהם, כך ש-burst או replay נוגעים רק בהם. ה-retention הוא חלון ה-<strong>replay</strong> שלך: כשבאג ב-parser עולה ל-production, מתקנים אותו, מחזירים את ה-consumer group לנקודה שלפני הבאג, ומעבדים מחדש.</p>
-<p><strong>נרמול:</strong> ממירים כל מקור לסכמה אחת, כדי שחוק אחד יעבוד על כל ה-vendors. <strong>OCSF</strong> (Open Cybersecurity Schema Framework) מגדירה מחלקות אירועים כמו Process Activity, Authentication ו-Network Activity עם שדות מוגדרים; Elastic Common Schema היא האפשרות הנפוצה השנייה. שומרים את האירוע הגולמי המקורי (או מצביע אליו) ליד המנורמל; החוקרים וה-parsing העתידי צריכים אותו.</p>
-<p><strong>העשרה:</strong> מוסיפים בתוך ה-stream את מה שהזיהוי יצטרך: מידע על הנכס (בעלים, קריטיות, מערכת הפעלה), מידע על המשתמש (מחלקה, האם privileged), GeoIP/ASN, והתאמות ל-threat intel (כתובות IP, דומיינים ו-hashes ידועים כזדוניים). טוענים אותם כ-broadcast state או cache מקומי שמתרענן כל כמה דקות; אף פעם לא קוראים ל-API חיצוני לכל אירוע בקצב של 2M אירועים בשנייה.</p>
-<p><strong>הורדת כפילויות:</strong> לפי <code>event_uid</code> יציב (מזהה agent ועוד מספר רץ, או hash של האירוע הגולמי). ה-agents עושים retry, ה-collectors עושים retry, אז כפילויות הן מצב נורמלי; dedupe לפי מפתח עם TTL קצר (דקות) תופס כמעט את כולן, וכתיבה אידמפוטנטית בהמשך (document id = <code>event_uid</code>) תופסת את השאר.</p>`
+        en: `<p>First, how they lie in Kafka. The topic <code>raw.events</code> is keyed by <code>tenant:source</code>. The tenant alone would be a mistake, because one huge customer would become one hot partition. Each event has three copies (RF=3) with <code>min.insync.replicas=2</code>, and stays for 48-72 h, or longer with tiered storage. Big tenants can get their own topic, so that a burst or a replay touches only them.</p>
+<p>That retention is your <strong>replay</strong> window. When a parser bug ships, you fix it, reset the consumer group to a point before the bug, and process everything again. This is why the raw topic is kept separate from the parsed one.</p>
+<p>Now the languages. To <strong>normalize</strong> is to translate every source into one schema, so that a single rule works for every vendor. <strong>OCSF</strong> (Open Cybersecurity Schema Framework) defines event classes such as Process Activity, Authentication and Network Activity, with typed fields. Elastic Common Schema is the other common choice. Keep the original event, or a pointer to it, next to the normalized one, because investigators and future parsers will need it.</p>
+<p>A normalized event still says little. "User svc_backup logged in from 203.0.113.7" becomes interesting when you know who that is. To <strong>enrich</strong> is to add what the detection will need: the asset (owner, criticality, OS), the user (department, privileged or not), GeoIP and ASN, and matches with threat intel (known bad IPs, domains, hashes). Load these as broadcast state or a local cache that refreshes every few minutes. Never call an external API per event at 2M events/s.</p>
+<p>Finally, <strong>dedupe</strong>. Agents retry and collectors retry, so duplicates are normal. Give each event a stable <code>event_uid</code> (agent id plus a sequence number, or a hash of the raw event). A keyed dedupe with a short TTL, a few minutes, catches nearly all of them. Idempotent writes downstream, with <code>event_uid</code> as the document id, catch the rest.</p>
+<p>Every event now has one shape, some context and one copy. We can start looking for attackers.</p>`,
+        he: `<p>קודם, איך הם מסודרים ב-Kafka. ה-topic שנקרא <code>raw.events</code> מחולק לפי המפתח <code>tenant:source</code>. ה-tenant לבדו היה טעות, כי לקוח ענק אחד היה הופך ל-partition חם אחד. לכל אירוע יש שלושה עותקים (RF=3) עם <code>min.insync.replicas=2</code>, והוא נשמר 48-72 שעות, או יותר עם tiered storage. tenants גדולים יכולים לקבל topic משלהם, כדי ש-burst או replay ייגעו רק בהם.</p>
+<p>ה-retention הזה הוא חלון ה-<strong>replay</strong> שלך. כשבאג ב-parser עולה ל-production, מתקנים אותו, מחזירים את ה-consumer group לנקודה שלפני הבאג, ומעבדים הכול מחדש. בגלל זה ה-topic הגולמי נשמר בנפרד מזה שאחרי ה-parsing.</p>
+<p>עכשיו לשפות. <strong>נרמול</strong> הוא תרגום של כל מקור לסכמה אחת, כדי שחוק אחד יעבוד על כל ה-vendors. <strong>OCSF</strong> (קיצור של Open Cybersecurity Schema Framework) מגדירה מחלקות אירועים כמו Process Activity, Authentication ו-Network Activity, עם שדות מוגדרים. האפשרות הנפוצה השנייה היא Elastic Common Schema. שמור את האירוע המקורי, או מצביע אליו, ליד המנורמל, כי חוקרים ו-parsers עתידיים יצטרכו אותו.</p>
+<p>אירוע מנורמל עדיין לא אומר הרבה. "המשתמש svc_backup התחבר מהכתובת 203.0.113.7" נהיה מעניין כשיודעים מי זה. <strong>העשרה</strong> מוסיפה את מה שהזיהוי יצטרך: הנכס (בעלים, קריטיות, מערכת הפעלה), המשתמש (מחלקה, האם הוא privileged), נתוני GeoIP ו-ASN, והתאמות ל-threat intel (כתובות IP, דומיינים ו-hashes שידועים כזדוניים). טען אותם כ-broadcast state או כ-cache מקומי שמתרענן כל כמה דקות. אף פעם אל תקרא ל-API חיצוני על כל אירוע בקצב של 2M אירועים בשנייה.</p>
+<p>ולבסוף, <strong>הורדת כפילויות</strong>. ה-agents עושים retry וה-collectors עושים retry, ולכן כפילויות הן מצב רגיל. תן לכל אירוע <code>event_uid</code> יציב (מזהה ה-agent עם מספר רץ, או hash של האירוע הגולמי). dedupe לפי המפתח הזה עם TTL קצר, של כמה דקות, תופס כמעט את כולן. כתיבה אידמפוטנטית בהמשך, עם <code>event_uid</code> בתור document id, תופסת את השאר.</p>
+<p>עכשיו לכל אירוע יש צורה אחת, קצת הקשר ועותק אחד. אפשר להתחיל לחפש תוקפים.</p>`
       }
     },
     {
       h: { en: "Detections as code: Sigma, stateful Flink jobs, replay tests", he: "זיהויים כקוד: Sigma, jobs עם state ב-Flink, ובדיקות replay" },
       body: {
-        en: `<p>Rules live in Git, are reviewed in PRs, tested in CI and deployed like software. <strong>Sigma</strong> is the vendor-neutral YAML format for single-event rules; a converter turns it into the query language of your backend.</p>
+        en: `<p>Treat rules like software. They live in Git, get reviewed in PRs, are tested in CI, and are deployed. The simple ones look at a single event, and for those there's <strong>Sigma</strong>, a YAML format that belongs to no vendor. A converter turns it into the query language of your backend. Try to say in one sentence what this rule finds:</p>
 <pre>title: Suspicious whoami execution by a service account
 status: experimental
 logsource:
@@ -105,11 +123,14 @@ detection:
     User|startswith: 'svc_'
   condition: selection
 level: medium</pre>
-<p><strong>Stateful detections</strong> (for example "10 failed logins then a success for the same user within 5 minutes, from a new country") run in a stream processor such as <strong>Apache Flink</strong>, keyed by <code>(tenant_id, user)</code>, with event-time windows and watermarks so late events still count. Flink <strong>checkpoints</strong> its state to object storage every 30-60 s; after a crash the job resumes from the last checkpoint and the Kafka offsets stored with it, so no window is lost. Set state TTLs, or per-user state grows forever.</p>
-<p><strong>ML</strong> scores anomalies (rare process for this host, impossible travel) and usually feeds rules as a signal instead of paging on its own.</p>
-<p><strong>Testing:</strong> every rule ships with positive and negative sample events. Before enabling, run it in <strong>shadow mode</strong> against the last 7-30 days from the cold archive and look at the alert volume per tenant. A rule that would have fired 40,000 times last week is not ready.</p>
-<blockquote>💡 Real world: alert fatigue kills detection programs. Track precision per rule (true positives ÷ alerts), auto-disable or demote rules that stay below a threshold, and group related alerts into one incident per entity.</blockquote>`,
-        he: `<p>החוקים חיים ב-Git, עוברים review ב-PRs, נבדקים ב-CI ועולים ל-production כמו תוכנה. <strong>Sigma</strong> הוא פורמט YAML שלא תלוי ב-vendor לחוקים על אירוע בודד; converter מתרגם אותו לשפת השאילתות של ה-backend שלך.</p>
+<p>It finds a Windows service account that runs <code>whoami</code>. A service account has no reason to ask who it is, but an attacker who just took it over does. One event is enough to see that.</p>
+<p>The attack from our story needs more than one event: "10 failed logins, then a success for the same user within 5 minutes, from a new country". Such <strong>stateful detections</strong> run in a stream processor like <strong>Apache Flink</strong>, keyed by <code>(tenant_id, user)</code>. They use windows by event time, with watermarks, so that events that arrive late still count.</p>
+<p>All that memory of recent logins has to survive a crash. Flink saves a <strong>checkpoint</strong> of its state to object storage every 30-60 s, together with the matching Kafka offsets. After a crash the job continues from the last one, and no window is lost. Set a TTL on the state, or the per-user state grows forever.</p>
+<p><strong>ML</strong> gives scores to anomalies, such as a process that's rare on this host, or impossible travel. It usually feeds the rules as one more signal and doesn't page anyone by itself.</p>
+<p>How do you know that a new rule is good? Every rule ships with sample events that should match and samples that shouldn't. Then run it in <strong>shadow mode</strong>, where it writes results but alerts nobody, over the last 7-30 days from the cold archive. Look at the alert volume per tenant. A rule that would have fired 40,000 times last week is not ready.</p>
+<blockquote>💡 Real world: alert fatigue kills detection programs. Track the precision of each rule (true positives ÷ alerts), disable or demote rules that stay below a threshold, and group related alerts into one incident per entity.</blockquote>
+<p>Shadow mode needs a month of history. How much does it cost to keep one?</p>`,
+        he: `<p>התייחס לחוקים כמו לתוכנה. הם חיים ב-Git, עוברים review ב-PRs, נבדקים ב-CI ועולים ב-deploy. הפשוטים מסתכלים על אירוע בודד, ובשבילם יש את <strong>Sigma</strong>, פורמט YAML שלא שייך לאף vendor. converter מתרגם אותו לשפת השאילתות של ה-backend שלך. נסה להגיד במשפט אחד מה החוק הזה מוצא:</p>
 <pre>title: Suspicious whoami execution by a service account
 status: experimental
 logsource:
@@ -121,52 +142,65 @@ detection:
     User|startswith: 'svc_'
   condition: selection
 level: medium</pre>
-<p><strong>זיהויים עם state</strong> (למשל "10 התחברויות שנכשלו ואחריהן הצלחה לאותו משתמש תוך 5 דקות, ממדינה חדשה") רצים במעבד streams כמו <strong>Apache Flink</strong>, עם מפתח <code>(tenant_id, user)</code>, חלונות לפי event time ו-watermarks, כך שגם אירועים מאוחרים נספרים. Flink שומר <strong>checkpoints</strong> של ה-state שלו ב-object storage כל 30-60 שניות; אחרי קריסה ה-job ממשיך מה-checkpoint האחרון ומה-offsets של Kafka שנשמרו איתו, כך ששום חלון לא הולך לאיבוד. תגדיר TTL ל-state, אחרת ה-state לכל משתמש גדל לנצח.</p>
-<p><strong>ML</strong> נותן ציון לחריגות (process נדיר במחשב הזה, impossible travel), ובדרך כלל מזין את החוקים כסיגנל במקום להקפיץ התראה לבד.</p>
-<p><strong>בדיקות:</strong> כל חוק יוצא עם אירועי דוגמה חיוביים ושליליים. לפני שמפעילים אותו, מריצים אותו ב-<strong>shadow mode</strong> על 7-30 הימים האחרונים מהארכיון הקר ובודקים את כמות ההתראות לכל tenant. חוק שהיה קופץ 40,000 פעם בשבוע שעבר לא מוכן.</p>
-<blockquote>💡 מהשטח: alert fatigue הורג תוכניות זיהוי. תמדוד precision לכל חוק (true positives ÷ התראות), תכבה או תוריד בדרגה חוקים שנשארים מתחת לסף, ותאחד התראות קשורות לאירוע אחד לכל ישות.</blockquote>`
+<p>הוא מוצא service account ב-Windows שמריץ <code>whoami</code>. ל-service account אין סיבה לשאול מי הוא, אבל לתוקף שהרגע השתלט עליו יש. אירוע אחד מספיק כדי לראות את זה.</p>
+<p>למתקפה מהסיפור שלנו צריך יותר מאירוע אחד: "10 התחברויות שנכשלו, ואחריהן הצלחה לאותו משתמש תוך 5 דקות, ממדינה חדשה". <strong>זיהויים עם state</strong> כאלה רצים במעבד streams כמו <strong>Apache Flink</strong>, לפי המפתח <code>(tenant_id, user)</code>. הם משתמשים בחלונות לפי event time, עם watermarks, כדי שגם אירועים שמאחרים ייספרו.</p>
+<p>כל הזיכרון הזה של התחברויות אחרונות צריך לשרוד קריסה. Flink שומר <strong>checkpoint</strong> של ה-state שלו ב-object storage כל 30-60 שניות, ביחד עם ה-offsets המתאימים של Kafka. אחרי קריסה ה-job ממשיך מהאחרון, ושום חלון לא הולך לאיבוד. הגדר TTL ל-state, אחרת ה-state של כל משתמש גדל לנצח.</p>
+<p><strong>ML</strong> נותן ציון לחריגות, למשל process שנדיר במחשב הזה, או impossible travel. בדרך כלל הוא מזין את החוקים כעוד סיגנל, ולא מעיר אף אחד לבד.</p>
+<p>איך יודעים שחוק חדש הוא טוב? כל חוק יוצא עם אירועי דוגמה שצריכים להתאים, ועם כאלה שלא. אחר כך מריצים אותו ב-<strong>shadow mode</strong>, שבו הוא כותב תוצאות ולא מתריע לאף אחד, על 7-30 הימים האחרונים מהארכיון הקר. בודקים את כמות ההתראות לכל tenant. חוק שהיה קופץ 40,000 פעם בשבוע שעבר עוד לא מוכן.</p>
+<blockquote>💡 מהשטח: alert fatigue הורג תוכניות זיהוי. מדוד את ה-precision של כל חוק (true positives ÷ התראות), כבה או הורד בדרגה חוקים שנשארים מתחת לסף, ואחד התראות קשורות ל-incident אחד לכל ישות.</blockquote>
+<p>בשביל shadow mode צריך חודש של היסטוריה. כמה עולה לשמור אותו?</p>`
       }
     },
     {
       h: { en: "Hot vs cold storage, retention and the cost math", he: "אחסון חם מול קר, retention וחשבון העלויות" },
       body: {
-        en: `<p><strong>Back of the envelope:</strong> 2M events/s × 1 KB ≈ <strong>2 GB/s</strong> ≈ 2 GB × 86,400 ≈ <strong>170 TB/day raw at peak rate</strong>. Real traffic averages maybe 40% of peak, so ~70 TB/day.</p>
+        en: `<p>Do the calculation before you choose a database. At the peak we get 2M events/s of about 1 KB each, which is <strong>2 GB/s</strong>. A day has 86,400 seconds, so that's about <strong>170 TB/day raw at peak rate</strong>. Real traffic averages maybe 40% of the peak, so plan for ~70 TB/day. The table turns that number into petabytes, once for each kind of store:</p>
 <table>
 <tr><th>Tier</th><th>Store</th><th>Retention</th><th>Rough size</th></tr>
 <tr><td>Hot (investigate, search in seconds)</td><td>OpenSearch/Elasticsearch, or a columnar store like ClickHouse</td><td>30 days</td><td>Search index ≈ 1x raw per copy → 70 TB × 30 × 2 copies ≈ 4 PB. Columnar with ~8x compression ≈ 0.5 PB</td></tr>
 <tr><td>Cold (hunt, compliance, replay tests)</td><td>Parquet (zstd) on S3/GCS/Blob, queried with Athena/Trino/Spark</td><td>1 year+</td><td>~10x compression → 7 TB/day × 365 ≈ 2.5 PB</td></tr>
 </table>
-<p>2.5 PB in S3 Standard costs about 2,500,000 GB × $0.023 ≈ <strong>$57k/month</strong>; an infrequent-access or archive class cuts that by 2-5x. The hot tier is where the money goes, which is why many platforms moved hot search from inverted indexes to columnar engines, keep full-text only on selected fields, and let tenants pay for longer hot retention.</p>
-<p>Partition the cold archive by <code>tenant_id/date/event_class</code> so a hunt on one tenant and one week scans only that slice, and so deleting a tenant's data (offboarding, GDPR) is a prefix delete.</p>`,
-        he: `<p><strong>חשבון גס:</strong> <code>2M/s × 1 KB ≈ 2 GB/s</code>, ו-<code>2 GB/s × 86,400 s ≈ 170 TB</code>, כלומר <strong>170 TB ליום של נתונים גולמיים בקצב השיא</strong>. התעבורה האמיתית בממוצע היא בערך 40% מהשיא, כלומר ~70 TB ליום.</p>
+<p>The hot row shows the choice that matters. For the same 30 days, a search index needs about 4 PB and a columnar store about 0.5 PB. That's why many platforms moved their hot search from inverted indexes to columnar engines. They keep full-text search only on selected fields, and let tenants pay for longer hot retention.</p>
+<p>The cold tier is cheap in comparison. 2.5 PB in S3 Standard is about 2,500,000 GB × $0.023 ≈ <strong>$57k/month</strong> at the first-tier price, and about $53k with the volume tiers. An infrequent-access or archive class cuts it by 2-5x.</p>
+<p>Partition the archive by <code>tenant_id/date/event_class</code>. A hunt on one tenant and one week then scans only that slice, and deleting a tenant's data (offboarding, GDPR) is the deletion of a prefix.</p>
+<p>We keep putting the tenant in keys, headers and paths. That's no accident.</p>`,
+        he: `<p>עשה את החשבון לפני שאתה בוחר database. בשיא מגיעים 2M אירועים בשנייה, כל אחד בערך 1 KB, כלומר <strong>2 GB בשנייה</strong>. ביממה יש 86,400 שניות, ולכן זה בערך <strong>170 TB ליום של נתונים גולמיים בקצב השיא</strong>. התעבורה האמיתית היא בממוצע אולי 40% מהשיא, אז תכנן לפי 70 TB ליום בערך. הטבלה הופכת את המספר הזה ל-petabytes, לכל סוג של store:</p>
 <table>
 <tr><th>שכבה</th><th>Store</th><th>Retention</th><th>גודל משוער</th></tr>
 <tr><td>חם (חקירה, חיפוש בשניות)</td><td>OpenSearch/Elasticsearch, או store בפורמט עמודות כמו ClickHouse</td><td>30 יום</td><td>אינדקס חיפוש תופס בערך פי 1 מהגולמי לכל עותק, עם 2 עותקים: <code>70 TB × 30 × 2 ≈ 4 PB</code>. בפורמט עמודות עם דחיסה של ~פי 8: בערך 0.5 PB</td></tr>
 <tr><td>קר: ל-hunting, ל-compliance ולבדיקות replay</td><td>Parquet (zstd) על S3/GCS/Blob, עם שאילתות ב-Athena/Trino/Spark</td><td>שנה ומעלה</td><td>דחיסה של ~פי 10, כלומר 7 TB ליום: <code>7 TB × 365 ≈ 2.5 PB</code></td></tr>
 </table>
-<p>2.5 PB ב-S3 Standard עולים בערך <strong>$57k לחודש</strong> (<code>2,500,000 GB × $0.023</code>); מחלקת infrequent access או archive מורידה את זה פי 2-5. השכבה החמה היא המקום שבו הכסף הולך, ולכן הרבה פלטפורמות העבירו את החיפוש החם מ-inverted indexes למנועים בפורמט עמודות, משאירות full-text רק על שדות נבחרים, ונותנות ל-tenants לשלם על retention חם ארוך יותר.</p>
-<p>מחלקים את הארכיון הקר לפי <code>tenant_id/date/event_class</code>, כך ש-hunt על tenant אחד ושבוע אחד סורק רק את הפרוסה הזאת, ומחיקת הנתונים של tenant (offboarding, GDPR) היא מחיקה של prefix.</p>`
+<p>השורה החמה מראה את הבחירה שחשובה. לאותם 30 יום, אינדקס חיפוש צריך בערך 4 PB ו-store בפורמט עמודות צריך בערך 0.5 PB. לכן הרבה פלטפורמות העבירו את החיפוש החם מ-inverted indexes למנועים בפורמט עמודות. הן משאירות full-text רק על שדות נבחרים, ונותנות ל-tenants לשלם על retention חם ארוך יותר.</p>
+<p>השכבה הקרה זולה לעומת זה. 2.5 PB ב-S3 Standard עולים בערך <strong>$57k לחודש</strong> לפי המחיר של המדרגה הראשונה (<code>2,500,000 GB × $0.023</code>), ובערך $53k עם מדרגות הנפח. מחלקה של infrequent access או archive מורידה את זה פי 2-5.</p>
+<p>חלק את הארכיון לפי <code>tenant_id/date/event_class</code>. כך hunt על tenant אחד ועל שבוע אחד סורק רק את הפרוסה הזאת, ומחיקת הנתונים של tenant (בגלל offboarding או GDPR) היא מחיקה של prefix.</p>
+<p>אנחנו שמים את ה-tenant שוב ושוב במפתחות, ב-headers ובנתיבים. זה לא במקרה.</p>`
       }
     },
     {
       h: { en: "Multi-tenancy, on-prem and securing the platform itself", he: "Multi-tenancy, on-prem ואבטחת הפלטפורמה עצמה" },
       body: {
-        en: `<p><strong>Tenant isolation</strong> is layered: tenant from the certificate at the edge, <code>tenant_id</code> in every Kafka header and every row, a topic and index of its own for big tenants (shared indices with routing and document-level security for small ones, or the shard count explodes), and a <strong>KMS key per tenant</strong> for the cold archive so offboarding can be done by destroying a key (crypto-shredding). See <code>#/lesson/pr-tenant-isolation-deep</code> for the cross-tenant test you must keep running.</p>
-<p><strong>Hybrid and air-gapped:</strong> some customers (government, defense, critical infrastructure) cannot send telemetry out. Ship the same platform as a bundle: Helm charts plus mirrored and signed images, a small Kafka (3 brokers), one search cluster, and offline updates for rules and threat intel as signed archives. Keep one code base; the on-prem edition is a deployment profile, not a fork. See <code>#/lesson/cloud-airgapped</code>.</p>
-<p><strong>Securing the platform:</strong> a detection platform holds every customer's crown-jewel telemetry and often a response channel <em>back</em> to their endpoints, so it is a prime target.</p>
+        en: `<p>A bug that shows one customer the security events of another would end the business. So <strong>tenant isolation</strong> is built in layers. The tenant comes from the certificate at the edge, and <code>tenant_id</code> is in every Kafka header and every row. Big tenants get their own topic and index. Small ones share indices, with routing and document-level security, or the number of shards explodes.</p>
+<p>In the cold archive there's a <strong>KMS key per tenant</strong>, so offboarding can be done by destroying a key (crypto-shredding). And one test has to keep running: tenant A tries to read the data of tenant B, and must fail. <a href="#/lesson/pr-tenant-isolation-deep">Tenant isolation in depth</a> shows how to build it.</p>
+<p>Some customers (government, defense, critical infrastructure) can't send telemetry out at all. For <strong>hybrid and air-gapped</strong> sites, ship the same platform as a bundle: Helm charts with mirrored and signed images, a small Kafka (3 brokers), one search cluster, and offline updates for rules and threat intel as signed archives. Keep one code base. The on-prem edition is a deployment profile and not a fork. There's more in <a href="#/lesson/cloud-airgapped">air-gapped environments</a>.</p>
+<p>Last, <strong>the platform itself is a target</strong>. It holds the most sensitive telemetry of every customer, and often a response channel <em>back</em> to their endpoints. Whoever controls it can blind the defenders or run commands on their machines. So protect it more than anything it watches:</p>
 <ul>
-<li>Supply chain: pinned dependencies, SBOMs, signed images (cosign) verified at admission, signed agent updates with staged rollout and a kill switch.</li>
-<li>Least privilege: response actions (isolate host) go through a separate, audited service with per-tenant approval policies; engineers have no standing access to tenant data, only just-in-time and logged.</li>
-<li>Detect on yourself: the platform's own audit logs are a tenant of the platform.</li>
-</ul>`,
-        he: `<p><strong>בידוד tenants</strong> הוא בשכבות: ה-tenant מגיע מהתעודה ב-edge, <code>tenant_id</code> בכל header ב-Kafka ובכל שורה, topic ואינדקס משלו ל-tenants גדולים (אינדקסים משותפים עם routing ו-document-level security לקטנים, אחרת מספר ה-shards מתפוצץ), ו-<strong>מפתח KMS לכל tenant</strong> בארכיון הקר, כדי ש-offboarding ייעשה ע"י השמדת מפתח (crypto-shredding). תראה את <code>#/lesson/pr-tenant-isolation-deep</code> בשביל הבדיקה בין tenants שחייבת לרוץ כל הזמן.</p>
-<p><strong>היברידי ו-air-gapped:</strong> יש לקוחות (ממשלה, ביטחון, תשתיות קריטיות) שלא יכולים להוציא טלמטריה החוצה. שולחים להם את אותה פלטפורמה כחבילה: Helm charts ועוד images משוכפלים וחתומים, Kafka קטן (3 brokers), cluster חיפוש אחד, ועדכונים אופליין לחוקים ול-threat intel כארכיונים חתומים. שומרים code base אחד; הגרסה ל-on-prem היא פרופיל פריסה, לא fork. תראה את <code>#/lesson/cloud-airgapped</code>.</p>
-<p><strong>אבטחת הפלטפורמה:</strong> פלטפורמת זיהוי מחזיקה את הטלמטריה הכי רגישה של כל לקוח, ולעתים קרובות גם ערוץ תגובה <em>חזרה</em> ל-endpoints שלו, אז היא מטרה מועדפת.</p>
+<li><strong>Supply chain</strong>: pinned dependencies, SBOMs, images signed with cosign and verified at admission, and signed agent updates with a staged rollout and a kill switch.</li>
+<li><strong>Least privilege</strong>: response actions such as isolating a host go through a separate, audited service with approval policies per tenant. Engineers have no standing access to tenant data, only just-in-time access that is logged.</li>
+<li><strong>Detect on yourself</strong>: the audit logs of the platform are one more tenant of the platform.</li>
+</ul>
+<p>Back to the customer who called. In this design their logins and processes share one schema, a stateful rule connects the failed logins to the success, and that rule ran over a month of history before anyone relied on it. The hot store answers about last Tuesday in seconds.</p>
+<p>Remember the order: collect, Kafka, normalize, detect, alert, with the identity from the certificate and a replay for every mistake. To go deeper, read about <a href="#/lesson/data-stream-processing">stream processing</a> and about <a href="#/lesson/staff-kafka-deep">Kafka</a>.</p>`,
+        he: `<p>באג שמראה ללקוח אחד את אירועי האבטחה של לקוח אחר יכול לגמור את העסק. לכן <strong>בידוד tenants</strong> נבנה בשכבות. ה-tenant מגיע מהתעודה ב-edge, ו-<code>tenant_id</code> נמצא בכל header ב-Kafka ובכל שורה. tenants גדולים מקבלים topic ואינדקס משלהם. הקטנים חולקים אינדקסים, עם routing ועם document-level security, אחרת מספר ה-shards מתפוצץ.</p>
+<p>בארכיון הקר יש <strong>מפתח KMS לכל tenant</strong>, ולכן אפשר לעשות offboarding על ידי השמדת מפתח (crypto-shredding). ובדיקה אחת חייבת לרוץ כל הזמן: tenant A מנסה לקרוא נתונים של tenant B, וחייב להיכשל. השיעור על <a href="#/lesson/pr-tenant-isolation-deep">בידוד tenants לעומק</a> מראה איך בונים אותה.</p>
+<p>יש לקוחות (ממשלה, ביטחון, תשתיות קריטיות) שבכלל לא יכולים להוציא טלמטריה החוצה. לאתרים <strong>היברידיים ו-air-gapped</strong> שולחים את אותה פלטפורמה כחבילה: Helm charts עם images משוכפלים וחתומים, Kafka קטן (3 brokers), cluster חיפוש אחד, ועדכונים אופליין לחוקים ול-threat intel כארכיונים חתומים. שמור code base אחד. הגרסה ל-on-prem היא פרופיל פריסה ולא fork. יש עוד בשיעור על <a href="#/lesson/cloud-airgapped">סביבות air-gapped</a>.</p>
+<p>ולבסוף, <strong>הפלטפורמה עצמה היא מטרה</strong>. היא מחזיקה את הטלמטריה הכי רגישה של כל לקוח, ולעתים קרובות גם ערוץ תגובה <em>חזרה</em> ל-endpoints שלו. מי ששולט בה יכול לעוור את המגינים או להריץ פקודות על המחשבים שלהם. לכן הגן עליה יותר מכל מה שהיא שומרת עליו:</p>
 <ul>
-<li>שרשרת אספקה: תלויות מוצמדות, SBOM, images חתומים (cosign) שנבדקים ב-admission, ועדכוני agent חתומים עם rollout מדורג ו-kill switch.</li>
-<li>Least privilege: פעולות תגובה (בידוד מחשב) עוברות דרך שירות נפרד עם audit ו-policies של אישור לכל tenant; למהנדסים אין גישה קבועה לנתוני לקוחות, רק just-in-time ועם לוג.</li>
-<li>לזהות גם את עצמך: ה-audit logs של הפלטפורמה הם עוד tenant של הפלטפורמה.</li>
-</ul>`
+<li><strong>שרשרת אספקה</strong>: תלויות מוצמדות, SBOM, images שחתומים עם cosign ונבדקים ב-admission, ועדכוני agent חתומים עם rollout מדורג ו-kill switch.</li>
+<li><strong>Least privilege</strong>: פעולות תגובה כמו בידוד מחשב עוברות דרך שירות נפרד עם audit ועם policies של אישור לכל tenant. למהנדסים אין גישה קבועה לנתוני לקוחות, רק גישת just-in-time שנרשמת בלוג.</li>
+<li><strong>לזהות גם את עצמך</strong>: ה-audit logs של הפלטפורמה הם עוד tenant של הפלטפורמה.</li>
+</ul>
+<p>בחזרה ללקוח שהתקשר. בתכנון הזה להתחברויות ול-processes שלו יש סכמה אחת, חוק עם state מחבר בין ההתחברויות שנכשלו להצלחה, והחוק הזה רץ על חודש של היסטוריה לפני שמישהו סמך עליו. ה-store החם עונה על יום שלישי שעבר בשניות.</p>
+<p>זכור את הסדר: איסוף, Kafka, נרמול, זיהוי, התראה, כשהזהות מגיעה מהתעודה ויש replay לכל טעות. כדי להעמיק, קרא על <a href="#/lesson/data-stream-processing">עיבוד streams</a> ועל <a href="#/lesson/staff-kafka-deep">Kafka</a>.</p>`
       }
     }
   ],
