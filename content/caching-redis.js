@@ -16,6 +16,14 @@ INFRA.lessons.push({
     en: "Redis is a single-threaded in-memory data-structure server: pick the right structure, bound memory with an eviction policy, choose persistence and HA deliberately, and never let one hot or big key block the event loop.",
     he: "Redis הוא שרת מבני נתונים in-memory עם thread יחיד שמריץ פקודות: בוחרים את המבנה הנכון, מגבילים זיכרון עם eviction policy, בוחרים persistence ו-HA בכוונה, ולא נותנים לאף hot key או big key לחסום את ה-event loop."
   },
+  intro: {
+    en: `<p>It's Tuesday noon, and every service that talks to Redis starts timing out together. CPU on the Redis machine is fine except for one core, the network is fine, nothing was deployed. After ten minutes someone in the channel admits that they connected to production and typed <code>KEYS *</code>, just to see what was in there.</p>
+<p>How can one harmless-looking read stop a whole company? The answer sits in the way Redis is built, and the same design explains almost everything else about it: why it's so fast, why its counters are never wrong, and why it sometimes loses data.</p>
+<p>By the end of this lesson you'll be able to choose the right data structure, set a memory limit that doesn't surprise you, decide how much data you can afford to lose, and say honestly what a Redis lock does and doesn't protect.</p>`,
+    he: `<p>יום שלישי בצהריים, וכל השירותים שמדברים עם Redis מתחילים ליפול על timeout ביחד. ה-CPU במכונה של Redis תקין חוץ מ-core אחד, הרשת תקינה, ולא היה שום deploy. אחרי עשר דקות מישהו מודה בערוץ שהתחבר לפרודקשן והקליד <code>KEYS *</code>, רק כדי לראות מה יש שם.</p>
+<p>איך קריאה אחת שנראית תמימה עוצרת חברה שלמה? התשובה נמצאת בדרך שבה Redis בנוי, ואותו מבנה מסביר כמעט כל דבר אחר בו: למה הוא כל כך מהיר, למה ה-counters שלו אף פעם לא טועים, ולמה לפעמים הוא מאבד דאטה.</p>
+<p>בסוף השיעור תדע לבחור את מבנה הנתונים הנכון, להגדיר מגבלת זיכרון שלא תפתיע אותך, להחליט כמה דאטה אתה מוכן לאבד, ולהגיד ביושר על מה lock של Redis מגן ועל מה לא.</p>`
+  },
   analogy: {
     en: "Redis is a single, extremely fast barista with a counter full of specialised tools — a scale (counters), a ranked display shelf (sorted sets), a ticket rail (streams). One barista means no two orders ever collide, so every order is atomic. But if one customer orders 'a coffee for each of my 2 million friends' (a big key, a KEYS *), the entire queue waits behind him.",
     he: "Redis זה בריסטה אחד, מהיר בטירוף, עם דלפק מלא כלים ייעודיים — משקל (counters), מדף מדורג (sorted sets), מסילת פתקים (streams). בריסטה אחד אומר ששתי הזמנות אף פעם לא מתנגשות, אז כל הזמנה היא atomic. אבל אם לקוח אחד מזמין 'קפה לכל 2 מיליון החברים שלי' (big key, או KEYS *), כל התור מחכה מאחוריו."
@@ -24,34 +32,37 @@ INFRA.lessons.push({
     {
       h: { en: "The event loop: why single-threaded is fast (and where it hurts)", he: "ה-event loop: למה thread יחיד זה מהיר (ואיפה זה כואב)" },
       body: {
-        en: `<p>Redis executes commands on <strong>one main thread</strong> driven by an event loop (<code>epoll</code> on Linux). Data lives in RAM, most commands are O(1) or O(log N), so a single core does roughly 100k-200k simple ops/s without locks, context switches or cache-line contention. A side effect you rely on every day: <strong>every single command is atomic</strong> — <code>INCR</code> never loses an update.</p>
-<ul>
-<li><strong>I/O threads</strong> (<code>io-threads 4</code>, since Redis 6): offload reading/parsing sockets and writing replies to extra threads. Command <em>execution</em> is still single-threaded. Helps when you're network-bound with many clients; Valkey 8 reworked this further for higher throughput per node.</li>
-<li><strong>Background threads</strong> handle <code>UNLINK</code>/lazy free, AOF fsync and closing files, and <code>BGSAVE</code> uses a <code>fork()</code>ed child.</li>
-<li><strong>The cost:</strong> any slow command stalls <em>everyone</em>. <code>KEYS *</code> on 50M keys, <code>HGETALL</code> on a 2M-field hash, <code>DEL</code> of a 1 GB set, or a long Lua script = seconds of p99 latency for all clients.</li>
-</ul>
+        en: `<p>Redis executes commands on <strong>one main thread</strong>, driven by an event loop (<code>epoll</code> on Linux): it takes a command from a socket that is ready, runs it to the end, and moves to the next one. That sounds like a limit, but the data is in RAM and most commands are O(1) or O(log N). A single core gets through roughly 100k-200k simple operations per second, with no locks, no context switches and no fight over cache lines.</p>
+<p>You also get something you rely on every day: <strong>every single command is atomic</strong>. Two clients that send <code>INCR</code> at the same moment never lose an update, because the two commands never run at the same moment.</p>
+<p>The price is that a slow command makes <em>everyone</em> wait. <code>KEYS *</code> on 50M keys, <code>HGETALL</code> on a hash with 2M fields, <code>DEL</code> of a 1 GB set or a long Lua script all mean seconds of p99 latency for all the clients. That was our Tuesday.</p>
+<p>Redis does have other threads, and it's worth knowing what they can't do. <strong>I/O threads</strong> (<code>io-threads 4</code>, since Redis 6) read and parse the sockets and write the replies, which helps when you have many clients and the network work is the bottleneck. Valkey 8 reworked this part for higher throughput per node. The <em>execution</em> of commands still happens on one thread. <strong>Background threads</strong> free memory after <code>UNLINK</code>, run the fsync of the AOF file and close files, and <code>BGSAVE</code> works in a child process created with <code>fork()</code>.</p>
+<p>So when latency jumps, the first question is which command is holding the thread. These four commands answer it; the first one is where I'd start:</p>
 <pre>redis-cli SLOWLOG GET 10            # commands slower than slowlog-log-slower-than (default 10000 µs)
 redis-cli CONFIG SET latency-monitor-threshold 100
 redis-cli LATENCY DOCTOR            # human-readable analysis of latency spikes
 redis-cli --latency -i 1            # live PING round-trip</pre>
-<blockquote>⚠️ Production tip: Use <code>SCAN</code> (cursor-based, small batches) instead of <code>KEYS</code>, and <code>UNLINK</code> instead of <code>DEL</code> for big values — UNLINK frees memory in a background thread. Rename or ACL-deny <code>KEYS</code>, <code>FLUSHALL</code> and <code>DEBUG</code> in production.</blockquote>`,
-        he: `<p>Redis מריץ פקודות על <strong>main thread אחד</strong> שמונע על ידי event loop (<code>epoll</code> ב-Linux). הדאטה ב-RAM, רוב הפקודות הן O(1) או O(log N), אז core יחיד עושה בערך 100k-200k פעולות פשוטות בשנייה בלי locks, בלי context switches ובלי מלחמות על cache lines. תופעת לוואי שאתה נשען עליה כל יום: <strong>כל פקודה בודדת היא atomic</strong> — <code>INCR</code> אף פעם לא מאבד עדכון.</p>
-<ul>
-<li><strong>I/O threads</strong> (<code>io-threads 4</code>, מ-Redis 6): מעבירים קריאה ו-parsing מה-sockets וכתיבת תשובות ל-threads נוספים. ה-<em>execution</em> של הפקודות עדיין על thread אחד. עוזר כשאתה חסום ברשת עם הרבה clients; ב-Valkey 8 שכתבו את זה שוב בשביל throughput גבוה יותר לכל node.</li>
-<li><strong>Background threads</strong> מטפלים ב-<code>UNLINK</code>/lazy free, ב-fsync של AOF ובסגירת קבצים, ו-<code>BGSAVE</code> משתמש ב-child שנוצר עם <code>fork()</code>.</li>
-<li><strong>המחיר:</strong> כל פקודה איטית תוקעת את <em>כולם</em>. <code>KEYS *</code> על 50M keys, <code>HGETALL</code> על hash עם 2M שדות, <code>DEL</code> של set בגודל 1 GB, או סקריפט Lua ארוך = שניות של p99 latency לכל ה-clients.</li>
-</ul>
+<p><code>SLOWLOG</code> lists the commands that ran longer than the threshold, with their arguments, so a <code>KEYS *</code> shows up by name. <code>LATENCY DOCTOR</code> explains the spikes that Redis recorded, once you set a threshold for it. The last command measures what a client sees, including the network.</p>
+<blockquote>⚠️ Production tip: use <code>SCAN</code>, which walks the keys in small batches with a cursor, instead of <code>KEYS</code>. For big values use <code>UNLINK</code> instead of <code>DEL</code>, because it frees the memory in a background thread. In production, rename <code>KEYS</code>, <code>FLUSHALL</code> and <code>DEBUG</code>, or deny them with ACLs.</blockquote>
+<p>If commands have to be short, the data has to be stored in a shape that makes them short. That's the job of the data structures.</p>`,
+        he: `<p>Redis מריץ פקודות על <strong>main thread אחד</strong>, שמונע על ידי event loop (<code>epoll</code> ב-Linux): הוא לוקח פקודה מ-socket שמוכן, מריץ אותה עד הסוף ועובר לבאה. זה נשמע כמו מגבלה, אבל הדאטה נמצא ב-RAM ורוב הפקודות הן O(1) או O(log N). לכן core יחיד מספיק בערך 100k-200k פעולות פשוטות בשנייה, בלי locks, בלי context switches ובלי מאבק על cache lines.</p>
+<p>בדרך אתה מקבל משהו שאתה נשען עליו כל יום: <strong>כל פקודה בודדת היא atomic</strong>. שני clients ששולחים <code>INCR</code> באותו רגע לא יאבדו עדכון, כי שתי הפקודות אף פעם לא רצות באותו רגע.</p>
+<p>המחיר הוא שפקודה איטית גורמת ל<em>כולם</em> לחכות. <code>KEYS *</code> על 50M keys, <code>HGETALL</code> על hash עם 2M שדות, <code>DEL</code> של set בגודל 1 GB או סקריפט Lua ארוך: כל אחד מהם הוא שניות של p99 latency לכל ה-clients. זה מה שקרה לנו ביום שלישי.</p>
+<p>יש ל-Redis גם threads אחרים, וכדאי לדעת מה הם לא עושים. <strong>I/O threads</strong> (<code>io-threads 4</code>, החל מ-Redis 6) קוראים מה-sockets, עושים parsing וכותבים את התשובות. זה עוזר כשיש הרבה clients וצוואר הבקבוק הוא עבודת הרשת, וב-Valkey 8 שכתבו את החלק הזה מחדש בשביל throughput גבוה יותר לכל node. ה<em>ביצוע</em> של הפקודות עדיין קורה על thread אחד. <strong>Background threads</strong> משחררים זיכרון אחרי <code>UNLINK</code>, מריצים את ה-fsync של קובץ ה-AOF וסוגרים קבצים, ו-<code>BGSAVE</code> עובד בתוך child process שנוצר עם <code>fork()</code>.</p>
+<p>לכן כשה-latency קופץ, השאלה הראשונה היא איזו פקודה תופסת את ה-thread. ארבע הפקודות האלה עונות עליה, והייתי מתחיל מהראשונה:</p>
 <pre>redis-cli SLOWLOG GET 10            # commands slower than slowlog-log-slower-than (default 10000 µs)
 redis-cli CONFIG SET latency-monitor-threshold 100
 redis-cli LATENCY DOCTOR            # human-readable analysis of latency spikes
 redis-cli --latency -i 1            # live PING round-trip</pre>
-<blockquote>⚠️ טיפ מפרודקשן: <code>SCAN</code> (מבוסס cursor, באצ'ים קטנים) במקום <code>KEYS</code>, ו-<code>UNLINK</code> במקום <code>DEL</code> לערכים גדולים — UNLINK משחרר זיכרון ב-background thread. בפרודקשן עושים rename או חוסמים ב-ACL את <code>KEYS</code>, <code>FLUSHALL</code> ו-<code>DEBUG</code>.</blockquote>`
+<p><code>SLOWLOG</code> מציג את הפקודות שרצו מעבר לסף, כולל הארגומנטים, אז <code>KEYS *</code> יופיע שם בשמו. <code>LATENCY DOCTOR</code> מסביר את הקפיצות ש-Redis רשם, אחרי שהגדרת לו סף. הפקודה האחרונה מודדת מה ש-client רואה, כולל הרשת.</p>
+<blockquote>⚠️ טיפ מפרודקשן: במקום <code>KEYS</code> השתמש ב-<code>SCAN</code>, שעובר על ה-keys בקבוצות קטנות עם cursor. לערכים גדולים השתמש ב-<code>UNLINK</code> במקום <code>DEL</code>, כי הוא משחרר את הזיכרון ב-background thread. את <code>KEYS</code>, <code>FLUSHALL</code> ו-<code>DEBUG</code> כדאי בפרודקשן לשנות בשם או לחסום עם ACL.</blockquote>
+<p>אם הפקודות חייבות להיות קצרות, הדאטה צריך להישמר בצורה שמאפשרת את זה. זה התפקיד של מבני הנתונים.</p>`
       }
     },
     {
       h: { en: "Data structures and what they're really for", he: "מבני הנתונים ולמה הם באמת טובים" },
       body: {
-        en: `<table>
+        en: `<p>Many teams use Redis as a big dictionary of JSON strings. It works, but to add one to a field you read the whole blob, change it and write it back, and two clients doing that together overwrite each other. With the right type the same change is one short, atomic command. As you go over the table, look for the row that matches something you store as JSON today:</p>
+<table>
 <tr><th>Type</th><th>Real use</th><th>Key commands</th></tr>
 <tr><td>String</td><td>Cached blobs, counters, flags, locks</td><td><code>SET k v EX 60 NX</code>, <code>INCRBY</code>, <code>GETEX</code></td></tr>
 <tr><td>Hash</td><td>An object with fields (session, user profile) — update one field without rewriting the blob</td><td><code>HSET</code>, <code>HINCRBY</code>, <code>HMGET</code></td></tr>
@@ -63,16 +74,20 @@ redis-cli --latency -i 1            # live PING round-trip</pre>
 <tr><td>Bitmap</td><td>One bit per user id: daily actives, feature flags; 100M users = 12.5 MB</td><td><code>SETBIT</code>, <code>BITCOUNT</code>, <code>BITOP AND</code></td></tr>
 <tr><td>Geo</td><td>"Drivers within 2 km" (a sorted set of geohashes underneath)</td><td><code>GEOADD</code>, <code>GEOSEARCH ... BYRADIUS</code></td></tr>
 </table>
-<p><strong>Streams vs Pub/Sub:</strong> Pub/Sub is fire-and-forget — if a subscriber is disconnected, the message is gone; there is no history. Streams persist entries, support consumer groups (like Kafka-lite), track a Pending Entries List of unacked messages, and let a crashed consumer's messages be claimed by another (<code>XAUTOCLAIM</code>). Use Pub/Sub for ephemeral fan-out (cache-invalidation pings, live dashboards), Streams when losing a message matters.</p>
-<p><strong>Sliding-window rate limit with a sorted set</strong> (score = timestamp):</p>
+<p>Two rows deserve a closer look, because people often confuse a Stream with Pub/Sub, which isn't a data type at all. <strong>Pub/Sub is fire-and-forget</strong>: if a subscriber is disconnected, the message is gone, and there is no history. It suits short-lived fan-out, such as cache-invalidation pings and live dashboards.</p>
+<p>A <strong>Stream</strong> keeps its entries. It supports consumer groups, like a small Kafka, and holds a Pending Entries List of messages that were delivered and not acknowledged. When a consumer crashes, another one can claim its messages with <code>XAUTOCLAIM</code>. Use it when losing a message matters.</p>
+<p>The other row is the sorted set, which solves more problems than its name suggests. Here it is as a sliding-window rate limiter: every request is a member, and its score is the timestamp. Follow what happens to requests older than a minute:</p>
 <pre>MULTI
 ZREMRANGEBYSCORE rl:user:42 0 (now_ms-60000)   # drop entries older than 60 s
 ZADD rl:user:42 now_ms req-uuid
 ZCARD rl:user:42                                # &gt; 100 ? reject
 EXPIRE rl:user:42 60
 EXEC</pre>
-<blockquote>💡 Real world: Small hashes/sets/sorted sets are stored in a compact <strong>listpack</strong> encoding (e.g. <code>hash-max-listpack-entries 128</code>). Splitting 10M flat string keys into hashes of ~100 fields can cut memory by more than half — <code>OBJECT ENCODING key</code> shows which encoding you got.</blockquote>`,
-        he: `<table>
+<p>The first command drops everything that left the window, the second records the current request, and <code>ZCARD</code> counts what remains. If the count is above 100, reject. The <code>EXPIRE</code> cleans up after users who stopped coming. Note that a rejected request was already added, so it counts too.</p>
+<blockquote>💡 Real world: small hashes, sets and sorted sets are stored in a compact encoding called <strong>listpack</strong>. For hashes the default limit is <code>hash-max-listpack-entries 512</code>. Splitting 10M flat string keys into hashes of ~100 fields can cut memory by more than half, and <code>OBJECT ENCODING key</code> shows which encoding you got.</blockquote>
+<p>Compact or not, it all lives in RAM, and RAM runs out. What does Redis do then?</p>`,
+        he: `<p>הרבה צוותים משתמשים ב-Redis כמו מילון גדול של מחרוזות JSON. זה עובד, אבל כדי להוסיף אחד לשדה צריך לקרוא את כל ה-blob, לשנות ולכתוב בחזרה, ושני clients שעושים את זה ביחד דורסים אחד את השני. עם ה-type הנכון אותו שינוי הוא פקודה אחת, קצרה ו-atomic. כשאתה עובר על הטבלה, חפש את השורה שמתאימה למשהו שאתה שומר היום כ-JSON:</p>
+<table>
 <tr><th>Type</th><th>שימוש אמיתי</th><th>פקודות עיקריות</th></tr>
 <tr><td>String</td><td>blobs ב-cache, counters, flags, locks</td><td><code>SET k v EX 60 NX</code>, <code>INCRBY</code>, <code>GETEX</code></td></tr>
 <tr><td>Hash</td><td>אובייקט עם שדות (session, פרופיל משתמש) — מעדכנים שדה אחד בלי לכתוב מחדש את כל ה-blob</td><td><code>HSET</code>, <code>HINCRBY</code>, <code>HMGET</code></td></tr>
@@ -84,26 +99,26 @@ EXEC</pre>
 <tr><td>Bitmap</td><td>ביט אחד לכל user id: DAU, feature flags; 100M משתמשים = 12.5 MB</td><td><code>SETBIT</code>, <code>BITCOUNT</code>, <code>BITOP AND</code></td></tr>
 <tr><td>Geo</td><td>"נהגים ברדיוס 2 ק"מ" (מתחת למכסה זה sorted set של geohashes)</td><td><code>GEOADD</code>, <code>GEOSEARCH ... BYRADIUS</code></td></tr>
 </table>
-<p><strong>Streams מול Pub/Sub:</strong> Pub/Sub זה fire-and-forget — אם subscriber מנותק, ההודעה הלכה; אין היסטוריה. Streams שומרים את ה-entries, תומכים ב-consumer groups (מעין Kafka-lite), מחזיקים Pending Entries List של הודעות שלא קיבלו ack, ומאפשרים ל-consumer אחר "לתפוס" הודעות של consumer שקרס (<code>XAUTOCLAIM</code>). Pub/Sub ל-fan-out חולף (פינג של cache invalidation, דשבורדים חיים), Streams כשאיבוד הודעה זה בעיה.</p>
-<p><strong>Rate limit בחלון נע עם sorted set</strong> (score = timestamp):</p>
+<p>שתי שורות דורשות מבט נוסף. הראשונה היא Stream, שהרבה פעמים מבלבלים עם Pub/Sub, שבכלל לא מבנה נתונים. <strong>Pub/Sub הוא fire-and-forget</strong>: אם subscriber מנותק, ההודעה הלכה, ואין היסטוריה. הוא מתאים ל-fan-out חולף, כמו פינג של cache invalidation או דשבורדים חיים.</p>
+<p>לעומתו, <strong>Stream</strong> שומר את ה-entries שלו. הוא תומך ב-consumer groups, כמו Kafka קטן, ומחזיק Pending Entries List של הודעות שנמסרו ועוד לא קיבלו ack. כש-consumer קורס, אחר יכול לקחת את ההודעות שלו עם <code>XAUTOCLAIM</code>. השתמש בו כשאיבוד של הודעה הוא בעיה.</p>
+<p>השורה השנייה היא sorted set, שפותר יותר בעיות ממה שהשם שלו מרמז. הנה הוא בתור rate limiter עם חלון נע: כל בקשה היא איבר, וה-score שלה הוא ה-timestamp. עקוב אחרי מה שקורה לבקשות בנות יותר מדקה:</p>
 <pre>MULTI
 ZREMRANGEBYSCORE rl:user:42 0 (now_ms-60000)   # drop entries older than 60 s
 ZADD rl:user:42 now_ms req-uuid
 ZCARD rl:user:42                                # &gt; 100 ? reject
 EXPIRE rl:user:42 60
 EXEC</pre>
-<blockquote>💡 מהשטח: hashes/sets/sorted sets קטנים נשמרים ב-encoding קומפקטי שנקרא <strong>listpack</strong> (למשל <code>hash-max-listpack-entries 128</code>). פיצול של 10M string keys שטוחים ל-hashes של ~100 שדות יכול לחתוך את הזיכרון ביותר מחצי — <code>OBJECT ENCODING key</code> מראה איזה encoding קיבלת.</blockquote>`
+<p>הפקודה הראשונה מוחקת את כל מה שיצא מהחלון, השנייה רושמת את הבקשה הנוכחית, ו-<code>ZCARD</code> סופר מה נשאר. אם יצא יותר מ-100, דוחים. ה-<code>EXPIRE</code> מנקה אחרי משתמשים שהפסיקו להגיע. שים לב שגם בקשה שנדחתה כבר נוספה, ולכן היא נספרת.</p>
+<blockquote>💡 מהשטח: hashes, sets וגם sorted sets קטנים נשמרים ב-encoding קומפקטי שנקרא <strong>listpack</strong>. ל-hashes מגבלת ברירת המחדל היא <code>hash-max-listpack-entries 512</code>. פיצול של 10M string keys שטוחים ל-hashes של ~100 שדות יכול לחתוך את הזיכרון ביותר מחצי, ו-<code>OBJECT ENCODING key</code> מראה איזה encoding קיבלת.</blockquote>
+<p>קומפקטי או לא, הכול נמצא ב-RAM, ו-RAM נגמר. מה Redis עושה אז?</p>`
       }
     },
     {
       h: { en: "Memory: TTL expiry, maxmemory and eviction policies", he: "זיכרון: TTL expiry, maxmemory ו-eviction policies" },
       body: {
-        en: `<p><strong>Expiry is two mechanisms:</strong></p>
-<ul>
-<li><strong>Lazy (passive):</strong> when a client touches a key, Redis checks its TTL and deletes it if expired.</li>
-<li><strong>Active sampling:</strong> about 10 times a second (<code>hz 10</code>) Redis samples ~20 random keys <em>that have a TTL</em>, deletes the expired ones, and repeats immediately if more than ~25% were expired (with a CPU time cap). So expired-but-untouched keys can linger briefly — memory is reclaimed statistically, not at the exact second.</li>
-</ul>
-<p>When <code>used_memory</code> hits <code>maxmemory</code>, the <code>maxmemory-policy</code> decides what happens on the next write:</p>
+        en: `<p>Keys leave memory in two different ways, and it helps to keep them apart. <strong>Expiry</strong> removes keys whose TTL has passed. <strong>Eviction</strong> removes keys that are still valid, because there is no room.</p>
+<p>Expiry itself works through two mechanisms. The <strong>lazy</strong> one runs when a client touches a key: Redis checks the TTL, and deletes the key if it has passed. That leaves the keys nobody touches, so there is also <strong>active sampling</strong>. About 10 times a second (<code>hz 10</code>) Redis samples ~20 random keys <em>that have a TTL</em>, deletes the expired ones, and repeats immediately if more than ~10% of them were expired, up to a cap on CPU time. Memory therefore comes back statistically, not at the exact second.</p>
+<p>When <code>used_memory</code> reaches <code>maxmemory</code>, eviction begins. The setting <code>maxmemory-policy</code> decides what happens on the next write, and the last column says when each policy fits:</p>
 <table>
 <tr><th>Policy</th><th>Evicts</th><th>Use when</th></tr>
 <tr><td><code>allkeys-lru</code></td><td>Least recently used, any key</td><td>Pure cache, recency matters — the safe default</td></tr>
@@ -111,18 +126,20 @@ EXEC</pre>
 <tr><td><code>volatile-lru</code> / <code>volatile-lfu</code> / <code>volatile-ttl</code></td><td>Only keys that have a TTL</td><td>Mixed cache + must-keep data in one instance (better: split instances)</td></tr>
 <tr><td><code>noeviction</code></td><td>Nothing — writes return OOM errors</td><td>Redis as a primary store, queues, locks</td></tr>
 </table>
-<p><strong>LRU is approximated.</strong> Redis doesn't keep a global linked list (that would cost memory and pointer chasing). Each key stores a 24-bit clock; on eviction Redis samples <code>maxmemory-samples</code> keys (default 5) and evicts the best candidate from a small pool. Raising it to 10 gets closer to true LRU for some CPU. <strong>LFU</strong> reuses the same 24 bits as a logarithmic (Morris-style) 8-bit counter plus a decay timestamp, tuned with <code>lfu-log-factor</code> and <code>lfu-decay-time</code>.</p>
+<p>Pay attention to the last row. On a cache, <code>noeviction</code> means that writes begin to fail on the day it fills up. On an instance that holds queues or locks it's exactly what you want, since any other policy may throw your lock away. That's a good reason to keep cache and state in separate instances.</p>
+<p><strong>The LRU here is an approximation.</strong> An exact one needs a global linked list, which costs memory and pointer updates on every access. Redis stores a 24-bit clock on each key instead. When it has to evict, it samples <code>maxmemory-samples</code> keys (5 by default) and removes the best candidate from a small pool. Raising the number to 10 gets closer to true LRU for some CPU.</p>
+<p><strong>LFU</strong> uses the same 24 bits differently: an 8-bit logarithmic counter (Morris-style) plus a timestamp for decay. You tune it with <code>lfu-log-factor</code> and <code>lfu-decay-time</code>.</p>
+<p>To see where you stand, run these and compare two things: how close the used memory is to the maximum, and whether <code>evicted_keys</code> is rising.</p>
 <pre>redis-cli INFO memory | grep -E "used_memory_human|maxmemory_human|mem_fragmentation_ratio"
 redis-cli INFO stats  | grep -E "evicted_keys|expired_keys"
 redis-cli MEMORY USAGE user:42           # bytes incl. overhead
 redis-cli MEMORY DOCTOR</pre>
-<blockquote>⚠️ Production tip: Set <code>maxmemory</code> to ~70-80% of the box/container memory. <code>BGSAVE</code> and AOF rewrite <code>fork()</code>, and copy-on-write can duplicate every page that changes during the snapshot — a write-heavy 10 GB instance with no headroom gets OOM-killed during a save. A <code>mem_fragmentation_ratio</code> well above 1.5 means fragmentation; <code>activedefrag yes</code> helps.</blockquote>`,
-        he: `<p><strong>Expiry זה שני מנגנונים:</strong></p>
-<ul>
-<li><strong>Lazy (פסיבי):</strong> כש-client נוגע ב-key, Redis בודק את ה-TTL ומוחק אם פג.</li>
-<li><strong>דגימה אקטיבית:</strong> בערך 10 פעמים בשנייה (<code>hz 10</code>) Redis דוגם ~20 keys אקראיים <em>שיש להם TTL</em>, מוחק את אלה שפגו, וחוזר מיד אם יותר מ-~25% מהם פגו (עם תקרת זמן CPU). כלומר keys שפגו ואף אחד לא נגע בהם יכולים להסתובב עוד קצת — הזיכרון מתפנה סטטיסטית, לא בשנייה המדויקת.</li>
-</ul>
-<p>כש-<code>used_memory</code> מגיע ל-<code>maxmemory</code>, ה-<code>maxmemory-policy</code> קובע מה קורה בכתיבה הבאה:</p>
+<p>Expired keys are normal life. Evicted keys on a cache are normal too, as long as the hit rate holds. Evicted keys on an instance that holds state are data loss.</p>
+<blockquote>⚠️ Production tip: set <code>maxmemory</code> to ~70-80% of the memory of the machine or container. <code>BGSAVE</code> and AOF rewrite use <code>fork()</code>, and copy-on-write can duplicate every page that changes during the snapshot. A write-heavy 10 GB instance with no headroom gets OOM-killed in the middle of a save. A <code>mem_fragmentation_ratio</code> well above 1.5 means fragmentation, and <code>activedefrag yes</code> helps.</blockquote>
+<p>That tip mentions snapshots. RAM is empty after a restart, so what is kept on disk, and who takes over when the machine dies?</p>`,
+        he: `<p>יש שתי דרכים שונות שבהן keys יוצאים מהזיכרון, וכדאי להפריד ביניהן. <strong>Expiry</strong> מסיר keys שה-TTL שלהם עבר. <strong>Eviction</strong> מסיר keys שעדיין בתוקף, כי אין מקום.</p>
+<p>ה-expiry עצמו עובד בשני מנגנונים. הראשון <strong>עצל (lazy)</strong>, ופועל כש-client נוגע ב-key: Redis בודק את ה-TTL, ואם הוא עבר מוחק את ה-key. נשארים ה-keys שאף אחד לא נוגע בהם, ולכן יש גם <strong>דגימה אקטיבית</strong>. בערך 10 פעמים בשנייה (<code>hz 10</code>) Redis דוגם ~20 keys אקראיים <em>שיש להם TTL</em>, מוחק את אלה שפגו, וחוזר על זה מיד אם יותר מ-~10% מהם פגו, עד תקרה של זמן CPU. כלומר הזיכרון מתפנה סטטיסטית, לא בשנייה המדויקת.</p>
+<p>כש-<code>used_memory</code> מגיע ל-<code>maxmemory</code> מתחיל ה-eviction. ההגדרה <code>maxmemory-policy</code> קובעת מה יקרה בכתיבה הבאה, והעמודה האחרונה אומרת מתי כל policy מתאים:</p>
 <table>
 <tr><th>Policy</th><th>מה נזרק</th><th>מתי</th></tr>
 <tr><td><code>allkeys-lru</code></td><td>Least recently used, כל key</td><td>Cache טהור, recency חשוב — ברירת המחדל הבטוחה</td></tr>
@@ -130,89 +147,124 @@ redis-cli MEMORY DOCTOR</pre>
 <tr><td><code>volatile-lru</code> / <code>volatile-lfu</code> / <code>volatile-ttl</code></td><td>רק keys עם TTL</td><td>Cache מעורב עם דאטה שחייב להישאר באותו instance (עדיף: לפצל instances)</td></tr>
 <tr><td><code>noeviction</code></td><td>כלום — כתיבות מחזירות OOM error</td><td>Redis כ-primary store, תורים, locks</td></tr>
 </table>
-<p><strong>ה-LRU הוא קירוב.</strong> Redis לא מחזיק linked list גלובלית (זה עולה זיכרון ו-pointer chasing). כל key מחזיק שעון של 24 ביט; ב-eviction Redis דוגם <code>maxmemory-samples</code> keys (ברירת מחדל 5) ומפנה את המועמד הכי טוב מתוך pool קטן. העלאה ל-10 מתקרבת ל-LRU אמיתי במחיר CPU. <strong>LFU</strong> משתמש באותם 24 ביט בתור counter לוגריתמי (בסגנון Morris) של 8 ביט ועוד timestamp ל-decay, ומכווננים אותו עם <code>lfu-log-factor</code> ו-<code>lfu-decay-time</code>.</p>
+<p>שים לב לשורה האחרונה. ב-cache, המשמעות של <code>noeviction</code> היא שכתיבות מתחילות להיכשל ביום שהוא מתמלא. ב-instance שמחזיק תורים או locks זה בדיוק מה שאתה רוצה, כי כל policy אחר עלול לזרוק לך את ה-lock. זאת סיבה טובה להחזיק cache ו-state ב-instances נפרדים.</p>
+<p><strong>ה-LRU כאן הוא קירוב.</strong> LRU מדויק צריך linked list גלובלית, שעולה זיכרון ועדכון pointers בכל גישה. במקום זה Redis שומר על כל key שעון של 24 ביט. כשהוא צריך לפנות מקום, הוא דוגם <code>maxmemory-samples</code> keys (ברירת המחדל היא 5) ומסיר את המועמד הטוב ביותר מתוך pool קטן. העלאה ל-10 מתקרבת ל-LRU אמיתי במחיר של קצת CPU.</p>
+<p><strong>LFU</strong> משתמש באותם 24 ביט אחרת: counter לוגריתמי של 8 ביט (בסגנון Morris) ועוד timestamp בשביל ה-decay. מכווננים אותו עם <code>lfu-log-factor</code> ועם <code>lfu-decay-time</code>.</p>
+<p>כדי לדעת מה המצב אצלך, הרץ את הפקודות האלה ובדוק שני דברים: כמה הזיכרון שבשימוש קרוב למקסימום, והאם <code>evicted_keys</code> עולה.</p>
 <pre>redis-cli INFO memory | grep -E "used_memory_human|maxmemory_human|mem_fragmentation_ratio"
 redis-cli INFO stats  | grep -E "evicted_keys|expired_keys"
 redis-cli MEMORY USAGE user:42           # bytes incl. overhead
 redis-cli MEMORY DOCTOR</pre>
-<blockquote>⚠️ טיפ מפרודקשן: <code>maxmemory</code> על ~70-80% מהזיכרון של המכונה/ה-container. <code>BGSAVE</code> ו-AOF rewrite עושים <code>fork()</code>, ו-copy-on-write יכול לשכפל כל page שמשתנה בזמן ה-snapshot — instance של 10 GB עם הרבה כתיבות ובלי מרווח יחטוף OOM kill באמצע save. <code>mem_fragmentation_ratio</code> הרבה מעל 1.5 = פרגמנטציה; <code>activedefrag yes</code> עוזר.</blockquote>`
+<p>זה ש-keys פגים הוא חיים רגילים. גם eviction ב-cache הוא רגיל, כל עוד ה-hit rate מחזיק. אבל eviction ב-instance שמחזיק state הוא איבוד דאטה.</p>
+<blockquote>⚠️ טיפ מפרודקשן: הגדר <code>maxmemory</code> על ~70-80% מהזיכרון של המכונה או של ה-container. גם <code>BGSAVE</code> וגם AOF rewrite עושים <code>fork()</code>, ו-copy-on-write יכול לשכפל כל page שמשתנה בזמן ה-snapshot. instance של 10 GB עם הרבה כתיבות ובלי מרווח יחטוף OOM kill באמצע save. ערך של <code>mem_fragmentation_ratio</code> הרבה מעל 1.5 אומר פרגמנטציה, ו-<code>activedefrag yes</code> עוזר.</blockquote>
+<p>הטיפ הזה הזכיר snapshots. ה-RAM ריק אחרי restart, אז מה נשמר בדיסק, ומי מחליף את המכונה כשהיא מתה?</p>`
       }
     },
     {
       h: { en: "Persistence, replication, Sentinel vs Cluster", he: "Persistence, replication, Sentinel מול Cluster" },
       body: {
-        en: `<p><strong>RDB</strong> = point-in-time snapshot via a forked child (<code>BGSAVE</code>). Compact, fast restarts, but you lose everything since the last snapshot. <strong>AOF</strong> = append every write command to a log; <code>appendfsync everysec</code> (the usual choice) loses at most ~1 s of writes, <code>always</code> fsyncs every write (slow), <code>no</code> leaves it to the OS. AOF is periodically rewritten/compacted; with <code>aof-use-rdb-preamble yes</code> the rewritten file starts with an RDB snapshot. For a pure cache, many teams turn persistence off entirely and accept a cold start.</p>
-<p><strong>Replication is asynchronous.</strong> A replica does a full sync (RDB transfer) once, then streams commands; after a short disconnect it resumes via <code>PSYNC</code> if the gap still fits in <code>repl-backlog-size</code> — otherwise another expensive full sync. Because it's async, an acknowledged write can be lost on failover. <code>WAIT 1 100</code> blocks until 1 replica acked (reduces, does not eliminate, loss).</p>
+        en: `<p>Start with the disk. Redis has two ways to write there, and they differ in how much you lose.</p>
+<p><strong>RDB</strong> is a snapshot of one moment, written by a forked child (<code>BGSAVE</code>). The file is compact and restarts are fast, but everything written since the last snapshot is lost. <strong>AOF</strong> appends every write command to a log, and <code>appendfsync</code> sets how often the log really reaches the disk. The usual choice, <code>everysec</code>, loses about a second of writes at most. <code>always</code> does an fsync for every write and is slow, and <code>no</code> leaves the timing to the operating system.</p>
+<p>The AOF is rewritten from time to time so that it doesn't grow forever, and with <code>aof-use-rdb-preamble yes</code> the new file starts with an RDB snapshot. For a pure cache, many teams turn persistence off entirely and accept a cold start.</p>
+<p>A disk doesn't help while the machine is down, so you add replicas. A new replica does one full sync, meaning a transfer of the whole RDB, and then receives a stream of commands. After a short disconnect it continues with <code>PSYNC</code>, if the gap still fits in <code>repl-backlog-size</code>. If it doesn't fit, you pay for another full sync.</p>
+<p>The important word is that <strong>replication is asynchronous</strong>. The primary answers "OK" before the replica has the write, so a write that was acknowledged can disappear in a failover. <code>WAIT 1 100</code> blocks until one replica confirms, or until 100 ms pass. It makes the loss less likely, and doesn't rule it out.</p>
+<p>Someone also has to notice that the primary died and promote a replica. There are two ways, and the first row of the table is the whole difference between them:</p>
 <table>
 <tr><th></th><th>Sentinel</th><th>Cluster</th></tr>
 <tr><td>Solves</td><td>HA for one primary + replicas</td><td>HA <em>and</em> horizontal sharding</td></tr>
 <tr><td>How</td><td>≥3 Sentinel processes monitor, agree by quorum, promote a replica; clients ask Sentinel "who is primary?"</td><td>Keyspace split into <strong>16384 hash slots</strong>: <code>slot = CRC16(key) mod 16384</code>; each primary owns a range; nodes gossip; replicas auto-promote</td></tr>
 <tr><td>Client</td><td>Sentinel-aware client</td><td>Cluster-aware client follows <code>MOVED</code>/<code>ASK</code> redirects and caches the slot map</td></tr>
-<tr><td>Limits</td><td>Write capacity = one node</td><td>Multi-key ops only within one slot; only DB 0</td></tr>
+<tr><td>Limits</td><td>Write capacity = one node</td><td>Multi-key ops only within one slot; only DB 0 (in Redis)</td></tr>
 </table>
-<p><strong>Hash tags</strong> force related keys into the same slot: only the part inside <code>{}</code> is hashed, so <code>cart:{user42}</code> and <code>orders:{user42}</code> land together and can be used in one <code>MULTI</code> or Lua script. Overuse it (<code>{global}</code>) and you've rebuilt a single hot shard.</p>
+<p>In short: if the data and the writes fit in one node, Sentinel is enough. If they don't, you need Cluster, and you accept its limit on operations that touch several keys.</p>
+<p><strong>Hash tags</strong> are how you live with that limit. When a key has a part inside <code>{}</code>, only that part is hashed, so <code>cart:{user42}</code> and <code>orders:{user42}</code> land in the same slot and can share one <code>MULTI</code> or one Lua script. If you overdo it, with something like <code>{global}</code>, you have rebuilt a single hot shard.</p>
+<p>You can check all of this from the command line. The middle command is the one to try on your own key names:</p>
 <pre>redis-cli -c -h node1 CLUSTER INFO | head -3        # cluster_state:ok, slots assigned
 redis-cli -c CLUSTER KEYSLOT "cart:{user42}"        # same as KEYSLOT user42
-redis-cli -p 26379 SENTINEL get-master-addr-by-name mymaster</pre>`,
-        he: `<p><strong>RDB</strong> = snapshot לנקודת זמן דרך child שעבר fork (<code>BGSAVE</code>). קומפקטי, restart מהיר, אבל מאבדים כל מה שנכתב מאז ה-snapshot האחרון. <strong>AOF</strong> = כל פקודת כתיבה נוספת ל-log; <code>appendfsync everysec</code> (הבחירה הנפוצה) מאבד לכל היותר ~שנייה של כתיבות, <code>always</code> עושה fsync לכל כתיבה (איטי), <code>no</code> משאיר את זה ל-OS. ה-AOF נכתב מחדש ומתכווץ מדי פעם; עם <code>aof-use-rdb-preamble yes</code> הקובץ החדש מתחיל ב-snapshot של RDB. ל-cache טהור הרבה צוותים מכבים persistence לגמרי ומקבלים cold start.</p>
-<p><strong>Replication היא אסינכרונית.</strong> Replica עושה full sync (העברת RDB) פעם אחת ואז מקבלת stream של פקודות; אחרי ניתוק קצר היא ממשיכה עם <code>PSYNC</code> אם הפער עדיין נכנס ב-<code>repl-backlog-size</code> — אחרת עוד full sync יקר. בגלל שזה async, כתיבה שקיבלה ack יכולה ללכת לאיבוד ב-failover. <code>WAIT 1 100</code> חוסם עד ש-replica אחת אישרה (מקטין את הסיכון, לא מבטל).</p>
+redis-cli -p 26379 SENTINEL get-master-addr-by-name mymaster</pre>
+<p>The first command says whether the cluster is healthy and all the slots are assigned. The second returns the slot number, the same one you'd get for <code>user42</code> alone. The last asks a Sentinel who the primary is right now.</p>
+<p>Cluster spreads the keys over many nodes. It can't spread one key, and that's where the next problems come from.</p>`,
+        he: `<p>נתחיל מהדיסק. ל-Redis יש שתי דרכים לכתוב אליו, וההבדל הוא כמה מאבדים.</p>
+<p><strong>RDB</strong> הוא snapshot של רגע אחד, שכותב child שנוצר ב-fork (<code>BGSAVE</code>). הקובץ קומפקטי וה-restart מהיר, אבל כל מה שנכתב מאז ה-snapshot האחרון הולך לאיבוד. <strong>AOF</strong> מוסיף כל פקודת כתיבה ל-log, ו-<code>appendfsync</code> קובע כל כמה זמן ה-log באמת מגיע לדיסק. הבחירה הנפוצה, <code>everysec</code>, מאבדת לכל היותר בערך שנייה של כתיבות. <code>always</code> עושה fsync לכל כתיבה והוא איטי, ו-<code>no</code> משאיר את התזמון למערכת ההפעלה.</p>
+<p>ה-AOF נכתב מחדש מדי פעם כדי שלא יגדל לנצח, ועם <code>aof-use-rdb-preamble yes</code> הקובץ החדש מתחיל ב-snapshot של RDB. ל-cache טהור הרבה צוותים מכבים persistence לגמרי ומקבלים cold start.</p>
+<p>דיסק לא עוזר בזמן שהמכונה למטה, ולכן מוסיפים replicas. replica חדשה עושה full sync אחד, כלומר מקבלת את כל ה-RDB, ואחריו stream של פקודות. אחרי ניתוק קצר היא ממשיכה עם <code>PSYNC</code>, אם הפער עדיין נכנס ב-<code>repl-backlog-size</code>. אם הוא לא נכנס, משלמים על עוד full sync.</p>
+<p>המילה החשובה היא ש<strong>ה-replication אסינכרוני</strong>. ה-primary עונה "OK" לפני שהכתיבה הגיעה ל-replica, ולכן כתיבה שקיבלה ack יכולה להיעלם ב-failover. הפקודה <code>WAIT 1 100</code> חוסמת עד ש-replica אחת מאשרת, או עד שעוברות 100 ms. היא מקטינה את הסיכוי לאיבוד, ולא מבטלת אותו.</p>
+<p>מישהו צריך גם לשים לב שה-primary מת ולקדם replica במקומו. יש לזה שתי דרכים, והשורה הראשונה בטבלה היא כל ההבדל ביניהן:</p>
 <table>
 <tr><th></th><th>Sentinel</th><th>Cluster</th></tr>
 <tr><td>פותר</td><td>HA ל-primary אחד + replicas</td><td>HA <em>וגם</em> sharding אופקי</td></tr>
 <tr><td>איך</td><td>לפחות 3 תהליכי Sentinel מנטרים, מסכימים לפי quorum, מקדמים replica; ה-clients שואלים את Sentinel "מי ה-primary?"</td><td>ה-keyspace מחולק ל-<strong>16384 hash slots</strong>: <code>slot = CRC16(key) mod 16384</code>; כל primary מחזיק טווח; ה-nodes מדברים ב-gossip; replicas מקודמות אוטומטית</td></tr>
 <tr><td>Client</td><td>Client שמכיר Sentinel</td><td>Client שמכיר Cluster, עוקב אחרי redirects של <code>MOVED</code>/<code>ASK</code> ושומר את מפת ה-slots</td></tr>
-<tr><td>מגבלות</td><td>קיבולת כתיבה = node אחד</td><td>פעולות multi-key רק בתוך slot אחד; רק DB 0</td></tr>
+<tr><td>מגבלות</td><td>קיבולת כתיבה = node אחד</td><td>פעולות multi-key רק בתוך slot אחד; רק DB 0 (ב-Redis)</td></tr>
 </table>
-<p><strong>Hash tags</strong> מכריחים keys קשורים לאותו slot: רק החלק שבתוך <code>{}</code> עובר hash, אז <code>cart:{user42}</code> ו-<code>orders:{user42}</code> נוחתים יחד ואפשר להשתמש בהם ב-<code>MULTI</code> או בסקריפט Lua אחד. תגזים עם זה (<code>{global}</code>) ובנית מחדש shard חם אחד.</p>
+<p>בקיצור: אם הדאטה והכתיבות נכנסים ב-node אחד, מספיק Sentinel. אם לא, צריך Cluster, ומקבלים את המגבלה שלו על פעולות שנוגעות בכמה keys.</p>
+<p><strong>Hash tags</strong> הם הדרך לחיות עם המגבלה הזאת. כשיש ב-key חלק בתוך <code>{}</code>, רק הוא עובר hash. לכן <code>cart:{user42}</code> וגם <code>orders:{user42}</code> נוחתים באותו slot, ואפשר לכלול אותם ב-<code>MULTI</code> אחד או בסקריפט Lua אחד. אם מגזימים, עם משהו כמו <code>{global}</code>, בונים מחדש shard חם אחד.</p>
+<p>את כל זה אפשר לבדוק משורת הפקודה. הפקודה האמצעית היא זאת שכדאי לנסות על שמות ה-keys שלך:</p>
 <pre>redis-cli -c -h node1 CLUSTER INFO | head -3        # cluster_state:ok, slots assigned
 redis-cli -c CLUSTER KEYSLOT "cart:{user42}"        # same as KEYSLOT user42
-redis-cli -p 26379 SENTINEL get-master-addr-by-name mymaster</pre>`
+redis-cli -p 26379 SENTINEL get-master-addr-by-name mymaster</pre>
+<p>הפקודה הראשונה אומרת אם ה-cluster תקין וכל ה-slots מוקצים. השנייה מחזירה את מספר ה-slot, אותו מספר שתקבל עבור <code>user42</code> לבד. האחרונה שואלת את Sentinel מי ה-primary כרגע.</p>
+<p>ב-Cluster ה-keys מתפזרים על הרבה nodes. key אחד הוא לא יכול לפזר, ומשם מגיעות הבעיות הבאות.</p>`
       }
     },
     {
       h: { en: "Hot keys, big keys, atomicity and distributed locks", he: "Hot keys, big keys, אטומיות ו-distributed locks" },
       body: {
-        en: `<ul>
-<li><strong>Big key:</strong> a single value of many MB or millions of elements. Reading it saturates the NIC, deleting it blocks the loop, migrating its slot in Cluster stalls. Find with <code>redis-cli --bigkeys</code> / <code>--memkeys</code> (SCAN-based, safe-ish) and fix by splitting (<code>feed:42:page:3</code>) or capping (<code>LTRIM</code>).</li>
-<li><strong>Hot key:</strong> one key getting 100k req/s pins one shard's single thread while the rest of the cluster idles — sharding doesn't help, a key lives in exactly one slot. Find with <code>redis-cli --hotkeys</code> (requires an LFU policy) or client-side metrics; fix with a local in-process L1 cache, read replicas, or splitting the key into N copies (<code>hot:{1..8}</code>).</li>
-</ul>
-<p><strong>Atomic multi-step logic:</strong> <code>MULTI/EXEC</code> queues commands and runs them back-to-back — but there is <em>no rollback</em>, and you can't branch on a value read inside it; add <code>WATCH</code> for optimistic check-and-set. <strong>Lua</strong> (<code>EVAL</code>, or Functions since Redis 7) runs a whole script atomically with logic — keep it to milliseconds, it blocks everything.</p>
-<p><strong>Distributed lock, the honest version:</strong></p>
+        en: `<p>Two kinds of keys cause most of the trouble. A <strong>big key</strong> is a single value of many MB, or one with millions of elements. Reading it fills the network card, deleting it blocks the loop, and moving its slot in Cluster stalls. You find it with <code>redis-cli --bigkeys</code> or <code>--memkeys</code>, which use SCAN and are fairly safe. You fix it by splitting (<code>feed:42:page:3</code>) or by capping its length (<code>LTRIM</code>).</p>
+<p>A <strong>hot key</strong> can be tiny. When one key gets 100k req/s, it pins the single thread of one shard while the rest of the cluster is idle. More shards don't help, because a key lives in exactly one slot. You find it with <code>redis-cli --hotkeys</code>, which requires an LFU policy, or with metrics on the client side. The fixes are a small L1 cache inside the application process, reads from replicas, or splitting the key into N copies (<code>hot:{1..8}</code>).</p>
+<p>The next trouble is logic that needs more than one command. Each command is atomic, but two in a row aren't. <code>MULTI/EXEC</code> queues commands and runs them back to back. There is <em>no rollback</em>, and you can't branch on a value that you read inside; for that you add <code>WATCH</code>, which gives an optimistic check-and-set. <strong>Lua</strong> (<code>EVAL</code>, or Functions since Redis 7) runs a whole script with its logic atomically. Keep it to milliseconds, since it blocks everybody.</p>
+<p>A distributed lock needs both ideas. One command takes the lock only if it's free and gives it an expiry time. A script releases it only if it's still yours. Look at the random token, which appears in both:</p>
 <pre>SET lock:invoice:77 &lt;random-token&gt; NX PX 30000     # acquire, auto-expire 30 s
 # release ONLY if we still own it (Lua compare-and-delete):
 EVAL "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end" 1 lock:invoice:77 &lt;random-token&gt;</pre>
-<p>The trap: a client gets the lock, then pauses (GC, VM stall) past 30 s; the lock expires, client B takes it, and A wakes up still believing it holds the lock. <strong>Redlock</strong> (acquire on a majority of N=5 independent masters) improves availability but Martin Kleppmann's 2016 critique showed it still depends on timing assumptions and cannot prevent this. The real fix is a <strong>fencing token</strong>: a monotonically increasing number issued with the lock (e.g. <code>INCR</code>), which the protected resource checks and rejects if stale. Locks for <em>efficiency</em> (avoid duplicate work) → Redis is fine. Locks for <em>correctness</em> (never double-charge) → use fencing, or etcd/ZooKeeper, or a DB constraint.</p>`,
-        he: `<ul>
-<li><strong>Big key:</strong> ערך בודד של הרבה MB או מיליוני אלמנטים. קריאה שלו חונקת את ה-NIC, מחיקה חוסמת את ה-loop, והעברת ה-slot שלו ב-Cluster נתקעת. מוצאים עם <code>redis-cli --bigkeys</code> / <code>--memkeys</code> (מבוסס SCAN, יחסית בטוח) ומתקנים בפיצול (<code>feed:42:page:3</code>) או בהגבלת גודל (<code>LTRIM</code>).</li>
-<li><strong>Hot key:</strong> key אחד שמקבל 100k req/s תוקע את ה-thread היחיד של shard אחד בזמן ששאר ה-cluster משועמם — sharding לא עוזר, key חי בדיוק ב-slot אחד. מוצאים עם <code>redis-cli --hotkeys</code> (דורש LFU policy) או מטריקות בצד ה-client; מתקנים עם L1 cache מקומי בתוך התהליך, read replicas, או פיצול ה-key ל-N עותקים (<code>hot:{1..8}</code>).</li>
-</ul>
-<p><strong>לוגיקה אטומית של כמה צעדים:</strong> <code>MULTI/EXEC</code> שם פקודות בתור ומריץ אותן ברצף — אבל <em>אין rollback</em>, ואי אפשר להסתעף לפי ערך שנקרא בתוכו; מוסיפים <code>WATCH</code> בשביל check-and-set אופטימי. <strong>Lua</strong> (<code>EVAL</code>, או Functions מ-Redis 7) מריץ סקריפט שלם עם לוגיקה בצורה אטומית — שיהיה במילישניות, הוא חוסם הכול.</p>
-<p><strong>Distributed lock, הגרסה הכנה:</strong></p>
+<p>The expiry protects you from a client that crashed while holding the lock. The token protects you from deleting a lock that has already expired and now belongs to someone else.</p>
+<p>Can you trust it with money? Try to find the hole before reading on. Client A takes the lock and then freezes for more than 30 seconds, because of GC or a stalled VM. The lock expires, and client B takes it. Then A wakes up, still sure that the lock is its own, and both of them write.</p>
+<p><strong>Redlock</strong>, which takes the lock on a majority of N=5 independent masters, improves availability. Martin Kleppmann's critique from 2016 showed that it still depends on assumptions about timing and can't prevent this scenario. The real fix is a <strong>fencing token</strong>: a number that only goes up, issued together with the lock (for example with <code>INCR</code>). The protected resource checks it and refuses a number older than the last one it saw.</p>
+<p>So ask what the lock is for. If it's for <em>efficiency</em>, to avoid doing the same work twice, Redis is fine. If it's for <em>correctness</em>, such as never charging a customer twice, use fencing, or etcd/ZooKeeper, or a constraint in the database.</p>
+<p>All of this is yours to handle on your own servers. How much of it goes away with a managed service?</p>`,
+        he: `<p>שני סוגים של keys גורמים לרוב הצרות. <strong>Big key</strong> הוא ערך בודד של הרבה MB, או כזה עם מיליוני איברים. קריאה שלו חונקת את כרטיס הרשת, מחיקה שלו חוסמת את ה-loop, והעברת ה-slot שלו ב-Cluster נתקעת. מוצאים אותו עם <code>redis-cli --bigkeys</code> או עם <code>--memkeys</code>, שמשתמשים ב-SCAN ולכן בטוחים יחסית. מתקנים בפיצול (<code>feed:42:page:3</code>) או בהגבלת האורך (<code>LTRIM</code>).</p>
+<p><strong>Hot key</strong> יכול להיות זעיר. כש-key אחד מקבל 100k req/s, הוא תופס את ה-thread היחיד של shard אחד בזמן ששאר ה-cluster משועמם. עוד shards לא יעזרו, כי key חי בדיוק ב-slot אחד. מוצאים אותו עם <code>redis-cli --hotkeys</code>, שדורש LFU policy, או עם מטריקות בצד ה-client. התיקונים הם L1 cache קטן בתוך התהליך של האפליקציה, קריאה מ-replicas, או פיצול ה-key ל-N עותקים (<code>hot:{1..8}</code>).</p>
+<p>הצרה הבאה היא לוגיקה שצריכה יותר מפקודה אחת. כל פקודה היא atomic, אבל שתיים ברצף כבר לא. <code>MULTI/EXEC</code> שם פקודות בתור ומריץ אותן אחת אחרי השנייה. <em>אין rollback</em>, ואי אפשר להסתעף לפי ערך שקראת בפנים. בשביל זה מוסיפים <code>WATCH</code>, שנותן check-and-set אופטימי. <strong>Lua</strong> (<code>EVAL</code>, או Functions החל מ-Redis 7) מריץ סקריפט שלם עם הלוגיקה שלו בצורה אטומית. דאג שייקח מילישניות, כי הוא חוסם את כולם.</p>
+<p>ל-distributed lock צריך את שני הרעיונות. פקודה אחת לוקחת את ה-lock רק אם הוא פנוי, ונותנת לו זמן תפוגה. סקריפט משחרר אותו רק אם הוא עדיין שלך. הסתכל על ה-token האקראי, שמופיע בשניהם:</p>
 <pre>SET lock:invoice:77 &lt;random-token&gt; NX PX 30000     # acquire, auto-expire 30 s
 # release ONLY if we still own it (Lua compare-and-delete):
 EVAL "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end" 1 lock:invoice:77 &lt;random-token&gt;</pre>
-<p>המלכודת: client לוקח את ה-lock ואז נתקע (GC, עצירת VM) מעבר ל-30 שניות; ה-lock פג, client B לוקח אותו, ו-A מתעורר עדיין בטוח שה-lock אצלו. <strong>Redlock</strong> (לקחת lock על רוב מתוך N=5 masters בלתי תלויים) משפר זמינות, אבל הביקורת של Martin Kleppmann מ-2016 הראתה שהוא עדיין תלוי בהנחות תזמון ולא מונע את התרחיש הזה. התיקון האמיתי הוא <strong>fencing token</strong>: מספר שעולה מונוטונית ומונפק יחד עם ה-lock (למשל <code>INCR</code>), והמשאב המוגן בודק אותו ודוחה token ישן. Lock בשביל <em>יעילות</em> (למנוע עבודה כפולה) ← Redis מצוין. Lock בשביל <em>נכונות</em> (אסור לחייב פעמיים) ← fencing, או etcd/ZooKeeper, או constraint ב-DB.</p>`
+<p>התפוגה מגינה עליך מפני client שקרס כשה-lock אצלו. ה-token מגן עליך ממחיקה של lock שכבר פג, ועכשיו שייך למישהו אחר.</p>
+<p>אפשר לסמוך על זה עם כסף? נסה למצוא את החור לפני שאתה ממשיך. client A לוקח את ה-lock ואז קופא ליותר מ-30 שניות, בגלל GC או VM שנתקע. ה-lock פג, ו-client B לוקח אותו. ואז A מתעורר, עדיין בטוח שה-lock אצלו, ושניהם כותבים.</p>
+<p><strong>Redlock</strong>, שלוקח את ה-lock על רוב מתוך N=5 masters בלתי תלויים, משפר את הזמינות. הביקורת של Martin Kleppmann מ-2016 הראתה שהוא עדיין תלוי בהנחות על תזמון ולא יכול למנוע את התרחיש הזה. התיקון האמיתי הוא <strong>fencing token</strong>: מספר שרק עולה, ומונפק יחד עם ה-lock (למשל עם <code>INCR</code>). המשאב המוגן בודק אותו, ודוחה מספר ישן מהאחרון שראה.</p>
+<p>אז שאל בשביל מה ה-lock. אם הוא בשביל <em>יעילות</em>, כדי לא לעשות אותה עבודה פעמיים, Redis מצוין. אם הוא בשביל <em>נכונות</em>, למשל לא לחייב לקוח פעמיים, השתמש ב-fencing, או ב-etcd/ZooKeeper, או ב-constraint ב-DB.</p>
+<p>בכל זה אתה מטפל לבד כשהשרתים שלך. כמה מזה נעלם בשירות מנוהל?</p>`
       }
     },
     {
-      h: { en: "Managed Redis and the Valkey fork", he: "Redis מנוהל וה-fork של Valkey" },
+      h: { en: "Managed Redis, and why there is also Valkey", he: "Redis מנוהל, ולמה יש גם Valkey" },
       body: {
-        en: `<p><strong>License history (short and careful):</strong> Redis was BSD-licensed for ~15 years. In March 2024 Redis Inc. moved new versions (7.4+) to a dual RSALv2/SSPLv1 source-available license. Within weeks, maintainers backed by AWS, Google, Oracle and others forked the last BSD release (7.2.4) as <strong>Valkey</strong> under the Linux Foundation. In 2025, with Redis 8, Redis added <strong>AGPLv3</strong> as an additional license option. Practically: Valkey and Redis remain protocol- and command-compatible for the vast majority of workloads (same clients, same <code>redis-cli</code>), but they are now diverging in new features — check the docs of the exact version you run.</p>
+        en: `<p>When you open a cloud console you'll meet two names, so first a little history. Redis had a BSD licence for ~15 years. In March 2024 Redis Inc. moved the new versions (7.4 and later) to a dual RSALv2/SSPLv1 licence, which is source-available and not open source. Within weeks, maintainers backed by AWS, Google, Oracle and others forked the last BSD release (7.2.4) as <strong>Valkey</strong>, under the Linux Foundation. In 2025, with Redis 8, Redis added <strong>AGPLv3</strong> as another option.</p>
+<p>In practice the two stay compatible in protocol and commands for the vast majority of workloads: the same clients, the same <code>redis-cli</code>. They are drifting apart in new features, though, so read the documentation of the exact version that you run. For example, Cluster in Redis has only DB 0, while Valkey 9 lets you enable several databases.</p>
+<p>Now the clouds. In the notes column, look for one question: does an acknowledged write survive a failover?</p>
 <table>
 <tr><th>Cloud</th><th>Offerings</th><th>Notes</th></tr>
 <tr><td>AWS</td><td>ElastiCache (Valkey, Redis OSS, Memcached; node-based or Serverless), MemoryDB</td><td>ElastiCache = cache, async replication. MemoryDB = durable primary store with a multi-AZ transaction log; writes are slower but acked writes survive failover. AWS prices Valkey lower than Redis OSS.</td></tr>
-<tr><td>Azure</td><td>Azure Managed Redis (built on Redis Enterprise), Azure Cache for Redis</td><td>Microsoft positions Azure Managed Redis as the successor and has announced retirement timelines for Azure Cache for Redis — check current dates before starting new work.</td></tr>
+<tr><td>Azure</td><td>Azure Managed Redis (built on Redis Enterprise), Azure Cache for Redis</td><td>Start new work on Azure Managed Redis. Azure Cache for Redis is being retired: the Enterprise tiers on March 31, 2027, and Basic, Standard and Premium on September 30, 2028.</td></tr>
 <tr><td>GCP</td><td>Memorystore for Redis, Memorystore for Redis Cluster, Memorystore for Valkey</td><td>Cluster variants give sharding without running it yourself.</td></tr>
 </table>
-<blockquote>💡 Real world: "Managed" doesn't remove the physics. You still pick the eviction policy, still get a failover blip (seconds) with possible lost writes on non-durable tiers, still need clients with proper timeouts and reconnect logic, and still own hot keys and big keys.</blockquote>`,
-        he: `<p><strong>היסטוריית הרישוי (בקצרה ובזהירות):</strong> Redis היה ברישיון BSD במשך ~15 שנה. במרץ 2024 Redis Inc. העבירה גרסאות חדשות (7.4 והלאה) לרישיון כפול RSALv2/SSPLv1 מסוג source-available. תוך שבועות, maintainers בגיבוי AWS, Google, Oracle ואחרים עשו fork לגרסת ה-BSD האחרונה (7.2.4) בשם <strong>Valkey</strong> תחת ה-Linux Foundation. ב-2025, עם Redis 8, Redis הוסיפה את <strong>AGPLv3</strong> כאופציית רישוי נוספת. בפועל: Valkey ו-Redis נשארים תואמים בפרוטוקול ובפקודות לרוב המוחלט של ה-workloads (אותם clients, אותו <code>redis-cli</code>), אבל הם כבר מתפצלים בפיצ'רים חדשים — תבדוק את ה-docs של הגרסה המדויקת שאתה מריץ.</p>
+<p>Most of these are caches with asynchronous replication, so they can lose the last writes. MemoryDB is the one in the table that promises not to, and you pay for it in write latency and in money.</p>
+<blockquote>💡 Real world: "managed" doesn't change the physics. You still choose the eviction policy, you still get a failover blip of a few seconds, with possible lost writes on tiers that aren't durable, and your clients still need proper timeouts and reconnect logic. The hot keys and the big keys are still yours.</blockquote>
+<p>Back to Tuesday. A managed service wouldn't have saved us, because <code>KEYS *</code> holds the one thread there too. What would have saved us is an ACL that blocks the command, and a habit of using <code>SCAN</code>.</p>
+<p>If you remember one thing, make it the thread: there is one, everybody shares it, and most of the rules here exist to keep it free. What to do when the cached data goes stale, or when everyone misses at once, is the subject of <a href="#/lesson/caching-deep">caching algorithms and consistency</a>. How the structures themselves work inside is in <a href="#/lesson/infra-data-structures">data structures inside infrastructure</a>.</p>`,
+        he: `<p>כשתפתח console של ענן תפגוש שני שמות, אז קודם קצת היסטוריה. Redis היה ברישיון BSD במשך ~15 שנה. במרץ 2024 העבירה Redis Inc. את הגרסאות החדשות (7.4 והלאה) לרישיון כפול, RSALv2/SSPLv1, שהוא source-available ולא קוד פתוח. תוך שבועות עשו maintainers, בגיבוי של AWS, Google, Oracle ואחרים, fork לגרסת ה-BSD האחרונה (7.2.4) וקראו לו <strong>Valkey</strong>, תחת ה-Linux Foundation. ב-2025, עם Redis 8, נוסף ל-Redis גם הרישיון <strong>AGPLv3</strong> כאפשרות נוספת.</p>
+<p>בפועל השניים נשארים תואמים בפרוטוקול ובפקודות לרוב המוחלט של ה-workloads: אותם clients ואותו <code>redis-cli</code>. בפיצ'רים חדשים הם כבר מתרחקים, אז קרא את התיעוד של הגרסה המדויקת שאתה מריץ. לדוגמה, ב-Cluster של Redis יש רק DB 0, ואילו Valkey 9 מאפשר להפעיל כמה databases.</p>
+<p>ועכשיו העננים. בעמודת ההערות חפש שאלה אחת: האם כתיבה שקיבלה ack שורדת failover?</p>
 <table>
 <tr><th>ענן</th><th>שירותים</th><th>הערות</th></tr>
-<tr><td>AWS</td><td>ElastiCache (Valkey, Redis OSS, Memcached; מבוסס nodes או Serverless), MemoryDB</td><td>ElastiCache = cache, replication אסינכרוני. MemoryDB = primary store עמיד עם transaction log multi-AZ; כתיבות איטיות יותר, אבל כתיבה שקיבלה ack שורדת failover. ב-AWS ה-Valkey זול יותר מ-Redis OSS.</td></tr>
-<tr><td>Azure</td><td>Azure Managed Redis (בנוי על Redis Enterprise), Azure Cache for Redis</td><td>Microsoft ממצבת את Azure Managed Redis כיורש והכריזה על לוחות זמנים ל-retirement של Azure Cache for Redis — תבדוק את התאריכים העדכניים לפני שמתחילים פרויקט חדש.</td></tr>
+<tr><td>AWS</td><td>ElastiCache (Valkey, Redis OSS, Memcached; מבוסס nodes או Serverless), MemoryDB</td><td>ElastiCache הוא cache עם replication אסינכרוני. MemoryDB הוא primary store עמיד עם transaction log multi-AZ: הכתיבות איטיות יותר, אבל כתיבה שקיבלה ack שורדת failover. ב-AWS ה-Valkey זול יותר מ-Redis OSS.</td></tr>
+<tr><td>Azure</td><td>Azure Managed Redis (בנוי על Redis Enterprise), Azure Cache for Redis</td><td>פרויקט חדש מתחילים על Azure Managed Redis. השירות Azure Cache for Redis יורד: שכבות ה-Enterprise ב-31 במרץ 2027, והשכבות Basic, Standard ו-Premium ב-30 בספטמבר 2028.</td></tr>
 <tr><td>GCP</td><td>Memorystore for Redis, Memorystore for Redis Cluster, Memorystore for Valkey</td><td>גרסאות ה-Cluster נותנות sharding בלי להריץ אותו בעצמך.</td></tr>
 </table>
-<blockquote>💡 מהשטח: "מנוהל" לא מבטל את הפיזיקה. עדיין בוחרים eviction policy, עדיין חוטפים קפיצה ב-failover (שניות) עם אפשרות לאיבוד כתיבות ב-tiers לא עמידים, עדיין צריך clients עם timeouts ולוגיקת reconnect נכונה, ועדיין ה-hot keys וה-big keys שלך.</blockquote>`
+<p>רוב השירותים האלה הם caches עם replication אסינכרוני, ולכן הם עלולים לאבד את הכתיבות האחרונות. MemoryDB הוא זה שבטבלה שמבטיח שלא, ומשלמים על כך ב-latency של הכתיבה ובכסף.</p>
+<blockquote>💡 מהשטח: "מנוהל" לא משנה את הפיזיקה. עדיין אתה בוחר eviction policy, עדיין יש קפיצה של כמה שניות ב-failover, עם אפשרות לאיבוד כתיבות ב-tiers שאינם עמידים, וה-clients שלך עדיין צריכים timeouts ולוגיקת reconnect נכונה. גם ה-hot keys וה-big keys נשארים שלך.</blockquote>
+<p>נחזור ליום שלישי. שירות מנוהל לא היה מציל אותנו, כי גם שם <code>KEYS *</code> תופס את ה-thread היחיד. מה שהיה מציל אותנו הוא ACL שחוסם את הפקודה, והרגל להשתמש ב-<code>SCAN</code>.</p>
+<p>אם תזכור דבר אחד, שיהיה זה ה-thread: יש אחד, כולם חולקים אותו, ורוב הכללים כאן קיימים כדי שיישאר פנוי. מה עושים כשהדאטה ב-cache מתיישן, או כשכולם מפספסים ביחד? על זה השיעור <a href="#/lesson/caching-deep">אלגוריתמים ועקביות ב-caching</a>. איך המבנים עצמם עובדים מבפנים תמצא בשיעור <a href="#/lesson/infra-data-structures">מבני נתונים בתוך תשתיות</a>.</p>`
       }
     }
   ],
@@ -323,6 +375,14 @@ INFRA.lessons.push({
     en: "A senior cache design answers four questions — who loads it, what gets evicted, how it's invalidated, and what happens when a hot key expires — and proves the answer with hit-ratio math.",
     he: "תכנון cache ברמת senior עונה על ארבע שאלות — מי טוען, מה נזרק, איך עושים invalidation, ומה קורה כש-hot key פג — ומוכיח את התשובה עם המתמטיקה של hit ratio."
   },
+  intro: {
+    en: `<p>A price changed an hour ago, and support says that some customers still see the old one. You look at the code and it seems right: the service updates the database, then deletes the key from Redis. You delete the key by hand, the new price appears, and a few minutes later another product has the same problem.</p>
+<p>Putting a cache in front of a database takes an afternoon. The difficult part is what comes after: data that stays wrong, a hit ratio that collapses every night, and a key that expires while thousands of users are asking for it.</p>
+<p>This lesson goes through four questions that a cache design has to answer: who loads the data, what is thrown out when space runs out, how a change reaches the cache, and what happens when a popular key disappears. At the end we'll come back to that price and find the bug.</p>`,
+    he: `<p>מחיר השתנה לפני שעה, ובתמיכה אומרים שחלק מהלקוחות עדיין רואים את הישן. אתה מסתכל בקוד והוא נראה נכון: השירות מעדכן את ה-DB ואז מוחק את ה-key מ-Redis. אתה מוחק את ה-key ידנית, המחיר החדש מופיע, וכמה דקות אחר כך אותה בעיה צצה במוצר אחר.</p>
+<p>לשים cache לפני DB זה עניין של אחר צהריים. החלק הקשה בא אחר כך: דאטה שנשאר שגוי, hit ratio שקורס כל לילה, ו-key שפג בדיוק כשאלפי משתמשים מבקשים אותו.</p>
+<p>השיעור עובר על ארבע שאלות שכל תכנון של cache צריך לענות עליהן: מי טוען את הדאטה, מה נזרק כשנגמר המקום, איך שינוי מגיע ל-cache, ומה קורה כש-key פופולרי נעלם. בסוף נחזור למחיר ההוא ונמצא את ה-bug.</p>`
+  },
   analogy: {
     en: "Think of a restaurant kitchen's prep station. Cache-aside is the chef fetching from the walk-in fridge only when an order needs it; write-through is restocking the station every time the fridge is restocked; refresh-ahead is the sous-chef topping up the tomatoes before they run out. The eviction algorithm is how the chef decides what leaves the tiny counter, and a stampede is twenty waiters all running to the fridge for the same sauce at once.",
     he: "תחשוב על עמדת ההכנה במטבח של מסעדה. Cache-aside זה השף שהולך למקרר הגדול רק כשהזמנה צריכה משהו; write-through זה למלא את העמדה בכל פעם שממלאים את המקרר; refresh-ahead זה הסו-שף שממלא עגבניות לפני שנגמרות. אלגוריתם ה-eviction זה איך השף מחליט מה יורד מהדלפק הקטן, ו-stampede זה עשרים מלצרים שרצים למקרר לאותו רוטב באותו רגע."
@@ -331,7 +391,8 @@ INFRA.lessons.push({
     {
       h: { en: "Five loading patterns and when each wins", he: "חמש תבניות טעינה ומתי כל אחת מנצחת" },
       body: {
-        en: `<p>The <em>Caching: Patterns, Eviction &amp; Stampedes</em> lesson covered cache-aside, write-through and write-back. Here's the full set, with the trade-off that actually decides:</p>
+        en: `<p>The first question is who puts the data in the cache, and when. If you've read <a href="#/lesson/arch-caching">Caching: Patterns, Eviction &amp; Stampedes</a>, you already know three answers: cache-aside, write-through and write-back (called write-behind here). There are two more, and all five differ in who does the work: the application, the cache library, or a background task.</p>
+<p>Read the table from the right. The last column, where each pattern hurts, is usually what decides:</p>
 <table>
 <tr><th>Pattern</th><th>Read path</th><th>Write path</th><th>Wins when</th><th>Bites when</th></tr>
 <tr><td>Cache-aside</td><td>App checks cache, on miss loads DB &amp; fills</td><td>App writes DB, deletes key</td><td>General purpose; cache outage is survivable</td><td>Every miss pays full latency; race conditions (below)</td></tr>
@@ -340,8 +401,11 @@ INFRA.lessons.push({
 <tr><td>Write-behind</td><td>Always warm</td><td>Write cache, flush DB async in batches</td><td>Counters, view counts, metrics — coalesce 1000 increments into 1 write</td><td>Cache node loss = data loss; ordering issues</td></tr>
 <tr><td>Refresh-ahead</td><td>Serve cached, refresh in background before expiry</td><td>—</td><td>Hot keys with expensive loads (config, pricing tables)</td><td>Refreshes things nobody will ask for again</td></tr>
 </table>
-<p>Caffeine's <code>refreshAfterWrite(1m)</code> + <code>expireAfterWrite(10m)</code> is refresh-ahead done right: after 1 minute the next read returns the old value <em>and</em> triggers one async reload; after 10 minutes untouched, the entry is gone.</p>`,
-        he: `<p>השיעור <em>Caching: Patterns, Eviction &amp; Stampedes</em> כיסה cache-aside, write-through ו-write-back. הנה הסט המלא, עם ה-trade-off שבאמת מכריע:</p>
+<p>If you have no special reason, start with cache-aside. When Redis is down, the application goes to the database and stays alive, slower. Write-behind is at the other end: it's excellent for a view counter, where 1000 increments become one write, and dangerous for an order, because a cache node that dies takes the unwritten data with it.</p>
+<p>Refresh-ahead is worth a look in practice, because in Caffeine, the common Java cache library, it's two settings: <code>refreshAfterWrite(1m)</code> together with <code>expireAfterWrite(10m)</code>. After one minute, the next read gets the old value immediately <em>and</em> starts one reload in the background. After 10 minutes with no reload, the entry is gone. Users don't wait for a refresh, and a key that nobody wants doesn't stay forever.</p>
+<p>Whatever the pattern, the cache is smaller than the database. Sooner or later it's full, and something has to go.</p>`,
+        he: `<p>השאלה הראשונה היא מי מכניס את הדאטה ל-cache, ומתי. אם קראת את <a href="#/lesson/arch-caching">Caching: תבניות, Eviction ו-Stampedes</a>, אתה כבר מכיר שלוש תשובות: cache-aside, write-through וגם write-back (שנקרא כאן write-behind). יש עוד שתיים, וכל החמש נבדלות בשאלה מי עושה את העבודה: האפליקציה, ספריית ה-cache או משימת רקע.</p>
+<p>קרא את הטבלה מהסוף. העמודה האחרונה, איפה כל תבנית כואבת, היא בדרך כלל זאת שמכריעה:</p>
 <table>
 <tr><th>תבנית</th><th>מסלול קריאה</th><th>מסלול כתיבה</th><th>מנצחת כש...</th><th>נושכת כש...</th></tr>
 <tr><td>Cache-aside</td><td>האפליקציה בודקת cache, ב-miss טוענת מה-DB וממלאת</td><td>האפליקציה כותבת ל-DB ומוחקת את ה-key</td><td>שימוש כללי; אפשר לשרוד נפילה של ה-cache</td><td>כל miss משלם latency מלא; race conditions (בהמשך)</td></tr>
@@ -350,13 +414,17 @@ INFRA.lessons.push({
 <tr><td>Write-behind</td><td>תמיד חם</td><td>כותבים ל-cache, flush ל-DB אסינכרוני באצ'ים</td><td>Counters, צפיות, מטריקות — לאחד 1000 increments לכתיבה אחת</td><td>נפילת node של cache = איבוד דאטה; בעיות סדר</td></tr>
 <tr><td>Refresh-ahead</td><td>מגישים מה-cache, מרעננים ברקע לפני expiry</td><td>—</td><td>Hot keys עם טעינה יקרה (config, טבלאות מחירים)</td><td>מרעננים דברים שאף אחד לא יבקש שוב</td></tr>
 </table>
-<p>ב-Caffeine, <code>refreshAfterWrite(1m)</code> + <code>expireAfterWrite(10m)</code> זה refresh-ahead כמו שצריך: אחרי דקה, הקריאה הבאה מחזירה את הערך הישן <em>וגם</em> מפעילה reload אסינכרוני אחד; אחרי 10 דקות בלי נגיעה, ה-entry נעלם.</p>`
+<p>אם אין לך סיבה מיוחדת, התחל מ-cache-aside. כש-Redis למטה, האפליקציה הולכת ל-DB ונשארת בחיים, רק לאט יותר. בקצה השני נמצא write-behind: הוא מצוין למונה צפיות, שבו 1000 increments הופכים לכתיבה אחת, ומסוכן להזמנה, כי node של cache שמת לוקח איתו את הדאטה שעוד לא נכתב.</p>
+<p>את refresh-ahead כדאי לראות בפועל, כי ב-Caffeine, ספריית ה-cache הנפוצה ב-Java, הוא מסתכם בשתי הגדרות: <code>refreshAfterWrite(1m)</code> יחד עם <code>expireAfterWrite(10m)</code>. אחרי דקה, הקריאה הבאה מקבלת מיד את הערך הישן <em>וגם</em> מתניעה טעינה אחת ברקע. אחרי 10 דקות בלי טעינה מחדש, הרשומה נעלמת. משתמשים לא מחכים לרענון, ו-key שאף אחד לא רוצה לא נשאר לנצח.</p>
+<p>לא משנה איזו תבנית בחרת, ה-cache קטן מה-DB. מתישהו הוא מתמלא, ומשהו צריך לצאת.</p>`
       }
     },
     {
-      h: { en: "Eviction algorithms compared: FIFO, LRU, LFU, ARC, W-TinyLFU", he: "השוואת אלגוריתמי eviction: FIFO, LRU, LFU, ARC, W-TinyLFU" },
+      h: { en: "Who leaves when it's full: FIFO, LRU, LFU, ARC, W-TinyLFU", he: "מי יוצא כשנגמר המקום: FIFO, LRU, LFU, ARC, W-TinyLFU" },
       body: {
-        en: `<table>
+        en: `<p>A perfect cache would throw out the item that will be needed last. Nobody knows the future, so every eviction algorithm guesses from the past. LRU guesses that what was used recently will be used again. LFU guesses that what was used often will be used again.</p>
+<p>Each guess has a workload that breaks it. In the table, compare the "Loses" column of LRU and LFU before the others:</p>
+<table>
 <tr><th>Algorithm</th><th>Keeps</th><th>Wins</th><th>Loses</th><th>Where</th></tr>
 <tr><td>FIFO</td><td>Newest inserted</td><td>Trivial, lock-friendly, no per-hit bookkeeping</td><td>Evicts a hot item just because it's old</td><td>Simple CDN/hardware caches; modern variants (S3-FIFO, SIEVE) close much of the gap</td></tr>
 <tr><td>LRU</td><td>Most recently used</td><td>Recency-driven workloads (sessions, "recently viewed")</td><td><strong>Scans</strong>: one batch job reading 1M cold keys flushes the whole hot set</td><td>Redis <code>allkeys-lru</code>, memcached, most libraries</td></tr>
@@ -364,9 +432,13 @@ INFRA.lessons.push({
 <tr><td>ARC</td><td>Adaptive split between recency list and frequency list, plus "ghost" lists of recently evicted keys</td><td>Self-tunes between LRU-like and LFU-like; scan-resistant</td><td>More metadata, more complex</td><td>ZFS (the "ARC" in <code>arcstat</code>)</td></tr>
 <tr><td>W-TinyLFU</td><td>Small LRU "window" (~1%) + main segmented LRU, with an <strong>admission filter</strong>: a new item only enters if its estimated frequency (Count-Min Sketch, periodically halved) beats the victim's</td><td>Near-optimal hit ratio across mixed workloads; scan-resistant; tiny metadata</td><td>Library-level (in-process) only</td><td>Caffeine (Java), Ristretto (Go), many proxies</td></tr>
 </table>
-<p>The key idea senior engineers miss: <strong>eviction</strong> asks "who leaves?", <strong>admission</strong> asks "should this newcomer even get in?". Most one-hit-wonders should never displace a proven hot item — that's why TinyLFU beats pure LRU on real traces.</p>
-<blockquote>💡 Real world: Try the <strong>Eviction playground</strong> on this page: run the same Zipf workload with a periodic scan through LRU, LFU and FIFO and watch LRU's hit ratio crater during the scan while LFU barely moves.</blockquote>`,
-        he: `<table>
+<p>LRU's weakness explains the hit ratio that collapses at night: an export job reads a million cold rows once, each of them is now "recent", and the products that everyone wants are pushed out. LFU isn't impressed by a single read, but without aging it keeps yesterday's star forever. ARC and W-TinyLFU exist because real traffic has both kinds of behaviour.</p>
+<p>The table also hides an idea that many people miss. <strong>Eviction</strong> asks "who leaves?". <strong>Admission</strong> asks "should this newcomer get in at all?". Many keys are requested once and never again, and they shouldn't push out an item that has proved itself. That's why TinyLFU beats pure LRU on real traces.</p>
+<blockquote>💡 Real world: try the <strong>Eviction playground</strong> on this page. Run the same Zipf workload (a few items get most of the requests) with a periodic scan through LRU, LFU and FIFO. LRU's hit ratio drops sharply during the scan, while LFU barely moves.</blockquote>
+<p>So far we assumed that what's in the cache is correct. The price in our story was in the cache, and wrong.</p>`,
+        he: `<p>cache מושלם היה זורק את הפריט שיצטרכו הכי מאוחר. אף אחד לא יודע את העתיד, ולכן כל אלגוריתם eviction מנחש לפי העבר. ב-LRU הניחוש הוא שמה שהשתמשו בו לאחרונה יידרש שוב. ב-LFU הניחוש הוא שמה שהשתמשו בו הרבה יידרש שוב.</p>
+<p>לכל ניחוש יש workload ששובר אותו. בטבלה, השווה קודם את עמודת "מפסיד" של LRU ושל LFU:</p>
+<table>
 <tr><th>אלגוריתם</th><th>שומר את</th><th>מנצח</th><th>מפסיד</th><th>איפה</th></tr>
 <tr><td>FIFO</td><td>מה שנכנס אחרון</td><td>טריוויאלי, ידידותי ל-locks, אין הנהלת חשבונות בכל hit</td><td>זורק פריט חם רק כי הוא ותיק</td><td>Caches פשוטים ב-CDN/חומרה; וריאנטים מודרניים (S3-FIFO, SIEVE) סוגרים חלק גדול מהפער</td></tr>
 <tr><td>LRU</td><td>מה שהשתמשו בו לאחרונה</td><td>Workloads של recency (sessions, "נצפו לאחרונה")</td><td><strong>Scans</strong>: batch job אחד שקורא 1M keys קרים מעיף את כל ה-hot set</td><td>Redis <code>allkeys-lru</code>, memcached, רוב הספריות</td></tr>
@@ -374,72 +446,87 @@ INFRA.lessons.push({
 <tr><td>ARC</td><td>חלוקה אדפטיבית בין רשימת recency לרשימת frequency, ועוד רשימות "רפאים" של keys שנזרקו לאחרונה</td><td>מכוונן את עצמו בין התנהגות LRU ל-LFU; עמיד ל-scans</td><td>יותר metadata, יותר מורכב</td><td>ZFS (ה-"ARC" ב-<code>arcstat</code>)</td></tr>
 <tr><td>W-TinyLFU</td><td>"חלון" LRU קטן (~1%) + segmented LRU ראשי, עם <strong>admission filter</strong>: פריט חדש נכנס רק אם התדירות המשוערת שלו (Count-Min Sketch, שמתחלק בחצי מדי פעם) גבוהה מזו של הקורבן</td><td>Hit ratio כמעט אופטימלי על workloads מעורבים; עמיד ל-scans; metadata זעיר</td><td>רק ברמת ספרייה (in-process)</td><td>Caffeine (Java), Ristretto (Go), הרבה proxies</td></tr>
 </table>
-<p>הרעיון שהרבה מהנדסים מפספסים: <strong>eviction</strong> שואל "מי יוצא?", <strong>admission</strong> שואל "האם החדש בכלל צריך להיכנס?". רוב ה-one-hit-wonders לא אמורים לדחוק פריט חם מוכח — בגלל זה TinyLFU מנצח LRU טהור על traces אמיתיים.</p>
-<blockquote>💡 מהשטח: נסה את ה-<strong>Eviction playground</strong> בעמוד הזה: מריצים אותו workload של Zipf עם scan תקופתי דרך LRU, LFU ו-FIFO ורואים את ה-hit ratio של LRU קורס בזמן ה-scan בזמן ש-LFU כמעט לא זז.</blockquote>`
+<p>החולשה של LRU מסבירה את ה-hit ratio שקורס בלילה: job של ייצוא קורא מיליון שורות קרות פעם אחת, כל אחת מהן עכשיו "אחרונה", והמוצרים שכולם רוצים נדחפים החוצה. LFU לא מתרשם מקריאה בודדת, אבל בלי aging הוא שומר לנצח את הכוכב של אתמול. האלגוריתמים ARC ו-W-TinyLFU קיימים כי בתנועה אמיתית יש את שני סוגי ההתנהגות.</p>
+<p>הטבלה גם מסתירה רעיון שהרבה אנשים מפספסים. <strong>Eviction</strong> שואל "מי יוצא?". <strong>Admission</strong> שואל "האם החדש הזה בכלל צריך להיכנס?". הרבה keys מתבקשים פעם אחת ולא חוזרים, והם לא אמורים לדחוק פריט שכבר הוכיח את עצמו. לכן TinyLFU מנצח LRU רגיל על traces אמיתיים.</p>
+<blockquote>💡 מהשטח: נסה את ה-<strong>Eviction playground</strong> בעמוד הזה. הרץ את אותו workload של Zipf (מעט פריטים מקבלים את רוב הבקשות) עם scan תקופתי, פעם על LRU, פעם על LFU ופעם על FIFO. ה-hit ratio של LRU צונח בזמן ה-scan, וזה של LFU כמעט לא זז.</blockquote>
+<p>עד עכשיו הנחנו שמה שנמצא ב-cache נכון. המחיר בסיפור שלנו היה ב-cache, והיה שגוי.</p>`
       }
     },
     {
       h: { en: "Invalidation and the cache-aside race nobody tests", he: "Invalidation וה-race של cache-aside שאף אחד לא בודק" },
       body: {
-        en: `<p>Three invalidation tools, usually combined: <strong>TTL</strong> (upper bound on staleness — always set one), <strong>explicit/event-driven</strong> (delete on write, or better: tail the DB's change log with CDC — Debezium reading the binlog/WAL — and delete keys from a consumer, so <em>every</em> write path invalidates, including manual SQL fixes and other services), and <strong>versioned keys</strong> (<code>product:v7:42</code>; bump the version and old entries age out — great for deploys that change the schema of cached values).</p>
-<p><strong>The race</strong> (delete-after-write isn't enough):</p>
+        en: `<p>There are three ways to get rid of an old value, and most systems combine them.</p>
+<p><strong>TTL</strong> is the upper bound: whatever goes wrong, the value lives no longer than this. Always set one. <strong>Explicit invalidation</strong> deletes the key when the data changes. You can do it in the code that writes, and then every other writer has to remember it too. A stronger way is CDC (change data capture): a tool such as Debezium reads the database's change log (the binlog or WAL), and a consumer deletes the keys. Now <em>every</em> write path invalidates, including a manual SQL fix or another service. The third way is <strong>versioned keys</strong>, like <code>product:v7:42</code>. Bump the version and the old entries simply age out, which is ideal for a deploy that changes the structure of the cached value.</p>
+<p>Deleting the key right after the write sounds complete. Now follow two requests that run at the same time, and look at the order of t4 and t5:</p>
 <pre>t1  Reader A: cache miss for user:42
 t2  Reader A: SELECT ... → gets OLD row (v1)
 t3  Writer B: UPDATE users ... (v2), COMMIT
 t4  Writer B: DEL user:42
 t5  Reader A: SET user:42 v1        ← stale value now cached until TTL</pre>
-<p>It needs A's read to be slower than B's write+delete — rare per request, common at 50k req/s, and very common when the miss reads from a <strong>lagging read replica</strong>. Mitigations:</p>
+<p>Reader A read the old row before the update, and wrote it into the cache after the delete. Nobody did anything wrong, and still the old value stays until its TTL. For this to happen A has to be slower than B's write and delete. For a single request that's rare. At 50k req/s it's common, and it's very common when a miss is read from a <strong>lagging read replica</strong>, which can return the old row even after the commit.</p>
+<p>You can narrow the window in several ways:</p>
 <ul>
-<li><strong>Short TTL</strong> as the safety net — the bug self-heals.</li>
-<li><strong>Delayed double delete:</strong> delete, write DB, then delete again after ~(replica lag + typical read time), e.g. 500 ms via a delayed job.</li>
-<li><strong>Versioned set:</strong> store a version/updated_at with the value and only overwrite if newer (Lua compare, or <code>SET</code> only when absent with leases as in Facebook's memcache).</li>
-<li><strong>CDC-driven invalidation</strong> runs after commit and in commit order, which closes most of the window.</li>
+<li><strong>Short TTL:</strong> the safety net. The error repairs itself.</li>
+<li><strong>Delayed double delete:</strong> delete, write to the DB, and delete again after about the replica lag plus a typical read time, for example 500 ms later in a delayed job.</li>
+<li><strong>Versioned set:</strong> keep a version or <code>updated_at</code> with the value, and overwrite only if yours is newer (a comparison in Lua, or a <code>SET</code> that works only when the key is absent, with leases as in Facebook's memcache).</li>
+<li><strong>Invalidation from CDC:</strong> it runs after the commit and in commit order, which closes most of the window.</li>
 </ul>
-<p><strong>Negative caching:</strong> cache "not found" (a sentinel like <code>__NULL__</code>) for a short TTL (30-60 s) so a bot hammering non-existent IDs doesn't reach the DB (cache penetration). For huge ID spaces, put a <strong>Bloom filter</strong> of existing IDs in front.</p>`,
-        he: `<p>שלושה כלים ל-invalidation, בדרך כלל ביחד: <strong>TTL</strong> (חסם עליון ל-staleness — תמיד מגדירים), <strong>מפורש/מבוסס events</strong> (מוחקים בכתיבה, או יותר טוב: עוקבים אחרי ה-change log של ה-DB עם CDC — Debezium שקורא את ה-binlog/WAL — ומוחקים keys מ-consumer, כך ש<em>כל</em> מסלול כתיבה עושה invalidation, כולל תיקוני SQL ידניים ושירותים אחרים), ו-<strong>versioned keys</strong> (<code>product:v7:42</code>; מעלים גרסה והישנים מתיישנים לבד — מעולה ל-deploys שמשנים את מבנה הערכים ב-cache).</p>
-<p><strong>ה-race</strong> (delete-after-write לא מספיק):</p>
+<p>There is one more kind of value to think about: the one that doesn't exist. If a bot asks for random IDs, each request is a miss and goes to the DB (this is called cache penetration). <strong>Negative caching</strong> stores the "not found" itself, as a sentinel like <code>__NULL__</code>, with a short TTL of 30-60 s. When the range of possible IDs is huge, put a <strong>Bloom filter</strong> of the existing IDs in front.</p>
+<p>A short TTL keeps appearing here as the safe choice. But every TTL ends, and when it ends on a popular key, a different problem starts.</p>`,
+        he: `<p>יש שלוש דרכים להיפטר מערך ישן, ורוב המערכות משלבות ביניהן.</p>
+<p><strong>TTL</strong> הוא הגבול העליון: לא משנה מה השתבש, הערך לא יחיה יותר מזה. הגדר אותו תמיד. <strong>Invalidation מפורש</strong> מוחק את ה-key כשהדאטה משתנה. אפשר לעשות את זה בקוד שכותב, ואז כל מי שכותב ממקום אחר צריך לזכור לעשות אותו דבר. דרך חזקה יותר היא CDC (קיצור של change data capture): כלי כמו Debezium קורא את ה-log של השינויים ב-DB (ה-binlog או ה-WAL), ו-consumer מוחק את ה-keys. עכשיו <em>כל</em> מסלול כתיבה עושה invalidation, כולל תיקון SQL ידני או שירות אחר. הדרך השלישית היא <strong>keys עם גרסה</strong>, כמו <code>product:v7:42</code>. מעלים את הגרסה והרשומות הישנות פשוט מתיישנות ויוצאות, וזה אידיאלי ל-deploy שמשנה את מבנה הערך ב-cache.</p>
+<p>למחוק את ה-key מיד אחרי הכתיבה נשמע מספיק. עכשיו עקוב אחרי שתי בקשות שרצות במקביל, ושים לב לסדר של t4 ושל t5:</p>
 <pre>t1  Reader A: cache miss for user:42
 t2  Reader A: SELECT ... → gets OLD row (v1)
 t3  Writer B: UPDATE users ... (v2), COMMIT
 t4  Writer B: DEL user:42
 t5  Reader A: SET user:42 v1        ← stale value now cached until TTL</pre>
-<p>זה דורש שהקריאה של A תהיה איטית יותר מהכתיבה+מחיקה של B — נדיר לבקשה בודדת, נפוץ ב-50k req/s, ונפוץ מאוד כשה-miss קורא מ-<strong>read replica עם lag</strong>. פתרונות:</p>
+<p>קורא A קרא את השורה הישנה לפני העדכון, וכתב אותה ל-cache אחרי המחיקה. אף אחד לא עשה משהו לא בסדר, ובכל זאת הערך הישן נשאר עד סוף ה-TTL. כדי שזה יקרה, A צריך להיות איטי יותר מהכתיבה והמחיקה של B. בבקשה בודדת זה נדיר. ב-50k req/s זה נפוץ, וזה נפוץ מאוד כשה-miss נקרא מ-<strong>read replica בפיגור</strong>, שיכולה להחזיר את השורה הישנה גם אחרי ה-commit.</p>
+<p>אפשר לצמצם את החלון בכמה דרכים:</p>
 <ul>
-<li><strong>TTL קצר</strong> כרשת ביטחון — הבאג מרפא את עצמו.</li>
-<li><strong>Delayed double delete:</strong> מוחקים, כותבים ל-DB, ומוחקים שוב אחרי ~(replica lag + זמן קריאה טיפוסי), למשל 500 ms דרך delayed job.</li>
-<li><strong>Versioned set:</strong> שומרים version/updated_at עם הערך ודורסים רק אם חדש יותר (השוואה ב-Lua, או <code>SET</code> רק כשאין ערך עם leases כמו ב-memcache של Facebook).</li>
-<li><strong>Invalidation מבוסס CDC</strong> רץ אחרי ה-commit ובסדר ה-commits, מה שסוגר את רוב החלון.</li>
+<li><strong>TTL קצר:</strong> רשת הביטחון. הטעות מתקנת את עצמה.</li>
+<li><strong>מחיקה כפולה מושהית:</strong> מוחקים, כותבים ל-DB, ומוחקים שוב אחרי בערך ה-replica lag ועוד זמן קריאה טיפוסי, למשל אחרי 500 ms ב-job מושהה.</li>
+<li><strong>כתיבה עם גרסה:</strong> שומרים עם הערך גרסה או <code>updated_at</code>, ודורסים רק אם שלך חדש יותר (השוואה ב-Lua, או <code>SET</code> שעובד רק כשה-key לא קיים, עם leases כמו ב-memcache של Facebook).</li>
+<li><strong>Invalidation מתוך CDC:</strong> רץ אחרי ה-commit ולפי סדר ה-commits, וזה סוגר את רוב החלון.</li>
 </ul>
-<p><strong>Negative caching:</strong> שומרים ב-cache גם "לא נמצא" (sentinel כמו <code>__NULL__</code>) עם TTL קצר (30-60 שניות), כדי שבוט שמפציץ IDs שלא קיימים לא יגיע ל-DB (cache penetration). למרחבי IDs ענקיים, שמים <strong>Bloom filter</strong> של ה-IDs הקיימים לפני ה-cache.</p>`
+<p>יש עוד סוג של ערך שצריך לחשוב עליו: זה שלא קיים. אם bot מבקש IDs אקראיים, כל בקשה היא miss ומגיעה ל-DB (לזה קוראים cache penetration). <strong>Negative caching</strong> שומר את ה-"לא נמצא" עצמו, בתור סימן כמו <code>__NULL__</code>, עם TTL קצר של 30-60 שניות. כשטווח ה-IDs האפשריים עצום, שים לפניו <strong>Bloom filter</strong> של ה-IDs הקיימים.</p>
+<p>TTL קצר חוזר כאן שוב ושוב בתור הבחירה הבטוחה. אבל כל TTL נגמר, וכשהוא נגמר על key פופולרי מתחילה בעיה אחרת.</p>`
       }
     },
     {
       h: { en: "Stampedes and hot keys: coalescing, XFetch, L1 + L2", he: "Stampedes ו-hot keys: coalescing, XFetch, L1 + L2" },
       body: {
-        en: `<p>Building on the stampede basics in <em>Caching: Patterns, Eviction &amp; Stampedes</em>, here is how each defence actually behaves:</p>
+        en: `<p>Imagine that the key of the home page expires at noon. In the next second thousands of requests miss together, and all of them ask the database for the same thing. That's a <strong>stampede</strong>. The defences are different answers to the question "who is allowed to reload?":</p>
 <ul>
-<li><strong>Request coalescing (singleflight):</strong> per process, concurrent misses for the same key share one in-flight load. 200 pods × 1 load each is still 200 DB queries — fine for most, not for a 2-second query.</li>
-<li><strong>Distributed lock on refill:</strong> <code>SET rebuild:key 1 NX EX 10</code>; the winner rebuilds, losers serve stale (if you kept it) or sleep 50 ms and retry. Cluster-wide one-load, at the cost of a Redis round-trip.</li>
-<li><strong>Probabilistic early expiration (XFetch):</strong> refresh early if <code>now - delta * beta * ln(rand()) &gt;= expiry</code>, where delta = how long the recompute took. Expensive keys refresh earlier, and only a few lucky readers do it — no coordination needed.</li>
-<li><strong>TTL jitter:</strong> <code>ttl = base * (0.9 + 0.2*rand())</code> spreads keys written together (warm-up, deploy) so they don't expire together.</li>
-<li><strong>Serve stale:</strong> keep a "soft TTL" inside the value and a longer hard TTL on the key; past soft TTL, return stale and refresh in background. Same idea as HTTP <code>stale-while-revalidate</code>.</li>
+<li><strong>Request coalescing (singleflight):</strong> inside one process, all the misses of the same key share one load. With 200 pods that's still up to 200 queries to the DB. Fine for most queries, and not for one that takes 2 seconds.</li>
+<li><strong>A distributed lock on the refill:</strong> <code>SET rebuild:key 1 NX EX 10</code>. The winner rebuilds. The others serve the stale value if you kept one, or sleep 50 ms and try again. The whole cluster does one load, for the price of a round trip to Redis.</li>
+<li><strong>Probabilistic early expiration (XFetch):</strong> a reader refreshes early if <code>now - delta * beta * ln(rand()) &gt;= expiry</code>, where delta is how long the last computation took. Expensive keys are refreshed earlier, and only a few random readers do it, with no coordination.</li>
+<li><strong>TTL jitter:</strong> <code>ttl = base * (0.9 + 0.2*rand())</code>. Keys that were written together, during a warm-up or a deploy, don't expire together.</li>
+<li><strong>Serve stale:</strong> keep a "soft TTL" inside the value and a longer, hard TTL on the key. After the soft one passes, return the stale value and refresh in the background. HTTP has the same idea, called <code>stale-while-revalidate</code>.</li>
 </ul>
-<p><strong>Hot keys: two-tier caching.</strong> An in-process L1 (Caffeine/Ristretto, 1-5 s TTL, a few thousand entries) in front of Redis L2. A key read 100k times/s across 50 pods becomes ~50 Redis reads per TTL window. Consistency cost: pods may disagree for up to the L1 TTL. Tighten it with Redis <strong>client-side caching</strong> (<code>CLIENT TRACKING ON</code>, Redis 6+), where the server pushes invalidation messages for keys a client has cached, or with a Pub/Sub invalidation broadcast.</p>`,
-        he: `<p>בהמשך ליסודות של stampede ב-<em>Caching: Patterns, Eviction &amp; Stampedes</em>, הנה איך כל הגנה באמת מתנהגת:</p>
+<p>They combine well. Jitter costs one line and belongs almost everywhere, singleflight is the next step, and the lock is for the few loads that are really heavy.</p>
+<p>A key can also be a problem without expiring, simply because it's too popular for one Redis shard. The usual solution is <strong>two tiers</strong>: a small L1 inside the process (Caffeine or Ristretto, a TTL of 1-5 s, a few thousand entries) in front of Redis as L2. A key that is read 100k times per second by 50 pods becomes ~50 reads from Redis in each TTL window.</p>
+<p>The price is consistency, since two pods may disagree for as long as the L1 TTL. You can tighten that with Redis <strong>client-side caching</strong> (<code>CLIENT TRACKING ON</code>, Redis 6+), where the server tells a client that a key it holds has changed, or with an invalidation message over Pub/Sub.</p>
+<p>There are two more caches in the way, and you don't run either of them: the CDN and the browser.</p>`,
+        he: `<p>דמיין שה-key של דף הבית פג בצהריים. בשנייה הבאה אלפי בקשות מפספסות ביחד, וכולן מבקשות מה-DB את אותו הדבר. זה <strong>stampede</strong>. ההגנות הן תשובות שונות לשאלה "למי מותר לטעון מחדש?":</p>
 <ul>
-<li><strong>Request coalescing (singleflight):</strong> בתוך תהליך, misses מקבילים לאותו key חולקים טעינה אחת. 200 pods × טעינה אחת = עדיין 200 queries ל-DB — בסדר לרוב המקרים, לא ל-query של 2 שניות.</li>
-<li><strong>Distributed lock על המילוי:</strong> <code>SET rebuild:key 1 NX EX 10</code>; המנצח בונה מחדש, המפסידים מגישים stale (אם שמרת) או ישנים 50 ms ומנסים שוב. טעינה אחת לכל ה-cluster, במחיר round-trip ל-Redis.</li>
-<li><strong>Probabilistic early expiration (XFetch):</strong> מרעננים מוקדם אם <code>now - delta * beta * ln(rand()) &gt;= expiry</code>, כש-delta = כמה זמן לקח החישוב. keys יקרים מתרעננים מוקדם יותר, ורק כמה קוראים "בני מזל" עושים את זה — בלי תיאום.</li>
-<li><strong>TTL jitter:</strong> <code>ttl = base * (0.9 + 0.2*rand())</code> מפזר keys שנכתבו יחד (warm-up, deploy) כדי שלא יפוגו יחד.</li>
-<li><strong>Serve stale:</strong> שומרים "soft TTL" בתוך הערך ו-hard TTL ארוך יותר על ה-key; אחרי ה-soft TTL מחזירים stale ומרעננים ברקע. אותו רעיון כמו <code>stale-while-revalidate</code> ב-HTTP.</li>
+<li><strong>איחוד בקשות (singleflight):</strong> בתוך תהליך אחד, כל ה-misses של אותו key חולקים טעינה אחת. עם 200 pods זה עדיין עד 200 שאילתות ל-DB. בסדר לרוב השאילתות, ולא לאחת שלוקחת 2 שניות.</li>
+<li><strong>Distributed lock על הטעינה:</strong> <code>SET rebuild:key 1 NX EX 10</code>. מי שזכה בונה מחדש. האחרים מגישים את הערך הישן אם שמרת אותו, או ישנים 50 ms ומנסים שוב. כל ה-cluster עושה טעינה אחת, במחיר של round-trip ל-Redis.</li>
+<li><strong>תפוגה מוקדמת הסתברותית (XFetch):</strong> קורא מרענן מוקדם אם <code>now - delta * beta * ln(rand()) &gt;= expiry</code>, כש-delta הוא הזמן שלקח החישוב האחרון. keys יקרים מתרעננים מוקדם יותר, ורק כמה קוראים אקראיים עושים את זה, בלי שום תיאום.</li>
+<li><strong>TTL jitter:</strong> <code>ttl = base * (0.9 + 0.2*rand())</code>. כך keys שנכתבו ביחד, בזמן warm-up או deploy, לא פגים ביחד.</li>
+<li><strong>להגיש ערך ישן:</strong> שומרים "soft TTL" בתוך הערך ו-TTL קשיח וארוך יותר על ה-key. אחרי שה-soft עבר, מחזירים את הערך הישן ומרעננים ברקע. ב-HTTP יש אותו רעיון, בשם <code>stale-while-revalidate</code>.</li>
 </ul>
-<p><strong>Hot keys: caching בשתי שכבות.</strong> L1 בתוך התהליך (Caffeine/Ristretto, TTL של 1-5 שניות, כמה אלפי entries) לפני Redis כ-L2. key שנקרא 100k פעמים בשנייה על פני 50 pods הופך ל-~50 קריאות ל-Redis לכל חלון TTL. המחיר בעקביות: pods יכולים לא להסכים עד ה-TTL של ה-L1. מהדקים את זה עם <strong>client-side caching</strong> של Redis (<code>CLIENT TRACKING ON</code>, מ-Redis 6), שבו השרת דוחף הודעות invalidation על keys שה-client שמר, או עם broadcast של invalidation ב-Pub/Sub.</p>`
+<p>הן משתלבות טוב. jitter עולה שורה אחת ומתאים כמעט לכל מקום, singleflight הוא הצעד הבא, וה-lock מיועד למעט הטעינות שבאמת כבדות.</p>
+<p>key יכול להיות בעיה גם בלי לפוג, פשוט כי הוא פופולרי מדי ל-shard אחד של Redis. הפתרון המקובל הוא <strong>שתי שכבות</strong>: L1 קטן בתוך התהליך (Caffeine או Ristretto, עם TTL של 1-5 שניות וכמה אלפי רשומות) לפני Redis בתור L2. key ש-50 pods קוראים 100k פעמים בשנייה הופך ל-~50 קריאות מ-Redis בכל חלון של TTL.</p>
+<p>המחיר הוא עקביות, כי שני pods יכולים להציג ערכים שונים לאורך ה-TTL של L1. אפשר להדק את זה עם <strong>client-side caching</strong> של Redis (<code>CLIENT TRACKING ON</code>, מ-Redis 6 והלאה), שבו השרת מודיע ל-client ש-key שהוא מחזיק השתנה, או עם הודעת invalidation ב-Pub/Sub.</p>
+<p>בדרך יש עוד שני caches, ואת שניהם לא אתה מריץ: ה-CDN והדפדפן.</p>`
       }
     },
     {
       h: { en: "HTTP and CDN caching: the headers that matter", he: "Caching ב-HTTP וב-CDN: ה-headers שחשובים" },
       body: {
-        en: `<table>
+        en: `<p>You can't log in to a customer's browser and delete a key. All you can do is send instructions with the response, in the HTTP headers. Go over the table with one question: which of these lines can a CDN keep, and which can only the browser keep?</p>
+<table>
 <tr><th>Directive / header</th><th>Meaning</th></tr>
 <tr><td><code>max-age=60</code></td><td>Any cache (browser, CDN) may reuse for 60 s</td></tr>
 <tr><td><code>s-maxage=600</code></td><td>Overrides max-age for <em>shared</em> caches (CDN, proxies) only — short in browser, long at edge</td></tr>
@@ -452,10 +539,17 @@ t5  Reader A: SET user:42 v1        ← stale value now cached until TTL</pre>
 <tr><td><code>ETag</code> + <code>If-None-Match</code></td><td>Conditional request; unchanged → <code>304 Not Modified</code>, no body</td></tr>
 <tr><td><code>Vary: Accept-Encoding</code></td><td>Part of the cache key; <code>Vary: Cookie</code> or <code>User-Agent</code> destroys hit ratio</td></tr>
 </table>
+<p>Two rows cause most of the mistakes. <code>no-cache</code> doesn't mean "don't cache"; it means "check with me before each use". And without <code>private</code> on a personal page, a CDN may give one user's page to another.</p>
+<p>Directives combine. Here is a header for a public API response that changes rarely:</p>
 <pre>Cache-Control: public, max-age=60, s-maxage=600, stale-while-revalidate=30, stale-if-error=86400</pre>
-<p>Typical recipe: hashed static assets <code>max-age=31536000, immutable</code>; HTML <code>no-cache</code> with ETag; public API GETs a short <code>s-maxage</code> with SWR; personalised responses <code>private</code>. Purge by tag (surrogate keys on Fastly, cache tags on Cloudflare) instead of by URL, or version the URL.</p>
-<p><strong>Sizing with hit-ratio math.</strong> Popularity is usually Zipf-like, so a cache holding a small fraction of items gets most of the hits — but returns diminish. Think in <em>miss ratio</em>: DB load = request rate × miss ratio. 98% → 99% hit ratio halves DB load. Memory ≈ keys × (avg value + per-key overhead, roughly 50-100 bytes in Redis). Measure the curve: replay a day of keys through a simulator at several sizes, or watch <code>keyspace_misses</code> and <code>evicted_keys</code> as you grow <code>maxmemory</code>.</p>`,
-        he: `<table>
+<p>The browser keeps it for a minute, the CDN for ten. For 30 seconds after that, the old copy is served while a fresh one is fetched, and if the origin fails, the old copy is good for a day.</p>
+<p>For the rest of the site, a common recipe is this. Static files with a hash in the name get <code>max-age=31536000, immutable</code>, because a new version gets a new name. HTML gets <code>no-cache</code> with an ETag, public GETs of an API get a short <code>s-maxage</code> with stale-while-revalidate, and anything personal gets <code>private</code>. When you have to purge, do it by tag and not by URL (surrogate keys in Fastly, cache tags in Cloudflare), or put a version in the URL.</p>
+<p>One question is left: how big should the cache be? Popularity usually looks like a Zipf curve, so a cache that holds a small part of the items gets most of the hits, and each extra gigabyte adds less. Think in <em>misses</em>, because the load on the DB is the request rate times the miss ratio. Going from 98% to 99% hits sounds like nothing, and it halves the DB load.</p>
+<p>Memory is roughly the number of keys × (average value + overhead per key, about 50-100 bytes in Redis). To measure your own curve, replay a day of keys through a simulator at several sizes, or watch <code>keyspace_misses</code> and <code>evicted_keys</code> while you raise <code>maxmemory</code>.</p>
+<p>Now the old price. The likely bug is the race from the third section: a reader took the old row, perhaps from a lagging replica, and stored it after our delete. Other suspects are a writer that doesn't invalidate, an L1 inside the pods, and a CDN with a long <code>s-maxage</code>. Take invalidation from CDC, read misses of prices from the primary, and give prices a short TTL, so that whatever you missed repairs itself in a minute and not in an hour.</p>
+<p>Remember the four questions: who loads, who leaves, how a change arrives, and what happens when everyone misses together. The Redis side of all this, with memory limits, hot keys and locks, is in <a href="#/lesson/redis-deep">Redis in depth</a>.</p>`,
+        he: `<p>אי אפשר להתחבר לדפדפן של לקוח ולמחוק key. כל מה שאפשר הוא לשלוח הוראות יחד עם התשובה, ב-headers של HTTP. עבור על הטבלה עם שאלה אחת: אילו מהשורות מותר ל-CDN לשמור, ואילו רק לדפדפן?</p>
+<table>
 <tr><th>Directive / header</th><th>משמעות</th></tr>
 <tr><td><code>max-age=60</code></td><td>כל cache (דפדפן, CDN) יכול להשתמש מחדש 60 שניות</td></tr>
 <tr><td><code>s-maxage=600</code></td><td>דורס את max-age רק ל-caches <em>משותפים</em> (CDN, proxies) — קצר בדפדפן, ארוך ב-edge</td></tr>
@@ -468,9 +562,15 @@ t5  Reader A: SET user:42 v1        ← stale value now cached until TTL</pre>
 <tr><td><code>ETag</code> + <code>If-None-Match</code></td><td>בקשה מותנית; לא השתנה ← <code>304 Not Modified</code>, בלי body</td></tr>
 <tr><td><code>Vary: Accept-Encoding</code></td><td>חלק מה-cache key; <code>Vary: Cookie</code> או <code>User-Agent</code> הורסים את ה-hit ratio</td></tr>
 </table>
+<p>שתי שורות גורמות לרוב הטעויות. <code>no-cache</code> לא אומר "אל תשמור", הוא אומר "בדוק איתי לפני כל שימוש". ובלי <code>private</code> על דף אישי, ה-CDN עלול לתת דף של משתמש אחד למשתמש אחר.</p>
+<p>אפשר לשלב directives. הנה header לתשובה של API ציבורי שמשתנה לעיתים רחוקות:</p>
 <pre>Cache-Control: public, max-age=60, s-maxage=600, stale-while-revalidate=30, stale-if-error=86400</pre>
-<p>מתכון נפוץ: static assets עם hash ב-<code>max-age=31536000, immutable</code>; HTML ב-<code>no-cache</code> עם ETag; GET-ים של API ציבורי עם <code>s-maxage</code> קצר ו-SWR; תשובות אישיות ב-<code>private</code>. עושים purge לפי tag (surrogate keys ב-Fastly, cache tags ב-Cloudflare) במקום לפי URL, או משנים גרסה ב-URL.</p>
-<p><strong>Sizing עם המתמטיקה של hit ratio.</strong> הפופולריות בדרך כלל בהתפלגות דמוית Zipf, אז cache שמחזיק אחוז קטן מהפריטים מקבל את רוב ה-hits — אבל עם תשואה פוחתת. תחשוב ב-<em>miss ratio</em>: עומס על ה-DB = קצב בקשות × miss ratio. מעבר מ-98% ל-99% hit ratio חוצה את העומס על ה-DB. זיכרון ≈ מספר keys × (גודל ערך ממוצע + overhead לכל key, בערך 50-100 bytes ב-Redis). מודדים את העקומה: מריצים יום של keys דרך סימולטור בכמה גדלים, או עוקבים אחרי <code>keyspace_misses</code> ו-<code>evicted_keys</code> תוך כדי הגדלת <code>maxmemory</code>.</p>`
+<p>הדפדפן שומר את התשובה דקה, וה-CDN עשר דקות. במשך 30 השניות שאחרי, מוגש העותק הישן בזמן שמביאים עותק טרי, ואם ה-origin נופל, העותק הישן טוב ליום שלם.</p>
+<p>לשאר האתר יש מתכון מקובל. קבצים סטטיים עם hash בשם מקבלים <code>max-age=31536000, immutable</code>, כי גרסה חדשה מקבלת שם חדש. HTML מקבל <code>no-cache</code> עם ETag, קריאות GET ציבוריות של API מקבלות <code>s-maxage</code> קצר עם stale-while-revalidate, וכל דבר אישי מקבל <code>private</code>. כשצריך purge, עשה אותו לפי tag ולא לפי URL (ב-Fastly זה surrogate keys, ב-Cloudflare זה cache tags), או הכנס גרסה ל-URL.</p>
+<p>נשארה שאלה אחת: באיזה גודל צריך להיות ה-cache? הפופולריות נראית בדרך כלל כמו עקומת Zipf, ולכן cache שמחזיק חלק קטן מהפריטים מקבל את רוב ה-hits, וכל gigabyte נוסף תורם פחות. חשוב ב-<em>misses</em>, כי העומס על ה-DB הוא קצב הבקשות כפול ה-miss ratio. מעבר מ-98% ל-99% hits נשמע כמו כלום, והוא חותך את העומס על ה-DB בחצי.</p>
+<p>הזיכרון הוא בערך מספר ה-keys × (ערך ממוצע + overhead לכל key, בערך 50 עד 100 bytes ב-Redis). כדי למדוד את העקומה שלך, הרץ יום של keys דרך סימולטור בכמה גדלים, או עקוב אחרי <code>keyspace_misses</code> ו-<code>evicted_keys</code> בזמן שאתה מגדיל את <code>maxmemory</code>.</p>
+<p>ועכשיו המחיר הישן. ה-bug הסביר הוא ה-race מהחלק השלישי: קורא לקח את השורה הישנה, אולי מ-replica בפיגור, ושמר אותה אחרי המחיקה שלנו. חשודים נוספים הם מישהו שכותב בלי invalidation, L1 בתוך ה-pods, או CDN עם <code>s-maxage</code> ארוך. קח את ה-invalidation מ-CDC, קרא misses של מחירים מה-primary, ותן למחירים TTL קצר, כדי שמה שפספסת יתקן את עצמו תוך דקה ולא תוך שעה.</p>
+<p>זכור את ארבע השאלות: מי טוען, מי יוצא, איך שינוי מגיע, ומה קורה כשכולם מפספסים ביחד. הצד של Redis בכל זה, עם מגבלות זיכרון, hot keys וגם locks, נמצא בשיעור <a href="#/lesson/redis-deep">Redis לעומק</a>.</p>`
       }
     }
   ],
@@ -581,6 +681,14 @@ INFRA.lessons.push({
     en: "Every database, cache, broker and router is a few classic data structures with a disk and a network attached — know which one, and you can predict its performance, failure modes and tuning knobs.",
     he: "כל database, cache, broker ו-router הם כמה מבני נתונים קלאסיים עם דיסק ורשת מחוברים — תדע איזה מבנה יש בפנים, ותוכל לחזות ביצועים, תקלות וכפתורי כיוונון."
   },
+  intro: {
+    en: `<p>In a planning meeting somebody proposes moving the metrics store from Postgres to Cassandra, "because it's faster". Somebody else answers that Postgres is faster. Both of them have a benchmark, and both are telling the truth.</p>
+<p>The argument ends when you ask what each system does on disk. One keeps a sorted tree and changes pages in place. The other only adds to the end of files and cleans up later. From that one difference you can guess which is good at writes, which is good at reads, and what each will complain about at night.</p>
+<p>Databases, caches, brokers and routers are built from about ten structures like these. In this lesson we'll go over them with one goal: when you meet a new system you'll ask which structure is inside, and know what to expect from it.</p>`,
+    he: `<p>בישיבת תכנון מישהו מציע להעביר את ה-store של המטריקות מ-Postgres ל-Cassandra, "כי זה יותר מהיר". מישהו אחר עונה ש-Postgres מהיר יותר. לשניהם יש benchmark, ושניהם אומרים את האמת.</p>
+<p>הוויכוח נגמר כששואלים מה כל מערכת עושה על הדיסק. אחת מחזיקה עץ ממוין ומשנה pages במקום. השנייה רק מוסיפה לסוף של קבצים ומנקה אחר כך. מההבדל הזה לבדו אפשר לנחש מי טובה בכתיבות, מי טובה בקריאות, ועל מה כל אחת תתלונן בלילה.</p>
+<p>מסדי נתונים, caches, brokers וגם routers בנויים מבערך עשרה מבנים כאלה. בשיעור הזה נעבור עליהם עם מטרה אחת: כשתפגוש מערכת חדשה תשאל איזה מבנה יש בפנים, ותדע למה לצפות ממנה.</p>`
+  },
   analogy: {
     en: "A B-tree is a library with a strict shelf order — you walk straight to the book, but every new book means shuffling a shelf. An LSM tree is a mailroom: new letters go into an inbox (fast!), and at night clerks sort and merge the piles into the archive. A Bloom filter is the receptionist who can say 'definitely not here' instantly, but only 'probably here' otherwise.",
     he: "B-tree זה ספרייה עם סדר מדפים קפדני — הולכים ישר לספר, אבל כל ספר חדש אומר להזיז מדף. LSM tree זה חדר דואר: מכתבים חדשים נזרקים לתיבה (מהיר!), ובלילה פקידים ממיינים וממזגים את הערימות לארכיון. Bloom filter זה פקיד הקבלה שיכול להגיד מיד 'בטוח לא פה', אבל אחרת רק 'כנראה פה'."
@@ -589,8 +697,10 @@ INFRA.lessons.push({
     {
       h: { en: "B-trees vs LSM trees: the storage engine split", he: "B-trees מול LSM trees: הפיצול הגדול של storage engines" },
       body: {
-        en: `<p><strong>B+tree</strong> (Postgres indexes, MySQL InnoDB tables and indexes, SQLite, etcd's bbolt): fixed-size pages (8 KB in Postgres, 16 KB in InnoDB), high fan-out (hundreds of keys per page), so a billion rows is only 3-4 levels deep — 3-4 page reads per lookup, usually with the top levels cached in the buffer pool. Updates happen <em>in place</em>, which means random writes, page splits and a WAL to make it crash-safe.</p>
-<p><strong>LSM tree</strong> (RocksDB, LevelDB, Cassandra, ScyllaDB, HBase, the storage under many time-series and Kafka-adjacent systems): writes go to the WAL and an in-memory <em>memtable</em> (a skip list in RocksDB/LevelDB), which is flushed as an immutable sorted file (<strong>SSTable</strong>). Background <strong>compaction</strong> merges SSTables, drops overwritten values and expired <em>tombstones</em>.</p>
+        en: `<p>Let's settle the meeting first. A database has to keep data sorted on disk, so that it can find a row without reading everything, and it has to accept new rows all the time. There are two main ways to do both.</p>
+<p>The <strong>B+tree</strong> keeps everything in place. You'll find it in Postgres indexes, in MySQL InnoDB (tables and indexes), in SQLite and in etcd's bbolt. The data sits in pages of a fixed size, 8 KB in Postgres and 16 KB in InnoDB. Each page points to hundreds of others, so a billion rows need only 3-4 levels. A lookup is 3-4 page reads, and the top levels are usually already in memory. An update changes the page <em>in place</em>, and the cost is random writes, pages that split when they fill up, and a WAL (a log written first) so that a crash doesn't leave a half-written page.</p>
+<p>The <strong>LSM tree</strong> never changes a file. You'll find it in RocksDB, LevelDB, Cassandra, ScyllaDB and HBase, and under many time-series systems. A write goes to the WAL and to a sorted structure in memory, the <em>memtable</em>. When the memtable is full it's written out as a sorted file that never changes, an <strong>SSTable</strong>. In the background, <strong>compaction</strong> merges these files, and throws away overwritten values and expired <em>tombstones</em> (the markers that a delete leaves behind).</p>
+<p>Here they are side by side. The first two rows are the argument from the meeting:</p>
 <table>
 <tr><th></th><th>B-tree</th><th>LSM tree</th></tr>
 <tr><td>Writes</td><td>Random, in place</td><td>Sequential appends — much higher ingest</td></tr>
@@ -598,10 +708,15 @@ INFRA.lessons.push({
 <tr><td>Range scans</td><td>Excellent</td><td>Good after merge across levels</td></tr>
 <tr><td>Hidden cost</td><td>Page splits, bloat, vacuum</td><td>Compaction CPU/IO, tombstones, stalls</td></tr>
 </table>
-<p><strong>The three amplifications</strong> (you can minimise at most two): <em>write amplification</em> (bytes written to disk ÷ bytes written by the app — leveled compaction can be 10-30x), <em>read amplification</em> (disk reads per query), <em>space amplification</em> (disk used ÷ live data — size-tiered compaction can temporarily need ~2x). Cassandra's <code>LeveledCompactionStrategy</code> favours reads and space; <code>SizeTieredCompactionStrategy</code> favours writes; <code>TimeWindowCompactionStrategy</code> is for TTL'd time-series.</p>
-<blockquote>💡 Where you'll meet it: "Why is my Cassandra read latency spiking?" — too many SSTables per read (<code>nodetool tablehistograms</code>) or tombstone scans. Interview angle: "Design a write-heavy metrics store" → LSM; "OLTP with range queries and secondary indexes" → B-tree.</blockquote>`,
-        he: `<p><strong>B+tree</strong> (indexes ב-Postgres, טבלאות ו-indexes ב-MySQL InnoDB, SQLite, bbolt של etcd): pages בגודל קבוע (8 KB ב-Postgres, 16 KB ב-InnoDB), fan-out גבוה (מאות keys ל-page), אז מיליארד שורות זה רק 3-4 רמות עומק — 3-4 קריאות page לחיפוש, ובדרך כלל הרמות העליונות כבר ב-buffer pool. העדכונים <em>במקום</em>, כלומר כתיבות אקראיות, page splits ו-WAL כדי לשרוד קריסה.</p>
-<p><strong>LSM tree</strong> (RocksDB, LevelDB, Cassandra, ScyllaDB, HBase, ה-storage מתחת להרבה מערכות time-series): כתיבות הולכות ל-WAL ול-<em>memtable</em> בזיכרון (skip list ב-RocksDB/LevelDB), שעושה flush לקובץ ממוין ובלתי ניתן לשינוי (<strong>SSTable</strong>). <strong>Compaction</strong> ברקע ממזג SSTables, זורק ערכים שנדרסו ו-<em>tombstones</em> שפג תוקפם.</p>
+<p>So both people were right: one measured writes, and the other measured reads.</p>
+<p>The last row, the hidden cost, has a more precise name: <strong>amplification</strong>. <em>Write amplification</em> is the bytes written to disk divided by the bytes that the application wrote, and leveled compaction can reach 10-30x. <em>Read amplification</em> is the number of disk reads per query. <em>Space amplification</em> is the disk used divided by the live data, and size-tiered compaction can temporarily need ~2x. You can keep at most two of the three low.</p>
+<p>In Cassandra you make this choice by name. <code>LeveledCompactionStrategy</code> favours reads and space, <code>SizeTieredCompactionStrategy</code> favours writes, and <code>TimeWindowCompactionStrategy</code> is for time-series data with a TTL.</p>
+<blockquote>💡 Where you'll meet it: "why did my Cassandra read latency jump?" is usually too many SSTables per read (check with <code>nodetool tablehistograms</code>) or a scan over tombstones. In an interview, a write-heavy metrics store points to an LSM tree, and OLTP with range queries and secondary indexes points to a B-tree.</blockquote>
+<p>An LSM read may have to look in many files. How does it know which of them it can skip, without opening them?</p>`,
+        he: `<p>קודם נסיים את הישיבה. database צריך להחזיק את הדאטה ממוין על הדיסק, כדי למצוא שורה בלי לקרוא הכול, וצריך גם לקבל שורות חדשות כל הזמן. יש שתי דרכים עיקריות לעשות את שני הדברים.</p>
+<p>ה-<strong>B+tree</strong> משאיר הכול במקום. תמצא אותו באינדקסים של Postgres, ב-MySQL InnoDB (הטבלאות וגם האינדקסים), ב-SQLite וב-bbolt של etcd. הדאטה יושב ב-pages בגודל קבוע, 8 KB ב-Postgres ו-16 KB ב-InnoDB. כל page מצביע על מאות אחרים, ולכן מיליארד שורות צריכות רק 3-4 רמות. חיפוש הוא 3-4 קריאות page, והרמות העליונות בדרך כלל כבר בזיכרון. עדכון משנה את ה-page <em>במקום</em>, והמחיר הוא כתיבות אקראיות, pages שמתפצלים כשהם מתמלאים, ו-WAL (קובץ log שנכתב קודם) כדי שקריסה לא תשאיר page כתוב למחצה.</p>
+<p>ה-<strong>LSM tree</strong> לא משנה קובץ אף פעם. תמצא אותו ב-RocksDB, LevelDB, Cassandra, ScyllaDB ו-HBase, ומתחת להרבה מערכות time-series. כתיבה הולכת ל-WAL ולמבנה ממוין בזיכרון, ה-<em>memtable</em>. כשה-memtable מתמלא הוא נכתב לדיסק כקובץ ממוין שלא משתנה, <strong>SSTable</strong>. ברקע, תהליך ה-<strong>compaction</strong> ממזג את הקבצים האלה, וזורק ערכים שנדרסו ו-<em>tombstones</em> שפג תוקפם (הסימונים שמחיקה משאירה אחריה).</p>
+<p>הנה השניים זה מול זה. שתי השורות הראשונות הן הוויכוח מהישיבה:</p>
 <table>
 <tr><th></th><th>B-tree</th><th>LSM tree</th></tr>
 <tr><td>כתיבות</td><td>אקראיות, במקום</td><td>Appends רציפים — ingest הרבה יותר גבוה</td></tr>
@@ -609,63 +724,83 @@ INFRA.lessons.push({
 <tr><td>Range scans</td><td>מצוין</td><td>טוב, אחרי merge בין הרמות</td></tr>
 <tr><td>עלות חבויה</td><td>Page splits, bloat, vacuum</td><td>CPU/IO של compaction, tombstones, stalls</td></tr>
 </table>
-<p><strong>שלוש ההגברות</strong> (אפשר למזער לכל היותר שתיים): <em>write amplification</em> (bytes שנכתבו לדיסק ÷ bytes שהאפליקציה כתבה — leveled compaction יכול להגיע ל-10-30x), <em>read amplification</em> (קריאות דיסק לכל query), <em>space amplification</em> (דיסק בשימוש ÷ דאטה חי — size-tiered compaction יכול לדרוש זמנית ~2x). ב-Cassandra, <code>LeveledCompactionStrategy</code> מעדיף קריאות ומקום; <code>SizeTieredCompactionStrategy</code> מעדיף כתיבות; <code>TimeWindowCompactionStrategy</code> ל-time-series עם TTL.</p>
-<blockquote>💡 איפה תפגוש את זה: "למה ה-read latency ב-Cassandra קופץ?" — יותר מדי SSTables לקריאה (<code>nodetool tablehistograms</code>) או סריקות של tombstones. בראיון: "תתכנן metrics store עם הרבה כתיבות" ← LSM; "OLTP עם range queries ו-secondary indexes" ← B-tree.</blockquote>`
+<p>אז שניהם צדקו: אחד מדד כתיבות, והשני מדד קריאות.</p>
+<p>לשורה האחרונה, העלות החבויה, יש שם מדויק יותר: <strong>amplification</strong>. <em>Write amplification</em> הוא מספר ה-bytes שנכתבו לדיסק חלקי מה שהאפליקציה כתבה, וב-leveled compaction הוא יכול להגיע ל-10-30x. <em>Read amplification</em> הוא מספר הקריאות מהדיסק לכל שאילתה. <em>Space amplification</em> הוא הדיסק שבשימוש חלקי הדאטה החי, ו-size-tiered compaction יכול לדרוש זמנית ~2x. אפשר לשמור על שניים מהשלושה נמוכים, לא יותר.</p>
+<p>ב-Cassandra עושים את הבחירה הזאת בשם. <code>LeveledCompactionStrategy</code> מעדיף קריאות ומקום, <code>SizeTieredCompactionStrategy</code> מעדיף כתיבות, ו-<code>TimeWindowCompactionStrategy</code> מיועד לנתוני time-series עם TTL.</p>
+<blockquote>💡 איפה תפגוש את זה: "למה ה-read latency ב-Cassandra קפץ?" זה בדרך כלל יותר מדי SSTables לכל קריאה (בודקים עם <code>nodetool tablehistograms</code>) או scan על tombstones. בראיון, store של מטריקות עם הרבה כתיבות מוביל ל-LSM tree, ו-OLTP עם שאילתות טווח ואינדקסים משניים מוביל ל-B-tree.</blockquote>
+<p>קריאה ב-LSM אולי צריכה לחפש בהרבה קבצים. איך היא יודעת על אילו מהם אפשר לדלג, בלי לפתוח אותם?</p>`
       }
     },
     {
-      h: { en: "Probabilistic structures: Bloom filter, HyperLogLog, Count-Min Sketch", he: "מבנים הסתברותיים: Bloom filter, HyperLogLog, Count-Min Sketch" },
+      h: { en: "Structures that guess: Bloom filter, HyperLogLog, Count-Min Sketch", he: "מבנים שמנחשים: Bloom filter, HyperLogLog, Count-Min Sketch" },
       body: {
-        en: `<p>Trade a tiny, <em>bounded</em> error for orders-of-magnitude less memory.</p>
-<ul>
-<li><strong>Bloom filter</strong> — "is X in the set?" Bit array of m bits, k hash functions; insert sets k bits, lookup checks them. <strong>No false negatives</strong>, false-positive rate ≈ <code>(1 - e^(-kn/m))^k</code>. Rule of thumb: ~10 bits per key with k≈7 → ~1% FPR; ~14.4 bits → 0.1%. Can't delete (use a counting Bloom or Cuckoo filter). <em>Where:</em> every Cassandra/HBase/RocksDB SSTable has one, so a point read skips files that definitely don't hold the key (Cassandra's <code>bloom_filter_fp_chance</code>); cache-penetration guards; Chrome's old Safe Browsing list; CDNs avoiding caching one-hit-wonders.</li>
-<li><strong>HyperLogLog</strong> — "how many distinct?" Hash each item, track the maximum run of leading zeros per register; more distinct items → longer runs. Redis uses 16384 registers × 6 bits = 12 KB for ~0.81% standard error, for any cardinality. Mergeable: <code>PFMERGE</code> daily HLLs into a weekly one. <em>Where:</em> unique visitors, distinct IPs per minute, <code>approx_count_distinct</code> in BigQuery/Spark/Presto.</li>
-<li><strong>Count-Min Sketch</strong> — "how often has X appeared?" A d × w grid of counters; each item increments one counter per row; estimate = the minimum across rows. <strong>Only overestimates</strong>; error ≤ εN with w = e/ε, confidence 1 - δ with d = ln(1/δ). Pair with a min-heap of size K for <strong>heavy hitters</strong> (top-K IPs, hot keys). <em>Where:</em> W-TinyLFU's frequency estimate in Caffeine, network telemetry, abuse detection.</li>
-</ul>
-<blockquote>💡 Interview angle: "Count unique users per day for 1B events" → HLL. "Find the top 100 IPs in a 10 Gbps stream" → Count-Min Sketch + heap (see the coding problem <em>Top K frequent IPs</em>). "Avoid disk reads for keys that don't exist" → Bloom filter. Always state the error bound and that the answer is approximate.</blockquote>`,
-        he: `<p>מחליפים שגיאה זעירה ו<em>חסומה</em> בחיסכון של סדרי גודל בזיכרון.</p>
-<ul>
-<li><strong>Bloom filter</strong> — "האם X בקבוצה?" מערך של m ביטים ו-k פונקציות hash; הכנסה מדליקה k ביטים, בדיקה בודקת אותם. <strong>אין false negatives</strong>, שיעור false positives ≈ <code>(1 - e^(-kn/m))^k</code>. כלל אצבע: ~10 ביטים ל-key עם k≈7 ← ~1% FPR; ~14.4 ביטים ← 0.1%. אי אפשר למחוק (בשביל זה יש counting Bloom או Cuckoo filter). <em>איפה:</em> לכל SSTable ב-Cassandra/HBase/RocksDB יש אחד, כך שקריאת נקודה מדלגת על קבצים שבטוח לא מכילים את ה-key (<code>bloom_filter_fp_chance</code> ב-Cassandra); הגנה מ-cache penetration; רשימת ה-Safe Browsing הישנה של Chrome; CDNs שלא רוצים לשמור one-hit-wonders.</li>
-<li><strong>HyperLogLog</strong> — "כמה ערכים שונים?" עושים hash לכל פריט ושומרים לכל register את הרצף הארוך ביותר של אפסים מובילים; יותר ערכים שונים ← רצפים ארוכים יותר. Redis משתמש ב-16384 registers × 6 ביטים = 12 KB לשגיאת תקן של ~0.81%, לכל cardinality. אפשר למזג: <code>PFMERGE</code> של HLLs יומיים ל-HLL שבועי. <em>איפה:</em> unique visitors, כמות IPs שונים לדקה, <code>approx_count_distinct</code> ב-BigQuery/Spark/Presto.</li>
-<li><strong>Count-Min Sketch</strong> — "כמה פעמים X הופיע?" טבלה של d × w counters; כל פריט מגדיל counter אחד בכל שורה; ההערכה = המינימום בין השורות. <strong>רק מעריך ביתר</strong>; שגיאה ≤ εN עם w = e/ε, ביטחון 1 - δ עם d = ln(1/δ). משלבים עם min-heap בגודל K בשביל <strong>heavy hitters</strong> (top-K IPs, hot keys). <em>איפה:</em> הערכת התדירות של W-TinyLFU ב-Caffeine, טלמטריית רשת, זיהוי abuse.</li>
-</ul>
-<blockquote>💡 בראיון: "לספור משתמשים ייחודיים ליום מתוך 1B events" ← HLL. "למצוא את 100 ה-IPs המובילים ב-stream של 10 Gbps" ← Count-Min Sketch + heap (ראה את בעיית הקוד <em>Top K frequent IPs</em>). "להימנע מקריאות דיסק ל-keys שלא קיימים" ← Bloom filter. תמיד להגיד את חסם השגיאה ושהתשובה מקורבת.</blockquote>`
+        en: `<p>It keeps a small summary of each file in memory, and the summary is allowed to be wrong in one direction only. That's the idea behind all the structures in this section: accept a tiny error with a <em>known limit</em>, and save orders of magnitude of memory. Each one answers a single question.</p>
+<p><strong>"Is X in the set?" is answered by a Bloom filter.</strong> It's an array of m bits with k hash functions. Adding a key turns on k bits, and a lookup checks them. If even one of them is off, the key was never added, so there are <strong>no false negatives</strong>. If all of them are on, the key is there "probably", since other keys may have turned on the same bits.</p>
+<p>The rate of false positives is about <code>(1 - e^(-kn/m))^k</code>. As a rule of thumb, ~10 bits per key with k≈7 give ~1%, and ~14.4 bits give 0.1%. You can't delete from it, and if you must, use a counting Bloom filter or a Cuckoo filter. Every SSTable in Cassandra, HBase and RocksDB has one, so a point read skips the files that surely don't hold the key (in Cassandra you tune it with <code>bloom_filter_fp_chance</code>). It also guards caches against requests for keys that don't exist, served Chrome's old Safe Browsing list, and helps CDNs avoid storing items that are requested only once.</p>
+<p><strong>"How many different items?" is answered by HyperLogLog.</strong> It hashes every item and remembers, in each register, the longest run of leading zeros it saw. A long run is rare, so seeing one hints that many different items went by. Redis uses 16384 registers × 6 bits, which is 12 KB, with ~0.81% standard error for any number of items. HLLs can be merged: <code>PFMERGE</code> turns daily ones into a weekly one. You'll meet it in unique visitors, in distinct IPs per minute, and behind <code>approx_count_distinct</code> in BigQuery, Spark and Presto.</p>
+<p><strong>"How many times did X appear?" is answered by a Count-Min Sketch.</strong> It's a grid of counters with d rows and w columns. Each item increments one counter in every row, and the estimate is the minimum over the rows. Collisions can only add, so it <strong>only overestimates</strong>. With w = e/ε the error is at most εN, and with d = ln(1/δ) that holds with confidence 1 - δ. Add a min-heap of size K, and you get the <strong>heavy hitters</strong>: the top-K IPs or the hot keys. Caffeine's W-TinyLFU uses it to estimate frequency, and so do network telemetry and abuse detection.</p>
+<blockquote>💡 Interview angle: unique users per day over 1B events is HLL. The top 100 IPs in a 10 Gbps stream is a Count-Min Sketch with a heap (see the coding problem <em>Top K frequent IPs</em>). Avoiding disk reads for keys that don't exist is a Bloom filter. Always say what the error bound is, and that the answer is approximate.</blockquote>
+<p>These structures tell you about a set. They don't keep it in order, and they don't tell you on which machine an item lives. Two others do.</p>`,
+        he: `<p>היא מחזיקה בזיכרון סיכום קטן של כל קובץ, ולסיכום מותר לטעות רק בכיוון אחד. זה הרעיון מאחורי כל המבנים בחלק הזה: מקבלים טעות זעירה עם <em>גבול ידוע</em>, וחוסכים סדרי גודל של זיכרון. כל אחד מהם עונה על שאלה אחת.</p>
+<p><strong>"האם X נמצא בקבוצה?" על זה עונה Bloom filter.</strong> זה מערך של m ביטים עם k פונקציות hash. הוספת key מדליקה k ביטים, וחיפוש בודק אותם. אם אפילו אחד כבוי, ה-key מעולם לא נוסף, ולכן <strong>אין false negatives</strong>. אם כולם דלוקים, ה-key נמצא "כנראה", כי ייתכן ש-keys אחרים הדליקו את אותם ביטים.</p>
+<p>שיעור ה-false positives הוא בערך <code>(1 - e^(-kn/m))^k</code>. כלל אצבע: ~10 ביטים לכל key עם k≈7 נותנים ~1%, ו-~14.4 ביטים נותנים 0.1%. אי אפשר למחוק ממנו, ואם חייבים משתמשים ב-counting Bloom או ב-Cuckoo filter. לכל SSTable ב-Cassandra, HBase ו-RocksDB יש אחד, ולכן קריאת נקודה מדלגת על קבצים שבטוח לא מחזיקים את ה-key (ב-Cassandra מכווננים אותו עם <code>bloom_filter_fp_chance</code>). הוא גם מגן על caches מבקשות ל-keys שלא קיימים, שימש את רשימת ה-Safe Browsing הישנה של Chrome, ועוזר ל-CDNs לא לשמור פריטים שמתבקשים רק פעם אחת.</p>
+<p><strong>"כמה פריטים שונים?" על זה עונה HyperLogLog.</strong> הוא עושה hash לכל פריט, וזוכר בכל register את הרצף הארוך ביותר של אפסים מובילים שראה. רצף ארוך הוא נדיר, ולכן אם ראינו אחד כנראה עברו הרבה פריטים שונים. Redis משתמש ב-16384 registers × 6 ביטים, כלומר 12 KB, עם שגיאת תקן של ~0.81% לכל כמות של פריטים. אפשר למזג HLLs: הפקודה <code>PFMERGE</code> הופכת יומיים לשבועי. תפגוש אותו בספירת מבקרים ייחודיים, בספירת IPs שונים לדקה, ומאחורי <code>approx_count_distinct</code> ב-BigQuery, Spark ו-Presto.</p>
+<p><strong>"כמה פעמים X הופיע?" על זה עונה Count-Min Sketch.</strong> זאת טבלה של מונים עם d שורות ו-w עמודות. כל פריט מגדיל מונה אחד בכל שורה, וההערכה היא המינימום בין השורות. התנגשויות יכולות רק להוסיף, ולכן הוא <strong>טועה רק כלפי מעלה</strong>. עם w = e/ε הטעות היא לכל היותר εN, ועם d = ln(1/δ) זה מתקיים בביטחון של 1 - δ. מוסיפים min-heap בגודל K, ומקבלים את ה-<strong>heavy hitters</strong>: ה-IPs המובילים או ה-hot keys. W-TinyLFU ב-Caffeine משתמש בו כדי להעריך תדירות, וגם network telemetry וזיהוי abuse.</p>
+<blockquote>💡 זווית לראיון: משתמשים ייחודיים ליום מתוך 1B events זה HLL. ה-100 IPs המובילים בזרם של 10 Gbps זה Count-Min Sketch עם heap (ראה את בעיית הקוד <em>Top K frequent IPs</em>). להימנע מקריאות דיסק ל-keys שלא קיימים זה Bloom filter. תמיד אמור מה גבול הטעות, ושהתשובה מקורבת.</blockquote>
+<p>המבנים האלה מספרים לך על קבוצה. הם לא שומרים אותה מסודרת, ולא אומרים על איזו מכונה כל פריט נמצא. שניים אחרים כן.</p>`
       }
     },
     {
-      h: { en: "Skip lists and hash rings: ordering and placement", he: "Skip lists ו-hash rings: סדר ומיקום" },
+      h: { en: "Skip lists and hash rings: keeping order, choosing a place", he: "Skip lists ו-hash rings: לשמור סדר ולבחור מקום" },
       body: {
-        en: `<p><strong>Skip list</strong> — a sorted linked list with "express lanes": each node is promoted to the next level with probability p (Redis uses 1/4, max 32 levels), giving O(log n) search, insert and delete <em>on average</em>, with simple code and cheap range iteration. <em>Where:</em> Redis sorted sets (skip list + hash table, so <code>ZSCORE</code> is O(1) and <code>ZRANGE</code> is O(log n + m)); memtables in LevelDB/RocksDB. Why not a balanced tree? Simpler to implement and reason about, easy rank/range queries, and concurrency-friendly variants exist.</p>
-<p><strong>Hash ring (consistent hashing)</strong> — nodes and keys are hashed onto the same circle; a key belongs to the first node clockwise. Adding or removing a node moves only ~1/N of keys, versus nearly all of them with <code>hash(key) mod N</code>. <strong>Virtual nodes</strong> (many tokens per physical node) smooth out imbalance and let a bigger machine take more tokens. <em>Where:</em> the Dynamo paper, Cassandra (<code>num_tokens</code>), Riak, client-side memcached sharding (ketama), Envoy's <code>RING_HASH</code>/<code>MAGLEV</code> load balancing for sticky routing.</p>
-<blockquote>⚠️ Contrast: Redis Cluster does <em>not</em> use a ring — it uses 16384 fixed hash slots assigned to nodes, which makes rebalancing explicit (move slots) and the routing table tiny. Interview angle: implement a ring with a sorted array of token hashes and binary search (the coding problem <em>Consistent hashing</em>), then discuss vnodes, replication to the next R distinct nodes, and hot-key limits.</blockquote>`,
-        he: `<p><strong>Skip list</strong> — רשימה מקושרת ממוינת עם "נתיבים מהירים": כל node מקודם לרמה הבאה בהסתברות p (ב-Redis זה 1/4, מקסימום 32 רמות), מה שנותן חיפוש, הכנסה ומחיקה ב-O(log n) <em>בממוצע</em>, עם קוד פשוט ו-iteration זול על טווחים. <em>איפה:</em> sorted sets ב-Redis (skip list + hash table, אז <code>ZSCORE</code> הוא O(1) ו-<code>ZRANGE</code> הוא O(log n + m)); memtables ב-LevelDB/RocksDB. למה לא עץ מאוזן? פשוט יותר לממש ולהבין, קל לשאילתות rank/range, ויש גרסאות ידידותיות ל-concurrency.</p>
-<p><strong>Hash ring (consistent hashing)</strong> — nodes ו-keys עוברים hash לאותו מעגל; key שייך ל-node הראשון בכיוון השעון. הוספה או הסרה של node מזיזה רק ~1/N מה-keys, לעומת כמעט את כולם עם <code>hash(key) mod N</code>. <strong>Virtual nodes</strong> (הרבה tokens לכל node פיזי) מחליקים חוסר איזון ומאפשרים למכונה גדולה לקחת יותר tokens. <em>איפה:</em> מאמר ה-Dynamo, Cassandra (<code>num_tokens</code>), Riak, sharding של memcached בצד ה-client (ketama), load balancing של <code>RING_HASH</code>/<code>MAGLEV</code> ב-Envoy לניתוב sticky.</p>
-<blockquote>⚠️ הבדל חשוב: Redis Cluster <em>לא</em> משתמש ב-ring — הוא משתמש ב-16384 hash slots קבועים שמוקצים ל-nodes, מה שהופך rebalancing למפורש (מזיזים slots) ואת טבלת הניתוב לזעירה. בראיון: לממש ring עם מערך ממוין של hashes של tokens וחיפוש בינארי (בעיית הקוד <em>Consistent hashing</em>), ואז לדבר על vnodes, replication ל-R ה-nodes השונים הבאים, ומגבלות של hot keys.</blockquote>`
+        en: `<p>Order first. A leaderboard needs to stay sorted while scores change all the time. In a sorted array every insert moves the elements after it, and in a linked list every search walks from the start.</p>
+<p>A <strong>skip list</strong> is a sorted linked list with express lanes. Each node is promoted to the lane above with probability p (in Redis 1/4, with up to 32 levels), so a search takes the fast lane as far as it can and then moves down. Search, insert and delete are O(log n) <em>on average</em>.</p>
+<p>Redis sorted sets combine a skip list with a hash table, so <code>ZSCORE</code> is O(1) and <code>ZRANGE</code> is O(log n + m), where m is the number of results. The memtables of LevelDB and RocksDB are skip lists too. Why not a balanced tree? The code is simpler to write and to reason about, queries by rank and by range are easy, and there are variants that work well with many threads.</p>
+<p>Now place. You have several cache servers, and need to know which one holds a key. The obvious answer is <code>hash(key) mod N</code>, and it works until N changes: add one server and nearly all the keys move.</p>
+<p>A <strong>hash ring</strong> (consistent hashing) puts nodes and keys on the same circle, and a key belongs to the first node clockwise from it. Adding or removing a node now moves only ~1/N of the keys, those next to it on the circle. With few nodes the arcs come out uneven, so each physical machine gets many points, called <strong>virtual nodes</strong>. That also lets a bigger machine take a bigger share.</p>
+<p>The idea comes with the Dynamo paper, and you'll find it in Cassandra (<code>num_tokens</code>), in Riak, in memcached clients (ketama), and in Envoy's <code>RING_HASH</code> and <code>MAGLEV</code> load balancing, where requests of the same user should keep reaching the same server.</p>
+<blockquote>⚠️ Contrast: Redis Cluster does <em>not</em> use a ring. It has 16384 fixed hash slots assigned to nodes, so rebalancing is explicit (you move slots) and the routing table is tiny. In an interview, implement a ring with a sorted array of token hashes and binary search (the coding problem <em>Consistent hashing</em>), and then talk about vnodes, replication to the next R distinct nodes, and why none of this helps with one hot key.</blockquote>
+<p>The ring says which replicas hold a key. Over time the replicas can drift apart, and somebody has to find where.</p>`,
+        he: `<p>קודם הסדר. leaderboard צריך להישאר ממוין בזמן שהניקוד משתנה כל הזמן. במערך ממוין כל הכנסה מזיזה את האיברים שאחריה, וברשימה מקושרת כל חיפוש הולך מההתחלה.</p>
+<p><strong>Skip list</strong> היא רשימה מקושרת ממוינת עם נתיבים מהירים. כל node מקודם לנתיב שמעליו בהסתברות p (ב-Redis זה 1/4, עם עד 32 רמות), ולכן חיפוש נוסע בנתיב המהיר כמה שאפשר ואז יורד. חיפוש, הכנסה ומחיקה הם O(log n) <em>בממוצע</em>.</p>
+<p>ה-sorted sets של Redis משלבים skip list עם hash table, ולכן <code>ZSCORE</code> הוא O(1) ו-<code>ZRANGE</code> הוא O(log n + m), כש-m הוא מספר התוצאות. גם ה-memtables של LevelDB ושל RocksDB הם skip lists. למה לא עץ מאוזן? הקוד פשוט יותר לכתיבה ולהבנה, שאילתות לפי דירוג ולפי טווח קלות, ויש וריאנטים שעובדים טוב עם הרבה threads.</p>
+<p>ועכשיו המקום. יש לך כמה שרתי cache, וצריך לדעת מי מהם מחזיק key מסוים. התשובה המתבקשת היא <code>hash(key) mod N</code>, והיא עובדת עד ש-N משתנה: מוסיפים שרת אחד וכמעט כל ה-keys זזים.</p>
+<p><strong>Hash ring</strong> (או consistent hashing) שם את ה-nodes ואת ה-keys על אותו מעגל, ו-key שייך ל-node הראשון בכיוון השעון ממנו. עכשיו הוספה או הסרה של node מזיזה רק ~1/N מה-keys, אלה שלידו על המעגל. עם מעט nodes הקשתות יוצאות לא אחידות, ולכן כל מכונה פיזית מקבלת הרבה נקודות, שנקראות <strong>virtual nodes</strong>. זה גם מאפשר למכונה גדולה לקחת חלק גדול יותר.</p>
+<p>הרעיון מופיע במאמר של Dynamo, ותמצא אותו ב-Cassandra (<code>num_tokens</code>), ב-Riak, ב-clients של memcached (ketama), וגם ב-load balancing של Envoy עם <code>RING_HASH</code> ו-<code>MAGLEV</code>, כשרוצים שבקשות של אותו משתמש ימשיכו להגיע לאותו שרת.</p>
+<blockquote>⚠️ לשם השוואה: Redis Cluster <em>לא</em> משתמש ב-ring. יש לו 16384 hash slots קבועים שמוקצים ל-nodes, ולכן rebalancing הוא מפורש (מזיזים slots) וטבלת הניתוב זעירה. בראיון, ממש ring עם מערך ממוין של token hashes וחיפוש בינארי (בעיית הקוד <em>Consistent hashing</em>), ואז דבר על vnodes, על replication ל-R ה-nodes השונים הבאים, ועל למה כל זה לא עוזר מול hot key אחד.</blockquote>
+<p>ה-ring אומר אילו replicas מחזיקות key. עם הזמן ה-replicas יכולות להתרחק זו מזו, ומישהו צריך למצוא איפה.</p>`
       }
     },
     {
-      h: { en: "Merkle trees, tries and heaps", he: "Merkle trees, tries ו-heaps" },
+      h: { en: "Three more trees: Merkle, trie and heap", he: "עוד שלושה עצים: Merkle, trie ו-heap" },
       body: {
-        en: `<ul>
-<li><strong>Merkle tree</strong> — a tree of hashes: leaves hash data blocks, parents hash their children. Two replicas compare root hashes; if equal, they're identical; if not, descend only into differing subtrees — finding the divergent range in O(log n) comparisons instead of shipping all data. <em>Where:</em> anti-entropy repair in Cassandra (<code>nodetool repair</code> builds Merkle trees per token range) and Dynamo-style stores; git (commits → trees → blobs form a Merkle DAG, which is why a commit hash pins the whole snapshot); Certificate Transparency logs; ZFS block checksums; blockchains.</li>
-<li><strong>Trie / radix tree</strong> — keys share prefixes along the path. The killer infra use is <strong>longest-prefix match</strong>: given 10.1.2.3, find the most specific route among 10.0.0.0/8, 10.1.0.0/16, 10.1.2.0/24. Linux's IPv4 FIB uses an LC-trie; routers use tries or TCAM hardware. Radix trees also index the Linux page cache (XArray) and Redis streams (<code>rax</code>). <em>Interview angle:</em> "Implement an IP allow-list / route lookup" → binary trie on address bits, O(32) for IPv4.</li>
-<li><strong>Heap (priority queue)</strong> — O(1) peek at the min/max, O(log n) push/pop. <em>Where:</em> timers (Go's runtime uses a 4-ary heap of timers; the Kubernetes client-go delaying work queue keeps a heap ordered by ready time), schedulers picking the highest-priority job, Dijkstra in routing (OSPF SPF), merging K sorted log files, top-K with a size-K min-heap. Note: the Linux scheduler uses a red-black tree, not a heap — it also needs ordered removal of arbitrary tasks.</li>
-</ul>
+        en: `<p>These three trees look alike on a whiteboard and solve completely different problems: comparing, matching, and choosing the next one.</p>
+<p>A <strong>Merkle tree</strong> is a tree of hashes. The leaves are hashes of blocks of data, and every parent is the hash of its children. Two replicas compare only their roots. If the roots are equal, all the data is equal. If they aren't, you go down only into the children that differ, and reach the bad range in O(log n) comparisons, without sending the data itself.</p>
+<p>That's how <code>nodetool repair</code> works in Cassandra, with a tree per token range, and it's part of the design of Dynamo-style stores. Git is built the same way: commits point to trees, and trees to blobs, which is why one commit hash pins the whole snapshot. You'll also meet it in Certificate Transparency logs, in ZFS checksums and in blockchains.</p>
+<p>A <strong>trie</strong> (or radix tree) stores keys by their path, so keys with the same beginning share it. Its most important use in infrastructure is the <strong>longest-prefix match</strong>. Given 10.1.2.3 and the routes 10.0.0.0/8, 10.1.0.0/16 and 10.1.2.0/24, all three match, and the most specific one wins. Linux keeps its IPv4 routes in an LC-trie, and hardware routers use tries or TCAM memory. Radix trees also index the Linux page cache (XArray) and Redis streams (<code>rax</code>). If you're asked to implement an IP allow-list, a binary trie over the address bits gives a lookup of at most 32 steps for IPv4.</p>
+<p>A <strong>heap</strong> answers one question, "what's next?": it shows the minimum or maximum in O(1), and adds or removes in O(log n). Timers live in one (Go's runtime keeps a 4-ary heap, and the delaying work queue of Kubernetes client-go orders items by the time they're ready). So do job queues with priorities, Dijkstra's algorithm in OSPF routing, merging K sorted log files, and finding the top K with a min-heap of size K. The Linux scheduler is an exception: it uses a red-black tree, because it also has to remove arbitrary tasks.</p>
+<p>Two of the three are on your machine right now. Run these and look for the structure behind the output:</p>
 <pre>ip route get 10.1.2.3                   # kernel longest-prefix match in action
-git cat-file -p HEAD^{tree} | head -5    # a Merkle tree node: entries with child hashes</pre>`,
-        he: `<ul>
-<li><strong>Merkle tree</strong> — עץ של hashes: העלים הם hash של בלוקי דאטה, ההורים hash של הילדים. שתי replicas משוות root hash; אם שווה, הן זהות; אם לא, יורדים רק לתתי-עצים שונים — מוצאים את הטווח השונה ב-O(log n) השוואות במקום לשלוח את כל הדאטה. <em>איפה:</em> anti-entropy repair ב-Cassandra (<code>nodetool repair</code> בונה Merkle trees לכל token range) ובמערכות בסגנון Dynamo; git (commits ← trees ← blobs יוצרים Merkle DAG, ובגלל זה hash של commit נועל את כל ה-snapshot); לוגים של Certificate Transparency; checksums של בלוקים ב-ZFS; blockchains.</li>
-<li><strong>Trie / radix tree</strong> — keys חולקים prefixes לאורך המסלול. השימוש הקטלני בתשתית הוא <strong>longest-prefix match</strong>: בהינתן 10.1.2.3, למצוא את ה-route הכי ספציפי מבין 10.0.0.0/8, 10.1.0.0/16, 10.1.2.0/24. ה-FIB של IPv4 ב-Linux משתמש ב-LC-trie; routers משתמשים ב-tries או בחומרת TCAM. Radix trees גם מאנדקסים את ה-page cache של Linux (XArray) ואת ה-streams של Redis (<code>rax</code>). <em>בראיון:</em> "תממש IP allow-list / חיפוש route" ← trie בינארי על ביטי הכתובת, O(32) ל-IPv4.</li>
-<li><strong>Heap (priority queue)</strong> — הצצה למינימום/מקסימום ב-O(1), push/pop ב-O(log n). <em>איפה:</em> timers (ה-runtime של Go משתמש ב-heap 4-ארי של timers; ה-delaying work queue של client-go ב-Kubernetes מחזיק heap לפי זמן מוכנות), schedulers שבוחרים את ה-job עם העדיפות הגבוהה, Dijkstra בניתוב (SPF של OSPF), מיזוג K קבצי לוג ממוינים, top-K עם min-heap בגודל K. שים לב: ה-scheduler של Linux משתמש ב-red-black tree, לא ב-heap — הוא צריך גם הסרה מסודרת של tasks שרירותיים.</li>
-</ul>
+git cat-file -p HEAD^{tree} | head -5    # a Merkle tree node: entries with child hashes</pre>
+<p>The first command prints the one route that won the longest-prefix match. The second prints a node of a Merkle tree: each line is an entry with the hash of its child, and if one file changes, its hash changes and so does every hash above it.</p>
+<p>One structure is left. It's the simplest of all, and it has already appeared here several times.</p>`,
+        he: `<p>שלושת העצים האלה נראים דומים על הלוח ופותרים בעיות שונות לגמרי: להשוות, להתאים, ולבחור את הבא בתור.</p>
+<p><strong>Merkle tree</strong> הוא עץ של hashes. העלים הם hashes של בלוקים של דאטה, וכל הורה הוא ה-hash של הילדים שלו. שתי replicas משוות רק את השורשים. אם השורשים שווים, כל הדאטה שווה. אם לא, יורדים רק לילדים ששונים, ומגיעים לטווח הבעייתי ב-O(log n) השוואות, בלי לשלוח את הדאטה עצמו.</p>
+<p>כך עובד <code>nodetool repair</code> ב-Cassandra, עם עץ לכל טווח של tokens, וזה חלק מהתכנון של stores בסגנון Dynamo. גם git בנוי ככה: commits מצביעים על trees, וה-trees על blobs, ולכן hash של commit אחד מקבע את כל ה-snapshot. תפגוש אותו גם ב-logs של Certificate Transparency, ב-checksums של ZFS וב-blockchains.</p>
+<p><strong>Trie</strong> (או radix tree) שומר keys לפי המסלול שלהם, ולכן keys עם אותה התחלה חולקים אותה. השימוש החשוב ביותר שלו בתשתיות הוא <strong>longest-prefix match</strong>. נתונה הכתובת 10.1.2.3, ובטבלה יש את הנתיבים <code>10.0.0.0/8</code>, <code>10.1.0.0/16</code> וגם <code>10.1.2.0/24</code>. שלושתם מתאימים, והספציפי ביותר מנצח. Linux מחזיק את נתיבי ה-IPv4 שלו ב-LC-trie, ו-routers בחומרה משתמשים ב-tries או בזיכרון TCAM. עצי radix גם מאנדקסים את ה-page cache של Linux (XArray) ואת ה-streams של Redis (<code>rax</code>). אם יבקשו ממך לממש IP allow-list, תשובה טובה היא trie בינארי על הביטים של הכתובת, עם חיפוש של 32 צעדים לכל היותר ב-IPv4.</p>
+<p><strong>Heap</strong> עונה על שאלה אחת, "מה הבא בתור?": הוא מראה את המינימום או המקסימום ב-O(1), ומוסיף או מוציא ב-O(log n). טיימרים חיים בתוכו (ה-runtime של Go מחזיק 4-ary heap, וה-delaying work queue של Kubernetes client-go מסדר פריטים לפי הזמן שבו הם מוכנים). כך גם תורי jobs עם עדיפויות, אלגוריתם Dijkstra בניתוב של OSPF, מיזוג של K קבצי log ממוינים, ומציאת ה-top K עם min-heap בגודל K. ה-scheduler של Linux הוא יוצא דופן: הוא משתמש ב-red-black tree, כי הוא צריך גם להוציא tasks שרירותיים.</p>
+<p>שניים מהשלושה נמצאים על המכונה שלך עכשיו. הרץ את אלה וחפש את המבנה שמאחורי הפלט:</p>
 <pre>ip route get 10.1.2.3                   # kernel longest-prefix match in action
-git cat-file -p HEAD^{tree} | head -5    # a Merkle tree node: entries with child hashes</pre>`
+git cat-file -p HEAD^{tree} | head -5    # a Merkle tree node: entries with child hashes</pre>
+<p>הפקודה הראשונה מדפיסה את הנתיב האחד שניצח ב-longest-prefix match. השנייה מדפיסה node של Merkle tree: כל שורה היא רשומה עם ה-hash של הילד שלה, ואם קובץ אחד משתנה, ה-hash שלו משתנה וכך גם כל ה-hashes שמעליו.</p>
+<p>נשאר מבנה אחד. הוא הפשוט מכולם, והוא כבר הופיע כאן כמה פעמים.</p>`
       }
     },
     {
       h: { en: "The append-only log: the structure under everything", he: "ה-log מסוג append-only: המבנה שמתחת להכול" },
       body: {
-        en: `<p>Sequential appends are the fastest thing a disk (and even an SSD) does, and an ordered log is the simplest source of truth to replicate. So almost every system has one:</p>
+        en: `<p>The simplest way to write something down is to add it at the end. It's also the fastest thing a disk can do, and even an SSD prefers it. An ordered log has one more advantage: it's the easiest thing to copy to another machine, because the replica only needs to replay it from where it stopped. So almost every system has a log inside.</p>
+<p>In the table, look at the last column. It's what each system adds because a log is bad at reading:</p>
 <table>
 <tr><th>System</th><th>Log</th><th>Structure beside it</th></tr>
 <tr><td>Postgres / MySQL</td><td>WAL / redo log — write here first, fsync, then change pages lazily</td><td>B-tree pages; replicas replay the WAL/binlog</td></tr>
@@ -674,9 +809,12 @@ git cat-file -p HEAD^{tree} | head -5    # a Merkle tree node: entries with chil
 <tr><td>Redis</td><td>AOF</td><td>In-memory structures; AOF rewrite = compaction</td></tr>
 <tr><td>LSM stores</td><td>WAL for the memtable</td><td>SSTables + compaction</td></tr>
 </table>
-<p>Pattern to recognise: <strong>log + materialised view + compaction</strong>. The log gives durability, ordering and replication; the view (B-tree, memtable, in-memory state) gives fast reads; compaction stops the log from growing forever. Event sourcing, CDC and Kafka Streams are the same idea at the application level.</p>
-<blockquote>💡 Interview angle: "Design a durable key-value store" — start with an append-only log plus an in-memory hash index (Bitcask), then add segments and compaction, then sorted segments with a sparse index (that's an LSM tree), then Bloom filters. Walking that progression shows you understand why real engines look the way they do.</blockquote>`,
-        he: `<p>Appends רציפים זה הדבר הכי מהיר שדיסק (ואפילו SSD) עושה, ו-log מסודר הוא מקור האמת הכי פשוט לשכפל. אז כמעט לכל מערכת יש אחד:</p>
+<p>The same three parts repeat: <strong>log + materialised view + compaction</strong>. The log gives durability, order and replication. The view, which may be a B-tree, a memtable or state in memory, gives fast reads. Compaction stops the log from growing forever. Event sourcing, CDC and Kafka Streams are the same idea one floor up, in the application.</p>
+<blockquote>💡 Interview angle: "design a durable key-value store". Start with an append-only log and a hash index in memory (that's Bitcask). Add segments and compaction. Then make the segments sorted, with a sparse index, and you have an LSM tree. Then add Bloom filters. Walking this path shows that you understand why real engines look the way they do.</blockquote>
+<p>Now go back to the meeting. Postgres and Cassandra both start with a log. Postgres then updates a tree in place, and Cassandra keeps sorted files and merges them later. For a store that mostly takes in metrics, the LSM side has the advantage. If the team mostly runs range queries and small updates, stay with the tree.</p>
+<p>When you meet a new system, ask three questions: where is its log, what does it read from, and who cleans up? To go deeper into the tree side, read <a href="#/lesson/db-indexes">database indexes</a>. To see skip lists and HyperLogLog from the user's side, read <a href="#/lesson/redis-deep">Redis in depth</a>.</p>`,
+        he: `<p>הדרך הפשוטה ביותר לרשום משהו היא להוסיף אותו בסוף. זה גם הדבר המהיר ביותר שדיסק יודע לעשות, ואפילו SSD מעדיף את זה. ל-log מסודר יש עוד יתרון: הכי קל להעתיק אותו למכונה אחרת, כי ה-replica רק צריכה להריץ אותו מהמקום שבו עצרה. לכן כמעט בכל מערכת יש log בפנים.</p>
+<p>בטבלה, הסתכל על העמודה האחרונה. זה מה שכל מערכת מוסיפה, כי log לא טוב בקריאה:</p>
 <table>
 <tr><th>מערכת</th><th>Log</th><th>המבנה שלידו</th></tr>
 <tr><td>Postgres / MySQL</td><td>WAL / redo log — כותבים לשם קודם, fsync, ורק אחר כך משנים pages בעצלות</td><td>Pages של B-tree; replicas מריצים מחדש את ה-WAL/binlog</td></tr>
@@ -685,8 +823,10 @@ git cat-file -p HEAD^{tree} | head -5    # a Merkle tree node: entries with chil
 <tr><td>Redis</td><td>AOF</td><td>מבנים בזיכרון; AOF rewrite = compaction</td></tr>
 <tr><td>LSM stores</td><td>WAL ל-memtable</td><td>SSTables + compaction</td></tr>
 </table>
-<p>התבנית לזהות: <strong>log + materialised view + compaction</strong>. ה-log נותן עמידות, סדר ו-replication; ה-view (B-tree, memtable, state בזיכרון) נותן קריאות מהירות; compaction מונע מה-log לגדול לנצח. Event sourcing, CDC ו-Kafka Streams זה אותו רעיון ברמת האפליקציה.</p>
-<blockquote>💡 בראיון: "תתכנן key-value store עמיד" — מתחילים עם append-only log ו-hash index בזיכרון (Bitcask), מוסיפים segments ו-compaction, אחר כך segments ממוינים עם sparse index (זה LSM tree), ואז Bloom filters. ללכת בהתקדמות הזאת מראה שאתה מבין למה מנועים אמיתיים נראים כמו שהם נראים.</blockquote>`
+<p>אותם שלושה חלקים חוזרים: <strong>log + materialized view + compaction</strong>. ה-log נותן עמידות, סדר ו-replication. ה-view, שיכול להיות B-tree, memtable או state בזיכרון, נותן קריאות מהירות. ה-compaction לא נותן ל-log לגדול לנצח. גם event sourcing, גם CDC וגם Kafka Streams הם אותו רעיון קומה אחת למעלה, באפליקציה.</p>
+<blockquote>💡 זווית לראיון: "תכנן key-value store עמיד". התחל מ-log מסוג append-only ומ-hash index בזיכרון (זה Bitcask). הוסף segments ו-compaction. אחר כך הפוך את ה-segments לממוינים, עם אינדקס דליל, וקיבלת LSM tree. בסוף הוסף Bloom filters. מי שהולך במסלול הזה מראה שהוא מבין למה מנועים אמיתיים נראים כמו שהם נראים.</blockquote>
+<p>ועכשיו בחזרה לישיבה. גם Postgres וגם Cassandra מתחילים מ-log. אחר כך Postgres מעדכן עץ במקום, ו-Cassandra שומר קבצים ממוינים וממזג אותם מאוחר יותר. ל-store שבעיקר קולט מטריקות, היתרון הוא בצד של ה-LSM. אם הצוות בעיקר מריץ שאילתות טווח ועדכונים קטנים, הישאר עם העץ.</p>
+<p>כשתפגוש מערכת חדשה, שאל שלוש שאלות: איפה ה-log שלה, ממה היא קוראת, ומי מנקה? כדי להעמיק בצד של העץ קרא את השיעור <a href="#/lesson/db-indexes">אינדקסים ב-databases</a>. כדי לראות skip lists וגם HyperLogLog מהצד של המשתמש, קרא את <a href="#/lesson/redis-deep">Redis לעומק</a>.</p>`
       }
     }
   ],

@@ -338,6 +338,14 @@ INFRA.lessons.push({
     en: "SQL runs FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT, so think in rows: a join multiplies rows, NULL is 'unknown' (not a value), and every write you can't undo goes inside BEGIN … RETURNING … COMMIT.",
     he: "SQL רץ בסדר FROM ← WHERE ← GROUP BY ← HAVING ← SELECT ← ORDER BY ← LIMIT, אז תחשוב ב-rows: join מכפיל rows, NULL הוא 'לא ידוע' (לא ערך), וכל כתיבה שאי אפשר לבטל נכנסת בתוך BEGIN … RETURNING … COMMIT."
   },
+  intro: {
+    en: `<p>It's your second week, and you're asked for a small report: revenue per customer, with the number of items each one bought. You know a little SQL, so you join three tables, add a <code>SUM</code>, and get a neat table. You send it. An hour later somebody from finance writes that Dana paid 200, and in your report she paid 320.</p>
+<p>There was no error. The query did exactly what it says, and that's the difficulty with SQL: a wrong query usually returns an answer that looks right.</p>
+<p>Most of these mistakes come from a few ideas that are rarely explained: the order in which a query really runs, what a join does to the number of rows, and what NULL means. We'll go through them on a few tiny tables, small enough to check each result by eye, and find out on the way where Dana's extra 120 came from.</p>`,
+    he: `<p>זה השבוע השני שלך, ומבקשים ממך דוח קטן: הכנסות לכל לקוח, עם מספר הפריטים שכל אחד קנה. אתה יודע קצת SQL, אז אתה עושה join לשלוש טבלאות, מוסיף <code>SUM</code>, ומקבל טבלה מסודרת. אתה שולח אותה. אחרי שעה מישהו מהכספים כותב שדנה שילמה 200, ובדוח שלך היא שילמה 320.</p>
+<p>לא הייתה שום שגיאה. השאילתה עשתה בדיוק מה שכתוב בה, וזה הקושי עם SQL: שאילתה שגויה מחזירה בדרך כלל תשובה שנראית נכונה.</p>
+<p>רוב הטעויות האלה נובעות מכמה רעיונות שכמעט לא מסבירים: הסדר שבו שאילתה באמת רצה, מה join עושה למספר השורות, ומה המשמעות של NULL. נעבור עליהם על כמה טבלאות זעירות, קטנות מספיק כדי לבדוק כל תוצאה בעין, ובדרך נמצא מאיפה הגיעו 120 השקלים העודפים של דנה.</p>`
+  },
   analogy: {
     en: "A join is a wedding seating chart. INNER JOIN seats only guests who RSVP'd and have a table; LEFT JOIN seats every guest even if their table number is missing (they get a folding chair called NULL). And if one guest appears on three family lists, they get three chairs — that's join fan-out, and your headcount (SUM) is now wrong.",
     he: "join זה סידור הושבה בחתונה. INNER JOIN מושיב רק אורחים שאישרו הגעה ויש להם שולחן; LEFT JOIN מושיב כל אורח, גם אם אין לו מספר שולחן (הוא מקבל כיסא מתקפל שקוראים לו NULL). ואם אורח אחד מופיע בשלוש רשימות משפחתיות, הוא מקבל שלושה כיסאות — זה join fan-out, וספירת המוזמנים (SUM) שלך כבר לא נכונה."
@@ -346,133 +354,177 @@ INFRA.lessons.push({
     {
       h: { en: "The order SQL really runs in (and why your alias fails in WHERE)", he: "הסדר שבו SQL באמת רץ (ולמה ה-alias נכשל ב-WHERE)" },
       body: {
-        en: `<p>You write <code>SELECT</code> first, but the database evaluates it almost last:</p>
+        en: `<p>You write <code>SELECT</code> first, but the database evaluates it almost last. Compare the two lines, and notice where <code>SELECT</code> stands in each:</p>
 <pre>${P.order}</pre>
-<p>Consequences you hit every week:</p>
-<ul><li>A column alias defined in <code>SELECT</code> doesn't exist yet in <code>WHERE</code>, <code>GROUP BY</code> (standard) or <code>HAVING</code>. It does exist in <code>ORDER BY</code>.</li>
-<li>Aggregates can't go in <code>WHERE</code> (<code>ERROR: aggregate functions are not allowed in WHERE</code>) — rows are filtered before groups exist. Filter groups in <code>HAVING</code>.</li>
-<li><code>LIMIT</code> comes after <code>ORDER BY</code>: without an <code>ORDER BY</code>, "the first 10 rows" is whatever the plan produced — it can change after a VACUUM or a new index.</li></ul>
+<p>This order explains several errors that you'll meet every week. A column alias that was defined in <code>SELECT</code> doesn't exist yet when <code>WHERE</code>, <code>HAVING</code> or (by the standard) <code>GROUP BY</code> run. It does exist in <code>ORDER BY</code>, which runs later. In the same way, an aggregate can't appear in <code>WHERE</code> (<code>ERROR: aggregate functions are not allowed in WHERE</code>), because rows are filtered before there are groups. Groups are filtered in <code>HAVING</code>.</p>
+<p><code>LIMIT</code> runs last. So without an <code>ORDER BY</code>, "the first 10 rows" are whatever the plan happened to produce, and they may change after a VACUUM or a new index.</p>
+<p>Here is the alias error, and the query that works. The difference is only in the <code>WHERE</code> line:</p>
 <pre>${P.alias}</pre>
-<p>Dialect notes: Postgres also allows an output alias in <code>GROUP BY</code> (an extension); MySQL allows aliases in <code>GROUP BY</code> and <code>HAVING</code>; SQLite even allows them in <code>WHERE</code> — so a query that "works locally" can fail in Postgres. The portable fix for a complex expression is a subquery or CTE that computes it once.</p>
-<p>The sample tables used in the rest of this lesson (note the traps on purpose: Yossi has no city, order 104 points to a customer that doesn't exist, order 105 has no customer at all):</p>
-<pre>${P.data}</pre>`,
-        he: `<p>אתה כותב <code>SELECT</code> ראשון, אבל ה-DB מחשב אותו כמעט אחרון:</p>
+<p><code>WHERE</code> repeats the calculation, and <code>ORDER BY</code> can use the name. If the expression is long, calculate it once in a subquery or a CTE, which works in every database. The dialects do differ here: Postgres also allows an alias in <code>GROUP BY</code>, MySQL allows it in <code>GROUP BY</code> and <code>HAVING</code>, and SQLite even in <code>WHERE</code>. That's how a query that "works locally" fails in Postgres.</p>
+<p>These are the tables for the rest of the lesson. Three traps were put in on purpose: Yossi has no city, order 104 points to a customer that doesn't exist, and order 105 has no customer at all.</p>
+<pre>${P.data}</pre>
+<p>We have customers in one table and their orders in another. What happens when we connect them?</p>`,
+        he: `<p>אתה כותב את <code>SELECT</code> ראשון, אבל ה-database מחשב אותו כמעט אחרון. השווה את שתי השורות, ושים לב איפה <code>SELECT</code> נמצא בכל אחת:</p>
 <pre>${P.order}</pre>
-<p>ההשלכות שתיתקל בהן כל שבוע:</p>
-<ul><li>alias שהגדרת ב-<code>SELECT</code> עדיין לא קיים ב-<code>WHERE</code>, ב-<code>GROUP BY</code> (לפי התקן) או ב-<code>HAVING</code>. ב-<code>ORDER BY</code> הוא כן קיים.</li>
-<li>אי אפשר לשים aggregate ב-<code>WHERE</code> (<code>ERROR: aggregate functions are not allowed in WHERE</code>) — ה-rows מסוננים לפני שהקבוצות קיימות. מסננים קבוצות ב-<code>HAVING</code>.</li>
-<li><code>LIMIT</code> מגיע אחרי <code>ORDER BY</code>: בלי <code>ORDER BY</code>, "10 השורות הראשונות" הן מה שה-plan במקרה החזיר — וזה יכול להשתנות אחרי VACUUM או אינדקס חדש.</li></ul>
+<p>הסדר הזה מסביר כמה שגיאות שתפגוש כל שבוע. alias של עמודה שהוגדר ב-<code>SELECT</code> עוד לא קיים כש-<code>WHERE</code>, <code>HAVING</code> או (לפי התקן) <code>GROUP BY</code> רצים. הוא כן קיים ב-<code>ORDER BY</code>, שרץ מאוחר יותר. מאותה סיבה אי אפשר לשים אגרגציה ב-<code>WHERE</code> (<code>ERROR: aggregate functions are not allowed in WHERE</code>), כי השורות מסוננות לפני שיש קבוצות. קבוצות מסננים ב-<code>HAVING</code>.</p>
+<p><code>LIMIT</code> רץ אחרון. לכן בלי <code>ORDER BY</code>, "10 השורות הראשונות" הן מה שיצא במקרה מה-plan, והן יכולות להשתנות אחרי VACUUM או אחרי index חדש.</p>
+<p>הנה השגיאה של ה-alias, והשאילתה שעובדת. ההבדל הוא רק בשורת ה-<code>WHERE</code>:</p>
 <pre>${P.alias}</pre>
-<p>הבדלים בין dialects: Postgres מרשה גם alias ב-<code>GROUP BY</code> (הרחבה); MySQL מרשה aliases ב-<code>GROUP BY</code> וב-<code>HAVING</code>; SQLite מרשה אותם אפילו ב-<code>WHERE</code> — כך ש-query ש"עובד אצלי" יכול להיכשל ב-Postgres. הפתרון הנייד לביטוי מסובך הוא subquery או CTE שמחשב אותו פעם אחת.</p>
-<p>טבלאות הדוגמה לשאר השיעור (המלכודות בכוונה: ליוסי אין עיר, הזמנה 104 מצביעה על לקוח שלא קיים, ולהזמנה 105 אין לקוח בכלל):</p>
-<pre>${P.data}</pre>`
+<p><code>WHERE</code> חוזר על החישוב, ו-<code>ORDER BY</code> יכול להשתמש בשם. אם הביטוי ארוך, חשב אותו פעם אחת ב-subquery או ב-CTE, וזה עובד בכל database. הדיאלקטים כן שונים כאן: Postgres מרשה alias גם ב-<code>GROUP BY</code>, ב-MySQL הוא מותר ב-<code>GROUP BY</code> וב-<code>HAVING</code>, ו-SQLite מרשה אותו אפילו ב-<code>WHERE</code>. ככה שאילתה ש"עובדת אצלי" נכשלת ב-Postgres.</p>
+<p>אלה הטבלאות להמשך השיעור. יש בהן שלוש מלכודות בכוונה: ליוסי אין עיר, הזמנה 104 מצביעה על לקוח שלא קיים, ולהזמנה 105 אין לקוח בכלל.</p>
+<pre>${P.data}</pre>
+<p>יש לנו לקוחות בטבלה אחת וההזמנות שלהם בטבלה אחרת. מה קורה כשמחברים אותן?</p>`
       }
     },
     {
       h: { en: "Joins, row by row (no Venn diagrams)", he: "joins, שורה אחרי שורה (בלי דיאגרמות ון)" },
       body: {
-        en: `<p>Mental model: a join pairs every row on the left with every row on the right that satisfies <code>ON</code>. One customer with two orders → two output rows. That's all there is; the join types only differ in what happens to rows that found <strong>no</strong> partner.</p>
+        en: `<p>A join takes every row on the left and pairs it with every row on the right for which <code>ON</code> is true. That's the whole mechanism. A customer with two orders becomes two rows. The kinds of join differ in only one thing: what happens to rows that found <strong>no</strong> partner.</p>
+<p>A plain <code>JOIN</code> (INNER) drops them. Before you look at the result, guess how many rows will come back:</p>
 <pre>${P.inner}</pre>
-<p><strong>LEFT JOIN</strong> keeps every left row; where no partner exists the right-side columns are NULL:</p>
+<p>Dana appears twice, and four rows disappeared without a word: two customers and two orders. When you do want to see customers without orders, use a <strong>LEFT JOIN</strong>. It keeps every row on the left, and puts NULL where there is no partner:</p>
 <pre>${P.left}</pre>
-<p>The #1 LEFT JOIN bug — a <code>WHERE</code> on the right table turns it back into an inner join:</p>
+<p>Now comes the most common mistake with LEFT JOIN. You want only paid orders, so you add a <code>WHERE</code>, and the customers without orders are gone again. Compare where the condition stands in the two queries:</p>
 <pre>${P.leftTrap}</pre>
-<p><strong>RIGHT JOIN</strong> is a LEFT JOIN with the tables swapped (most teams just write LEFT and reorder). <strong>FULL JOIN</strong> keeps unmatched rows from both sides — perfect for reconciliation ("what's in system A but not B, and vice versa"). MySQL has no FULL JOIN: emulate with LEFT JOIN UNION ALL (RIGHT JOIN … WHERE left.id IS NULL).</p>
+<p>In the first query, Noa's status is NULL, <code>NULL = 'paid'</code> isn't true, and <code>WHERE</code> removes her. The LEFT JOIN has quietly become an INNER JOIN. In the second, the condition is part of <code>ON</code>: it decides which orders match, and every customer stays.</p>
+<p>Two more kinds keep rows without a partner. A <strong>RIGHT JOIN</strong> is a LEFT JOIN with the tables swapped, and most teams write LEFT and change the order. A <strong>FULL JOIN</strong> keeps the lonely rows of both sides, which is perfect for comparing two systems: what's in A and not in B, and the opposite.</p>
 <pre>${P.full}</pre>
-<p><strong>CROSS JOIN</strong> = every combination (no ON). Useful for generating grids (sizes × colors, days × products). A join with a forgotten or always-true ON condition is an <em>accidental</em> cross join: 10k × 10k = 100M rows. <strong>Self join</strong> = same table, two aliases:</p>
-<pre>${P.crossSelf}</pre>`,
-        he: `<p>המודל המנטלי: join מצמיד כל row משמאל לכל row מימין שמקיים את ה-<code>ON</code>. לקוח אחד עם שתי הזמנות ← שני rows בפלט. זה הכול; סוגי ה-join נבדלים רק במה שקורה ל-rows שלא מצאו <strong>אף</strong> בן זוג.</p>
+<p>All our traps show up here, orders 104 and 105 included. MySQL has no FULL JOIN, so there you write a LEFT JOIN, then <code>UNION ALL</code>, then a RIGHT JOIN with <code>WHERE left.id IS NULL</code>.</p>
+<p>The last two are a <strong>CROSS JOIN</strong>, which returns every combination and has no <code>ON</code>, and a <strong>self join</strong>, which is the same table twice under two aliases:</p>
+<pre>${P.crossSelf}</pre>
+<p>A cross join is useful for building grids, such as sizes × colours or days × products. It's dangerous when it happens by accident: forget the <code>ON</code> condition, and 10k × 10k rows become 100M. In the self join, note that Rina has no manager and still appears, thanks to the LEFT JOIN.</p>
+<p>Often you don't want the other table's data at all. You only want to know whether there is a matching row.</p>`,
+        he: `<p>join לוקח כל שורה משמאל ומצמיד אותה לכל שורה מימין שעבורה <code>ON</code> נכון. זה כל המנגנון. לקוח עם שתי הזמנות הופך לשתי שורות. סוגי ה-join נבדלים רק בדבר אחד: מה קורה לשורות ש<strong>לא</strong> מצאו בן זוג.</p>
+<p><code>JOIN</code> רגיל (INNER) זורק אותן. לפני שאתה מסתכל בתוצאה, נחש כמה שורות יחזרו:</p>
 <pre>${P.inner}</pre>
-<p><strong>LEFT JOIN</strong> שומר כל row משמאל; כשאין בן זוג, העמודות של הצד הימני הן NULL:</p>
+<p>דנה מופיעה פעמיים, וארבע שורות נעלמו בלי מילה: שני לקוחות ושתי הזמנות. כשאתה כן רוצה לראות לקוחות בלי הזמנות, השתמש ב-<strong>LEFT JOIN</strong>. הוא שומר כל שורה משמאל, ושם NULL איפה שאין בן זוג:</p>
 <pre>${P.left}</pre>
-<p>הבאג מספר 1 של LEFT JOIN — תנאי ב-<code>WHERE</code> על הטבלה הימנית הופך אותו בחזרה ל-inner join:</p>
+<p>עכשיו מגיעה הטעות הנפוצה ביותר עם LEFT JOIN. אתה רוצה רק הזמנות ששולמו, אז אתה מוסיף <code>WHERE</code>, והלקוחות בלי הזמנות שוב נעלמים. השווה איפה התנאי נמצא בשתי השאילתות:</p>
 <pre>${P.leftTrap}</pre>
-<p><strong>RIGHT JOIN</strong> הוא LEFT JOIN עם הטבלאות הפוכות (רוב הצוותים פשוט כותבים LEFT ומחליפים סדר). <strong>FULL JOIN</strong> שומר rows בלי התאמה משני הצדדים — מושלם ל-reconciliation ("מה יש במערכת A ואין ב-B, ולהפך"). ב-MySQL אין FULL JOIN: מחקים עם LEFT JOIN UNION ALL (RIGHT JOIN … WHERE left.id IS NULL).</p>
+<p>בשאילתה הראשונה ה-status של נועה הוא NULL, הביטוי <code>NULL = 'paid'</code> לא נכון, ו-<code>WHERE</code> מסיר אותה. ה-LEFT JOIN הפך בשקט ל-INNER JOIN. בשנייה התנאי הוא חלק מה-<code>ON</code>: הוא מחליט אילו הזמנות מתאימות, וכל לקוח נשאר.</p>
+<p>יש עוד שני סוגים ששומרים שורות בלי בן זוג. <strong>RIGHT JOIN</strong> הוא LEFT JOIN עם טבלאות הפוכות, ורוב הצוותים כותבים LEFT ומחליפים את הסדר. <strong>FULL JOIN</strong> שומר את השורות הבודדות משני הצדדים, וזה מושלם להשוואה בין שתי מערכות: מה יש ב-A ואין ב-B, ולהפך.</p>
 <pre>${P.full}</pre>
-<p><strong>CROSS JOIN</strong> = כל הצירופים (בלי ON). שימושי לייצור גריד (מידות × צבעים, ימים × מוצרים). join עם ON שנשכח או שתמיד TRUE הוא cross join <em>בטעות</em>: 10k × 10k = 100M rows. <strong>Self join</strong> = אותה טבלה, שני aliases:</p>
-<pre>${P.crossSelf}</pre>`
+<p>כל המלכודות שלנו מופיעות כאן, כולל הזמנות 104 ו-105. ב-MySQL אין FULL JOIN, ולכן כותבים שם LEFT JOIN, אחריו <code>UNION ALL</code>, ואחריו RIGHT JOIN עם <code>WHERE left.id IS NULL</code>.</p>
+<p>נשארו שניים: <strong>CROSS JOIN</strong>, שמחזיר כל צירוף אפשרי ואין לו <code>ON</code>, ו-<strong>self join</strong>, שהוא אותה טבלה פעמיים תחת שני aliases:</p>
+<pre>${P.crossSelf}</pre>
+<p>CROSS JOIN שימושי לבניית רשתות, כמו מידות × צבעים או ימים × מוצרים. הוא מסוכן כשהוא קורה בטעות: שוכחים את תנאי ה-<code>ON</code>, ו-10k × 10k שורות הופכות ל-100M. ב-self join, שים לב שלרינה אין מנהל והיא עדיין מופיעה, בזכות ה-LEFT JOIN.</p>
+<p>הרבה פעמים אתה בכלל לא רוצה את הדאטה של הטבלה השנייה. אתה רק רוצה לדעת אם יש שם שורה מתאימה.</p>`
       }
     },
     {
       h: { en: "Anti-joins and semi-joins: \"has no …\" and \"has at least one …\"", he: "anti-join ו-semi-join: \"אין לו …\" ו\"יש לו לפחות …\"" },
       body: {
-        en: `<p>Half of real-world questions are existence questions: users who never logged in, orders without a shipment, customers who bought at least once. Don't use a plain JOIN for them.</p>
+        en: `<p>Half of the questions in real life are like that: users who never logged in, orders without a shipment, customers who bought at least once. The first kind, "has none", is called an <strong>anti-join</strong>.</p>
+<p>Here are three ways to find customers who never ordered. They look equivalent, so watch the result of the third:</p>
 <pre>${P.anti}</pre>
-<p>Why NOT IN returned nothing: <code>x NOT IN (list)</code> expands to a chain of <code>&lt;&gt;</code> ANDed together, and a single NULL in the list makes the whole thing NULL for every row:</p>
+<p>The first two found Noa and Yossi. The third returned nothing, with no error, because of one order without a customer. To see why, open <code>x NOT IN (list)</code> into what it means, a chain of <code>&lt;&gt;</code> joined by AND:</p>
 <pre>${P.notinWhy}</pre>
-<blockquote>⚠️ Production tip: never use <code>NOT IN (subquery)</code> unless the subquery column is <code>NOT NULL</code>. Use <code>NOT EXISTS</code> — it's NULL-safe, and Postgres plans it as a real <em>Hash Anti Join</em>, while <code>NOT IN</code> over a large subquery can fall back to a per-row scan of a hashed or even un-hashed subplan.</blockquote>
-<p>The mirror image is the <strong>semi-join</strong>: "customers with at least one paid order". A JOIN returns a customer once per matching order (and then someone "fixes" it with DISTINCT, which costs a sort). <code>EXISTS</code> returns each left row at most once and can stop at the first match:</p>
+<p>"Is 3 different from an unknown value?" has the answer "unknown", so the whole chain can never be TRUE. One NULL in the list is enough to remove every row of the result.</p>
+<blockquote>⚠️ Production tip: don't use <code>NOT IN (subquery)</code> unless the column in the subquery is <code>NOT NULL</code>. Use <code>NOT EXISTS</code>. It's safe with NULL, and Postgres plans it as a real <em>Hash Anti Join</em>, while <code>NOT IN</code> over a large subquery may fall back to scanning a subplan for every row.</blockquote>
+<p>The opposite question, "has at least one", is a <strong>semi-join</strong>. With a regular JOIN, a customer comes back once for each matching order, and then somebody "fixes" it with DISTINCT, which costs a sort or a hash. <code>EXISTS</code> returns each row at most once, and can stop at the first match:</p>
 <pre>${P.semi}</pre>
-<blockquote>💡 Real world: <code>IN (subquery)</code> is also a semi-join and is fine (NULLs don't hurt IN, only NOT IN). Modern planners turn <code>IN</code> and <code>EXISTS</code> into the same plan — pick whichever reads better, but never a JOIN + DISTINCT.</blockquote>`,
-        he: `<p>חצי מהשאלות בעולם האמיתי הן שאלות קיום: משתמשים שאף פעם לא התחברו, הזמנות בלי משלוח, לקוחות שקנו לפחות פעם אחת. אל תשתמש בשבילן ב-JOIN רגיל.</p>
+<p>Two rows for Dana in the first, one in the second. If you don't need columns from the other table, don't join it.</p>
+<blockquote>💡 Real world: <code>IN (subquery)</code> is also a semi-join, and it's fine. NULLs hurt only NOT IN. Modern planners turn <code>IN</code> and <code>EXISTS</code> into the same plan, so choose the one that reads better, and not a JOIN with DISTINCT.</blockquote>
+<p>A duplicate row is easy to see in a list of names. Once you sum the rows, you can't see it anymore, and that's what happened to Dana.</p>`,
+        he: `<p>חצי מהשאלות בחיים האמיתיים הן כאלה: משתמשים שלא התחברו אף פעם, הזמנות בלי משלוח, לקוחות שקנו לפחות פעם אחת. לסוג הראשון, "אין לו", קוראים <strong>anti-join</strong>.</p>
+<p>הנה שלוש דרכים למצוא לקוחות שלא הזמינו אף פעם. הן נראות זהות, אז שים לב לתוצאה של השלישית:</p>
 <pre>${P.anti}</pre>
-<p>למה NOT IN החזיר כלום: <code>x NOT IN (list)</code> נפתח לשרשרת של <code>&lt;&gt;</code> עם AND ביניהם, ו-NULL אחד ברשימה הופך את כל הביטוי ל-NULL עבור כל row:</p>
+<p>שתי הראשונות מצאו את נועה ואת יוסי. השלישית לא החזירה כלום, בלי שגיאה, בגלל הזמנה אחת בלי לקוח. כדי לראות למה, פתח את <code>x NOT IN (list)</code> למה שהוא אומר, שרשרת של <code>&lt;&gt;</code> שמחוברת ב-AND:</p>
 <pre>${P.notinWhy}</pre>
-<blockquote>⚠️ Production tip: אף פעם אל תשתמש ב-<code>NOT IN (subquery)</code> אלא אם עמודת ה-subquery היא <code>NOT NULL</code>. תשתמש ב-<code>NOT EXISTS</code> — הוא NULL-safe, ו-Postgres מתכנן אותו כ-<em>Hash Anti Join</em> אמיתי, בזמן ש-<code>NOT IN</code> על subquery גדול יכול ליפול לסריקה לכל row מול subplan עם hash, או אפילו בלעדיו.</blockquote>
-<p>תמונת המראה היא <strong>semi-join</strong>: "לקוחות עם לפחות הזמנה ששולמה אחת". JOIN מחזיר לקוח פעם אחת לכל הזמנה מתאימה (ואז מישהו "מתקן" עם DISTINCT, שעולה sort). <code>EXISTS</code> מחזיר כל row משמאל לכל היותר פעם אחת ויכול לעצור בהתאמה הראשונה:</p>
+<p>על השאלה "האם 3 שונה מערך לא ידוע?" התשובה היא "לא ידוע", ולכן כל השרשרת לא יכולה להיות TRUE. מספיק NULL אחד ברשימה כדי להסיר את כל השורות מהתוצאה.</p>
+<blockquote>⚠️ טיפ מפרודקשן: אל תשתמש ב-<code>NOT IN (subquery)</code> אלא אם העמודה ב-subquery היא <code>NOT NULL</code>. השתמש ב-<code>NOT EXISTS</code>. הוא בטוח עם NULL, ו-Postgres מתכנן אותו כ-<em>Hash Anti Join</em> אמיתי, ואילו <code>NOT IN</code> על subquery גדול עלול ליפול לסריקה של subplan לכל שורה.</blockquote>
+<p>השאלה ההפוכה, "יש לו לפחות אחד", היא <strong>semi-join</strong>. עם JOIN רגיל לקוח חוזר פעם אחת לכל הזמנה מתאימה, ואז מישהו "מתקן" את זה עם DISTINCT, שעולה sort או hash. <code>EXISTS</code> מחזיר כל שורה פעם אחת לכל היותר, ויכול לעצור בהתאמה הראשונה:</p>
 <pre>${P.semi}</pre>
-<blockquote>💡 Real world: גם <code>IN (subquery)</code> הוא semi-join והוא בסדר (NULL-ים לא מזיקים ל-IN, רק ל-NOT IN). planners מודרניים הופכים את <code>IN</code> ואת <code>EXISTS</code> לאותו plan — תבחר מה שקריא יותר, אבל אף פעם לא JOIN + DISTINCT.</blockquote>`
+<p>שתי שורות לדנה בראשונה, אחת בשנייה. אם אתה לא צריך עמודות מהטבלה השנייה, אל תעשה לה join.</p>
+<blockquote>💡 מהשטח: גם <code>IN (subquery)</code> הוא semi-join, והוא בסדר גמור. NULL פוגע רק ב-NOT IN. planners מודרניים הופכים את <code>IN</code> ואת <code>EXISTS</code> לאותו plan, אז בחר את מה שנקרא טוב יותר, ולא JOIN עם DISTINCT.</blockquote>
+<p>שורה כפולה קל לראות ברשימה של שמות. אחרי שמסכמים את השורות כבר לא רואים אותה, וזה מה שקרה לדנה.</p>`
       }
     },
     {
-      h: { en: "Aggregation: GROUP BY, HAVING, COUNT — and the fan-out bug", he: "אגרגציה: GROUP BY, HAVING, COUNT — ובאג ה-fan-out" },
+      h: { en: "GROUP BY, and where Dana's extra 120 came from", he: "GROUP BY, ומאיפה הגיעו ה-120 העודפים של דנה" },
       body: {
-        en: `<p><code>COUNT(*)</code> counts rows; <code>COUNT(col)</code> counts non-NULL values of col; <code>COUNT(DISTINCT col)</code> counts distinct non-NULL values. <code>SUM</code>/<code>AVG</code> also skip NULLs, and <code>SUM</code> of zero rows is NULL, not 0 (wrap in <code>COALESCE(SUM(x), 0)</code>).</p>
+        en: `<p>First, counting, because <code>COUNT</code> has three forms. <code>COUNT(*)</code> counts rows, <code>COUNT(col)</code> counts the values that aren't NULL, and <code>COUNT(DISTINCT col)</code> counts the different ones among them. Our five orders give a different number for each. The second query also shows both filters, one before the grouping and one after:</p>
 <pre>${P.counts}</pre>
-<p>Every column in <code>SELECT</code> must be either in <code>GROUP BY</code> or inside an aggregate. Postgres allows other columns of a table if you grouped by its primary key; old MySQL (without <code>ONLY_FULL_GROUP_BY</code>) silently returned a random value — a classic source of wrong reports.</p>
-<p><strong>Join fan-out</strong> is the most expensive SQL bug in analytics because it doesn't fail — it returns a plausible, bigger number. Joining two one-to-many relationships multiplies the "one" side's rows, and any SUM over a "one"-side column is counted once per child:</p>
+<p><code>WHERE</code> dropped order 105 before anything was grouped, and <code>HAVING</code> looked at the finished totals. <code>SUM</code> and <code>AVG</code> skip NULLs too, and <code>SUM</code> over zero rows is NULL and not 0, so wrap it: <code>COALESCE(SUM(x), 0)</code>.</p>
+<p>There's also a rule about <code>SELECT</code>: each column has to be in <code>GROUP BY</code> or inside an aggregate. Postgres lets you add other columns of a table if you grouped by its primary key. Old MySQL, without <code>ONLY_FULL_GROUP_BY</code>, returned some arbitrary value in silence, and many wrong reports started there.</p>
+<p>Now to Dana. The report joined orders to customers, and then items to orders, only to count them. Follow order 101 in the middle block:</p>
 <pre>${P.fanout}</pre>
-<p>The rule: <strong>know the grain</strong> (what one row means) of every input. Aggregate each "many" side to the grain you join on before joining. Quick detector: <code>SELECT COUNT(*), COUNT(DISTINCT o.id)</code> on the joined result — if they differ, any SUM over order columns is inflated.</p>
-<blockquote>⚠️ Production tip: <code>SUM(DISTINCT o.amount)</code> is not a fix — two different orders of ₪99.90 collapse into one and you now under-count. Pre-aggregate instead.</blockquote>`,
-        he: `<p><code>COUNT(*)</code> סופר rows; <code>COUNT(col)</code> סופר ערכים שאינם NULL ב-col; <code>COUNT(DISTINCT col)</code> סופר ערכים שונים שאינם NULL. גם <code>SUM</code> ו-<code>AVG</code> מדלגים על NULL, ו-<code>SUM</code> של אפס rows הוא NULL, לא 0 (עוטפים ב-<code>COALESCE(SUM(x), 0)</code>).</p>
+<p>Order 101 has two items, so after the join it's two rows, and its 120 is summed twice. This is called <strong>join fan-out</strong>, and it's the most expensive bug in analytics, because it doesn't fail. It returns a bigger number that looks reasonable. The fix brings the items to one row per order first, and only then joins.</p>
+<p>The habit to keep is to <strong>know the grain</strong> of every table in the query, meaning what one row stands for. Bring each "many" side to the grain that you join on, before the join. There's a quick test too: run <code>SELECT COUNT(*), COUNT(DISTINCT o.id)</code> on the joined result. If the numbers differ, every SUM over a column of orders is inflated.</p>
+<blockquote>⚠️ Production tip: <code>SUM(DISTINCT o.amount)</code> isn't a fix. Two different orders of ₪99.90 become one, and now the number is too low. Aggregate first.</blockquote>
+<p>NULL has already surprised us three times here. It's time to look at it directly.</p>`,
+        he: `<p>קודם ספירה, כי ל-<code>COUNT</code> יש שלוש צורות. <code>COUNT(*)</code> סופר שורות, <code>COUNT(col)</code> סופר את הערכים שאינם NULL, ו-<code>COUNT(DISTINCT col)</code> סופר את השונים מביניהם. חמש ההזמנות שלנו נותנות מספר אחר לכל צורה. השאילתה השנייה מראה גם את שני הסינונים, אחד לפני הקיבוץ ואחד אחריו:</p>
 <pre>${P.counts}</pre>
-<p>כל עמודה ב-<code>SELECT</code> חייבת להיות ב-<code>GROUP BY</code> או בתוך aggregate. Postgres מרשה עמודות אחרות של טבלה אם עשית group לפי ה-primary key שלה; MySQL ישן (בלי <code>ONLY_FULL_GROUP_BY</code>) החזיר בשקט ערך אקראי — מקור קלאסי לדוחות שגויים.</p>
-<p><strong>Join fan-out</strong> הוא באג ה-SQL הכי יקר באנליטיקה, כי הוא לא נכשל — הוא מחזיר מספר סביר ופשוט גדול יותר. join של שני קשרי one-to-many מכפיל את ה-rows של צד ה-"one", וכל SUM על עמודה מצד ה-"one" נספר פעם אחת לכל ילד:</p>
+<p><code>WHERE</code> הוריד את הזמנה 105 לפני שמשהו קובץ, ו-<code>HAVING</code> הסתכל על הסכומים המוכנים. גם <code>SUM</code> ו-<code>AVG</code> מדלגים על NULL, ו-<code>SUM</code> של אפס שורות הוא NULL ולא 0, אז עטוף אותו: <code>COALESCE(SUM(x), 0)</code>.</p>
+<p>יש גם כלל על <code>SELECT</code>: כל עמודה חייבת להיות ב-<code>GROUP BY</code> או בתוך אגרגציה. Postgres מרשה להוסיף עמודות אחרות של טבלה אם קיבצת לפי ה-primary key שלה. MySQL ישן, בלי <code>ONLY_FULL_GROUP_BY</code>, החזיר בשקט ערך שרירותי, והרבה דוחות שגויים התחילו שם.</p>
+<p>ועכשיו לדנה. הדוח חיבר הזמנות ללקוחות, ואז פריטים להזמנות, רק כדי לספור אותם. עקוב אחרי הזמנה 101 בבלוק האמצעי:</p>
 <pre>${P.fanout}</pre>
-<p>הכלל: <strong>תדע מה ה-grain</strong> (מה row אחד מייצג) של כל קלט. תאגרג כל צד "many" ל-grain שעליו אתה עושה join, ורק אז תעשה join. גלאי מהיר: <code>SELECT COUNT(*), COUNT(DISTINCT o.id)</code> על התוצאה המחוברת — אם הם שונים, כל SUM על עמודות של orders מנופח.</p>
-<blockquote>⚠️ Production tip: <code>SUM(DISTINCT o.amount)</code> הוא לא תיקון — שתי הזמנות שונות של ₪99.90 מתמזגות לאחת ועכשיו אתה סופר פחות מדי. תעשה pre-aggregation במקום.</blockquote>`
+<p>בהזמנה 101 יש שני פריטים, ולכן אחרי ה-join היא שתי שורות, וה-120 שלה נסכם פעמיים. לזה קוראים <strong>join fan-out</strong>, וזה הבאג היקר ביותר באנליטיקה, כי הוא לא נכשל. הוא מחזיר מספר גדול יותר שנראה הגיוני. התיקון מביא קודם את הפריטים לשורה אחת לכל הזמנה, ורק אז עושה join.</p>
+<p>ההרגל לאמץ הוא <strong>להכיר את ה-grain</strong> של כל טבלה בשאילתה, כלומר מה שורה אחת מייצגת. הבא כל צד של "הרבה" ל-grain שלפיו אתה מחבר, לפני ה-join. יש גם בדיקה מהירה: הרץ <code>SELECT COUNT(*), COUNT(DISTINCT o.id)</code> על התוצאה המחוברת. אם המספרים שונים, כל SUM על עמודה של orders מנופח.</p>
+<blockquote>⚠️ טיפ מפרודקשן: <code>SUM(DISTINCT o.amount)</code> הוא לא תיקון. שתי הזמנות שונות של ₪99.90 הופכות לאחת, ועכשיו המספר נמוך מדי. עשה קודם אגרגציה.</blockquote>
+<p>NULL כבר הפתיע אותנו כאן שלוש פעמים. הגיע הזמן להסתכל עליו ישירות.</p>`
       }
     },
     {
-      h: { en: "NULL logic, CASE, COALESCE, UNION", he: "הלוגיקה של NULL, CASE, COALESCE, UNION" },
+      h: { en: "NULL means \"I don't know\"", he: "NULL אומר \"אני לא יודע\"" },
       body: {
-        en: `<p>NULL means "unknown". Any comparison with unknown is unknown (NULL), and <code>WHERE</code> keeps only rows where the condition is <strong>TRUE</strong> — FALSE and NULL are both dropped. That's three-valued logic:</p>
+        en: `<p>Read NULL as "unknown", and its behaviour stops being strange. Is one unknown thing equal to another? Unknown. That gives SQL three answers and not two (three-valued logic), and <code>WHERE</code> keeps a row only when the answer is <strong>TRUE</strong>. FALSE and NULL are both dropped. In the second query, look for the customer who's missing:</p>
 <pre>${P.nulls}</pre>
-<p><code>IS DISTINCT FROM</code> is standard SQL (Postgres, SQL Server 2022+); MySQL spells it <code>NOT (city &lt;=&gt; 'TLV')</code>. Other NULL gotchas: <code>NULL + 1</code> is NULL; <code>'a' || NULL</code> is NULL in Postgres (use <code>concat()</code>, which skips NULLs); a <code>UNIQUE</code> column allows many NULLs (Postgres 15+: <code>UNIQUE NULLS NOT DISTINCT</code>).</p>
+<p>We asked who doesn't live in TLV, and Yossi vanished, because we don't know where he lives. <code>IS DISTINCT FROM</code> treats NULL as a regular value. It's standard SQL (Postgres, SQL Server 2022+), and MySQL writes it as <code>NOT (city &lt;=&gt; 'TLV')</code>.</p>
+<p>The same idea explains other surprises. <code>NULL + 1</code> is NULL. <code>'a' || NULL</code> is NULL in Postgres, so use <code>concat()</code>, which skips NULLs. In Postgres and MySQL a <code>UNIQUE</code> column accepts many NULLs, since nobody can say that two unknown values are equal. From Postgres 15 you can ask for the opposite with <code>UNIQUE NULLS NOT DISTINCT</code>.</p>
+<p>When you show the data to a person, you usually want something other than an empty cell. Two tools do that, and Yossi's row shows both:</p>
 <pre>${P.caseCoalesce}</pre>
-<p><code>CASE</code> is evaluated top-down and stops at the first match; without <code>ELSE</code> it returns NULL. Inside an aggregate it becomes a conditional count — <code>SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END)</code> — the portable form of a pivot (more in the CTE lesson).</p>
+<p><code>COALESCE</code> returns the first argument that isn't NULL. <code>CASE</code> goes over the conditions from the top and stops at the first true one, and without an <code>ELSE</code> it returns NULL. Inside an aggregate it becomes a conditional sum, <code>SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END)</code>, which is also the portable way to write a pivot.</p>
+<p>The last tool here puts results one under the other instead of side by side. Compare the number of rows in the two versions:</p>
 <pre>${P.union}</pre>
-<blockquote>💡 Real world: default to <code>UNION ALL</code>. Use <code>UNION</code> only when you actually need dedup — on millions of rows that hidden sort/hash can spill to disk. Both sides must have the same number of columns with compatible types, matched by <em>position</em>, not by name.</blockquote>`,
-        he: `<p>NULL פירושו "לא ידוע". כל השוואה מול לא-ידוע היא לא-ידועה (NULL), ו-<code>WHERE</code> שומר רק rows שבהם התנאי <strong>TRUE</strong> — FALSE ו-NULL שניהם נזרקים. זו לוגיקה תלת-ערכית:</p>
+<p><code>UNION ALL</code> just appends. <code>UNION</code> also removes duplicates, and for that it has to sort or hash everything.</p>
+<blockquote>💡 Real world: make <code>UNION ALL</code> your default, and use <code>UNION</code> only when you really need the duplicates removed. On millions of rows that hidden sort can spill to disk. Both sides need the same number of columns with compatible types, and they're matched by <em>position</em> and not by name.</blockquote>
+<p>Up to now a mistake gave a wrong answer, and you could run the query again. When you change data, you can't.</p>`,
+        he: `<p>קרא את NULL בתור "לא ידוע", וההתנהגות שלו מפסיקה להיות מוזרה. האם דבר לא ידוע אחד שווה לאחר? לא ידוע. לכן ב-SQL יש שלוש תשובות ולא שתיים (three-valued logic), ו-<code>WHERE</code> משאיר שורה רק כשהתשובה היא <strong>TRUE</strong>. גם FALSE וגם NULL נזרקים. בשאילתה השנייה, חפש את הלקוח שחסר:</p>
 <pre>${P.nulls}</pre>
-<p><code>IS DISTINCT FROM</code> הוא SQL תקני (Postgres, SQL Server 2022+); ב-MySQL כותבים <code>NOT (city &lt;=&gt; 'TLV')</code>. עוד מלכודות NULL: <code>NULL + 1</code> הוא NULL; <code>'a' || NULL</code> הוא NULL ב-Postgres (תשתמש ב-<code>concat()</code>, שמדלג על NULL); עמודה עם <code>UNIQUE</code> מרשה הרבה NULL-ים (מ-Postgres 15: <code>UNIQUE NULLS NOT DISTINCT</code>).</p>
+<p>שאלנו מי לא גר ב-TLV, ויוסי נעלם, כי אנחנו לא יודעים איפה הוא גר. <code>IS DISTINCT FROM</code> מתייחס ל-NULL כמו לערך רגיל. זה SQL תקני (Postgres וגם SQL Server 2022 ומעלה), וב-MySQL כותבים אותו כך: <code>NOT (city &lt;=&gt; 'TLV')</code>.</p>
+<p>אותו רעיון מסביר עוד הפתעות. <code>NULL + 1</code> הוא NULL. גם <code>'a' || NULL</code> הוא NULL ב-Postgres, אז השתמש ב-<code>concat()</code>, שמדלג על NULL. ב-Postgres וב-MySQL עמודה עם <code>UNIQUE</code> מקבלת הרבה NULLs, כי אף אחד לא יכול להגיד ששני ערכים לא ידועים שווים. החל מ-Postgres 15 אפשר לבקש את ההפך עם <code>UNIQUE NULLS NOT DISTINCT</code>.</p>
+<p>כשמציגים את הדאטה לאדם, בדרך כלל רוצים משהו אחר מתא ריק. שני כלים עושים את זה, והשורה של יוסי מראה את שניהם:</p>
 <pre>${P.caseCoalesce}</pre>
-<p><code>CASE</code> נבדק מלמעלה למטה ועוצר בהתאמה הראשונה; בלי <code>ELSE</code> הוא מחזיר NULL. בתוך aggregate הוא הופך לספירה מותנית — <code>SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END)</code> — הצורה הניידת של pivot (עוד על זה בשיעור על CTE).</p>
+<p><code>COALESCE</code> מחזיר את הארגומנט הראשון שאינו NULL. <code>CASE</code> עובר על התנאים מלמעלה ועוצר בראשון שנכון, ובלי <code>ELSE</code> הוא מחזיר NULL. בתוך אגרגציה הוא הופך לסכום מותנה, <code>SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END)</code>, וזאת גם הדרך לכתוב pivot שעובד בכל database.</p>
+<p>הכלי האחרון כאן שם תוצאות אחת מתחת לשנייה במקום זו לצד זו. השווה את מספר השורות בשתי הגרסאות:</p>
 <pre>${P.union}</pre>
-<blockquote>💡 Real world: ברירת המחדל היא <code>UNION ALL</code>. תשתמש ב-<code>UNION</code> רק כשבאמת צריך dedup — על מיליוני rows ה-sort או ה-hash הנסתר הזה יכול לגלוש לדיסק. לשני הצדדים חייב להיות אותו מספר עמודות עם טיפוסים תואמים, והן מותאמות לפי <em>מיקום</em>, לא לפי שם.</blockquote>`
+<p><code>UNION ALL</code> פשוט מוסיף. <code>UNION</code> גם מסיר כפילויות, ובשביל זה הוא צריך לעשות sort או hash להכול.</p>
+<blockquote>💡 מהשטח: שיהיה <code>UNION ALL</code> ברירת המחדל שלך, והשתמש ב-<code>UNION</code> רק כשאתה באמת צריך להסיר כפילויות. על מיליוני שורות ה-sort החבוי הזה יכול לגלוש לדיסק. בשני הצדדים צריך להיות אותו מספר עמודות עם types תואמים, וההתאמה היא לפי <em>מיקום</em> ולא לפי שם.</blockquote>
+<p>עד עכשיו טעות נתנה תשובה שגויה, ואפשר היה להריץ את השאילתה שוב. כשמשנים דאטה, אי אפשר.</p>`
       }
     },
     {
-      h: { en: "Changing data safely: upsert, UPDATE … FROM, DELETE in a transaction", he: "לשנות נתונים בבטחה: upsert, UPDATE … FROM, DELETE בתוך טרנזקציה" },
+      h: { en: "Changing data without regret: upsert, UPDATE … FROM, DELETE", he: "לשנות דאטה בלי להתחרט: upsert, UPDATE … FROM, DELETE" },
       body: {
-        en: `<p><strong>Upsert</strong> — insert, or update if the key already exists — in one atomic statement. It needs a unique index or constraint on the conflict columns:</p>
+        en: `<p>Start with a very common need: add the row, or update it if it's already there. The natural way is to SELECT and then INSERT if nothing was found. Two requests at the same moment both see "not found", and both insert. An <strong>upsert</strong> does the check and the write as one atomic statement, and it needs a unique index or constraint on the column that may collide:</p>
 <pre>${P.upsert}</pre>
-<p><code>ON CONFLICT DO NOTHING</code> is the idempotent-insert workhorse (event dedup, "create if missing"). MySQL: <code>INSERT … ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)</code>; SQL Server and Postgres 15+: <code>MERGE</code>. Never do "SELECT, then INSERT if not found" in app code — two concurrent requests both see "not found".</p>
-<p><strong>UPDATE … FROM</strong> updates rows using another table. The dialects really differ here:</p>
+<p>A existed, so its 10 became 15, and B was new. <code>EXCLUDED</code> is the row that you tried to insert. When there's nothing to update, <code>ON CONFLICT DO NOTHING</code> is the simple way to make an insert idempotent, for example to ignore an event that arrives twice.</p>
+<p>In MySQL it's <code>INSERT … ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)</code> (in current versions <code>VALUES()</code> is deprecated there, in favour of a row alias). SQL Server and Postgres 15+ have <code>MERGE</code>.</p>
+<p><strong>UPDATE … FROM</strong> changes rows according to another table. The dialects really differ here, so compare the three forms:</p>
 <pre>${P.updFrom}</pre>
-<blockquote>⚠️ Production tip: if the FROM table has two rows for the same key, Postgres updates the target with one of them, arbitrarily, and doesn't warn. Make sure the source is unique on the join key (pre-aggregate or <code>DISTINCT ON</code>).</blockquote>
-<p><strong>DELETE / UPDATE on production</strong>: open a transaction, use <code>RETURNING</code> (or check the row count), then decide:</p>
+<p>The answer <code>UPDATE 1</code> is worth reading each time. Two rows were in the source and one was changed, because Z has no row in the inventory.</p>
+<blockquote>⚠️ Production tip: if the source has two rows for the same key, Postgres uses one of them, arbitrarily, without a warning. Make sure that the source is unique on the join key (aggregate it first, or use <code>DISTINCT ON</code>).</blockquote>
+<p>For a <strong>DELETE or UPDATE in production</strong>, rehearse. Open a transaction, let <code>RETURNING</code> show you what was hit, and only then decide:</p>
 <pre>${P.del}</pre>
-<blockquote>💡 Real world: run the <code>WHERE</code> as a <code>SELECT COUNT(*)</code> first, set <code>SET lock_timeout = '3s'</code> so you don't queue behind a long transaction, and delete millions of rows in batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> in a loop) to keep locks short and replicas caught up. In psql, <code>\\set AUTOCOMMIT off</code> makes every statement wait for COMMIT.</blockquote>`,
-        he: `<p><strong>Upsert</strong> — להכניס, או לעדכן אם המפתח כבר קיים — ב-statement אטומי אחד. צריך unique index או constraint על עמודות הקונפליקט:</p>
+<p>Nothing is final until <code>COMMIT</code>. If you expected 2 rows and got 2,000,000, a <code>ROLLBACK</code> takes you back.</p>
+<blockquote>💡 Real world: run the <code>WHERE</code> as a <code>SELECT COUNT(*)</code> first. Use <code>SET lock_timeout = '3s'</code>, so that you don't wait in line behind a long transaction. Delete millions of rows in batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> in a loop), to keep the locks short and let the replicas keep up. In psql, <code>\\set AUTOCOMMIT off</code> makes every statement wait for COMMIT.</blockquote>
+<p>Now you can answer finance. Dana paid 200. The report joined a table of items that has several rows per order, and 120 was counted twice. You fix it by counting the items per order first, and you add the two-number check, so that it doesn't happen again.</p>
+<p>Keep three sentences from this lesson: joins multiply rows, NULL means unknown, and a write goes inside a transaction. Next, <a href="#/lesson/sql-window-functions">window functions</a> let you compare a row with its neighbours without losing any rows, and <a href="#/lesson/db-query-debugging">debugging a slow query</a> is for the day when the answer is right and takes a minute.</p>`,
+        he: `<p>נתחיל מצורך נפוץ מאוד: להוסיף שורה, או לעדכן אותה אם היא כבר שם. הדרך הטבעית היא SELECT, ואז INSERT אם לא נמצא כלום. שתי בקשות באותו רגע רואות שתיהן "לא נמצא", ושתיהן מוסיפות. <strong>Upsert</strong> עושה את הבדיקה ואת הכתיבה כפקודה אחת ואטומית, והוא צריך unique index או constraint על העמודה שעלולה להתנגש:</p>
 <pre>${P.upsert}</pre>
-<p><code>ON CONFLICT DO NOTHING</code> הוא סוס העבודה של insert אידמפוטנטי (dedup לאירועים, "צור אם לא קיים"). ב-MySQL: <code>INSERT … ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)</code>; ב-SQL Server וב-Postgres 15+: <code>MERGE</code>. אף פעם אל תעשה בקוד "SELECT, ואם לא נמצא אז INSERT" — שתי בקשות במקביל יראו שתיהן "לא נמצא".</p>
-<p><strong>UPDATE … FROM</strong> מעדכן rows לפי טבלה אחרת. כאן ה-dialects באמת שונים:</p>
+<p>A היה קיים, ולכן ה-10 שלו הפך ל-15, ו-B היה חדש. <code>EXCLUDED</code> היא השורה שניסית להוסיף. כשאין מה לעדכן, <code>ON CONFLICT DO NOTHING</code> הוא הדרך הפשוטה להפוך insert ל-idempotent, למשל כדי להתעלם מ-event שמגיע פעמיים.</p>
+<p>ב-MySQL כותבים <code>INSERT … ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty)</code> (בגרסאות העדכניות הצורה <code>VALUES()</code> מוגדרת שם deprecated, ובמקומה משתמשים ב-alias לשורה). ל-SQL Server ול-Postgres 15 ומעלה יש <code>MERGE</code>.</p>
+<p><strong>UPDATE … FROM</strong> משנה שורות לפי טבלה אחרת. כאן הדיאלקטים באמת שונים, אז השווה את שלוש הצורות:</p>
 <pre>${P.updFrom}</pre>
-<blockquote>⚠️ Production tip: אם בטבלת ה-FROM יש שני rows לאותו מפתח, Postgres מעדכן את היעד לפי אחד מהם, שרירותית, ולא מזהיר. תוודא שהמקור ייחודי על מפתח ה-join (pre-aggregation או <code>DISTINCT ON</code>).</blockquote>
-<p><strong>DELETE / UPDATE על production</strong>: פותחים טרנזקציה, משתמשים ב-<code>RETURNING</code> (או בודקים את מספר ה-rows), ורק אז מחליטים:</p>
+<p>את התשובה <code>UPDATE 1</code> כדאי לקרוא בכל פעם. במקור היו שתי שורות ואחת השתנתה, כי ל-Z אין שורה במלאי.</p>
+<blockquote>⚠️ טיפ מפרודקשן: אם במקור יש שתי שורות לאותו key, Postgres ישתמש באחת מהן, באופן שרירותי ובלי אזהרה. ודא שהמקור ייחודי לפי ה-key של ה-join (עשה קודם אגרגציה, או השתמש ב-<code>DISTINCT ON</code>).</blockquote>
+<p>לפני <strong>DELETE או UPDATE בפרודקשן</strong>, עשה חזרה. פתח טרנזקציה, תן ל-<code>RETURNING</code> להראות לך במה פגעת, ורק אז תחליט:</p>
 <pre>${P.del}</pre>
-<blockquote>💡 Real world: תריץ קודם את ה-<code>WHERE</code> כ-<code>SELECT COUNT(*)</code>, תגדיר <code>SET lock_timeout = '3s'</code> כדי לא לעמוד בתור מאחורי טרנזקציה ארוכה, ותמחק מיליוני rows ב-batches (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> בלולאה) כדי שה-locks יהיו קצרים וה-replicas לא יפגרו. ב-psql, <code>\\set AUTOCOMMIT off</code> גורם לכל statement לחכות ל-COMMIT.</blockquote>`
+<p>שום דבר לא סופי עד <code>COMMIT</code>. אם ציפית ל-2 שורות וקיבלת 2,000,000, פקודת <code>ROLLBACK</code> מחזירה אותך אחורה.</p>
+<blockquote>💡 מהשטח: הרץ קודם את ה-<code>WHERE</code> בתור <code>SELECT COUNT(*)</code>. הגדר <code>SET lock_timeout = '3s'</code>, כדי לא לחכות בתור מאחורי טרנזקציה ארוכה. מחק מיליוני שורות בקבוצות (<code>… WHERE id IN (SELECT id … LIMIT 5000)</code> בלולאה), כדי שה-locks יהיו קצרים וה-replicas יעמדו בקצב. ב-psql, <code>\\set AUTOCOMMIT off</code> גורם לכל פקודה לחכות ל-COMMIT.</blockquote>
+<p>עכשיו אפשר לענות לכספים. דנה שילמה 200. הדוח חיבר טבלת פריטים שיש בה כמה שורות לכל הזמנה, וה-120 נספר פעמיים. מתקנים בספירה מוקדמת של הפריטים לכל הזמנה, ומוסיפים את הבדיקה של שני המספרים, כדי שזה לא יקרה שוב.</p>
+<p>קח מהשיעור שלושה משפטים: join מכפיל שורות, NULL אומר לא ידוע, וכתיבה נעשית בתוך טרנזקציה. בשיעור הבא, <a href="#/lesson/sql-window-functions">window functions</a> נותנות להשוות שורה לשכנות שלה בלי לאבד שורות, והשיעור על <a href="#/lesson/db-query-debugging">debugging של שאילתה איטית</a> מיועד ליום שבו התשובה נכונה ולוקחת דקה.</p>`
       }
     }
   ],
@@ -737,6 +789,7 @@ perf: `EXPLAIN SELECT * FROM (
  Subquery Scan on t
    Filter: (t.rn = 1)
    -&gt;  WindowAgg
+         Run Condition: (row_number() OVER (?) &lt;= 1)      -- Postgres 15+
          -&gt;  Sort                                    -- the expensive part on big tables
                Sort Key: o.customer_id, o.created_at DESC
                -&gt;  Seq Scan on orders o
@@ -757,119 +810,151 @@ INFRA.lessons.push({
     en: "A window function computes over a set of related rows without collapsing them: OVER (PARTITION BY who ORDER BY when ROWS BETWEEN …) — the tool for rankings, top-N per group, day-over-day deltas, running totals, sessions and dedup.",
     he: "Window function מחשבת על קבוצת rows קשורים בלי לכווץ אותם: OVER (PARTITION BY מי ORDER BY מתי ROWS BETWEEN …) — הכלי ל-ranking, ל-top-N לכל קבוצה, לשינוי יום מול יום, לסכום מצטבר, ל-sessions ול-dedup."
   },
+  intro: {
+    en: `<p>Your manager wants a table of all the employees, and next to each salary the average of the department. You know how to get the average with <code>GROUP BY</code>, but then the employees disappear: there's one row per department. So you write a second query, join it back to the first, and wonder whether there's a shorter way.</p>
+<p>There is, and it solves many questions that look unrelated: the last three orders of each customer, the change from yesterday, a running total, the sessions in a list of clicks, removing duplicates and keeping the newest. In all of them you want to look at <em>other rows</em> without losing the current one.</p>
+<p>This is what window functions do. By the end you'll know how to say which rows to look at, in what order and how far, and you'll recognise the two traps that give a wrong answer with no error.</p>`,
+    he: `<p>המנהל שלך רוצה טבלה של כל העובדים, וליד כל משכורת את הממוצע של המחלקה. אתה יודע לקבל ממוצע עם <code>GROUP BY</code>, אבל אז העובדים נעלמים: יש שורה אחת לכל מחלקה. אז אתה כותב שאילתה שנייה, מחבר אותה בחזרה לראשונה עם join, ותוהה אם יש דרך קצרה יותר.</p>
+<p>יש, והיא פותרת הרבה שאלות שנראות לא קשורות: שלוש ההזמנות האחרונות של כל לקוח, השינוי לעומת אתמול, סכום מצטבר, ה-sessions מתוך רשימת קליקים, והסרת כפילויות תוך שמירה על החדשה ביותר. בכולן אתה רוצה להסתכל על <em>שורות אחרות</em> בלי לאבד את הנוכחית.</p>
+<p>זה מה ש-window functions עושות. בסוף תדע להגיד על אילו שורות להסתכל, באיזה סדר ועד איפה, ותזהה את שתי המלכודות שנותנות תשובה שגויה בלי שגיאה.</p>`
+  },
   analogy: {
     en: "GROUP BY is a class photo: everyone squeezed into one picture per class, individuals lost. A window function is a yearbook: every student keeps their own page, and on each page there's a little box saying 'class average: 87, your rank: 3rd, the kid before you scored 91'. PARTITION BY picks the class, ORDER BY lines students up, and the frame decides which classmates the little box looks at.",
     he: "GROUP BY זו תמונה מחזורית: כולם נדחסים לתמונה אחת לכל כיתה, והפרט הולך לאיבוד. Window function זה ספר מחזור: לכל תלמיד נשאר עמוד משלו, ובכל עמוד יש תיבה קטנה שאומרת 'ממוצע הכיתה: 87, המקום שלך: 3, מי שלפניך קיבל 91'. PARTITION BY בוחר את הכיתה, ORDER BY מסדר את התלמידים בשורה, וה-frame קובע על אילו חברים לכיתה התיבה מסתכלת."
   },
   sections: [
     {
-      h: { en: "OVER and PARTITION BY: aggregates that keep every row", he: "OVER ו-PARTITION BY: aggregates ששומרים כל row" },
+      h: { en: "OVER and PARTITION BY: the average next to every row", he: "OVER ו-PARTITION BY: הממוצע ליד כל שורה" },
       body: {
-        en: `<p>Any aggregate (<code>SUM</code>, <code>AVG</code>, <code>COUNT</code>, <code>MAX</code>…) becomes a window function when you add <code>OVER (…)</code>. Inside the parentheses: <code>PARTITION BY</code> (which rows belong together — like GROUP BY, but no collapse), <code>ORDER BY</code> (order inside the partition) and an optional <strong>frame</strong> (which part of the partition to look at). Empty <code>OVER ()</code> = the whole result set.</p>
-<p>Sample data:</p>
+        en: `<p>Every aggregate you know (<code>SUM</code>, <code>AVG</code>, <code>COUNT</code>, <code>MAX</code>…) becomes a window function when you add <code>OVER (…)</code> after it. The parentheses hold up to three things. <code>PARTITION BY</code> says which rows belong together, like GROUP BY but without collapsing them. <code>ORDER BY</code> says in what order they stand inside the partition. An optional <strong>frame</strong> says which part of the partition to look at. Empty parentheses, <code>OVER ()</code>, mean the whole result.</p>
+<p>We'll use two small tables all the way. Note that Avi and Noa earn the same, and that the last two days have the same revenue:</p>
 <pre>${W.data}</pre>
+<p>Here is the manager's question, in one query with no join:</p>
 <pre>${W.basic}</pre>
-<p>Where windows sit in the evaluation order: after <code>WHERE</code>, <code>GROUP BY</code> and <code>HAVING</code>, together with <code>SELECT</code>, before <code>ORDER BY</code>/<code>LIMIT</code>. Two consequences: (1) a window sees only rows that survived <code>WHERE</code>; (2) you can't filter on a window result in the same query's <code>WHERE</code> — wrap it in a subquery/CTE (Snowflake, BigQuery and DuckDB add <code>QUALIFY</code> for exactly this; Postgres doesn't have it).</p>
-<p>When you repeat the same window, name it once: <code>… OVER w … WINDOW w AS (PARTITION BY dept ORDER BY salary DESC)</code>. You can even window over an aggregate: <code>SUM(SUM(amount)) OVER ()</code> gives each group's share of the grand total.</p>`,
-        he: `<p>כל aggregate (<code>SUM</code>, <code>AVG</code>, <code>COUNT</code>, <code>MAX</code>…) הופך ל-window function כשמוסיפים <code>OVER (…)</code>. בתוך הסוגריים: <code>PARTITION BY</code> (אילו rows שייכים יחד — כמו GROUP BY, אבל בלי כיווץ), <code>ORDER BY</code> (סדר בתוך ה-partition) ו-<strong>frame</strong> אופציונלי (על איזה חלק של ה-partition להסתכל). <code>OVER ()</code> ריק = כל ה-result set.</p>
-<p>נתוני הדוגמה:</p>
+<p>Six employees went in and six came out, each with the average of their own department, and the difference is a simple subtraction.</p>
+<p>It's important to know when the window is calculated: after <code>WHERE</code>, <code>GROUP BY</code> and <code>HAVING</code>, together with <code>SELECT</code>, and before <code>ORDER BY</code> and <code>LIMIT</code>. So a window sees only rows that passed <code>WHERE</code>. It also means that you can't filter by its result in the same <code>WHERE</code>, and have to wrap the query in a subquery or a CTE. Snowflake, BigQuery and DuckDB have <code>QUALIFY</code> for exactly this, and Postgres doesn't.</p>
+<p>Two shortcuts will save you typing. If you use the same window several times, name it once: <code>… OVER w … WINDOW w AS (PARTITION BY dept ORDER BY salary DESC)</code>. You can also run a window over an aggregate, and <code>SUM(SUM(amount)) OVER ()</code> gives the grand total next to each group, which is what you need to calculate its share.</p>
+<p>So far the order inside the department didn't matter. Who earns the most?</p>`,
+        he: `<p>כל אגרגציה שאתה מכיר (<code>SUM</code>, <code>AVG</code>, <code>COUNT</code>, <code>MAX</code>…) הופכת ל-window function כשמוסיפים אחריה <code>OVER (…)</code>. בסוגריים יש עד שלושה דברים. <code>PARTITION BY</code> אומר אילו שורות שייכות יחד, כמו GROUP BY אבל בלי לכווץ אותן. <code>ORDER BY</code> אומר באיזה סדר הן עומדות בתוך ה-partition. ו-<strong>frame</strong>, שהוא אופציונלי, אומר על איזה חלק של ה-partition להסתכל. סוגריים ריקים, <code>OVER ()</code>, הם כל התוצאה.</p>
+<p>נשתמש בשתי טבלאות קטנות לאורך כל הדרך. שים לב שאבי ונועה מרוויחים אותו דבר, ושבשני הימים האחרונים ההכנסה זהה:</p>
 <pre>${W.data}</pre>
+<p>הנה השאלה של המנהל, בשאילתה אחת ובלי join:</p>
 <pre>${W.basic}</pre>
-<p>איפה windows נמצאים בסדר החישוב: אחרי <code>WHERE</code>, <code>GROUP BY</code> ו-<code>HAVING</code>, יחד עם ה-<code>SELECT</code>, ולפני <code>ORDER BY</code> ו-<code>LIMIT</code>. שתי השלכות: (1) window רואה רק rows ששרדו את ה-<code>WHERE</code>; (2) אי אפשר לסנן לפי תוצאה של window ב-<code>WHERE</code> של אותו query — עוטפים ב-subquery או CTE (ב-Snowflake, ב-BigQuery וב-DuckDB יש <code>QUALIFY</code> בדיוק בשביל זה; ב-Postgres אין).</p>
-<p>כשחוזרים על אותו window, נותנים לו שם פעם אחת: <code>… OVER w … WINDOW w AS (PARTITION BY dept ORDER BY salary DESC)</code>. אפשר אפילו לעשות window מעל aggregate: <code>SUM(SUM(amount)) OVER ()</code> נותן לכל קבוצה את החלק שלה מהסכום הכולל.</p>`
+<p>שישה עובדים נכנסו ושישה יצאו, כל אחד עם הממוצע של המחלקה שלו, וההפרש הוא חיסור פשוט.</p>
+<p>חשוב לדעת מתי ה-window מחושב: אחרי <code>WHERE</code>, <code>GROUP BY</code> ו-<code>HAVING</code>, יחד עם <code>SELECT</code>, ולפני <code>ORDER BY</code> ו-<code>LIMIT</code>. לכן window רואה רק שורות שעברו את ה-<code>WHERE</code>. זה גם אומר שאי אפשר לסנן לפי התוצאה שלו באותו <code>WHERE</code>, וצריך לעטוף את השאילתה ב-subquery או ב-CTE. ב-Snowflake, ב-BigQuery וב-DuckDB יש <code>QUALIFY</code> בדיוק בשביל זה, וב-Postgres אין.</p>
+<p>שני קיצורים יחסכו לך הקלדה. אם אתה משתמש באותו window כמה פעמים, תן לו שם פעם אחת: <code>… OVER w … WINDOW w AS (PARTITION BY dept ORDER BY salary DESC)</code>. אפשר גם להריץ window על אגרגציה: <code>SUM(SUM(amount)) OVER ()</code> נותן את הסכום הכולל ליד כל קבוצה, וזה מה שצריך כדי לחשב את החלק שלה.</p>
+<p>עד כאן הסדר בתוך המחלקה לא שינה. מי מרוויח הכי הרבה?</p>`
       }
     },
     {
       h: { en: "Ranking: ROW_NUMBER vs RANK vs DENSE_RANK, and top-N per group", he: "דירוג: ROW_NUMBER מול RANK מול DENSE_RANK, ו-top-N לכל קבוצה" },
       body: {
-        en: `<pre>${W.ranks}</pre>
-<ul><li><strong>ROW_NUMBER</strong> — always unique 1, 2, 3… Ties are broken arbitrarily, so add a tie-breaker (<code>ORDER BY salary DESC, id</code>) or the result can change between runs — a nasty source of flaky tests and "the report changed by itself".</li>
-<li><strong>RANK</strong> — ties share a rank, then it skips (1, 2, 2, 4) — sports-style.</li>
-<li><strong>DENSE_RANK</strong> — ties share, no gaps (1, 2, 2, 3) — "the 2nd-highest salary" = <code>DENSE_RANK = 2</code>.</li></ul>
-<p><strong>Top-N per group</strong> is the most common window query in interviews and in production ("latest 3 orders per customer", "top product per category"):</p>
+        en: `<p>There are three ranking functions, and they agree until there's a tie. Look at Avi and Noa, who both earn 25, and at Gil who comes after them:</p>
+<pre>${W.ranks}</pre>
+<p><strong>ROW_NUMBER</strong> always gives different numbers: 1, 2, 3, 4. When there's a tie, the database decides who comes first, and it may decide differently next time. So add a column that breaks the tie (<code>ORDER BY salary DESC, id</code>). Without it you get flaky tests and reports that "changed by themselves".</p>
+<p><strong>RANK</strong> gives equal rows the same rank and then skips, 1, 2, 2, 4, as in sports. <strong>DENSE_RANK</strong> doesn't skip: 1, 2, 2, 3. That's why "the second-highest salary" is <code>DENSE_RANK = 2</code>.</p>
+<p>The most common use, in interviews and in production, is <strong>top-N per group</strong>: the latest 3 orders of each customer, or the best product in each category. The pattern is to number the rows inside each group, and keep the first ones. Notice that the filter is one level outside:</p>
 <pre>${W.topn}</pre>
-<blockquote>💡 Real world: want "top 2 including ties"? Use <code>RANK() … &lt;= 2</code> instead of ROW_NUMBER. For "top 1 per group" on Postgres, <code>DISTINCT ON (dept) … ORDER BY dept, salary DESC</code> is shorter and often faster; for "top N per group" when groups are few and the table is huge, a <code>LATERAL</code> join with <code>LIMIT N</code> that walks an index is fastest (see the CTE/advanced lesson).</blockquote>`,
-        he: `<pre>${W.ranks}</pre>
-<ul><li><strong>ROW_NUMBER</strong> — תמיד ייחודי 1, 2, 3… שוויונות נשברים שרירותית, אז תוסיף tie-breaker (<code>ORDER BY salary DESC, id</code>) אחרת התוצאה יכולה להשתנות בין הרצות — מקור מגעיל לטסטים flaky ול"הדוח השתנה מעצמו".</li>
-<li><strong>RANK</strong> — בשוויון חולקים דירוג, ואז מדלגים (1, 2, 2, 4) — כמו בספורט.</li>
-<li><strong>DENSE_RANK</strong> — בשוויון חולקים, בלי חורים (1, 2, 2, 3) — "המשכורת השנייה בגובהה" = <code>DENSE_RANK = 2</code>.</li></ul>
-<p><strong>Top-N לכל קבוצה</strong> הוא ה-window query הכי נפוץ בראיונות וב-production ("3 ההזמנות האחרונות לכל לקוח", "המוצר המוביל בכל קטגוריה"):</p>
+<p>The numbering starts again from 1 in every department, because of <code>PARTITION BY dept</code>. The filter is outside since the window doesn't exist yet when the inner <code>WHERE</code> runs.</p>
+<blockquote>💡 Real world: if you want "top 2 including ties", use <code>RANK() … &lt;= 2</code>. For one row per group in Postgres, <code>DISTINCT ON (dept) … ORDER BY dept, salary DESC</code> is shorter and often faster. When there are few groups in a huge table, a <code>LATERAL</code> join with <code>LIMIT N</code> that walks an index is the fastest (see <a href="#/lesson/sql-ctes-advanced">the CTE lesson</a>).</blockquote>
+<p>A rank tells you where a row stands. Often you want to compare it to the row just before it.</p>`,
+        he: `<p>יש שלוש פונקציות דירוג, והן מסכימות עד שיש תיקו. הסתכל על אבי ועל נועה, ששניהם מרוויחים 25, ועל גיל שבא אחריהם:</p>
+<pre>${W.ranks}</pre>
+<p><strong>ROW_NUMBER</strong> נותן תמיד מספרים שונים: <code>1, 2, 3, 4</code>. כשיש תיקו, ה-database מחליט מי קודם, ובפעם הבאה הוא יכול להחליט אחרת. לכן הוסף עמודה ששוברת את התיקו (<code>ORDER BY salary DESC, id</code>). בלעדיה מקבלים tests שנכשלים לסירוגין ודוחות ש"השתנו מעצמם".</p>
+<p><strong>RANK</strong> נותן לשורות שוות אותו דירוג ואז מדלג, <code>1, 2, 2, 4</code>, כמו בספורט. <strong>DENSE_RANK</strong> לא מדלג: <code>1, 2, 2, 3</code>. לכן "המשכורת השנייה בגובהה" היא <code>DENSE_RANK = 2</code>.</p>
+<p>השימוש הנפוץ ביותר, בראיונות ובפרודקשן, הוא <strong>top-N לכל קבוצה</strong>: 3 ההזמנות האחרונות של כל לקוח, או המוצר הטוב ביותר בכל קטגוריה. התבנית היא למספר את השורות בתוך כל קבוצה, ולהשאיר את הראשונות. שים לב שהסינון נמצא רמה אחת בחוץ:</p>
 <pre>${W.topn}</pre>
-<blockquote>💡 Real world: רוצה "top 2 כולל שוויונות"? תשתמש ב-<code>RANK() … &lt;= 2</code> במקום ROW_NUMBER. ל-"top 1 לכל קבוצה" ב-Postgres, <code>DISTINCT ON (dept) … ORDER BY dept, salary DESC</code> קצר יותר ולרוב מהיר יותר; ל-"top N לכל קבוצה" כשיש מעט קבוצות והטבלה ענקית, join עם <code>LATERAL</code> ו-<code>LIMIT N</code> שהולך על אינדקס הוא המהיר ביותר (ראה את השיעור על CTE ו-SQL מתקדם).</blockquote>`
+<p>המספור מתחיל מחדש מ-1 בכל מחלקה, בגלל <code>PARTITION BY dept</code>. הסינון נמצא בחוץ כי ה-window עוד לא קיים כשה-<code>WHERE</code> הפנימי רץ.</p>
+<blockquote>💡 מהשטח: אם אתה רוצה "top 2 כולל תיקו", השתמש ב-<code>RANK() … &lt;= 2</code>. לשורה אחת לכל קבוצה ב-Postgres, הצורה <code>DISTINCT ON (dept) … ORDER BY dept, salary DESC</code> קצרה יותר ולרוב מהירה יותר. כשיש מעט קבוצות בטבלה ענקית, הכי מהיר הוא <code>LATERAL</code> join עם <code>LIMIT N</code> שהולך על index (ראה בשיעור <a href="#/lesson/sql-ctes-advanced">על CTEs</a>).</blockquote>
+<p>דירוג אומר איפה שורה עומדת. הרבה פעמים רוצים להשוות אותה לשורה שממש לפניה.</p>`
       }
     },
     {
-      h: { en: "LAG/LEAD, running totals and frames (ROWS BETWEEN …)", he: "LAG/LEAD, סכום מצטבר ו-frames (ROWS BETWEEN …)" },
+      h: { en: "LAG, running totals, and how far the window looks", he: "LAG, סכום מצטבר, ועד איפה ה-window מסתכל" },
       body: {
-        en: `<p><code>LAG(col, n, default)</code> reads the value <em>n</em> rows back in the partition's order, <code>LEAD</code> reads forward. Day-over-day change in one query, no self-join:</p>
+        en: `<p><code>LAG(col, n, default)</code> reads a value from <em>n</em> rows back, and <code>LEAD</code> reads forward. That gives the change from day to day with no self join:</p>
 <pre>${W.lag}</pre>
-<p>Note <code>100.0 *</code>: in Postgres <code>int / int</code> is integer division (<code>-30/120 = 0</code>). And LAG compares to the previous <em>row</em>, not the previous <em>day</em> — if a day is missing, you compare to two days ago. Zero-fill the calendar first (<code>generate_series</code>, next lesson).</p>
-<p>Add an <code>ORDER BY</code> to an aggregate window and you get a running aggregate. A <strong>frame</strong> narrows which rows of the partition count:</p>
+<p>The first day has no previous row, so it gets NULL. Two details are easy to miss. We wrote <code>100.0 *</code>, because in Postgres <code>int / int</code> is integer division and <code>-30/120</code> would be 0. And LAG goes to the previous <em>row</em>, not to the previous <em>day</em>. If a day is missing from the table, you're comparing to two days ago, so fill the calendar first (with <code>generate_series</code>, in the next lesson).</p>
+<p>Now take an aggregate and put an <code>ORDER BY</code> in its window. It becomes a running one: each row sums everything up to itself. A <strong>frame</strong> then limits how far back it goes. Compare the last two columns:</p>
 <pre>${W.running}</pre>
-<p>Frame vocabulary: <code>ROWS BETWEEN &lt;start&gt; AND &lt;end&gt;</code> where start/end are <code>UNBOUNDED PRECEDING</code>, <code>n PRECEDING</code>, <code>CURRENT ROW</code>, <code>n FOLLOWING</code>, <code>UNBOUNDED FOLLOWING</code>. <code>ROWS</code> counts physical rows; <code>RANGE</code> works on values (<code>RANGE BETWEEN interval '7 days' PRECEDING AND CURRENT ROW</code> = a true 7-day window even with missing days, Postgres 11+).</p>
-<p>The catch: with <code>ORDER BY</code> and no explicit frame, the default is <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code> — and RANGE includes all <strong>peers</strong> (rows with the same ORDER BY value):</p>
+<p>The running total keeps growing, and the average looks at three rows only: this one and the two before it. On the first day there's just one row in the frame, so the "3-day average" is that day alone.</p>
+<p>The general form is <code>ROWS BETWEEN &lt;start&gt; AND &lt;end&gt;</code>, and each end is one of <code>UNBOUNDED PRECEDING</code>, <code>n PRECEDING</code>, <code>CURRENT ROW</code>, <code>n FOLLOWING</code> or <code>UNBOUNDED FOLLOWING</code>. <code>ROWS</code> counts rows. <code>RANGE</code> works by value, so <code>RANGE BETWEEN interval '7 days' PRECEDING AND CURRENT ROW</code> is a true 7-day window even when days are missing (Postgres 11+).</p>
+<p>Here is the first trap. If you wrote <code>ORDER BY</code> and no frame, you get <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>. RANGE goes by value, so it includes all the <strong>peers</strong>, meaning rows with the same value in the ORDER BY. Watch the two days with 150:</p>
 <pre>${W.rangeRows}</pre>
-<blockquote>⚠️ Production tip: running totals ordered by a non-unique column (a date, an amount) jump at ties. Order by something unique (<code>ORDER BY day, id</code>) or say <code>ROWS</code> explicitly.</blockquote>`,
-        he: `<p><code>LAG(col, n, default)</code> קורא את הערך <em>n</em> rows אחורה לפי הסדר של ה-partition, ו-<code>LEAD</code> קורא קדימה. שינוי יום מול יום ב-query אחד, בלי self-join:</p>
+<p>With RANGE, the first 150 already includes the second one, and the total jumps from 310 to 610. With ROWS it climbs one row at a time.</p>
+<blockquote>⚠️ Production tip: a running total that's ordered by a column with repeated values, such as a date or an amount, jumps at every tie. Order by something unique (<code>ORDER BY day, id</code>), or write <code>ROWS</code> explicitly.</blockquote>
+<p>The same default frame causes the second trap, and there the result looks even stranger.</p>`,
+        he: `<p><code>LAG(col, n, default)</code> קורא ערך מ-<em>n</em> שורות אחורה, ו-<code>LEAD</code> קורא קדימה. כך מקבלים את השינוי מיום ליום בלי self join:</p>
 <pre>${W.lag}</pre>
-<p>שים לב ל-<code>100.0 *</code>: ב-Postgres, <code>int / int</code> הוא חילוק שלמים (<code>-30/120 = 0</code>). ו-LAG משווה ל-<em>row</em> הקודם, לא ל-<em>יום</em> הקודם — אם חסר יום, אתה משווה ללפני יומיים. קודם ממלאים את לוח השנה באפסים (<code>generate_series</code>, בשיעור הבא).</p>
-<p>מוסיפים <code>ORDER BY</code> ל-aggregate window ומקבלים aggregate מצטבר. <strong>frame</strong> מצמצם אילו rows מה-partition נספרים:</p>
+<p>ליום הראשון אין שורה קודמת, ולכן הוא מקבל NULL. שני פרטים קל לפספס. כתבנו <code>100.0 *</code>, כי ב-Postgres הביטוי <code>int / int</code> הוא חילוק שלמים, ו-<code>-30/120</code> היה יוצא 0. וגם, LAG הולך ל<em>שורה</em> הקודמת ולא ל<em>יום</em> הקודם. אם חסר יום בטבלה, אתה משווה ליומיים אחורה, ולכן קודם ממלאים את לוח השנה (עם <code>generate_series</code>, בשיעור הבא).</p>
+<p>עכשיו קח אגרגציה ושים <code>ORDER BY</code> בתוך ה-window שלה. היא הופכת למצטברת: כל שורה מסכמת את כל מה שעד אליה. ה-<strong>frame</strong> מגביל כמה אחורה הולכים. השווה את שתי העמודות האחרונות:</p>
 <pre>${W.running}</pre>
-<p>אוצר המילים של frames: <code>ROWS BETWEEN &lt;start&gt; AND &lt;end&gt;</code>, כש-start ו-end הם <code>UNBOUNDED PRECEDING</code>, <code>n PRECEDING</code>, <code>CURRENT ROW</code>, <code>n FOLLOWING</code>, <code>UNBOUNDED FOLLOWING</code>. <code>ROWS</code> סופר rows פיזיים; <code>RANGE</code> עובד על ערכים (<code>RANGE BETWEEN interval '7 days' PRECEDING AND CURRENT ROW</code> = חלון אמיתי של 7 ימים גם כשחסרים ימים, מ-Postgres 11).</p>
-<p>המלכודת: עם <code>ORDER BY</code> ובלי frame מפורש, ברירת המחדל היא <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code> — ו-RANGE כולל את כל ה-<strong>peers</strong> (rows עם אותו ערך ORDER BY):</p>
+<p>הסכום המצטבר ממשיך לגדול, והממוצע מסתכל על שלוש שורות בלבד: הנוכחית ושתיים לפניה. ביום הראשון יש ב-frame רק שורה אחת, ולכן "ממוצע של 3 ימים" הוא היום הזה לבדו.</p>
+<p>הצורה הכללית היא <code>ROWS BETWEEN &lt;start&gt; AND &lt;end&gt;</code>, וכל קצה הוא אחד מאלה: <code>UNBOUNDED PRECEDING</code>, <code>n PRECEDING</code>, <code>CURRENT ROW</code>, <code>n FOLLOWING</code> או <code>UNBOUNDED FOLLOWING</code>. <code>ROWS</code> סופר שורות. <code>RANGE</code> עובד לפי ערך, ולכן <code>RANGE BETWEEN interval '7 days' PRECEDING AND CURRENT ROW</code> הוא חלון אמיתי של 7 ימים גם כשחסרים ימים (מ-Postgres 11 והלאה).</p>
+<p>הנה המלכודת הראשונה. אם כתבת <code>ORDER BY</code> בלי frame, אתה מקבל <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>. מכיוון ש-RANGE הולך לפי ערך, הוא כולל את כל ה-<strong>peers</strong>, כלומר שורות עם אותו ערך ב-ORDER BY. הסתכל על שני הימים עם 150:</p>
 <pre>${W.rangeRows}</pre>
-<blockquote>⚠️ Production tip: סכום מצטבר שממוין לפי עמודה לא ייחודית (תאריך, סכום) קופץ בשוויונות. תמיין לפי משהו ייחודי (<code>ORDER BY day, id</code>) או תכתוב <code>ROWS</code> במפורש.</blockquote>`
+<p>עם RANGE, ה-150 הראשון כבר כולל את השני, והסכום קופץ מ-310 ל-610. עם ROWS הוא עולה שורה אחת בכל פעם.</p>
+<blockquote>⚠️ טיפ מפרודקשן: סכום מצטבר שממוין לפי עמודה עם ערכים חוזרים, כמו תאריך או סכום, קופץ בכל תיקו. מיין לפי משהו ייחודי (<code>ORDER BY day, id</code>), או כתוב <code>ROWS</code> במפורש.</blockquote>
+<p>אותו frame של ברירת המחדל גורם למלכודת השנייה, ושם התוצאה נראית מוזרה עוד יותר.</p>`
       }
     },
     {
       h: { en: "FIRST_VALUE / LAST_VALUE, NTILE and percentiles", he: "FIRST_VALUE / LAST_VALUE, NTILE ואחוזונים" },
       body: {
-        en: `<p>The default frame bites hardest with <code>LAST_VALUE</code>: the frame ends at the current row (and its peers), so "last" means "me":</p>
+        en: `<p>Suppose that next to each engineer you want the name of the highest paid and of the lowest paid. <code>FIRST_VALUE</code> and <code>LAST_VALUE</code> sound right. Look at the column <code>last_wrong</code>:</p>
 <pre>${W.lastValue}</pre>
-<p>Fix: an explicit full frame, or flip the sort and use <code>FIRST_VALUE(name) OVER (ORDER BY salary ASC)</code>. Same trap for <code>NTH_VALUE</code>. <code>FIRST_VALUE</code> is safe because the frame always starts at the partition's beginning.</p>
-<p><strong>NTILE(n)</strong> splits ordered rows into n nearly-equal buckets (quartiles = NTILE(4)); <strong>PERCENT_RANK</strong>/<strong>CUME_DIST</strong> give a 0–1 relative position. For actual percentile values (p50, p90, p99 latency), use the ordered-set aggregates:</p>
+<p>The lowest paid is Gil, and for Dana we got Dana. The frame ends at the current row and its peers, so "the last one" is always me, or somebody tied with me. The solution is to write a full frame, as in <code>last_right</code>, or to turn the order around and use <code>FIRST_VALUE(name) OVER (ORDER BY salary ASC)</code>. <code>NTH_VALUE</code> has the same trap. <code>FIRST_VALUE</code> is safe, because the default frame always starts at the beginning of the partition.</p>
+<p>Other functions divide rows by position. <strong>NTILE(n)</strong> splits them into n buckets of nearly equal size, so quartiles are NTILE(4). <strong>PERCENT_RANK</strong> and <strong>CUME_DIST</strong> give a relative place between 0 and 1. For the percentile values themselves, such as p50, p90 or p99 latency, there are special aggregates with <code>WITHIN GROUP</code>. The block shows both kinds, and look at which buckets Avi and Noa got:</p>
 <pre>${W.ntile}</pre>
-<blockquote>💡 Real world: <code>percentile_cont</code> sorts all values — fine for a report, too heavy for a dashboard over a billion request rows. That's why observability systems store histograms or sketches (t-digest, HDR, DDSketch) and compute approximate percentiles. MySQL has no percentile_cont: emulate with ROW_NUMBER and COUNT, or use the warehouse's <code>APPROX_PERCENTILE</code>/<code>APPROX_QUANTILES</code>.</blockquote>`,
-        he: `<p>ה-frame של ברירת המחדל נושך הכי חזק עם <code>LAST_VALUE</code>: ה-frame נגמר ב-row הנוכחי (וב-peers שלו), אז "האחרון" פירושו "אני":</p>
+<p>They earn the same, and NTILE put them in different buckets, since it only cares about the size. In the second result, <code>percentile_cont</code> calculates a value between two rows, (22+25)/2, while <code>percentile_disc</code> returns one that really exists.</p>
+<blockquote>💡 Real world: <code>percentile_cont</code> sorts all the values. That's fine for a report, and too heavy for a dashboard over a billion requests. This is why observability systems keep histograms or sketches (t-digest, HDR, DDSketch) and calculate approximate percentiles. MySQL has no percentile_cont, so there you use ROW_NUMBER with COUNT, or the <code>APPROX_PERCENTILE</code> and <code>APPROX_QUANTILES</code> of your warehouse.</blockquote>
+<p>These are all the parts. Now let's combine them for two jobs that you'll really be asked to do.</p>`,
+        he: `<p>נניח שליד כל מהנדס אתה רוצה את השם של מי שמרוויח הכי הרבה ושל מי שמרוויח הכי מעט. <code>FIRST_VALUE</code> ו-<code>LAST_VALUE</code> נשמעות מתאימות. הסתכל על העמודה <code>last_wrong</code>:</p>
 <pre>${W.lastValue}</pre>
-<p>התיקון: frame מלא ומפורש, או להפוך את המיון ולהשתמש ב-<code>FIRST_VALUE(name) OVER (ORDER BY salary ASC)</code>. אותה מלכודת גם ב-<code>NTH_VALUE</code>. <code>FIRST_VALUE</code> בטוח, כי ה-frame תמיד מתחיל בתחילת ה-partition.</p>
-<p><strong>NTILE(n)</strong> מחלק rows ממוינים ל-n דליים כמעט שווים (רבעונים = NTILE(4)); <strong>PERCENT_RANK</strong> ו-<strong>CUME_DIST</strong> נותנים מיקום יחסי בין 0 ל-1. בשביל ערכי אחוזון אמיתיים (latency של p50, p90, p99) משתמשים ב-ordered-set aggregates:</p>
+<p>מי שמרוויח הכי מעט הוא גיל, ואצל דנה קיבלנו את דנה. ה-frame נגמר בשורה הנוכחית וב-peers שלה, ולכן "האחרון" הוא תמיד אני, או מישהו שבתיקו איתי. הפתרון הוא לכתוב frame מלא, כמו ב-<code>last_right</code>, או להפוך את הסדר ולהשתמש ב-<code>FIRST_VALUE(name) OVER (ORDER BY salary ASC)</code>. ל-<code>NTH_VALUE</code> יש אותה מלכודת. <code>FIRST_VALUE</code> בטוחה, כי ה-frame של ברירת המחדל תמיד מתחיל בתחילת ה-partition.</p>
+<p>פונקציות אחרות מחלקות שורות לפי מיקום. <strong>NTILE(n)</strong> מחלקת אותן ל-n קבוצות בגודל כמעט שווה, כך שרבעונים הם NTILE(4). <strong>PERCENT_RANK</strong> ו-<strong>CUME_DIST</strong> נותנות מקום יחסי בין 0 ל-1. לערכי האחוזונים עצמם, כמו p50, p90 או p99 של latency, יש אגרגציות מיוחדות עם <code>WITHIN GROUP</code>. הבלוק מראה את שני הסוגים, ושים לב לאילו קבוצות הגיעו אבי ונועה:</p>
 <pre>${W.ntile}</pre>
-<blockquote>💡 Real world: <code>percentile_cont</code> ממיין את כל הערכים — בסדר לדוח, כבד מדי ל-dashboard על מיליארד rows של בקשות. בגלל זה מערכות observability שומרות histograms או sketches (t-digest, HDR, DDSketch) ומחשבות אחוזונים בקירוב. ב-MySQL אין percentile_cont: מחקים עם ROW_NUMBER ו-COUNT, או משתמשים ב-<code>APPROX_PERCENTILE</code> או <code>APPROX_QUANTILES</code> של ה-warehouse.</blockquote>`
+<p>הם מרוויחים אותו דבר, ו-NTILE שמה אותם בקבוצות שונות, כי אכפת לה רק מהגודל. בתוצאה השנייה, <code>percentile_cont</code> מחשבת ערך שבין שתי שורות, כלומר <code>(22+25)/2</code>, ואילו <code>percentile_disc</code> מחזירה ערך שבאמת קיים.</p>
+<blockquote>💡 מהשטח: <code>percentile_cont</code> ממיינת את כל הערכים. לדוח זה בסדר, ול-dashboard על מיליארד בקשות זה כבד מדי. לכן מערכות observability שומרות histograms או sketches (t-digest, HDR, DDSketch) ומחשבות אחוזונים מקורבים. ב-MySQL אין percentile_cont, ולכן משתמשים שם ב-ROW_NUMBER עם COUNT, או בפונקציות <code>APPROX_PERCENTILE</code> ו-<code>APPROX_QUANTILES</code> של ה-warehouse.</blockquote>
+<p>אלה כל החלקים. עכשיו נחבר אותם לשתי משימות שבאמת יבקשו ממך.</p>`
       }
     },
     {
-      h: { en: "Two production patterns: sessionization and dedup", he: "שני דפוסים מ-production: sessionization ו-dedup" },
+      h: { en: "Two real jobs: finding sessions and removing duplicates", he: "שתי משימות אמיתיות: למצוא sessions ולהסיר כפילויות" },
       body: {
-        en: `<p><strong>Sessionization</strong> (a classic "gaps" problem): mark each row that starts something new with LAG, then a running SUM of the marks numbers the groups:</p>
+        en: `<p>The first is <strong>sessionization</strong>. You have a list of clicks, and want to know which belong to the same visit, when a new visit starts after 30 minutes of silence. Nothing in a single row says that. The trick has two steps: use LAG to mark each row that starts something new with 1, and then a running SUM of the marks gives every group its number:</p>
 <pre>${W.session}</pre>
-<p>The same two-step trick (flag with LAG, number with running SUM) finds deploy streaks, status changes ("how long was the service in state DOWN"), and price-change periods.</p>
-<p><strong>Dedup keeping the latest row</strong> — the CDC/ingestion cleanup you'll write a hundred times:</p>
+<p>The click at 11:30 came 70 minutes after the previous one, so it got a 1, and the sum went up to 2. The next click got 0 and stayed in session 2. The same trick finds streaks of deploys, how long a service was in the state DOWN, and the periods in which a price was valid.</p>
+<p>The second job is <strong>removing duplicates and keeping the newest</strong>, which you'll write again and again when data is loaded from other systems. Number the rows of each user from the newest to the oldest, and row 1 is the one to keep:</p>
 <pre>${W.dedup}</pre>
-<blockquote>⚠️ Production tip: after the cleanup, add the <code>UNIQUE (user_id)</code> constraint and switch the writer to <code>INSERT … ON CONFLICT (user_id) DO UPDATE</code>, or the duplicates are back next week. On a big table, delete in batches at a quiet hour — each deleted row is a dead tuple VACUUM has to clean.</blockquote>`,
-        he: `<p><strong>Sessionization</strong> (בעיית "gaps" קלאסית): מסמנים עם LAG כל row שמתחיל משהו חדש, ואז SUM מצטבר של הסימונים ממספר את הקבוצות:</p>
+<p>The <code>id DESC</code> at the end is the tie-breaker from the second section. Without it, two rows with the same time could swap places between the SELECT that you checked and the DELETE that you ran. The delete keeps the rows with rn = 1 and removes the others, and <code>RETURNING</code> shows which ones were removed.</p>
+<blockquote>⚠️ Production tip: after the cleanup add a <code>UNIQUE (user_id)</code> constraint, and change the writer to <code>INSERT … ON CONFLICT (user_id) DO UPDATE</code>. Otherwise the duplicates will be back next week. On a big table delete in batches at a quiet hour, since each deleted row is a dead tuple that VACUUM has to clean.</blockquote>
+<p>On six rows everything is fast. What happens on a hundred million?</p>`,
+        he: `<p>הראשונה היא <strong>sessionization</strong>. יש לך רשימת קליקים, ואתה רוצה לדעת אילו מהם שייכים לאותו ביקור, כשביקור חדש מתחיל אחרי 30 דקות של שקט. שום דבר בשורה בודדת לא אומר את זה. לטריק יש שני צעדים: עם LAG מסמנים ב-1 כל שורה שמתחילה משהו חדש, ואז SUM מצטבר של הסימונים נותן לכל קבוצה מספר:</p>
 <pre>${W.session}</pre>
-<p>אותו טריק בשני שלבים (מסמנים עם LAG, ממספרים עם SUM מצטבר) מוצא רצפי deploy, שינויי סטטוס ("כמה זמן השירות היה במצב DOWN") ותקופות בין שינויי מחיר.</p>
-<p><strong>Dedup שמשאיר את ה-row האחרון</strong> — הניקוי של CDC או ingestion שתכתוב מאה פעם:</p>
+<p>הקליק של 11:30 הגיע 70 דקות אחרי הקודם, ולכן קיבל 1, והסכום עלה ל-2. הקליק הבא קיבל 0 ונשאר ב-session השני. אותו טריק מוצא רצפים של deploys, כמה זמן שירות היה במצב DOWN, ואת התקופות שבהן מחיר היה בתוקף.</p>
+<p>המשימה השנייה היא <strong>להסיר כפילויות ולהשאיר את החדשה ביותר</strong>, ואת זה תכתוב שוב ושוב כשדאטה נטען ממערכות אחרות. ממספרים את השורות של כל משתמש מהחדשה לישנה, ושורה 1 היא זאת ששומרים:</p>
 <pre>${W.dedup}</pre>
-<blockquote>⚠️ Production tip: אחרי הניקוי, תוסיף constraint <code>UNIQUE (user_id)</code> ותעביר את הכותב ל-<code>INSERT … ON CONFLICT (user_id) DO UPDATE</code>, אחרת הכפילויות חוזרות בשבוע הבא. בטבלה גדולה, תמחק ב-batches ובשעה שקטה — כל row שנמחק הוא dead tuple ש-VACUUM צריך לנקות.</blockquote>`
+<p>ה-<code>id DESC</code> שבסוף הוא שובר השוויון מהחלק השני. בלעדיו, שתי שורות עם אותו זמן היו יכולות להתחלף בין ה-SELECT שבדקת לבין ה-DELETE שהרצת. המחיקה משאירה את השורות עם rn = 1 ומסירה את האחרות, ו-<code>RETURNING</code> מראה אילו הוסרו.</p>
+<blockquote>⚠️ טיפ מפרודקשן: אחרי הניקוי הוסף constraint של <code>UNIQUE (user_id)</code>, ושנה את הקוד שכותב ל-<code>INSERT … ON CONFLICT (user_id) DO UPDATE</code>. אחרת הכפילויות יחזרו בשבוע הבא. בטבלה גדולה מחק בקבוצות בשעה שקטה, כי כל שורה שנמחקה היא dead tuple ש-VACUUM צריך לנקות.</blockquote>
+<p>על שש שורות הכול מהיר. מה קורה על מאה מיליון?</p>`
       }
     },
     {
-      h: { en: "Performance: windows mean sorts", he: "ביצועים: windows זה sorts" },
+      h: { en: "Why it's slow: a window means a sort", he: "למה זה איטי: window אומר sort" },
       body: {
-        en: `<p>Every distinct <code>(PARTITION BY, ORDER BY)</code> combination needs the input sorted that way. In the plan that's a <code>Sort</code> under a <code>WindowAgg</code> — and on 100M rows the sort spills to disk (<code>Sort Method: external merge  Disk: 2400000kB</code>).</p>
+        en: `<p>To number the orders of each customer by date, the rows have to arrive sorted by customer and date. So each different combination of <code>(PARTITION BY, ORDER BY)</code> needs its own sort. In the plan it's a <code>Sort</code> under a <code>WindowAgg</code>, and on 100M rows it spills to disk (<code>Sort Method: external merge  Disk: 2400000kB</code>). Find the Sort in this plan, and then see what the index does to it:</p>
 <pre>${W.perf}</pre>
-<ul><li>An index on <code>(partition cols, order cols)</code> in the same direction lets Postgres read rows already sorted. Combine it with a selective <code>WHERE</code> (one customer, last 30 days) and windows are cheap.</li>
-<li>Several windows with the same spec share one sort; different specs each add a sort. Reuse a named <code>WINDOW</code>.</li>
-<li>Raise <code>work_mem</code> for the session (<code>SET work_mem = '256MB'</code>) for a big report to keep the sort in memory — not globally: it's per sort node, per connection.</li>
-<li>Filtering <code>rn = 1</code> outside still computes the window for every row underneath. For "latest per key" on a hot path, keep a separate "current state" table maintained on write instead.</li></ul>`,
-        he: `<p>כל צירוף שונה של <code>(PARTITION BY, ORDER BY)</code> צריך את הקלט ממוין ככה. ב-plan זה <code>Sort</code> מתחת ל-<code>WindowAgg</code> — ועל 100M rows ה-sort גולש לדיסק (<code>Sort Method: external merge  Disk: 2400000kB</code>).</p>
+<p>The index on <code>(partition columns, order columns)</code>, in the same direction, gives Postgres the rows already sorted, and the Sort disappears. Together with a selective <code>WHERE</code>, such as one customer or the last 30 days, windows are cheap. The line <code>Run Condition</code> appears from Postgres 15: it lets the window skip the work after the first row of each customer, but the rows below it are still read.</p>
+<p>When you can't add an index, there are other ways to pay less. Several windows with the same definition share one sort, so reuse a named <code>WINDOW</code>. For one big report, raise the memory in your session (<code>SET work_mem = '256MB'</code>) to keep the sort off the disk. Don't do it for the whole server, since the limit applies to each sort in each connection. And if "the latest per key" is needed on every request, keep a separate table of the current state and update it on write.</p>
+<p>Back to the manager's table: one <code>AVG(salary) OVER (PARTITION BY dept)</code>, and no join. When you write your next window, ask three questions in this order: who is in the group, in what order, and how far to look. If you wrote ORDER BY without a frame, remember that you got RANGE, with all the ties.</p>
+<p>Continue with <a href="#/lesson/sql-ctes-advanced">CTEs and advanced SQL</a>, where the missing days get filled in. If the sort in your plan doesn't go away, read <a href="#/lesson/db-query-debugging">debugging slow queries</a>.</p>`,
+        he: `<p>כדי למספר את ההזמנות של כל לקוח לפי תאריך, השורות צריכות להגיע ממוינות לפי לקוח ותאריך. לכן כל צירוף שונה של <code>(PARTITION BY, ORDER BY)</code> צריך sort משלו. ב-plan זה <code>Sort</code> מתחת ל-<code>WindowAgg</code>, ועל 100M שורות הוא גולש לדיסק (<code>Sort Method: external merge  Disk: 2400000kB</code>). מצא את ה-Sort ב-plan הזה, ואז ראה מה ה-index עושה לו:</p>
 <pre>${W.perf}</pre>
-<ul><li>אינדקס על <code>(partition cols, order cols)</code> באותו כיוון מאפשר ל-Postgres לקרוא rows שכבר ממוינים. בשילוב עם <code>WHERE</code> סלקטיבי (לקוח אחד, 30 הימים האחרונים) windows הם זולים.</li>
-<li>כמה windows עם אותו spec חולקים sort אחד; כל spec שונה מוסיף sort. תשתמש שוב ב-<code>WINDOW</code> עם שם.</li>
-<li>לדוח גדול, תעלה <code>work_mem</code> ל-session (<code>SET work_mem = '256MB'</code>) כדי שה-sort יישאר בזיכרון — לא גלובלית: זה לכל sort node, לכל connection.</li>
-<li>סינון <code>rn = 1</code> מבחוץ עדיין מחשב את ה-window לכל row שמתחת. ל-"האחרון לכל מפתח" ב-hot path, עדיף לתחזק טבלת "מצב נוכחי" נפרדת שמתעדכנת בכתיבה.</li></ul>`
+<p>ה-index על <code>(partition columns, order columns)</code>, באותו כיוון, נותן ל-Postgres את השורות כבר ממוינות, וה-Sort נעלם. יחד עם <code>WHERE</code> סלקטיבי, כמו לקוח אחד או 30 הימים האחרונים, windows הם זולים. השורה <code>Run Condition</code> מופיעה החל מ-Postgres 15: היא נותנת ל-window לדלג על העבודה אחרי השורה הראשונה של כל לקוח, אבל השורות שמתחתיה עדיין נקראות.</p>
+<p>כשאי אפשר להוסיף index, יש דרכים אחרות לשלם פחות. כמה windows עם אותה הגדרה חולקים sort אחד, אז השתמש שוב ב-<code>WINDOW</code> עם שם. לדוח גדול אחד, הגדל את הזיכרון ב-session שלך (<code>SET work_mem = '256MB'</code>) כדי שה-sort לא יגיע לדיסק. אל תעשה את זה לכל השרת, כי המגבלה חלה על כל sort בכל connection. ואם "האחרון לכל key" נדרש בכל בקשה, החזק טבלה נפרדת של המצב הנוכחי ועדכן אותה בכתיבה.</p>
+<p>נחזור לטבלה של המנהל: <code>AVG(salary) OVER (PARTITION BY dept)</code> אחד, ובלי join. כשתכתוב את ה-window הבא, שאל שלוש שאלות לפי הסדר: מי בקבוצה, באיזה סדר, ועד איפה להסתכל. אם כתבת ORDER BY בלי frame, זכור שקיבלת RANGE, עם כל התיקו.</p>
+<p>המשך לשיעור <a href="#/lesson/sql-ctes-advanced">על CTEs ו-SQL מתקדם</a>, שם ממלאים את הימים החסרים. אם ה-sort ב-plan שלך לא נעלם, קרא על <a href="#/lesson/db-query-debugging">דיבאג של queries איטיים</a>.</p>`
       }
     }
   ],
@@ -998,7 +1083,8 @@ SELECT svc, MIN(hops) AS min_hops FROM need GROUP BY svc ORDER BY min_hops, svc;
 WITH RECURSIVE need AS (…same…)
   CYCLE svc SET is_cycle USING visited
 SELECT …;`,
-series: `-- a calendar without generate_series (works in MySQL 8 / SQLite too)
+series: `-- a calendar without generate_series (Postgres syntax)
+-- the step in MySQL 8: day + INTERVAL 1 DAY     in SQLite: date(day, '+1 day')
 WITH RECURSIVE days AS (
   SELECT DATE '2026-03-01' AS day
   UNION ALL
@@ -1185,115 +1271,159 @@ INFRA.lessons.push({
     en: "Use WITH to write queries as named steps, WITH RECURSIVE to walk trees, graphs and calendars, and a few patterns (gaps & islands, FILTER pivots, LATERAL top-N, jsonb, generate_series zero-fill) that replace pages of app code — while keeping indexed columns bare so the planner can still use your indexes.",
     he: "משתמשים ב-WITH כדי לכתוב queries כשלבים עם שם, ב-WITH RECURSIVE כדי לטייל על עצים, גרפים ולוחות שנה, ובכמה דפוסים (gaps & islands, pivot עם FILTER, top-N עם LATERAL, jsonb, מילוי אפסים עם generate_series) שמחליפים עמודים של קוד באפליקציה — ושומרים על עמודות מאונדקסות 'נקיות' כדי שה-planner עדיין יוכל להשתמש באינדקסים."
   },
+  intro: {
+    en: `<p>The product manager opens the new dashboard and asks why there were no bad days in March. The revenue line goes smoothly from Sunday to Tuesday, although on Monday the payment page was down and nobody bought anything. The query is correct: it groups the orders by day. Monday has no orders, so there's no group, so there's no point on the chart.</p>
+<p>This is the kind of thing that SQL can solve in a few lines, and that people often write a page of application code for. The same goes for "everyone who works under Rina, at any level", for "the longest login streak", and for the fields inside a JSON column.</p>
+<p>This lesson starts with a way to write long queries that stay readable, and adds one pattern at a time. We'll fix the chart, and end with why some correct queries are slow and how to rewrite them.</p>`,
+    he: `<p>מנהל המוצר פותח את ה-dashboard החדש ושואל איך זה שלא היו ימים רעים במרץ. קו ההכנסות עובר חלק מיום ראשון ליום שלישי, למרות שביום שני דף התשלום היה למטה ואף אחד לא קנה כלום. השאילתה נכונה: היא מקבצת את ההזמנות לפי יום. ביום שני אין הזמנות, ולכן אין קבוצה, ולכן אין נקודה בגרף.</p>
+<p>זה סוג הדברים ש-SQL פותר בכמה שורות, והרבה פעמים כותבים בשבילו עמוד של קוד באפליקציה. כך גם "כל מי שעובד תחת רינה, בכל רמה", "רצף ה-logins הארוך ביותר", והשדות שבתוך עמודת JSON.</p>
+<p>השיעור מתחיל בדרך לכתוב שאילתות ארוכות שנשארות קריאות, ומוסיף תבנית אחת בכל פעם. נתקן את הגרף, ונסיים בשאלה למה יש שאילתות נכונות שהן איטיות, ואיך משכתבים אותן.</p>`
+  },
   analogy: {
     en: "A CTE is a recipe written as steps: 'make the dough, make the sauce, assemble' instead of one paragraph-long sentence. A recursive CTE is a family-tree hunt: start with grandma (the anchor), then repeatedly ask 'who are the children of the people I found last round?' until a round finds nobody new.",
     he: "CTE זה מתכון שכתוב בשלבים: 'מכינים בצק, מכינים רוטב, מרכיבים' במקום משפט אחד באורך פסקה. CTE רקורסיבי זה חיפוש בעץ משפחה: מתחילים מסבתא (ה-anchor), ושוב ושוב שואלים 'מי הילדים של האנשים שמצאתי בסיבוב הקודם?' עד שסיבוב לא מוצא אף אחד חדש."
   },
   sections: [
     {
-      h: { en: "WITH: queries as named steps", he: "WITH: queries כשלבים עם שם" },
+      h: { en: "WITH: a long query as named steps", he: "WITH: שאילתה ארוכה כשלבים עם שם" },
       body: {
-        en: `<p>A <strong>CTE</strong> (Common Table Expression) names a subquery so you can read the query top to bottom like a pipeline, reference a step more than once, and test each step on its own (just <code>SELECT * FROM paid</code>). Sample data for this lesson:</p>
+        en: `<p>A query with a subquery inside a subquery is read from the inside out. A <strong>CTE</strong> (Common Table Expression) takes each part out and gives it a name, so you read from top to bottom. You can use a step more than once, and check each step on its own by running <code>SELECT * FROM paid</code>. This is the data for most of the lesson. Notice that March 2 is missing:</p>
 <pre>${C.data}</pre>
+<p>Here is revenue per customer in two steps, first the sums and then the names. Read the names of the steps before the code inside them:</p>
 <pre>${C.cte}</pre>
-<p>Is it slower than a subquery? Since Postgres 12, no: a non-recursive, side-effect-free CTE referenced once is inlined into the main query and optimized as one. Before 12, every CTE was an <em>optimization fence</em> — computed fully and materialized — which is why old blog posts say "CTEs are slow". You control it explicitly:</p>
+<p>Noa has no orders at all, and still appears with 0, thanks to the LEFT JOIN in the second step.</p>
+<p>You may have heard that CTEs are slow. That was true: before Postgres 12 every CTE was calculated in full and stored (an <em>optimization fence</em>), and a filter from outside couldn't get in. Since version 12, a CTE that isn't recursive, has no side effects and is used once becomes part of the main query, and is optimized together with it. What really is slow is a different habit, the first query here:</p>
 <pre>${C.rewrite}</pre>
-<blockquote>💡 Real world: CTEs can also contain writes — <code>WITH moved AS (DELETE FROM queue WHERE … RETURNING *) INSERT INTO archive SELECT * FROM moved;</code> moves rows atomically in one statement. That's the backbone of many "archive old rows" jobs.</blockquote>`,
-        he: `<p><strong>CTE</strong> (Common Table Expression) נותן שם ל-subquery, כך שאפשר לקרוא את ה-query מלמעלה למטה כמו pipeline, להשתמש בשלב יותר מפעם אחת, ולבדוק כל שלב לבד (פשוט <code>SELECT * FROM paid</code>). נתוני הדוגמה לשיעור הזה:</p>
+<p>The first query runs a separate calculation for every customer, and the second calculates once and joins. At the bottom are the two words that let you decide for yourself: <code>MATERIALIZED</code> to calculate once and keep the result, and <code>NOT MATERIALIZED</code> to let filters in.</p>
+<blockquote>💡 Real world: a CTE can also write. <code>WITH moved AS (DELETE FROM queue WHERE … RETURNING *) INSERT INTO archive SELECT * FROM moved;</code> moves rows in one atomic statement, and many jobs that archive old rows are built on it.</blockquote>
+<p>Each step here used the steps before it. What if a step could use itself?</p>`,
+        he: `<p>שאילתה עם subquery בתוך subquery קוראים מבפנים החוצה. <strong>CTE</strong> (קיצור של Common Table Expression) מוציא כל חלק החוצה ונותן לו שם, ואז קוראים מלמעלה למטה. אפשר להשתמש בשלב יותר מפעם אחת, ולבדוק כל שלב לבד בעזרת <code>SELECT * FROM paid</code>. זה הדאטה לרוב השיעור. שים לב שאין בו הזמנות ב-2 במרץ:</p>
 <pre>${C.data}</pre>
+<p>הנה הכנסות לכל לקוח בשני שלבים, קודם הסכומים ואז השמות. קרא את שמות השלבים לפני הקוד שבתוכם:</p>
 <pre>${C.cte}</pre>
-<p>זה יותר איטי מ-subquery? מאז Postgres 12, לא: CTE לא רקורסיבי, בלי side effects, שמשתמשים בו פעם אחת, משולב (inlined) ב-query הראשי ועובר אופטימיזציה כיחידה אחת. לפני 12, כל CTE היה <em>optimization fence</em> — חושב במלואו ונשמר בצד — ולכן בפוסטים ישנים כתוב ש"CTE זה איטי". שולטים בזה במפורש:</p>
+<p>לנועה אין הזמנות בכלל, ובכל זאת היא מופיעה עם 0, בזכות ה-LEFT JOIN בשלב השני.</p>
+<p>אולי שמעת ש-CTEs הם איטיים. זה היה נכון: לפני Postgres 12 כל CTE חושב במלואו ונשמר (<em>optimization fence</em>), ותנאי מבחוץ לא יכול היה להיכנס פנימה. החל מגרסה 12, CTE שאינו רקורסיבי, שאין לו side effects ושמשתמשים בו פעם אחת, הופך לחלק מהשאילתה הראשית ועובר אופטימיזציה יחד איתה. מה שבאמת איטי הוא הרגל אחר, השאילתה הראשונה כאן:</p>
 <pre>${C.rewrite}</pre>
-<blockquote>💡 Real world: CTE יכול להכיל גם כתיבות — <code>WITH moved AS (DELETE FROM queue WHERE … RETURNING *) INSERT INTO archive SELECT * FROM moved;</code> מעביר rows באופן אטומי ב-statement אחד. זה עמוד השדרה של הרבה jobs של "ארכוב rows ישנים".</blockquote>`
+<p>השאילתה הראשונה מריצה חישוב נפרד לכל לקוח, והשנייה מחשבת פעם אחת ועושה join. בתחתית יש שני ביטויים שנותנים לך להחליט בעצמך: <code>MATERIALIZED</code> כדי לחשב פעם אחת ולשמור את התוצאה, ו-<code>NOT MATERIALIZED</code> כדי לתת לתנאים להיכנס.</p>
+<blockquote>💡 מהשטח: CTE יכול גם לכתוב. <code>WITH moved AS (DELETE FROM queue WHERE … RETURNING *) INSERT INTO archive SELECT * FROM moved;</code> מעביר שורות בפקודה אטומית אחת, והרבה jobs שמעבירים שורות ישנות לארכיון בנויים על זה.</blockquote>
+<p>כל שלב כאן השתמש בשלבים שלפניו. מה אם שלב היה יכול להשתמש בעצמו?</p>`
       }
     },
     {
       h: { en: "Recursive CTEs: trees, graphs and calendars", he: "CTE רקורסיבי: עצים, גרפים ולוחות שנה" },
       body: {
-        en: `<p>Shape: an <strong>anchor</strong> query, <code>UNION ALL</code>, and a <strong>recursive</strong> query that joins the table to the CTE itself. The engine runs the anchor, then repeatedly runs the recursive part on the rows produced by the previous round, and stops when a round produces nothing.</p>
+        en: `<p>"Everyone under Rina, at any level" can't be answered with a fixed number of joins, because you don't know how many levels there are. A <strong>recursive CTE</strong> answers it in three parts: an <strong>anchor</strong> query that says where to start, <code>UNION ALL</code>, and a <strong>recursive</strong> query that joins the table to the CTE itself. The database runs the anchor, then runs the recursive part on the rows of the previous round, again and again, and stops when a round finds nothing.</p>
+<p>Follow the <code>depth</code> column in the result, which shows in which round each person was found:</p>
 <pre>${C.org}</pre>
-<p>The <code>::text</code> cast matters: the anchor's column types fix the CTE's types, and <code>name</code> (varchar(50)) concatenated grows past it — Postgres fails with <em>"recursive query column 5 has type character varying(50) in non-recursive term but type character varying overall"</em>.</p>
-<p>Graphs (service dependencies, IAM role inheritance, package trees) are the same pattern. <code>UNION</code> instead of <code>UNION ALL</code> drops duplicate rows each round:</p>
+<p>The <code>::text</code> in the anchor looks like decoration, but the query fails without it. The anchor sets the types of the columns, and a <code>name</code> of varchar(50) can't hold a path that keeps growing. Postgres says <em>"recursive query column 5 has type character varying(50) in non-recursive term but type character varying overall"</em>.</p>
+<p>A tree has one path to each node. In a graph, such as service dependencies, inherited IAM roles or packages, you can reach the same node in several ways. Here look at <code>db</code>, which web needs both through api and through auth:</p>
 <pre>${C.deps}</pre>
-<p>And when you don't have <code>generate_series</code> (MySQL, SQLite), a recursive CTE makes a calendar or a numbers table:</p>
+<p><code>UNION</code> instead of <code>UNION ALL</code> drops identical rows, and the <code>MIN</code> at the end keeps the shortest way. A graph may also contain a cycle, and then the hops keep growing and no two rows are identical. For that, Postgres 14 added the <code>CYCLE</code> clause at the bottom.</p>
+<p>The same mechanism also counts. Without <code>generate_series</code>, as in MySQL or SQLite, a recursive CTE builds a calendar. Only the step of one day is written differently in each:</p>
 <pre>${C.series}</pre>
-<blockquote>⚠️ Production tip: a recursive CTE over data with a cycle (an employee who is their own manager's manager) runs until it eats <code>work_mem</code> and temp disk. Always add a depth guard (<code>WHERE depth &lt; 20</code>) or Postgres 14's <code>CYCLE</code> clause. MySQL stops at <code>cte_max_recursion_depth</code> (1000); SQL Server at <code>MAXRECURSION</code> (100). MySQL writes <code>WITH RECURSIVE</code>; SQL Server writes a plain <code>WITH</code>.</blockquote>`,
-        he: `<p>המבנה: query של <strong>anchor</strong>, <code>UNION ALL</code>, ו-query <strong>רקורסיבי</strong> שעושה join בין הטבלה ל-CTE עצמו. המנוע מריץ את ה-anchor, ואז שוב ושוב מריץ את החלק הרקורסיבי על ה-rows שיצאו בסיבוב הקודם, ועוצר כשסיבוב לא מייצר כלום.</p>
+<blockquote>⚠️ Production tip: on data with a cycle (an employee who is the manager of their own manager), a recursive CTE runs until it fills <code>work_mem</code> and then the temp disk. Always add a depth limit (<code>WHERE depth &lt; 20</code>) or the <code>CYCLE</code> clause of Postgres 14. MySQL stops at <code>cte_max_recursion_depth</code> (1000), and SQL Server at <code>MAXRECURSION</code> (100). MySQL writes <code>WITH RECURSIVE</code>, SQL Server just <code>WITH</code>.</blockquote>
+<p>The next question also goes from row to row, and needs no recursion: how long was the longest streak?</p>`,
+        he: `<p>על "כל מי שתחת רינה, בכל רמה" אי אפשר לענות עם מספר קבוע של joins, כי לא יודעים כמה רמות יש. <strong>CTE רקורסיבי</strong> עונה על זה בשלושה חלקים: שאילתת <strong>anchor</strong> שאומרת מאיפה מתחילים, <code>UNION ALL</code>, ושאילתה <strong>רקורסיבית</strong> שמחברת את הטבלה ל-CTE עצמו. ה-database מריץ את ה-anchor, ואז מריץ את החלק הרקורסיבי על השורות של הסיבוב הקודם, שוב ושוב, ועוצר כשסיבוב לא מוצא כלום.</p>
+<p>עקוב אחרי העמודה <code>depth</code> בתוצאה, שמראה באיזה סיבוב נמצא כל אדם:</p>
 <pre>${C.org}</pre>
-<p>ה-cast ל-<code>::text</code> חשוב: טיפוסי העמודות של ה-anchor קובעים את הטיפוסים של ה-CTE, ו-<code>name</code> (varchar(50)) שמשורשר גדל מעבר לזה — Postgres נכשל עם <em>"recursive query column 5 has type character varying(50) in non-recursive term but type character varying overall"</em>.</p>
-<p>גרפים (תלויות בין שירותים, ירושת roles ב-IAM, עצי packages) הם אותו דפוס. <code>UNION</code> במקום <code>UNION ALL</code> זורק rows כפולים בכל סיבוב:</p>
+<p>ה-<code>::text</code> שב-anchor נראה כמו קישוט, אבל בלעדיו השאילתה נכשלת. ה-anchor קובע את ה-types של העמודות, ו-<code>name</code> מסוג <code>varchar(50)</code> לא יכול להחזיק path שהולך וגדל. ההודעה של Postgres היא <em>"recursive query column 5 has type character varying(50) in non-recursive term but type character varying overall"</em>.</p>
+<p>בעץ יש דרך אחת לכל node. בגרף, כמו תלויות בין שירותים, תורשה של IAM roles או חבילות, אפשר להגיע לאותו node בכמה דרכים. כאן הסתכל על <code>db</code>, ש-web צריך גם דרך api וגם דרך auth:</p>
 <pre>${C.deps}</pre>
-<p>וכשאין לך <code>generate_series</code> (MySQL, SQLite), CTE רקורסיבי מייצר לוח שנה או טבלת מספרים:</p>
+<p><code>UNION</code> במקום <code>UNION ALL</code> מוריד שורות זהות, וה-<code>MIN</code> שבסוף משאיר את הדרך הקצרה ביותר. בגרף יכול להיות גם מעגל, ואז מספר הקפיצות ממשיך לגדול ואין שתי שורות זהות. בשביל זה הוסיפו ב-Postgres 14 את ה-<code>CYCLE</code> שמופיע בתחתית.</p>
+<p>אותו מנגנון יודע גם לספור. כשאין <code>generate_series</code>, כמו ב-MySQL או ב-SQLite, בונים לוח שנה עם CTE רקורסיבי. רק הצעד של יום אחד נכתב אחרת בכל אחד:</p>
 <pre>${C.series}</pre>
-<blockquote>⚠️ Production tip: CTE רקורסיבי על נתונים עם מעגל (עובד שהוא המנהל של המנהל של עצמו) רץ עד שהוא אוכל את ה-<code>work_mem</code> ואת דיסק ה-temp. תמיד תוסיף שמירה על עומק (<code>WHERE depth &lt; 20</code>) או את <code>CYCLE</code> של Postgres 14. ב-MySQL זה נעצר ב-<code>cte_max_recursion_depth</code> (1000); ב-SQL Server ב-<code>MAXRECURSION</code> (100), ושם כותבים <code>WITH</code> רגיל בלי RECURSIVE.</blockquote>`
+<blockquote>⚠️ טיפ מפרודקשן: על דאטה עם מעגל (עובד שהוא המנהל של המנהל שלו), CTE רקורסיבי רץ עד שהוא ממלא את <code>work_mem</code> ואחריו את ה-temp disk. תמיד הוסף הגבלת עומק (<code>WHERE depth &lt; 20</code>) או את ה-<code>CYCLE</code> של Postgres 14. ב-MySQL העצירה היא ב-<code>cte_max_recursion_depth</code> (1000), וב-SQL Server היא ב-<code>MAXRECURSION</code> (100). ב-MySQL כותבים <code>WITH RECURSIVE</code>, וב-SQL Server רק <code>WITH</code>.</blockquote>
+<p>גם השאלה הבאה הולכת משורה לשורה, ולא צריכה רקורסיה: כמה ארוך היה הרצף הארוך ביותר?</p>`
       }
     },
     {
-      h: { en: "Gaps & islands, and pivots with FILTER", he: "Gaps & islands, ו-pivot עם FILTER" },
+      h: { en: "Streaks and pivots: gaps & islands, FILTER", he: "רצפים ו-pivots: gaps & islands, FILTER" },
       body: {
-        en: `<p><strong>Gaps and islands</strong>: find runs of consecutive values — login streaks, uptime periods, consecutive failed health checks, ranges of free IDs. The classic trick: for consecutive values, <code>value − ROW_NUMBER()</code> is constant inside a run and changes after every gap.</p>
+        en: `<p>Login streaks, periods of uptime, health checks that failed one after the other, ranges of free IDs: all of them look for runs of consecutive values. The name for this is <strong>gaps and islands</strong>, and it's solved with a small trick. Number the rows, and subtract the number from the value. Inside a run both grow by one, so the difference stays the same. After a gap it changes.</p>
+<p>Watch the <code>grp</code> column, and what happens to it after March 3:</p>
 <pre>${C.islands}</pre>
-<p>When the "next" value isn't simply +1 (timestamps with a 30-minute tolerance, statuses), use the LAG + running SUM version from the window functions lesson.</p>
-<p><strong>Pivot</strong> — turn row values into columns. Postgres (and SQLite) support the standard aggregate <code>FILTER</code> clause; everywhere else use <code>CASE</code> inside the aggregate:</p>
+<p>The value of <code>grp</code> has no meaning as a date. It only says "the same island", and that's enough to group by. When the next value isn't exactly +1, for example timestamps with a tolerance of 30 minutes, use LAG with a running SUM, from <a href="#/lesson/sql-window-functions">the window functions lesson</a>.</p>
+<p>The second pattern changes the shape of the result. A <strong>pivot</strong> turns values of rows into columns, so that each status gets its own. Postgres and SQLite have the standard <code>FILTER</code> clause, which gives each aggregate its own condition. The version at the bottom works everywhere:</p>
 <pre>${C.pivot}</pre>
-<blockquote>💡 Real world: SQL needs to know the columns at parse time, so a "dynamic pivot" (one column per status, whatever statuses exist) needs generated SQL (or <code>crosstab()</code> from the tablefunc extension). Usually better: return long format and let the BI tool pivot.</blockquote>`,
-        he: `<p><strong>Gaps and islands</strong>: מוצאים רצפים של ערכים עוקבים — רצפי התחברות, תקופות uptime, health checks כושלים ברצף, טווחים של IDs פנויים. הטריק הקלאסי: בערכים עוקבים, <code>value − ROW_NUMBER()</code> קבוע בתוך רצף ומשתנה אחרי כל חור.</p>
+<p>One pass over the table gave four different counts and sums. If you look closely, March 2 is missing here too, and we'll take care of that soon.</p>
+<blockquote>💡 Real world: SQL has to know the columns before it runs. So a "dynamic pivot", with a column for whatever statuses exist, needs generated SQL (or <code>crosstab()</code> from the tablefunc extension). It's usually better to return rows, and let the BI tool do the pivot.</blockquote>
+<p>So far each value had its own column. What if half of the data is inside one JSON field?</p>`,
+        he: `<p>רצפי logins, תקופות של uptime, health checks שנכשלו בזה אחר זה, טווחים של IDs פנויים: בכולם מחפשים רצפים של ערכים עוקבים. לזה קוראים <strong>gaps and islands</strong>, ופותרים את זה בטריק קטן. ממספרים את השורות, ומחסרים את המספר מהערך. בתוך רצף שניהם גדלים באחד, ולכן ההפרש נשאר זהה. אחרי פער הוא משתנה.</p>
+<p>הסתכל על העמודה <code>grp</code>, ועל מה שקורה לה אחרי 3 במרץ:</p>
 <pre>${C.islands}</pre>
-<p>כשהערך ה"בא" הוא לא פשוט +1 (timestamps עם סבילות של 30 דקות, סטטוסים), משתמשים בגרסה של LAG ו-SUM מצטבר מהשיעור על window functions.</p>
-<p><strong>Pivot</strong> — הופכים ערכים ב-rows לעמודות. Postgres (וגם SQLite) תומכים ב-<code>FILTER</code> התקני על aggregates; בכל מקום אחר משתמשים ב-<code>CASE</code> בתוך ה-aggregate:</p>
+<p>לערך של <code>grp</code> אין משמעות כתאריך. הוא רק אומר "אותו אי", וזה מספיק כדי לקבץ לפיו. כשהערך הבא הוא לא בדיוק +1, למשל timestamps עם סובלנות של 30 דקות, משתמשים ב-LAG עם SUM מצטבר, מהשיעור <a href="#/lesson/sql-window-functions">על window functions</a>.</p>
+<p>התבנית השנייה משנה את צורת התוצאה. <strong>Pivot</strong> הופך ערכים של שורות לעמודות, כך שלכל status יש עמודה. ב-Postgres וב-SQLite יש את <code>FILTER</code> התקני, שנותן לכל אגרגציה תנאי משלה. הגרסה שבתחתית עובדת בכל מקום:</p>
 <pre>${C.pivot}</pre>
-<blockquote>💡 Real world: SQL צריך לדעת את העמודות בזמן ה-parse, אז "pivot דינמי" (עמודה לכל status, לא משנה אילו קיימים) דורש SQL מג'ונרט (או <code>crosstab()</code> מה-extension tablefunc). בדרך כלל עדיף: להחזיר פורמט ארוך ולתת לכלי ה-BI לעשות pivot.</blockquote>`
+<p>מעבר אחד על הטבלה נתן ארבע ספירות וסכומים שונים. אם תסתכל טוב, גם כאן חסר 2 במרץ, ועוד מעט נטפל בזה.</p>
+<blockquote>💡 מהשטח: SQL חייב להכיר את העמודות לפני שהוא רץ. לכן "pivot דינמי", עם עמודה לכל status שקיים, דורש SQL שנוצר בקוד (או <code>crosstab()</code> מה-extension שנקרא tablefunc). בדרך כלל עדיף להחזיר שורות, ולתת לכלי ה-BI לעשות את ה-pivot.</blockquote>
+<p>עד כאן לכל ערך הייתה עמודה. מה אם חצי מהדאטה נמצא בתוך שדה JSON אחד?</p>`
       }
     },
     {
-      h: { en: "JSON in Postgres and LATERAL joins", he: "JSON ב-Postgres ו-joins עם LATERAL" },
+      h: { en: "JSON in a column, and LATERAL: run this for each row", he: "JSON בעמודה, ו-LATERAL: תריץ את זה לכל שורה" },
       body: {
-        en: `<p>Use <code>jsonb</code> (binary, indexable), not <code>json</code> (text, keeps whitespace and duplicate keys). The operators you'll use daily: <code>-&gt;</code> returns jsonb, <code>-&gt;&gt;</code> returns text, <code>#&gt;&gt; '{user,plan}'</code> follows a path, <code>@&gt;</code> tests containment, <code>?</code> tests a key.</p>
+        en: `<p>Postgres has two JSON types. Use <code>jsonb</code>, which is binary and can be indexed, and not <code>json</code>, which keeps the text as it was, with its spaces and duplicate keys. Five operators cover daily work: <code>-&gt;</code> returns jsonb, <code>-&gt;&gt;</code> returns text, <code>#&gt;&gt; '{user,plan}'</code> follows a path, <code>@&gt;</code> checks whether the document contains another, and <code>?</code> checks whether a key exists.</p>
+<p>The block below reads fields, turns an array into rows, searches with a path, and ends with an index. In the first result, compare the two middle columns:</p>
 <pre>${C.json}</pre>
-<p>Remember <code>-&gt;&gt;</code> returns text: <code>payload-&gt;&gt;'qty' &gt; 10</code> compares strings ('9' &gt; '10'). Cast first: <code>(payload-&gt;&gt;'qty')::int &gt; 10</code>. MySQL uses the same arrows with a path (<code>payload-&gt;&gt;'$.type'</code>); SQL Server uses <code>JSON_VALUE(payload, '$.type')</code> and <code>OPENJSON</code>.</p>
-<p><strong>LATERAL</strong> lets a subquery in FROM reference columns of tables to its left — a "for each row, run this" join. It's how you call set-returning functions per row (<code>jsonb_array_elements</code> above) and the fastest top-N-per-group when there's a matching index:</p>
+<p>The first arrow gave a piece of JSON, and the double arrow gave a simple string. A string is also a trap: <code>payload-&gt;&gt;'qty' &gt; 10</code> compares text, where '9' is greater than '10'. Convert first: <code>(payload-&gt;&gt;'qty')::int &gt; 10</code>. MySQL has the same arrows with a path (<code>payload-&gt;&gt;'$.type'</code>), and SQL Server uses <code>JSON_VALUE(payload, '$.type')</code> and <code>OPENJSON</code>.</p>
+<p>One word in that block hasn't been explained: <strong>LATERAL</strong>. Normally a subquery in FROM can't see the other tables. With LATERAL it can use columns of the tables to its left, so it works as "for each row, run this". That's how we opened the array of each event. It's also the fastest way to get the top N per group, when there's a suitable index:</p>
 <pre>${C.lateral}</pre>
-<blockquote>⚠️ Production tip: jsonb is great for sparse, rarely-filtered attributes. If you filter or join on a JSON field in every query, promote it to a real column (<code>ALTER TABLE … ADD COLUMN plan text GENERATED ALWAYS AS (payload-&gt;'user'-&gt;&gt;'plan') STORED</code>) — you get statistics, a B-tree index and types back. The planner has no statistics inside jsonb and guesses selectivity.</blockquote>`,
-        he: `<p>משתמשים ב-<code>jsonb</code> (בינארי, ניתן לאינדוקס), לא ב-<code>json</code> (טקסט, שומר רווחים ומפתחות כפולים). האופרטורים היומיומיים: <code>-&gt;</code> מחזיר jsonb, <code>-&gt;&gt;</code> מחזיר text, <code>#&gt;&gt; '{user,plan}'</code> הולך לפי path, <code>@&gt;</code> בודק הכלה, ו-<code>?</code> בודק אם מפתח קיים.</p>
+<p>For each customer the database goes to the index, takes two rows and stops. It doesn't have to number all the orders first. The <code>LEFT JOIN … ON true</code> keeps Noa, who has none.</p>
+<blockquote>⚠️ Production tip: jsonb is good for attributes that only some rows have and that you rarely filter by. If a JSON field appears in every query, make it a real column (<code>ALTER TABLE … ADD COLUMN plan text GENERATED ALWAYS AS (payload-&gt;'user'-&gt;&gt;'plan') STORED</code>). You get types, a B-tree index and statistics. The planner has no statistics about what's inside jsonb, so it guesses.</blockquote>
+<p>LEFT JOIN has just saved a customer with no orders. The same idea will save a day with no orders.</p>`,
+        he: `<p>ב-Postgres יש שני types ל-JSON. השתמש ב-<code>jsonb</code>, שהוא בינארי ואפשר לבנות עליו index, ולא ב-<code>json</code>, ששומר את הטקסט כמו שהיה, עם הרווחים ועם keys כפולים. חמישה אופרטורים מכסים את היום-יום: <code>-&gt;</code> מחזיר jsonb, <code>-&gt;&gt;</code> מחזיר טקסט, <code>#&gt;&gt; '{user,plan}'</code> הולך לפי path, <code>@&gt;</code> בודק אם המסמך מכיל מסמך אחר, ו-<code>?</code> בודק אם key קיים.</p>
+<p>הבלוק הבא קורא שדות, הופך מערך לשורות, מחפש עם path, ומסתיים ב-index. בתוצאה הראשונה, השווה את שתי העמודות האמצעיות:</p>
 <pre>${C.json}</pre>
-<p>זכור ש-<code>-&gt;&gt;</code> מחזיר text: <code>payload-&gt;&gt;'qty' &gt; 10</code> משווה מחרוזות ('9' &gt; '10'). קודם עושים cast: <code>(payload-&gt;&gt;'qty')::int &gt; 10</code>. ב-MySQL יש את אותם חצים עם path (<code>payload-&gt;&gt;'$.type'</code>); ב-SQL Server משתמשים ב-<code>JSON_VALUE(payload, '$.type')</code> וב-<code>OPENJSON</code>.</p>
-<p><strong>LATERAL</strong> מאפשר ל-subquery ב-FROM להתייחס לעמודות של טבלאות משמאלו — join של "לכל row, תריץ את זה". ככה קוראים ל-set-returning functions לכל row (<code>jsonb_array_elements</code> למעלה), וזה ה-top-N לכל קבוצה הכי מהיר כשיש אינדקס מתאים:</p>
+<p>החץ הרגיל נתן חתיכת JSON, והחץ הכפול נתן מחרוזת פשוטה. מחרוזת היא גם מלכודת: <code>payload-&gt;&gt;'qty' &gt; 10</code> משווה טקסט, ושם '9' גדול מ-'10'. המר קודם: <code>(payload-&gt;&gt;'qty')::int &gt; 10</code>. ב-MySQL יש אותם חצים עם path (<code>payload-&gt;&gt;'$.type'</code>), וב-SQL Server משתמשים ב-<code>JSON_VALUE(payload, '$.type')</code> וב-<code>OPENJSON</code>.</p>
+<p>מילה אחת בבלוק הזה עוד לא הוסברה: <strong>LATERAL</strong>. בדרך כלל subquery ב-FROM לא רואה את הטבלאות האחרות. עם LATERAL הוא יכול להשתמש בעמודות של הטבלאות שלפניו, ולכן הוא עובד כמו "לכל שורה, תריץ את זה". ככה פתחנו את המערך של כל event. זאת גם הדרך המהירה ביותר לקבל top-N לכל קבוצה, כשיש index מתאים:</p>
 <pre>${C.lateral}</pre>
-<blockquote>⚠️ Production tip: jsonb מצוין לתכונות דלילות שמסננים לפיהן לעתים רחוקות. אם אתה מסנן או עושה join על שדה JSON בכל query, תקדם אותו לעמודה אמיתית (<code>ALTER TABLE … ADD COLUMN plan text GENERATED ALWAYS AS (payload-&gt;'user'-&gt;&gt;'plan') STORED</code>) — מקבלים בחזרה statistics, אינדקס B-tree וטיפוסים. ל-planner אין statistics בתוך jsonb והוא מנחש את ה-selectivity.</blockquote>`
+<p>לכל לקוח ה-database הולך ל-index, לוקח שתי שורות ועוצר. הוא לא צריך קודם למספר את כל ההזמנות. ה-<code>LEFT JOIN … ON true</code> שומר על נועה, שאין לה אף אחת.</p>
+<blockquote>⚠️ טיפ מפרודקשן: jsonb טוב למאפיינים שקיימים רק בחלק מהשורות ושכמעט לא מסננים לפיהם. אם שדה JSON מופיע בכל שאילתה, הפוך אותו לעמודה אמיתית (<code>ALTER TABLE … ADD COLUMN plan text GENERATED ALWAYS AS (payload-&gt;'user'-&gt;&gt;'plan') STORED</code>). תקבל types, B-tree index וסטטיסטיקות. ל-planner אין סטטיסטיקות על מה שבתוך jsonb, ולכן הוא מנחש.</blockquote>
+<p>LEFT JOIN הציל עכשיו לקוח בלי הזמנות. אותו רעיון יציל יום בלי הזמנות.</p>`
       }
     },
     {
-      h: { en: "Time bucketing and zero-filled charts", he: "חלוקה לדליי זמן וגרפים עם אפסים" },
+      h: { en: "The chart that skipped a bad day", he: "הגרף שדילג על יום רע" },
       body: {
-        en: `<p>Dashboards ask "per hour/day/week". <code>GROUP BY date_trunc('day', created_at)</code> answers it — but only for buckets that have data. A day with zero orders simply has no row, and the chart draws a straight line across the gap (or LAG compares to the wrong day). Generate the buckets first, then LEFT JOIN the facts:</p>
+        en: `<p>Every dashboard asks "per hour", "per day" or "per week", and <code>GROUP BY date_trunc('day', created_at)</code> answers it, but only for days that have data. A day with no orders has no row. The chart draws a straight line over the hole, and LAG compares to the wrong day. The solution is to turn the question around: first create all the days, and then attach the orders to them with a LEFT JOIN.</p>
+<p>Look at March 2, which has been missing since the beginning of the lesson:</p>
 <pre>${C.buckets}</pre>
-<p>Two production details: join with a half-open range (<code>&gt;= d AND &lt; d + 1 day</code>) rather than <code>created_at::date = d</code>, so an index on <code>created_at</code> works; and decide the time zone explicitly — "yesterday" for an Israeli business is <code>Asia/Jerusalem</code>, not UTC, and a <code>timestamptz</code> bucketed in UTC shifts 2–3 hours of orders into the wrong day.</p>
-<blockquote>💡 Real world: for very large time-series tables, pre-aggregate into hourly rollups (a materialized view refreshed every few minutes, or TimescaleDB continuous aggregates) and let dashboards read the rollup, not the raw events.</blockquote>`,
-        he: `<p>dashboards שואלים "לשעה, ליום, לשבוע". <code>GROUP BY date_trunc('day', created_at)</code> עונה על זה — אבל רק לדליים שיש בהם נתונים. ליום עם אפס הזמנות פשוט אין row, והגרף מותח קו ישר מעל החור (או ש-LAG משווה ליום הלא נכון). קודם מייצרים את הדליים, ואז עושים LEFT JOIN לנתונים:</p>
+<p>It's here, with 0 orders and 0 revenue. <code>generate_series</code> made the days, the LEFT JOIN kept them, <code>COUNT(o.id)</code> gave 0 because it skips NULLs, and <code>COALESCE</code> turned an empty sum into 0. Below the result are functions for other bucket sizes.</p>
+<p>Two details matter in production. The first is the condition: we joined on a half-open range (<code>&gt;= d AND &lt; d + 1 day</code>) and not on <code>created_at::date = d</code>, so that an index on <code>created_at</code> can be used. The second is the time zone. "Yesterday" for a business in Israel is in <code>Asia/Jerusalem</code>, and if you bucket a <code>timestamptz</code> by UTC, 2–3 hours of orders fall into the wrong day.</p>
+<blockquote>💡 Real world: for very big time-series tables, summarize in advance by the hour, in a materialized view that's refreshed every few minutes or in TimescaleDB continuous aggregates, and let the dashboards read the summary and not the raw events.</blockquote>
+<p>Why does it matter so much to an index how a condition is written?</p>`,
+        he: `<p>כל dashboard שואל "לפי שעה", "לפי יום" או "לפי שבוע", ו-<code>GROUP BY date_trunc('day', created_at)</code> עונה על זה, אבל רק לימים שיש בהם דאטה. ליום בלי הזמנות אין שורה. הגרף מותח קו ישר מעל החור, ו-LAG משווה ליום הלא נכון. הפתרון הוא להפוך את השאלה: קודם יוצרים את כל הימים, ואז מצמידים אליהם את ההזמנות עם LEFT JOIN.</p>
+<p>הסתכל על 2 במרץ, שחסר מתחילת השיעור:</p>
 <pre>${C.buckets}</pre>
-<p>שני פרטים מ-production: עושים join עם טווח חצי-פתוח (<code>&gt;= d AND &lt; d + 1 day</code>) ולא <code>created_at::date = d</code>, כדי שאינדקס על <code>created_at</code> יעבוד; ומחליטים במפורש על אזור הזמן — "אתמול" לעסק ישראלי זה <code>Asia/Jerusalem</code>, לא UTC, ו-<code>timestamptz</code> שמחולק לדליים לפי UTC מזיז 2–3 שעות של הזמנות ליום הלא נכון.</p>
-<blockquote>💡 Real world: בטבלאות time-series ענקיות, עושים pre-aggregation ל-rollups של שעה (materialized view שמתרענן כל כמה דקות, או continuous aggregates של TimescaleDB), וה-dashboards קוראים את ה-rollup ולא את האירועים הגולמיים.</blockquote>`
+<p>הוא כאן, עם 0 הזמנות ו-0 הכנסות. <code>generate_series</code> יצר את הימים, ה-LEFT JOIN שמר אותם, <code>COUNT(o.id)</code> נתן 0 כי הוא מדלג על NULL, ו-<code>COALESCE</code> הפך סכום ריק ל-0. מתחת לתוצאה יש פונקציות לדליים בגדלים אחרים.</p>
+<p>שני פרטים חשובים בפרודקשן. הראשון הוא התנאי: חיברנו לפי טווח חצי פתוח (<code>&gt;= d AND &lt; d + 1 day</code>) ולא לפי <code>created_at::date = d</code>, כדי שאפשר יהיה להשתמש ב-index על <code>created_at</code>. השני הוא אזור הזמן. "אתמול" של עסק בישראל הוא לפי <code>Asia/Jerusalem</code>, ואם מחלקים <code>timestamptz</code> לפי UTC, שעתיים עד שלוש של הזמנות נופלות ביום הלא נכון.</p>
+<blockquote>💡 מהשטח: בטבלאות time-series גדולות מאוד, סכם מראש לפי שעה, ב-materialized view שמתרענן כל כמה דקות או ב-continuous aggregates של TimescaleDB, ותן ל-dashboards לקרוא את הסיכום ולא את ה-events הגולמיים.</blockquote>
+<p>למה ל-index כל כך משנה איך כתוב התנאי?</p>`
       }
     },
     {
-      h: { en: "Anti-patterns and EXPLAIN-friendly rewrites", he: "anti-patterns ושכתובים ש-EXPLAIN אוהב" },
+      h: { en: "Correct and slow: rewrites that let the index work", he: "נכון ואיטי: שכתובים שנותנים ל-index לעבוד" },
       body: {
-        en: `<p>Most "the DB is slow" tickets are a handful of query shapes. A predicate is <strong>sargable</strong> (Search ARGument ABLE) when the indexed column stands alone on one side of the comparison:</p>
+        en: `<p>An index on <code>created_at</code> is a sorted list of the values of <code>created_at</code>. If you search by a function of the column, the list isn't sorted by that, and the database reads the whole table. A condition is called <strong>sargable</strong> (Search ARGument ABLE) when the column stands alone on one side of the comparison.</p>
+<p>Below are three bad patterns, two of them with their good versions. Look for the word "Seq Scan", and for which side was changed:</p>
 <pre>${C.anti}</pre>
-<ul><li><strong>Functions on indexed columns</strong> — <code>lower(email) = …</code>, <code>created_at::date = …</code>, <code>amount * 1.17 &gt; …</code>. Rewrite as a range or move the math to the constant, or build an expression index: <code>CREATE INDEX ON users (lower(email))</code>.</li>
-<li><strong>Implicit casts</strong> — a bigint column compared to a numeric parameter (common with ORMs and BigDecimal), or in MySQL a VARCHAR phone column compared to a number (<code>WHERE phone = 0501234567</code>): every row is cast, the index is ignored, and leading zeros vanish. Match parameter types to column types.</li>
-<li><strong>Deep OFFSET</strong> — page 5,000 reads 100,000 rows and discards them; latency grows linearly with the page number. Use keyset pagination on a unique sort key.</li>
-<li><strong>SELECT *</strong> — pulls large TOASTed columns over the network, prevents index-only scans, and breaks consumers when columns are added or reordered (a Postgres view defined with * freezes the column list at creation). Name your columns.</li>
-<li><strong>Correlated subqueries in SELECT</strong>, <code>NOT IN</code> with NULLs, <code>OR</code> across different columns (often better as <code>UNION ALL</code> of two indexed queries), and <code>DISTINCT</code> used to hide a fan-out bug.</li></ul>
-<blockquote>⚠️ Production tip: always confirm a rewrite with <code>EXPLAIN (ANALYZE, BUFFERS)</code> on production-sized data — on a 1,000-row dev table every plan is a Seq Scan and every query is fast.</blockquote>`,
-        he: `<p>רוב הטיקטים של "ה-DB איטי" הם קומץ צורות של queries. predicate הוא <strong>sargable</strong> (Search ARGument ABLE) כשהעמודה המאונדקסת עומדת לבד בצד אחד של ההשוואה:</p>
+<p>The first pair asks for the same day. Written as a range, it becomes an Index Scan. Besides a date cast, the same thing happens with <code>lower(email) = …</code> and <code>amount * 1.17 &gt; …</code>. Move the calculation to the constant, or build an index on the expression itself: <code>CREATE INDEX ON users (lower(email))</code>.</p>
+<p>In the second case nobody wrote a function. A bigint column was compared to a numeric parameter, which is common with an ORM and BigDecimal, and the database converted the <em>column</em>. In MySQL it happens when a phone in a VARCHAR column is compared to a number (<code>WHERE phone = 0501234567</code>), and leading zeros are lost as well. Make the type of the parameter match the column.</p>
+<p>The third is <strong>deep OFFSET</strong>. OFFSET doesn't skip rows, it reads them and throws them away: page 5,000 reads 100,000 rows to show 20. Keyset pagination remembers the last row of the previous page and continues from it, and needs a unique sort key.</p>
+<p>Two more habits don't show in the plan at first. <code>SELECT *</code> brings large columns (TOAST) over the network, prevents an index-only scan, and breaks code when columns are added or change order (in Postgres, a view defined with * freezes the list at creation). Write the names. Also watch for a correlated subquery in SELECT, <code>NOT IN</code> with NULLs, <code>OR</code> between different columns (<code>UNION ALL</code> of two queries that use an index is often better), and a <code>DISTINCT</code> that hides a fan-out.</p>
+<blockquote>⚠️ Production tip: check every rewrite with <code>EXPLAIN (ANALYZE, BUFFERS)</code> on data of production size. On a dev table with 1,000 rows every plan is a Seq Scan, and every query is fast.</blockquote>
+<p>The dashboard can now go back to the product manager, with a drop to zero on the day the payment page was down. That's what a chart is for.</p>
+<p>What to take with you: name your steps with WITH, create the calendar before you attach the data, and leave the indexed column alone in the condition. To learn how to read the plans that appeared here, continue with <a href="#/lesson/db-query-debugging">debugging slow queries</a>. To choose the right index for them, read <a href="#/lesson/db-index-kinds">the kinds of indexes</a>.</p>`,
+        he: `<p>index על <code>created_at</code> הוא רשימה ממוינת של הערכים של <code>created_at</code>. אם מחפשים לפי פונקציה של העמודה, הרשימה לא ממוינת לפיה, וה-database קורא את כל הטבלה. תנאי נקרא <strong>sargable</strong> (קיצור של Search ARGument ABLE) כשהעמודה עומדת לבדה בצד אחד של ההשוואה.</p>
+<p>לפניך שלוש תבניות גרועות, שתיים מהן עם הגרסה הטובה שלהן. חפש את המילים "Seq Scan", ובדוק איזה צד השתנה:</p>
 <pre>${C.anti}</pre>
-<ul><li><strong>פונקציות על עמודות מאונדקסות</strong> — <code>lower(email) = …</code>, <code>created_at::date = …</code>, <code>amount * 1.17 &gt; …</code>. משכתבים לטווח או מעבירים את החישוב לצד של הקבוע, או בונים expression index: <code>CREATE INDEX ON users (lower(email))</code>.</li>
-<li><strong>Implicit casts</strong> — עמודת bigint מושווית לפרמטר numeric (נפוץ עם ORMs ו-BigDecimal), או ב-MySQL עמודת טלפון VARCHAR מושווית למספר (<code>WHERE phone = 0501234567</code>): כל row עובר cast, האינדקס לא בשימוש, והאפסים המובילים נעלמים. תתאים את טיפוסי הפרמטרים לטיפוסי העמודות.</li>
-<li><strong>OFFSET עמוק</strong> — עמוד 5,000 קורא 100,000 rows וזורק אותם; ה-latency גדל לינארית עם מספר העמוד. תשתמש ב-keyset pagination על מפתח מיון ייחודי.</li>
-<li><strong>SELECT *</strong> — מושך עמודות TOAST גדולות דרך הרשת, מונע index-only scans, ושובר צרכנים כשמוסיפים או מסדרים מחדש עמודות (view ב-Postgres שהוגדר עם * מקפיא את רשימת העמודות ברגע היצירה). תכתוב את שמות העמודות.</li>
-<li><strong>Subqueries מתואמים ב-SELECT</strong>, <code>NOT IN</code> עם NULL-ים, <code>OR</code> על עמודות שונות (לרוב עדיף <code>UNION ALL</code> של שני queries מאונדקסים), ו-<code>DISTINCT</code> שמשמש להסתיר באג fan-out.</li></ul>
-<blockquote>⚠️ Production tip: תמיד תאמת שכתוב עם <code>EXPLAIN (ANALYZE, BUFFERS)</code> על נתונים בגודל של production — על טבלת dev של 1,000 rows כל plan הוא Seq Scan וכל query מהיר.</blockquote>`
+<p>הזוג הראשון מבקש את אותו יום. כשכותבים אותו כטווח, הוא הופך ל-Index Scan. חוץ מהמרה לתאריך, אותו דבר קורה עם <code>lower(email) = …</code> ועם <code>amount * 1.17 &gt; …</code>. העבר את החישוב לצד של הקבוע, או בנה index על הביטוי עצמו: <code>CREATE INDEX ON users (lower(email))</code>.</p>
+<p>במקרה השני אף אחד לא כתב פונקציה. עמודת bigint הושוותה לפרמטר מסוג numeric, וזה נפוץ עם ORM ו-BigDecimal, וה-database המיר את ה<em>עמודה</em>. ב-MySQL זה קורה כשטלפון בעמודת VARCHAR מושווה למספר (<code>WHERE phone = 0501234567</code>), ואז גם האפסים המובילים נעלמים. התאם את ה-type של הפרמטר לעמודה.</p>
+<p>השלישי הוא <strong>OFFSET עמוק</strong>. OFFSET לא מדלג על שורות, הוא קורא אותן וזורק: דף 5,000 קורא 100,000 שורות כדי להציג 20. עם keyset pagination זוכרים את השורה האחרונה של הדף הקודם וממשיכים ממנה, וצריך sort key ייחודי.</p>
+<p>יש עוד שני הרגלים שלא רואים מיד ב-plan. <code>SELECT *</code> מביא עמודות גדולות (TOAST) דרך הרשת, מונע index-only scan, ושובר קוד כשעמודות נוספות או משנות סדר (ב-Postgres, view שמוגדר עם <code>*</code> מקפיא את הרשימה ברגע היצירה). כתוב את השמות. היזהר גם מ-correlated subquery ב-SELECT, מ-<code>NOT IN</code> עם NULL, מ-<code>OR</code> בין עמודות שונות (הרבה פעמים עדיף <code>UNION ALL</code> של שתי שאילתות שמשתמשות ב-index), ומ-<code>DISTINCT</code> שמסתיר fan-out.</p>
+<blockquote>⚠️ טיפ מפרודקשן: בדוק כל שכתוב עם <code>EXPLAIN (ANALYZE, BUFFERS)</code> על דאטה בגודל של פרודקשן. בטבלת dev עם 1,000 שורות כל plan הוא Seq Scan, וכל שאילתה מהירה.</blockquote>
+<p>ה-dashboard יכול לחזור למנהל המוצר, עם נפילה לאפס ביום שבו דף התשלום היה למטה. בשביל זה יש גרף.</p>
+<p>מה לקחת איתך: תן שמות לשלבים עם WITH, צור את לוח השנה לפני שאתה מצמיד את הדאטה, והשאר את העמודה עם ה-index לבדה בתנאי. כדי ללמוד לקרוא את ה-plans שהופיעו כאן, המשך לשיעור על <a href="#/lesson/db-query-debugging">דיבאג של queries איטיים</a>. כדי לבחור להם את ה-index הנכון, קרא על <a href="#/lesson/db-index-kinds">סוגי indexes</a>.</p>`
       }
     }
   ],
