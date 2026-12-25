@@ -64,7 +64,7 @@
     t("k8sops", "run", "⚓", "Kubernetes in production", "Kubernetes בייצור", "GitOps, node pools, capacity, upgrades and security on a real cluster.", "GitOps, node pools, קיבולת, שדרוגים ואבטחה ב-cluster אמיתי.",
       "k8s-argocd k8s-node-pools k8s-pod-capacity k8s-pdb k8s-ingress-certs-dns k8s-security-policy k8s-troubleshooting-playbook", "k8s-hpa-deep k8s-node-autoprovisioning k8s-cluster-rightsizing k8s-day2-upgrades k8s-networking-cni k8s-cni-compared k8s-operators-crds k8s-autoscaler-vs-gitops k8s-gitops-at-scale k8s-on-bare-metal"),
     t("observability", "run", "📈", "Observability", "Observability", "Know about a problem before your users tell you.", "לדעת על בעיה לפני שהמשתמשים מספרים לך.",
-      "obs-intro obs-metrics obs-logs obs-golden-signals obs-dashboards obs-alerting", "obs-traces obs-prometheus-deep obs-victoriametrics-run obs-datadog-day-to-day obs-otel-collector obs-telemetry-paths obs-slo-as-code"),
+      "obs-intro obs-metrics obs-logs obs-golden-signals obs-dashboards obs-alerting", "obs-traces obs-prometheus-deep obs-victoriametrics-run obs-datadog-day-to-day obs-otel-collector obs-telemetry-paths obs-logs-push-pull obs-slo-as-code"),
     t("reliability", "run", "🛟", "Reliability and on-call", "אמינות ו-on-call", "SLOs, incidents and the habits that make nights quiet.", "SLOs, תקלות, וההרגלים שהופכים את הלילות לשקטים.",
       "rel-sli-slo-sla rel-error-budgets rel-ha rel-incident-management rel-runbooks-oncall", "rel-capacity-planning load-testing-deep rel-dr-drills rel-chaos-engineering staff-overload-metastable flow-alert-to-postmortem"),
     t("security", "run", "🛡", "Security for engineers", "אבטחה למהנדסים", "Identity, common attacks and isolation, in your own systems.", "זהות, התקפות נפוצות ובידוד, במערכות שלך.",
@@ -83,7 +83,7 @@
     t("aiinfra", "ai", "🎛", "AI infrastructure and MLOps", "תשתיות AI ו-MLOps", "GPUs, model serving and the life of a model in production.", "GPUs, הגשת מודלים, והחיים של מודל בייצור.",
       "mlops-lifecycle ai-llm-serving k8s-gpu-inference mlops-serving-monitoring ai-llmops", "py-llm-agent-service ai-why-infiniband ai-gpu-clusters ai-gpu-fleet-operations ai-cloud-sre-failures ai-neoclouds ai-build-llm-tool-interview k8s-kueue-gpu-sharing mlops-training-pipelines flow-llm-request ai-platform-paved-road"),
     t("aiwork", "ai", "🪄", "Using AI in your work", "להשתמש ב-AI בעבודה", "Work faster with AI and still own the result.", "לעבוד מהר יותר עם AI ועדיין להיות אחראי לתוצאה.",
-      "ai-assisted-engineering oncall-with-ai k8s-with-ai", "ai-aiops-oncall ai-agents-in-ci ai-process-rollout"),
+      "ai-assisted-engineering oncall-with-ai k8s-with-ai", "agents-mcp-skills-connectors-plugins ai-aiops-oncall ai-agents-in-ci ai-process-rollout"),
     // ---- grow
     t("lead", "grow", "🧗", "Technical leadership", "הובלה טכנית", "Design docs, strategy and influence without authority.", "מסמכי תכנון, אסטרטגיה והשפעה בלי סמכות.",
       "mind-expert-thinking staff-design-docs staff-production-readiness staff-influence staff-tech-strategy", "staff-large-incidents staff-migrations-at-scale staff-platform-engineering devtools-for-developers plan-infra-roadmap compliance-for-engineers pr-principal-playbook"),

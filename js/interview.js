@@ -70,12 +70,13 @@
         ${step(3, T("Back-of-the-envelope estimates", "הערכות גסות (Back-of-envelope)"), L(d.estimates))}
         ${step(4, "API", `<pre>${esc(d.api)}</pre>`)}
         ${step(5, T("Data model", "מודל נתונים"), `<pre>${esc(d.dataModel)}</pre>`)}
-        ${step(6, T("High-level architecture", "ארכיטקטורה ברמה גבוהה"), `<pre>${esc(d.diagram)}</pre>`)}
+        ${step(6, T("High-level architecture", "ארכיטקטורה ברמה גבוהה"), (I.archs || {})[d.id] ? `<div id="archHost"></div><details><summary>${T("As plain text, with more detail", "כטקסט, עם יותר פרטים")}</summary><pre>${esc(d.diagram)}</pre></details>` : `<pre>${esc(d.diagram)}</pre>`)}
         ${(d.deepDives || []).map((x, i) => step(7 + i, "🔬 " + esc(L(x.h)), L(x.body))).join("")}
         ${step(7 + (d.deepDives || []).length, T("Trade-offs to say out loud", "Trade-offs שכדאי להגיד בקול"), list(d.tradeoffs))}
         ${(d.followUps || []).length ? `<h2>🔥 ${T("Interviewer follow-ups", "שאלות המשך של המראיין")}</h2>${d.followUps.map(f => `<details class="qa"><summary>${L(f.q)}</summary><div style="margin-top:8px">${L(f.a)}</div></details>`).join("")}` : ""}
         ${(d.related || []).filter(r => C.byId[r]).length ? `<h2>📚 ${T("Brush up", "לרענן")}</h2><div class="row">${d.related.filter(r => C.byId[r]).map(r => `<a class="btn small" href="#/lesson/${r}">${C.byId[r].icon} ${esc(L(C.byId[r].title))}</a>`).join("")}</div>` : ""}
         <div class="lesson-footer"><span class="spacer"></span><button class="btn ${iv.design[d.id] ? "good" : "primary"}" id="doneD">${iv.design[d.id] ? T("Practiced ✓", "תורגל ✓") : T("I practiced this ✓", "תרגלתי את זה ✓")}</button></div>`;
+      if ($("#archHost")) I.mountVisual($("#archHost"), { kind: "arch", ...I.archs[d.id] }, S.lang);
       const att = $("#att"); att.oninput = () => { iv.attempts["d:" + d.id] = att.value; C.save(); };
       $("#doneD").onclick = () => { if (iv.design[d.id]) return; iv.design[d.id] = new Date().toISOString().slice(0, 10); C.save(); C.addXP(80, "+80 XP 🏛"); C.confetti(); render(app, parts, C); };
       let timer = null;
@@ -116,7 +117,7 @@
 
     // ---------- lists ----------
     if (sub === "design") {
-      app.innerHTML = `${crumbs}<h1>🏛 ${T("System design", "System Design")}</h1><div class="grid">${I.designs.map(d => `<a class="card track-card" href="#/interview/design/${d.id}" style="--tc:var(--accent)"><span class="ticon">${d.icon || "🏛"}</span><h3>${esc(L(d.title))}</h3><p>${esc(C.strip(L(d.prompt))).slice(0, 140)}</p><div class="row"><span class="tag">${"⭐".repeat(d.level || 1)}</span>${iv.design[d.id] ? `<span class="tag" style="color:var(--good)">✓</span>` : ""}</div></a>`).join("") || `<p class="muted">${t("comingSoon")}</p>`}</div>`;
+      app.innerHTML = `${crumbs}<h1>🏛 ${T("System design", "System Design")}</h1><div class="grid">${I.designs.map(d => `<a class="card track-card" href="#/interview/design/${d.id}" style="--tc:var(--accent)"><span class="ticon">${d.icon || "🏛"}</span><h3>${esc(L(d.title))}</h3><p>${esc(C.strip(L(d.prompt))).slice(0, 140)}</p><div class="row"><span class="tag">${"⭐".repeat(d.level || 1)}</span>${(I.archs || {})[d.id] ? `<span class="tag">🧩 ${T("interactive map", "מפה אינטראקטיבית")}</span>` : ""}${iv.design[d.id] ? `<span class="tag" style="color:var(--good)">✓</span>` : ""}</div></a>`).join("") || `<p class="muted">${t("comingSoon")}</p>`}</div>`;
       return null;
     }
     if (sub === "coding") {

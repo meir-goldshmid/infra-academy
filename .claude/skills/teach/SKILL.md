@@ -14,6 +14,7 @@ Turn `<topic>` (from the arguments: $ARGUMENTS) into a permanent lesson in the I
    - accurate, practical, concrete (real commands, real YAML/config, real numbers);
    - a vivid analogy, 3-6 substantive sections with at least one `<blockquote>` "💡 Real world" / "⚠️ Production tip";
    - 2-5 `handsOn` commands, a mnemonic, 2-4 pitfalls, 2-3 interview Q&A, 3-4 quiz questions with plausible wrong options;
+   - if the topic has parts and arrows, a movement or a curve: draw it with the `/diagram` skill, not in ASCII;
    - `playground` only if one of the existing sims fits; `related` pointing at existing lesson ids;
    - natural Israeli-engineer Hebrew (technical terms stay in English), masculine singular;
    - RTL/LTR: Hebrew prefixes/suffixes attach to English with a hyphen ("ב-kubectl", "Pod-ים"), commands/code go in `<code>`/`<pre>`; see the "Mixed Hebrew/English direction" rule in CONTENT_SCHEMA.md.

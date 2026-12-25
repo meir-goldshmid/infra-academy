@@ -286,6 +286,26 @@ INFRA.visuals["k8s-services"] = [{
 
 The validator checks node names, overlaps, canvas edges and text that is too long for its node. Still look at it in both languages and on a narrow screen.
 
+## Architecture map (`INFRA.archs`, in `content/arch.js`)
+
+The parts of a system in rows, with arrows, in three modes: explore (tap a part), walk through, and rebuild from memory. Drawn by `js/arch.js`.
+Keyed by design id, it replaces the ASCII diagram in step 6 of the case (the ASCII stays underneath as text, so `diagram` is still required).
+In a lesson, use the same object as a visual: `INFRA.visuals["lesson-id"] = [{ kind: "arch", ... }]`. How to write a good one: the `/diagram` skill.
+
+```js
+INFRA.archs["sd-chat"] = {
+  t: { en, he },
+  rows: [["users"], ["lb"], ["gw", "sess"]],     // top to bottom, 1-3 parts in a row, 4-13 parts in all
+  nodes: { gw: { k: "svc",                        // ext (outside your control) | svc | queue | data
+                 n: "Gateways", s: { en, he },    // name (at most 26 characters) and 2-5 words; string or { en, he }
+                 why: { en, he }, fail: { en, he } } },   // why it is there; what happens when it fails or is missing
+  links: [["users", "lb", "both"], ["lb", "gw"], ["gw", "sess", "async"]],   // default: the caller waits. "async": it doesn't. "both": two-way
+  steps: [{ at: ["users", "lb"], say: { en, he } }]   // 3 or more; the parts that light up, and the arrows between them
+};
+```
+
+There are no coordinates. An arrow may join neighbours in a row, or parts in adjacent rows. If it skips a row, both ends must be first in their rows, or both last, so it can run along the side. The validator checks this.
+
 ## Tags
 
 Every lesson has 3-7 topic tags (`aws`, `dns`, `cost`, `debugging`…) that cut across tracks. They live in `content/tags.js`:

@@ -539,6 +539,8 @@ INFRA.lessonTags = {
   "k8s-cni-compared": ["kubernetes","networking","isolation","security"],
   "dist-sys-rapid-fire": ["distributed-systems","replication-sharding","reliability","ai-agents","interview"],
   "net-policy-vs-firewalls": ["networking","isolation","security","kubernetes"],
+  "obs-logs-push-pull": ["observability","logging","metrics","kubernetes"],
+  "agents-mcp-skills-connectors-plugins": ["ai-llm","ai-agents"],
   "cloud-cross-tenant": ["azure","aws","gcp","iam","multi-tenancy","security"],
   "azure-hybrid-onprem": ["networking","azure","dns","reliability","isolation","backup-dr"],
   "saas-private-connectivity": ["networking","aws","azure","load-balancing","multi-tenancy","iam","gcp"],

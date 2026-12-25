@@ -109,6 +109,34 @@ for (const q of I.topQuestions) {
 const allIds = new Set(I.lessons.map(l => l.id));
 // Visual explainers (content/visuals*.js, drawn by js/visuals.js)
 const opt = (o, w) => { if (o != null && typeof o !== "string") bi(o, w); };
+// Architecture maps (content/arch*.js, drawn by js/arch.js)
+const archMap = (v, w) => {
+  const N = v.nodes || {}, rows = v.rows || [], keys = rows.flat(), at = {};
+  bi(v.t, `${w}.t`);
+  rows.forEach((r, i) => { if (!r.length || r.length > 3) errors.push(`${w}: row ${i + 1} must have 1-3 parts`); r.forEach((k, j) => { if (at[k]) errors.push(`${w}: "${k}" is in two rows`); at[k] = { i, first: j === 0, last: j === r.length - 1, j }; if (!N[k]) errors.push(`${w}: unknown part "${k}" in rows`); }); });
+  if (keys.length < 4 || keys.length > 13) errors.push(`${w}: ${keys.length} parts, needs 4-13`);
+  const seen = new Set();
+  for (const [k, n] of Object.entries(N)) {
+    if (!at[k]) errors.push(`${w}: part "${k}" is in no row`);
+    if (!["ext", "svc", "queue", "data"].includes(n.k)) errors.push(`${w}.${k}: bad kind ${n.k}`);
+    opt(n.n, `${w}.${k}.n`); if (n.s) opt(n.s, `${w}.${k}.s`); bi(n.why, `${w}.${k}.why`); bi(n.fail, `${w}.${k}.fail`);
+    for (const x of typeof n.n === "string" ? [n.n] : [n.n.en, n.n.he]) { if (x.length > 26) errors.push(`${w}.${k}: name longer than 26 characters: ${x}`); }
+    const nm = typeof n.n === "string" ? n.n : n.n.en; if (seen.has(nm)) errors.push(`${w}: two parts are called ${nm}, so "Rebuild from memory" has two right answers`); seen.add(nm);
+  }
+  const linked = new Set();
+  (v.links || []).forEach(([a, b, how]) => {
+    if (!at[a] || !at[b]) return errors.push(`${w}: link ${a}>${b} uses an unknown part`);
+    linked.add(a); linked.add(b);
+    if (how && how !== "async" && how !== "both") errors.push(`${w}: link ${a}>${b}: "${how}" must be async or both`);
+    const A = at[a], B = at[b], d = Math.abs(A.i - B.i);
+    if (d === 0 && Math.abs(A.j - B.j) !== 1) errors.push(`${w}: link ${a}>${b} crosses a part in the same row`);
+    if (d > 1 && !(A.first && B.first) && !(A.last && B.last)) errors.push(`${w}: link ${a}>${b} skips a row, so both must be first or both last in their rows`);
+  });
+  keys.forEach(k => { if (!linked.has(k)) errors.push(`${w}: "${k}" has no link`); });
+  if (!Array.isArray(v.steps) || v.steps.length < 3) errors.push(`${w}: needs >=3 steps`);
+  (v.steps || []).forEach((s, i) => { bi(s.say, `${w}.steps[${i}].say`); s.at.forEach(k => { if (!at[k]) errors.push(`${w}.steps[${i}]: unknown part "${k}"`); });
+    if (!(v.links || []).some(([a, b]) => s.at.includes(a) && s.at.includes(b))) errors.push(`${w}.steps[${i}]: no link between its parts`); });
+};
 for (const [id, list] of Object.entries(I.visuals || {})) {
   const les = I.lessons.find(l => l.id === id);
   if (files.length >= 5 && !les) errors.push(`visuals: unknown lesson id ${id}`);
@@ -140,9 +168,11 @@ for (const [id, list] of Object.entries(I.visuals || {})) {
       else { opt(v.x.label, `${w}.x`); opt(v.y.label, `${w}.y`); v.series.forEach(s => opt(s.n, `${w}.series`)); }
     } else if (v.kind === "lanes") { if (typeof v.data !== "function" || !v.legend) errors.push(`${w}: lanes needs data() and legend`); }
     else if (v.kind === "bars") { if (!(v.rows || []).length) errors.push(`${w}: bars needs rows`); }
+    else if (v.kind === "arch") archMap(v, w);
     else errors.push(`${w}: unknown kind ${v.kind}`);
   });
 }
+for (const [id, v] of Object.entries(I.archs || {})) { if (files.length >= 5 && !I.designs.some(d => d.id === id)) errors.push(`arch: unknown design id ${id}`); archMap(v, `arch ${id}`); }
 const dangling = [];
 // learning paths (content/paths.js): every step must point at a real lesson
 I.paths = I.paths || [];

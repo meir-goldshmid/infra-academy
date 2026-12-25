@@ -7264,3 +7264,358 @@ spec:
     related: ["iso-4-k8s-networkpolicy", "net-firewalls", "cilium-network-policy", "pr-network-isolation-deep", "iso-0-map", "staff-service-mesh"]
   });
 })();
+
+/* Push vs pull for logs, metrics vs logs, opt-out with annotations, finding a noisy service */
+(function () {
+  const t = (en, he) => ({ en, he });
+  INFRA.lessons.push({
+    id: "obs-logs-push-pull",
+    track: "observability",
+    order: 24,
+    icon: "📮",
+    level: 2,
+    minutes: 12,
+    title: t("Push or Pull? How Logs Leave a Node, and Which Ones Should Stay", "Push או pull? איך לוגים יוצאים מה-node, ואילו כדאי להשאיר בחוץ"),
+    tldr: t("Logs are pushed by an agent on each node, because a lost line never comes back. Metrics are often pulled, because the next sample repairs most of what a lost one hid. Collect from everyone by default, and treat a noisy service with the smallest cut that works.",
+      "לוגים נשלחים ב-push מ-agent על כל node, כי שורה שאבדה לא חוזרת. metrics נמשכים הרבה פעמים ב-pull, כי הדגימה הבאה מתקנת את רוב מה שהלך לאיבוד. אוספים מכולם כברירת מחדל, ובשירות רועש מטפלים בחיתוך הקטן ביותר שעובד."),
+    intro: t(`<p>You are in a design discussion. There are 50 nodes and 1,500 Pods, and someone asks: "Why install an agent on every machine? Prometheus has one server that goes and collects. Let's do the same for logs."</p>
+<p>It's a good question, and "that's how everybody does it" isn't an answer. We'll put numbers on both options, find the difference between a metric and a log that decides it, and then handle the next problem: the one service that writes more than all the others.</p>`,
+      `<p>אתה בדיון על design. יש 50 nodes ו-1,500 Pods, ומישהו שואל: "למה להתקין agent על כל מכונה? ל-Prometheus יש שרת אחד שהולך ואוסף. בוא נעשה אותו דבר ללוגים."</p>
+<p>זו שאלה טובה, ו"ככה כולם עושים" זו לא תשובה. נשים מספרים על שתי האפשרויות, נמצא את ההבדל בין metric ללוג שמכריע, ואז נטפל בבעיה הבאה: השירות האחד שכותב יותר מכל האחרים.</p>`),
+    analogy: t("A metric is the odometer of a car. If you forget to look at it on Tuesday, Wednesday's number still includes Tuesday's kilometres. A log is a letter. If the postman misses the mailbox on the day it is emptied into the bin, no later letter will tell you what was in it. So you can visit an odometer when it suits you, but someone has to stand next to the mailbox.",
+      "metric הוא מד הקילומטרים של הרכב. אם שכחת להסתכל עליו ביום שלישי, המספר של יום רביעי עדיין כולל את הקילומטרים של שלישי. לוג הוא מכתב. אם הדוור פספס את התיבה ביום שמרוקנים אותה לפח, אף מכתב אחר לא יספר לך מה היה בו. לכן את מד הקילומטרים אפשר לבדוק מתי שנוח, אבל ליד תיבת הדואר מישהו צריך לעמוד."),
+    sections: [
+      {
+        h: t("An agent on every node, or one server that collects?", "agent על כל node, או שרת אחד שאוסף?"),
+        body: t(`<p>Start with where stdout goes. It isn't a network service that you can call. The container runtime writes it to a file on the node, under <code>/var/log/pods</code>. An agent on the node just reads the file. A central server has to ask for it through the API server and the kubelet, as <code>kubectl logs -f</code> does.</p>
+<p>Here are both options for 50 nodes, 1,500 Pods and 50 GB of logs a day. Look at the connections and at what fails together:</p>
+<table><tr><th></th><th>Agent on each node (push)</th><th>Central server (pull)</th></tr>
+<tr><td>Connections</td><td>50</td><td>about 1,500 open streams</td></tr>
+<tr><td>Load</td><td>12 KB/s from each node</td><td>0.6 MB/s, all through the API server</td></tr>
+<tr><td>Memory</td><td>about 50 MB a node, 2.5 GB in total</td><td>one server that must fit everything</td></tr>
+<tr><td>When it fails</td><td>one node is affected</td><td>all collection stops</td></tr></table>
+<p>The amount of data is small in both. The problem of pull is 1,500 streams on the API server, which has more important work, and one point where everything stops. (A sidecar in every Pod is the other extreme: 1,500 agents of 50 MB are 75 GB of memory.)</p>
+<p>Push has its own costs. In an incident everybody sends at once, so you may need a queue in front of the store. The agent can read the logs of every Pod on its node, so it needs care with permissions. And if a node dies suddenly, what it hadn't sent is gone.</p>
+<p>So why does the same idea work well for Prometheus?</p>`,
+          `<p>נתחיל מהשאלה לאן stdout הולך. הוא לא שירות ברשת שאפשר לקרוא לו. ה-container runtime כותב אותו לקובץ על ה-node, תחת <code>/var/log/pods</code>. agent על ה-node פשוט קורא את הקובץ. שרת מרכזי צריך לבקש אותו דרך ה-API server וה-kubelet, כמו ש-<code>kubectl logs -f</code> עושה.</p>
+<p>אלה שתי האפשרויות ל-50 nodes, 1,500 Pods ו-50 GB של לוגים ביום. הסתכל על מספר החיבורים ועל מה שנופל ביחד:</p>
+<table><tr><th></th><th>agent על כל node (push)</th><th>שרת מרכזי (pull)</th></tr>
+<tr><td>חיבורים</td><td>50</td><td>בערך 1,500 streams פתוחים</td></tr>
+<tr><td>עומס</td><td>12 KB לשנייה מכל node</td><td>0.6 MB לשנייה, הכול דרך ה-API server</td></tr>
+<tr><td>זיכרון</td><td>בערך 50 MB ל-node, ביחד 2.5 GB</td><td>שרת אחד שצריך להכיל הכול</td></tr>
+<tr><td>כשזה נופל</td><td>node אחד מושפע</td><td>כל האיסוף נעצר</td></tr></table>
+<p>כמות המידע קטנה בשני המקרים. הבעיה של pull היא 1,500 streams על ה-API server, שיש לו עבודה חשובה יותר, ונקודה אחת שבה הכול נעצר. (בקצה השני נמצא sidecar בכל Pod, ואז יש 1,500 agents. לפי 50 MB לכל אחד, זה 75 GB של זיכרון.)</p>
+<p>גם ל-push יש מחיר. בזמן תקלה כולם שולחים ביחד, ולכן אולי צריך תור לפני האחסון. ה-agent יכול לקרוא את הלוגים של כל Pod על ה-node שלו, ולכן צריך להיזהר בהרשאות. ואם node מת בפתאומיות, מה שהוא עוד לא שלח אבד.</p>
+<p>אז למה אותו רעיון עובד טוב ב-Prometheus?</p>`)
+      },
+      {
+        h: t("A missed sample heals. A missed line doesn't", "דגימה שהתפספסה מתרפאת. שורה שהתפספסה לא"),
+        body: t(`<p>A metric is a number that describes a state. A log is a record of one event. Watch what happens to each when the collector misses a turn. This is an error counter, read every 15 seconds:</p>
+<pre>time      http_errors_total
+10:00:00  100
+10:00:15  120     &lt;- the scrape failed, we never saw this
+10:00:30  140</pre>
+<p>From 100 and 140 you still know that there were 40 errors. You only lost when exactly they happened inside those 30 seconds. Now lose one log line, <code>payment 123 failed: card expired</code>. No other line contains it.</p>
+<p>Be exact about this in an interview, because there are two exceptions. The rule holds for <strong>counters</strong>, which only go up. A <strong>gauge</strong> such as CPU shows only the moment of the sample, so a spike between two samples is invisible. And a counter goes back to zero on a restart, so whatever it counted after the last scrape is lost.</p>
+<p>For logs, the time you have is set by rotation. By default the kubelet rotates a file at 10 MiB and keeps 5 of them, and through the API you get only the latest one. A broken Pod that writes 1 MB/s fills it in about 10 seconds. A central collector that lost its connection for 30 seconds already has a hole. An agent on the node can still read the older files, and it keeps its position on disk.</p>
+<p>The cost is different too. Take a service with 1,000 requests a second. One line of 500 bytes per request is 43 GB a day, and it grows with the traffic. One counter read every 15 seconds is 5,760 samples a day, with any traffic. What makes metrics expensive is labels with many values, such as <code>user_id</code>.</p>
+<blockquote>💡 Real world: metrics tell you <strong>that</strong> something is wrong, logs help you find out <strong>why</strong>. Alert on the first, investigate with the second.</blockquote>
+<p>We decided how to collect. Next question: from whom?</p>`,
+          `<p>metric הוא מספר שמתאר מצב. לוג הוא תיעוד של אירוע אחד. ראה מה קורה לכל אחד מהם כשהאוסף מפספס תור. זה מונה שגיאות, שנקרא כל 15 שניות:</p>
+<pre>time      http_errors_total
+10:00:00  100
+10:00:15  120     &lt;- the scrape failed, we never saw this
+10:00:30  140</pre>
+<p>מ-100 ו-140 אתה עדיין יודע שהיו 40 שגיאות. איבדת רק את הזמן המדויק שלהן בתוך 30 השניות האלה. עכשיו אבדה שורת לוג אחת, <code>payment 123 failed: card expired</code>. אף שורה אחרת לא מכילה אותה.</p>
+<p>בראיון כדאי לדייק, כי יש שני יוצאים מהכלל. הכלל נכון ל-<strong>counter</strong>, מונה שרק עולה. <strong>gauge</strong> כמו CPU מראה רק את רגע הדגימה, ולכן קפיצה בין שתי דגימות לא נראית. בנוסף, counter חוזר לאפס אחרי restart, ומה שהוא ספר אחרי הדגימה האחרונה אבד.</p>
+<p>בלוגים, הזמן שיש לך נקבע לפי ה-rotation. כברירת מחדל ה-kubelet מחליף קובץ ב-10 MiB ושומר 5 כאלה, ודרך ה-API מקבלים רק את האחרון. Pod תקול שכותב 1 MB לשנייה ממלא אותו בערך ב-10 שניות. לאוסף מרכזי שהתנתק ל-30 שניות כבר יש חור. agent על ה-node עדיין יכול לקרוא את הקבצים הישנים יותר, והוא שומר את המיקום שלו על הדיסק.</p>
+<p>גם העלות שונה. קח שירות עם 1,000 בקשות בשנייה. שורה של 500 בתים לכל בקשה היא 43 GB ביום, וזה גדל עם התעבורה. counter אחד שנקרא כל 15 שניות הוא 5,760 דגימות ביום, בכל תעבורה. מה שמייקר metrics הוא labels עם הרבה ערכים, כמו <code>user_id</code>.</p>
+<blockquote>💡 מהשטח: metrics אומרים <strong>שיש</strong> בעיה, ולוגים עוזרים להבין <strong>למה</strong>. מתריעים על הראשון, חוקרים עם השני.</blockquote>
+<p>החלטנו איך לאסוף. השאלה הבאה: ממי?</p>`)
+      },
+      {
+        h: t("Collect from everyone, and let a Pod opt out", "אוספים מכולם, ונותנים ל-Pod לצאת"),
+        body: t(`<p>With <strong>opt-in</strong>, a service is collected only after somebody asked for it. It's cheaper, and you find out who forgot in the middle of an incident. With <strong>opt-out</strong>, everyone is collected and the exceptions are written down. For logs, take opt-out.</p>
+<p>The place to write the exception is an <strong>annotation</strong>: a key and a value on the Pod, which tools read as a setting. A <strong>label</strong> looks similar and has another job: it is for selecting Pods, for example in a Service. In Fluent Bit the exception looks like this:</p>
+<pre>spec:
+  template:
+    metadata:
+      labels:
+        app: demo-load              # used to select Pods
+      annotations:
+        fluentbit.io/exclude: "true"   # read by the agent</pre>
+<p>Two things often go wrong here. The annotation must be in the Pod template. On the Deployment itself it does nothing, because the agent looks at Pods. And the agent has to be told to respect it, since the option is off by default:</p>
+<pre>[FILTER]
+    Name                 kubernetes
+    Match                kube.*
+    K8S-Logging.Exclude  On</pre>
+<p>There are finer versions, for one stream or one container in the Pod. That matters, because a full exclusion also throws away the errors.</p>
+<p>So who deserves an exception? You need to measure.</p>`,
+          `<p>ב-<strong>opt-in</strong> אוספים משירות רק אחרי שמישהו ביקש. זה זול יותר, ומגלים מי שכח באמצע תקלה. ב-<strong>opt-out</strong> אוספים מכולם, והחריגים כתובים במפורש. ללוגים, בחר opt-out.</p>
+<p>המקום לכתוב בו את החריגה הוא <strong>annotation</strong>: מפתח וערך על ה-Pod, שכלים קוראים כמו הגדרה. <strong>label</strong> נראה דומה ויש לו תפקיד אחר: הוא נועד לבחירת Pods, למשל ב-Service. ב-Fluent Bit החריגה נראית כך:</p>
+<pre>spec:
+  template:
+    metadata:
+      labels:
+        app: demo-load              # used to select Pods
+      annotations:
+        fluentbit.io/exclude: "true"   # read by the agent</pre>
+<p>שני דברים משתבשים כאן הרבה. ה-annotation חייב להיות ב-Pod template. על ה-Deployment עצמו הוא לא עושה כלום, כי ה-agent מסתכל על Pods. וצריך להגיד ל-agent לכבד אותו, כי האפשרות כבויה כברירת מחדל:</p>
+<pre>[FILTER]
+    Name                 kubernetes
+    Match                kube.*
+    K8S-Logging.Exclude  On</pre>
+<p>יש גם גרסאות עדינות יותר, ל-stream אחד או ל-container אחד ב-Pod. זה חשוב, כי החרגה מלאה זורקת גם את השגיאות.</p>
+<p>אז למי מגיעה חריגה? בשביל זה צריך למדוד.</p>`)
+      },
+      {
+        h: t("Is this service noisy, or is it crying for help?", "השירות הזה רועש, או קורא לעזרה?"),
+        body: t(`<p>Ask the store who writes the most. In Azure Data Explorer:</p>
+<pre>Logs
+| where ts &gt; ago(1d)
+| summarize GB = sum(estimate_data_size(*)) / 1e9, lines = count() by service
+| top 10 by GB</pre>
+<p>A big number alone doesn't mean noise. Look for three signs. The limits here are starting points, so adjust them to your system:</p>
+<table><tr><th>Sign</th><th>Example</th></tr>
+<tr><td>Share: one service has more than 20% of the volume</td><td>12 GB out of 50</td></tr>
+<tr><td>Jump: 5 times its own average of last week</td><td>from 1 GB to 5 GB a day</td></tr>
+<tr><td>Low value: one template is most of the lines</td><td><code>health check OK</code> is 80%</td></tr></table>
+<p>The third one separates noise from trouble. If the lines that repeat are real errors, the service isn't noisy. It has an incident, and you just found it.</p>
+<p>When it really is noise, use the smallest cut that works, in this order: fix the log level in the code; drop that one template in the agent; keep 1 in 100 of the info lines and all the errors; and only then exclude the Pod.</p>
+<blockquote>⚠️ Production tip: put a limit on lines per second for each Pod before you need it. One Pod in an error loop shouldn't push out the logs of its neighbours.</blockquote>
+<p>Back to the discussion. The answer to "why not one server?" now takes a sentence: <em>logs are events that we can't ask for twice, so we stand next to them and push; metrics are states, so we can come back for them and pull.</em> To see where the lines go from here, open the <a href="#/interview/design/sd-log-insights-ai">system design case on AI insights from logs</a> and try to rebuild its map from memory. The stations of the pipeline itself are in <a href="#/lesson/obs-logging-pipeline">Logging pipelines at scale</a>.</p>`,
+          `<p>שואלים את האחסון מי כותב הכי הרבה. ב-Azure Data Explorer:</p>
+<pre>Logs
+| where ts &gt; ago(1d)
+| summarize GB = sum(estimate_data_size(*)) / 1e9, lines = count() by service
+| top 10 by GB</pre>
+<p>מספר גדול לבדו לא אומר רעש. חפש שלושה סימנים. הספים כאן הם נקודת התחלה, אז התאם אותם למערכת שלך:</p>
+<table><tr><th>סימן</th><th>דוגמה</th></tr>
+<tr><td>נתח: לשירות אחד יש יותר מ-20% מהנפח</td><td>12 GB מתוך 50</td></tr>
+<tr><td>קפיצה: פי 5 מהממוצע של עצמו בשבוע שעבר</td><td>עלייה מ-1 GB ל-5 GB ביום</td></tr>
+<tr><td>ערך נמוך: תבנית אחת היא רוב השורות</td><td>80% הן <code>health check OK</code></td></tr></table>
+<p>הסימן השלישי מפריד בין רעש לצרה. אם השורות שחוזרות הן שגיאות אמיתיות, השירות לא רועש. יש לו תקלה, והרגע מצאת אותה.</p>
+<p>כשזה באמת רעש, השתמש בחיתוך הקטן ביותר שעובד, בסדר הזה: לתקן את רמת הלוג בקוד; לזרוק את התבנית האחת הזאת ב-agent; לשמור 1 מתוך 100 משורות ה-info ואת כל השגיאות; ורק אז להחריג את ה-Pod.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הגדר מגבלה של שורות בשנייה לכל Pod לפני שתצטרך אותה. Pod אחד בלולאת שגיאות לא צריך לדחוק החוצה את הלוגים של השכנים שלו.</blockquote>
+<p>נחזור לדיון. התשובה ל"למה לא שרת אחד?" היא עכשיו משפט: <em>לוגים הם אירועים שאי אפשר לבקש פעמיים, ולכן עומדים לידם ושולחים; metrics הם מצב, ולכן אפשר לחזור אליהם ולמשוך.</em> כדי לראות לאן השורות ממשיכות מכאן, פתח את <a href="#/interview/design/sd-log-insights-ai">תרגיל ה-system design על תובנות AI מלוגים</a> ונסה להרכיב את המפה שלו מהזיכרון. התחנות של ה-pipeline עצמו נמצאות בשיעור <a href="#/lesson/obs-logging-pipeline">על logging pipelines בסקייל</a>.</p>`)
+      }
+    ],
+    handsOn: [
+      { cmd: "kubectl get --raw \"/api/v1/nodes/<node>/proxy/configz\" | jq '.kubeletconfig | {containerLogMaxSize, containerLogMaxFiles}'", what: t("The rotation limits that are really set on a node. They are the time your collector has.", "ערכי ה-rotation שבאמת מוגדרים על node. זה הזמן שיש לאוסף שלך.") },
+      { cmd: "kubectl get pods -A -o json | jq -r '.items[] | select(.metadata.annotations[\"fluentbit.io/exclude\"]==\"true\") | .metadata.namespace + \"/\" + .metadata.name'", what: t("Every Pod that left the log collection. Check that you recognise all of them.", "כל Pod שיצא מאיסוף הלוגים. בדוק שאתה מכיר את כולם.") },
+      { cmd: "kubectl logs deploy/checkout --since=1m | wc -l", what: t("Lines a minute from one Pod of a Deployment: a quick check for noise.", "שורות בדקה מ-Pod אחד של Deployment: בדיקה מהירה לרעש.") }
+    ],
+    mnemonic: t("Odometer or letter? You can come back to an odometer. You have to be there for a letter.", "מד קילומטרים או מכתב? למד קילומטרים אפשר לחזור. כשמגיע מכתב צריך להיות שם."),
+    pitfalls: [
+      t("Putting the exclude annotation on the Deployment instead of the Pod template. Nothing changes, and nothing tells you.", "לשים את ה-annotation של ההחרגה על ה-Deployment במקום על ה-Pod template. שום דבר לא משתנה, ושום דבר לא אומר לך."),
+      t("Excluding a whole service because of one line that repeats. Its errors disappear too.", "להחריג שירות שלם בגלל שורה אחת שחוזרת. גם השגיאות שלו נעלמות."),
+      t("Saying \"a missed metric is never a problem\". It is true for a counter, and wrong for a gauge that had a spike between samples.", "להגיד \"metric שהתפספס אף פעם לא בעיה\". זה נכון ל-counter, ולא נכון ל-gauge שהייתה לו קפיצה בין דגימות.")
+    ],
+    interview: [
+      { q: t("Why push for logs and pull for metrics?", "למה push ללוגים ו-pull ל-metrics?"),
+        a: t("A log line is a single event on a file that rotates, so something local has to read it in time. A counter keeps its total, so a server can come every 15 seconds and miss one visit. Pull also tells you that a target is down. Push for metrics is right for short jobs that end before anyone comes.", "שורת לוג היא אירוע יחיד בקובץ שעובר rotation, ולכן משהו מקומי צריך לקרוא אותה בזמן. counter שומר את הסכום, ולכן שרת יכול לבוא כל 15 שניות ולפספס ביקור. pull גם מגלה לך שהיעד למטה. push ל-metrics מתאים ל-jobs קצרים שנגמרים לפני שמישהו מגיע.") },
+      { q: t("The log bill doubled. What do you do first?", "החשבון על הלוגים הוכפל. מה עושים קודם?"),
+        a: t("Volume by service, today against last week. Then the top templates of the service that grew. If they are errors, open an incident. If they are noise, fix the level or drop the template, and keep the errors.", "נפח לפי שירות, היום מול שבוע שעבר. אחר כך התבניות המובילות של השירות שגדל. אם אלה שגיאות, פותחים תקלה. אם זה רעש, מתקנים את הרמה או זורקים את התבנית, ושומרים את השגיאות.") }
+    ],
+    quiz: [
+      { q: t("A scrape of an error counter failed once. The values around it are 100 and 140. What did you lose?", "דגימה אחת של מונה שגיאות נכשלה. הערכים לפניה ואחריה הם 100 ו-140. מה איבדת?"),
+        options: [t("All 40 errors", "את כל 40 השגיאות"), t("The exact time of the errors inside that window", "את הזמן המדויק של השגיאות בתוך החלון"), t("Nothing at all", "שום דבר"), t("The errors until the next restart", "את השגיאות עד ה-restart הבא")], answer: 1,
+        explain: t("The counter keeps the total, so the 40 are known. Only the detail inside the window is gone.", "המונה שומר את הסכום, ולכן 40 השגיאות ידועות. רק הפירוט בתוך החלון אבד.") },
+      { q: t("You added the exclude annotation and the logs still arrive. What is the most likely reason?", "הוספת את ה-annotation של ההחרגה והלוגים עדיין מגיעים. מה הסיבה הסבירה ביותר?"),
+        options: [t("Annotations work only on nodes", "annotations עובדים רק על nodes"), t("Fluent Bit reads only labels", "Fluent Bit קורא רק labels"), t("K8S-Logging.Exclude is off, or it isn't on the Pod template", "האפשרות K8S-Logging.Exclude כבויה, או שהוא לא על ה-Pod template"), t("The API server must restart", "צריך לעשות restart ל-API server")], answer: 2,
+        explain: t("The option is off by default, and the agent looks at the Pod's annotations, not the Deployment's.", "האפשרות כבויה כברירת מחדל, וה-agent מסתכל על ה-annotations של ה-Pod, לא של ה-Deployment.") },
+      { q: t("A service writes 5 times more than last week, and most lines are \"DB connection refused\". What is it?", "שירות כותב פי 5 משבוע שעבר, ורוב השורות הן \"DB connection refused\". מה זה?"),
+        options: [t("An incident: look at the database", "תקלה: בודקים את ה-database"), t("Noise: exclude the Pod", "רעש: מחריגים את ה-Pod"), t("Noise: sample 1 in 100", "רעש: שומרים 1 מתוך 100"), t("A normal change in traffic", "שינוי רגיל בתעבורה")], answer: 0,
+        explain: t("The lines that repeat are real errors. The volume is a symptom.", "השורות שחוזרות הן שגיאות אמיתיות. הנפח הוא סימפטום.") }
+    ],
+    related: ["obs-logging-pipeline", "obs-metrics", "obs-telemetry-paths", "obs-logs", "k8s-cluster-observability"]
+  });
+  const g = (term, en, he, aliases) => INFRA.glossary.push({ term, track: "observability", def: t(en, he), lesson: "obs-logs-push-pull", ...(aliases ? { aliases } : {}) });
+  g("Log template", "The fixed part of a log line, with the values taken out: \"timeout after * ms\". Counting templates turns millions of lines into a short list.", "החלק הקבוע של שורת לוג, בלי הערכים: \"timeout after * ms\". ספירה של תבניות הופכת מיליוני שורות לרשימה קצרה.", ["log templates"]);
+  g("Opt-out collection", "Collect from every Pod by default, and let a Pod ask to be left out, for example with an annotation.", "איסוף מכל Pod כברירת מחדל, כשה-Pod יכול לבקש לצאת, למשל בעזרת annotation.");
+  g("Noisy service", "A service that writes a lot of low-value log lines. High volume of real errors isn't noise, it is an incident.", "שירות שכותב הרבה שורות לוג בעלות ערך נמוך. נפח גבוה של שגיאות אמיתיות הוא לא רעש, הוא תקלה.");
+})();
+
+/* MCP vs skills vs connectors vs plugins */
+(function () {
+  const t = (en, he) => ({ en, he });
+  INFRA.lessons.push({
+    id: "agents-mcp-skills-connectors-plugins",
+    track: "agents",
+    order: 12,
+    icon: "🧰",
+    level: 1,
+    minutes: 11,
+    title: t("MCP, Skills, Connectors and Plugins: What Is the Difference?", "MCP, skills, connectors ו-plugins: מה ההבדל?"),
+    tldr: t("MCP gives an agent access to a system. A skill teaches it how you do a task. A connector is an MCP server that you connect from the app's settings. A plugin is a package that installs several of these together. They aren't competitors, and a good setup often uses all four.",
+      "MCP נותן ל-agent גישה למערכת. skill מלמד אותו איך עושים אצלכם משימה. connector הוא שרת MCP שמחברים מההגדרות של האפליקציה. plugin הוא חבילה שמתקינה כמה כאלה ביחד. הם לא מתחרים, ובהרבה צוותים משתמשים בכולם."),
+    intro: t(`<p>Your team wants an AI agent to help with alerts. In one meeting you hear four suggestions: "write an MCP server for Grafana", "make a skill", "there's already a connector", "just install a plugin". Everybody nods, and each person means something else.</p>
+<p>We'll build that alert helper step by step and add each piece only when we miss it. The examples use Claude, where all four exist under these names. MCP and Agent Skills are open standards that other tools support too. "Connector" and "plugin" are product words, so check what they mean in the tool you use.</p>`,
+      `<p>הצוות שלך רוצה agent שיעזור עם התראות. בפגישה אחת אתה שומע ארבע הצעות: "נכתוב שרת MCP ל-Grafana", "נעשה skill", "כבר יש connector", "פשוט נתקין plugin". כולם מהנהנים, וכל אחד מתכוון למשהו אחר.</p>
+<p>נבנה את העוזר הזה שלב אחרי שלב, ונוסיף כל חלק רק כשהוא יחסר לנו. הדוגמאות הן מ-Claude, ששם כל הארבעה קיימים בשמות האלה. MCP ו-Agent Skills הם תקנים פתוחים, וגם כלים אחרים תומכים בהם. לעומת זאת, "connector" ו-"plugin" הם מילים של מוצר, אז בדוק מה הן אומרות בכלי שלך.</p>`),
+    analogy: t("A new engineer joins the team. MCP is the key card that opens the server room. A skill is the runbook that says what to do once inside. A connector is a key card that the front desk already has ready: you sign for it and it works. A plugin is the welcome box, with the cards and the runbooks in one package, the same for every new engineer.",
+      "מהנדס חדש מצטרף לצוות. MCP הוא הכרטיס שפותח את חדר השרתים. skill הוא ה-runbook שאומר מה עושים בפנים. connector הוא כרטיס שכבר מחכה בקבלה: חותמים עליו והוא עובד. plugin הוא ערכת הקליטה, עם הכרטיסים וה-runbooks בקופסה אחת, זהה לכל מהנדס חדש."),
+    sections: [
+      {
+        h: t("The agent can't see Grafana: MCP", "ה-agent לא רואה את Grafana: כאן נכנס MCP"),
+        body: t(`<p>Ask the agent "why is checkout slow?" and it can only guess, because it has no way to read your metrics. It needs a <strong>tool</strong>. MCP (Model Context Protocol) is the standard way to offer one: a <strong>server</strong> publishes tools, and the application that runs the agent connects to it as a client.</p>
+<p>A server can offer three things: tools (functions to call), resources (data to read) and prompts (ready templates). It runs either on your machine, over <code>stdio</code>, or somewhere on the network, over HTTP. This adds a remote one to Claude Code. The address is an example:</p>
+<pre>claude mcp add --transport http --scope project grafana https://grafana-mcp.corp.example/mcp</pre>
+<p>With <code>--scope project</code> the setting is written to a file in the repository, so the whole team gets it from git:</p>
+<pre># .mcp.json
+{
+  "mcpServers": {
+    "grafana": { "type": "http", "url": "https://grafana-mcp.corp.example/mcp" }
+  }
+}</pre>
+<p>Now the agent can run a query. How to write and secure such a server is in <a href="#/lesson/ai-mcp-servers">Building and securing MCP servers</a>. But try it on a real alert, and you'll see it query in a random order and skip the check that your team always does first. It has access. It doesn't know your way of working.</p>`,
+          `<p>שאל את ה-agent "למה ה-checkout איטי?" והוא יכול רק לנחש, כי אין לו דרך לקרוא את ה-metrics שלך. חסר לו <strong>כלי</strong> (tool). MCP, קיצור של Model Context Protocol, הוא הדרך התקנית להציע כלי כזה: <strong>שרת</strong> מפרסם כלים, והאפליקציה שמריצה את ה-agent מתחברת אליו כ-client.</p>
+<p>שרת יכול להציע שלושה דברים: tools (פונקציות להפעלה), resources (מידע לקריאה) ו-prompts (תבניות מוכנות). הוא רץ על המכונה שלך, דרך <code>stdio</code>, או במקום אחר ברשת, דרך HTTP. הפקודה הזאת מוסיפה שרת מרוחק ל-Claude Code. הכתובת היא דוגמה:</p>
+<pre>claude mcp add --transport http --scope project grafana https://grafana-mcp.corp.example/mcp</pre>
+<p>עם <code>--scope project</code> ההגדרה נכתבת לקובץ ב-repository, ולכן כל הצוות מקבל אותה מ-git:</p>
+<pre># .mcp.json
+{
+  "mcpServers": {
+    "grafana": { "type": "http", "url": "https://grafana-mcp.corp.example/mcp" }
+  }
+}</pre>
+<p>עכשיו ה-agent יכול להריץ שאילתה. איך כותבים שרת כזה ומאבטחים אותו מוסבר בשיעור <a href="#/lesson/ai-mcp-servers">על בנייה ואבטחה של שרתי MCP</a>. אבל נסה את זה על התראה אמיתית, ותראה שהוא מריץ שאילתות בסדר אקראי ומדלג על הבדיקה שהצוות שלך תמיד עושה קודם. יש לו גישה. הוא לא מכיר את דרך העבודה שלכם.</p>`)
+      },
+      {
+        h: t("It has access and no method: a skill", "יש לו גישה ואין לו שיטה: skill"),
+        body: t(`<p>A <strong>skill</strong> is a folder with a file named <code>SKILL.md</code>: a name, a description, and instructions in plain Markdown. It can also hold scripts and reference files. Nothing runs in the background and there is no server. It is your runbook, written for the agent:</p>
+<pre># .claude/skills/triage-alert/SKILL.md
+---
+name: triage-alert
+description: Triage a production alert. Use when the user pastes an alert or asks why a service is slow or failing.
+---
+1. Check what was deployed in the last 2 hours. Most incidents start there.
+2. Query error rate and p99 latency in Grafana, for the last hour and the same hour last week.
+3. Answer with: impact, probable cause, evidence links, next step.
+4. Never restart or roll back. Suggest it and wait.</pre>
+<p>The <code>description</code> is the important line, because it is how the agent decides to use the skill. At the start of a session it sees only names and descriptions, around 100 tokens for each skill. The instructions load when the task matches, or when you type <code>/triage-alert</code>. So 30 skills cost about 3,000 tokens, and not the 150,000 that 30 full texts of 5,000 tokens would cost.</p>
+<p>MCP has a similar problem, because every tool comes with a description and a schema. Claude Code loads the tool names first and the full schemas on demand. Other clients may load everything at the start, so check before you connect ten servers.</p>
+<blockquote>⚠️ Production tip: line 4 of the skill is a request, not a lock. A model can miss an instruction. If the agent must not restart anything, give the MCP server's account read-only permissions.</blockquote>
+<p>The helper works on your laptop. Next, someone who never opens a terminal asks for the same access.</p>`,
+          `<p><strong>skill</strong> הוא תיקייה עם קובץ בשם <code>SKILL.md</code>: שם, תיאור, והוראות ב-Markdown רגיל. אפשר לשים בה גם סקריפטים וקובצי עזר. שום דבר לא רץ ברקע ואין שרת. זה ה-runbook שלך, כתוב בשביל ה-agent:</p>
+<pre># .claude/skills/triage-alert/SKILL.md
+---
+name: triage-alert
+description: Triage a production alert. Use when the user pastes an alert or asks why a service is slow or failing.
+---
+1. Check what was deployed in the last 2 hours. Most incidents start there.
+2. Query error rate and p99 latency in Grafana, for the last hour and the same hour last week.
+3. Answer with: impact, probable cause, evidence links, next step.
+4. Never restart or roll back. Suggest it and wait.</pre>
+<p>השורה החשובה היא <code>description</code>, כי לפיה ה-agent מחליט אם להשתמש ב-skill. בתחילת session הוא רואה רק שמות ותיאורים, בערך 100 tokens לכל skill. ההוראות נטענות כשהמשימה מתאימה, או כשאתה מקליד <code>/triage-alert</code>. לכן 30 skills עולים בערך 3,000 tokens, ולא 150,000 כמו 30 טקסטים מלאים של 5,000 tokens.</p>
+<p>ב-MCP יש בעיה דומה, כי כל כלי מגיע עם תיאור ו-schema. הכלי Claude Code טוען קודם את שמות הכלים, ואת ה-schema המלא רק לפי הצורך. אפליקציות אחרות עלולות לטעון הכול בהתחלה, אז בדוק את זה לפני שאתה מחבר עשרה שרתים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: שורה 4 ב-skill היא בקשה, לא מנעול. מודל יכול לפספס הוראה. אם אסור ל-agent להפעיל שום דבר מחדש, תן לחשבון של שרת ה-MCP הרשאות קריאה בלבד.</blockquote>
+<p>העוזר עובד על המחשב שלך. עכשיו מישהו שאף פעם לא פותח terminal מבקש את אותה גישה.</p>`)
+      },
+      {
+        h: t("Access without a terminal: a connector", "גישה בלי terminal, בעזרת connector"),
+        body: t(`<p>A <strong>connector</strong> is the same MCP idea, offered as a button. You open the app's settings, choose a service such as Google Drive or Slack, sign in, and the tools are there. A <strong>custom connector</strong> is one where you paste the address of your own remote MCP server.</p>
+<p>So "MCP or a connector?" isn't really a choice. MCP is the protocol, and a connector is one way to connect a server that speaks it. What changes is who sets it up, and where the connection comes from:</p>
+<table><tr><th></th><th>MCP server in Claude Code</th><th>Custom connector in Claude</th></tr>
+<tr><td>Who sets it up</td><td>A developer, with a command or a file</td><td>A user or an admin, in the settings</td></tr>
+<tr><td>Who connects to the server</td><td>Your machine</td><td>Anthropic's cloud</td></tr>
+<tr><td>Local process over <code>stdio</code></td><td>Yes</td><td>No, remote only</td></tr>
+<tr><td>Server that only your VPN can reach</td><td>Works while you are on the VPN</td><td>Not reachable by default</td></tr></table>
+<p>The second row explains a common support ticket: "the server works in my terminal, and the connector fails". Your laptop is on the VPN and the cloud isn't. You need a public HTTPS address with real authentication, or a tunnel if your plan offers one.</p>
+<p>With a personal sign-in, the connector can do what that person can do in the service, and no more. With a shared credential, everyone gets whatever that credential can reach, so give it as little as possible.</p>
+<p>Now 40 engineers want your alert helper. Will each of them copy the skill and add the server by hand?</p>`,
+          `<p><strong>connector</strong> הוא אותו רעיון של MCP, בצורה של כפתור. פותחים את ההגדרות של האפליקציה, בוחרים שירות כמו Google Drive או Slack, מתחברים, והכלים שם. <strong>custom connector</strong> הוא connector שבו מדביקים את הכתובת של שרת MCP מרוחק משלך.</p>
+<p>לכן "MCP או connector?" זו לא באמת בחירה. MCP הוא הפרוטוקול, ו-connector הוא דרך אחת לחבר שרת שמדבר בו. מה שמשתנה הוא מי מגדיר, ומאיפה יוצא החיבור:</p>
+<table><tr><th></th><th>שרת MCP ב-Claude Code</th><th>custom connector ב-Claude</th></tr>
+<tr><td>מי מגדיר</td><td>מפתח, בפקודה או בקובץ</td><td>משתמש או admin, בהגדרות</td></tr>
+<tr><td>מי מתחבר לשרת</td><td>המחשב שלך</td><td>הענן של Anthropic</td></tr>
+<tr><td>תהליך מקומי דרך <code>stdio</code></td><td>כן</td><td>לא, רק שרת מרוחק</td></tr>
+<tr><td>שרת שנגיש רק מה-VPN</td><td>עובד כל עוד אתה מחובר ל-VPN</td><td>לא נגיש כברירת מחדל</td></tr></table>
+<p>השורה השנייה מסבירה פנייה נפוצה לתמיכה: "השרת עובד לי ב-terminal, וה-connector נכשל". המחשב שלך נמצא ב-VPN והענן לא. צריך כתובת HTTPS ציבורית עם אימות אמיתי, או tunnel אם התוכנית שלכם מציעה אותו.</p>
+<p>כשכל אחד מתחבר בחשבון שלו, ה-connector יכול לעשות מה שאותו אדם יכול לעשות בשירות, ולא יותר. עם credential משותף, כולם מקבלים את כל מה שהוא מגיע אליו, ולכן תן לו כמה שפחות.</p>
+<p>עכשיו 40 מהנדסים רוצים את עוזר ההתראות שלך. כל אחד מהם יעתיק את ה-skill ויוסיף את השרת ידנית?</p>`)
+      },
+      {
+        h: t("Forty engineers want it: a plugin", "ארבעים מהנדסים רוצים אותו: plugin"),
+        body: t(`<p>A <strong>plugin</strong> adds no new ability. It is a package: a folder that holds skills, MCP settings, subagents and hooks, with a small manifest. Look at what is inside ours, and notice that you already know every part:</p>
+<pre>oncall-kit/
+├── .claude-plugin/plugin.json      name, version, description
+├── skills/triage-alert/SKILL.md    the method
+├── .mcp.json                       the access to Grafana
+└── hooks/hooks.json                optional: checks that run as code</pre>
+<p>You try it from the folder, publish it in a <strong>marketplace</strong> (a catalog file, usually in a git repository), and the others install it with one command. The last two lines are typed inside Claude Code:</p>
+<pre>claude --plugin-dir ./oncall-kit
+
+/plugin marketplace add your-org/agent-plugins
+/plugin install oncall-kit@agent-plugins</pre>
+<p>The skill's command is now <code>/oncall-kit:triage-alert</code>. The prefix is there so that two plugins can each have a <code>triage-alert</code>. When you improve step 2 you release a new version, instead of asking 40 people to copy a file.</p>
+<blockquote>⚠️ Production tip: installing a plugin means running somebody's code. Its hooks and local MCP servers run with your user's permissions. Read it first, as you would with a script from the Internet.</blockquote>`,
+          `<p><strong>plugin</strong> לא מוסיף יכולת חדשה. הוא חבילה: תיקייה שמכילה skills, הגדרות MCP וגם subagents ו-hooks, עם manifest קטן. הסתכל מה יש בפנים, ושים לב שאתה כבר מכיר כמעט כל חלק:</p>
+<pre>oncall-kit/
+├── .claude-plugin/plugin.json      name, version, description
+├── skills/triage-alert/SKILL.md    the method
+├── .mcp.json                       the access to Grafana
+└── hooks/hooks.json                optional: checks that run as code</pre>
+<p>מנסים אותו מהתיקייה, מפרסמים אותו ב-<strong>marketplace</strong> (קובץ קטלוג, בדרך כלל ב-git repository), והאחרים מתקינים בפקודה אחת. את שתי השורות האחרונות מקלידים בתוך Claude Code:</p>
+<pre>claude --plugin-dir ./oncall-kit
+
+/plugin marketplace add your-org/agent-plugins
+/plugin install oncall-kit@agent-plugins</pre>
+<p>הפקודה של ה-skill היא עכשיו <code>/oncall-kit:triage-alert</code>. הקידומת קיימת כדי שלשני plugins יוכל להיות <code>triage-alert</code> משלהם. כשאתה משפר את שלב 2 אתה מוציא גרסה חדשה, במקום לבקש מ-40 אנשים להעתיק קובץ.</p>
+<blockquote>⚠️ טיפ לפרודקשן: להתקין plugin זה להריץ קוד של מישהו אחר. ה-hooks ושרתי ה-MCP המקומיים שלו רצים עם ההרשאות של המשתמש שלך. קרא אותו קודם, כמו שהיית עושה עם סקריפט מהאינטרנט.</blockquote>`)
+      },
+      {
+        h: t("Back to the meeting: which one do you need?", "חזרה לפגישה: מה מהם צריך?"),
+        body: t(`<p>Here are the four side by side. Read the second column first, because it answers most of the arguments:</p>
+<table><tr><th></th><th>What it gives</th><th>What it is</th><th>Main risk</th></tr>
+<tr><td><strong>MCP server</strong></td><td>Access: data and actions</td><td>A running program that speaks a protocol</td><td>Too many permissions, hostile text in the results</td></tr>
+<tr><td><strong>Skill</strong></td><td>Knowledge: how to do a task</td><td>A folder with a Markdown file</td><td>A vague description, so it never loads. Scripts from strangers</td></tr>
+<tr><td><strong>Connector</strong></td><td>The same access, connected from the settings</td><td>A remote MCP server plus sign-in</td><td>A shared credential that can reach too much</td></tr>
+<tr><td><strong>Plugin</strong></td><td>Distribution: one install, one version</td><td>A package of the others</td><td>It runs code on your machine</td></tr></table>
+<p>To choose, ask what is missing. The agent can't reach the system: MCP, and a connector if one exists for it. It reaches the system and works badly: a skill. It works for you, and others need it: a plugin. If something must happen every time, or must never happen, none of these is enough. Use permissions or a hook, as in <a href="#/lesson/agents-managing-agents">Managing agents like a team</a>.</p>
+<p>So all four people in the meeting were right. They were talking about different layers of the same helper. Start with the skill, since it takes ten minutes and shows which access you really need. When many teams share servers, continue to <a href="#/lesson/ai-mcp-across-the-org">MCP across a company</a>.</p>`,
+          `<p>אלה הארבעה זה ליד זה. קרא קודם את העמודה השנייה, כי היא פותרת את רוב הוויכוחים:</p>
+<table><tr><th></th><th>מה הוא נותן</th><th>מה הוא בפועל</th><th>הסיכון העיקרי</th></tr>
+<tr><td><strong>שרת MCP</strong></td><td>גישה: מידע ופעולות</td><td>תוכנית שרצה ומדברת בפרוטוקול</td><td>יותר מדי הרשאות, וטקסט עוין בתוך התוצאות</td></tr>
+<tr><td><strong>skill</strong></td><td>ידע: איך עושים משימה</td><td>תיקייה עם קובץ Markdown</td><td>תיאור מעורפל, ואז הוא לא נטען. סקריפטים של זרים</td></tr>
+<tr><td><strong>connector</strong></td><td>אותה גישה, בחיבור מההגדרות</td><td>שרת MCP מרוחק עם התחברות</td><td>credential משותף שמגיע ליותר מדי</td></tr>
+<tr><td><strong>plugin</strong></td><td>הפצה: התקנה אחת, גרסה אחת</td><td>חבילה של האחרים</td><td>הוא מריץ קוד על המחשב שלך</td></tr></table>
+<p>כדי לבחור, שאל מה חסר. ה-agent לא מגיע למערכת? צריך MCP, ואם כבר קיים connector למערכת הזאת, קח אותו. הוא מגיע למערכת ועובד לא טוב? צריך skill. זה עובד אצלך ואחרים צריכים את זה? צריך plugin. ואם משהו חייב לקרות בכל פעם, או אסור שיקרה אף פעם, אף אחד מהם לא מספיק. השתמש בהרשאות או ב-hook, כמו בשיעור <a href="#/lesson/agents-managing-agents">על ניהול agent-ים כמו צוות</a>.</p>
+<p>אז כל ארבעת האנשים בפגישה צדקו. הם דיברו על שכבות שונות של אותו עוזר. התחל מה-skill, כי הוא לוקח עשר דקות ומראה איזו גישה באמת צריך. כשהרבה צוותים חולקים שרתים, המשך לשיעור <a href="#/lesson/ai-mcp-across-the-org">על MCP ברמת החברה</a>.</p>`)
+      }
+    ],
+    handsOn: [
+      { cmd: "claude mcp list", what: t("The MCP servers that Claude Code knows, and whether each one connects.", "שרתי ה-MCP ש-Claude Code מכיר, והאם כל אחד מהם מתחבר.") },
+      { cmd: "head -5 .claude/skills/*/SKILL.md", what: t("Names and descriptions of the project's skills. This is all the agent sees before it picks one.", "השמות והתיאורים של ה-skills בפרויקט. זה כל מה שה-agent רואה לפני שהוא בוחר.") },
+      { cmd: "claude --plugin-dir ./oncall-kit", what: t("Try a plugin from a folder for one session, without installing it.", "לנסות plugin מתוך תיקייה ל-session אחד, בלי להתקין אותו.") }
+    ],
+    mnemonic: t("MCP = access. Skill = method. Connector = access with a button. Plugin = the box they ship in.", "MCP הוא גישה, skill הוא שיטה, connector הוא גישה בלחיצת כפתור, plugin הוא הקופסה שבה הכול נשלח."),
+    pitfalls: [
+      t("Writing an MCP server to teach the agent a procedure. Text instructions belong in a skill, which needs no server.", "לכתוב שרת MCP כדי ללמד את ה-agent נוהל. הוראות בטקסט שייכות ל-skill, והוא לא צריך שרת."),
+      t("Treating \"never do X\" in a skill as security. Take the permission away, or block the action with a hook.", "להתייחס ל\"אף פעם אל תעשה X\" בתוך skill כמו לאבטחה. צריך להוריד את ההרשאה, או לחסום את הפעולה עם hook."),
+      t("Pointing a custom connector at an address that exists only inside the VPN. The connection comes from the provider's cloud, not from your laptop.", "לכוון custom connector לכתובת שקיימת רק בתוך ה-VPN. החיבור יוצא מהענן של הספק, לא מהמחשב שלך.")
+    ],
+    interview: [
+      { q: t("What is the difference between MCP and a skill?", "מה ההבדל בין MCP ל-skill?"),
+        a: t("MCP connects the agent to a system through a running server: it can read data and perform actions. A skill is text that loads when it is relevant and tells the agent how to do a task. They work together: the skill says which queries to run and in what order, and the MCP server runs them.", "MCP מחבר את ה-agent למערכת דרך שרת שרץ, וכך הוא יכול לקרוא מידע ולבצע פעולות. skill הוא טקסט שנטען כשהוא רלוונטי, ואומר ל-agent איך לעשות משימה. הם עובדים ביחד: ה-skill אומר אילו שאילתות להריץ ובאיזה סדר, ושרת ה-MCP מריץ אותן.") },
+      { q: t("How would you give 40 engineers the same agent setup, safely?", "איך תיתן ל-40 מהנדסים את אותה הגדרה של agent, בצורה בטוחה?"),
+        a: t("Package the skills and the MCP settings as a plugin in an internal marketplace, with versions and code review. Each engineer signs in to the MCP server as themselves, so there is no shared key and the audit log shows who did what. Dangerous actions are blocked by permissions, not by text.", "אורזים את ה-skills ואת הגדרות ה-MCP כ-plugin ב-marketplace פנימי, עם גרסאות ו-code review. כל מהנדס מתחבר לשרת ה-MCP בחשבון שלו, ולכן אין מפתח משותף וב-audit log רואים מי עשה מה. פעולות מסוכנות נחסמות בהרשאות, לא בטקסט.") }
+    ],
+    quiz: [
+      { q: t("The agent can query Grafana, and it always forgets to check recent deploys first. What do you add?", "ה-agent יכול לשלוח שאילתות ל-Grafana, ותמיד שוכח לבדוק קודם deploys אחרונים. מה מוסיפים?"),
+        options: [t("Another MCP server", "עוד שרת MCP"), t("A skill with the order of the checks", "skill עם סדר הבדיקות"), t("A connector", "connector"), t("A marketplace", "marketplace")], answer: 1,
+        explain: t("The access is there. What is missing is the method, and that is what a skill holds.", "הגישה קיימת. מה שחסר הוא השיטה, וזה מה שיש ב-skill.") },
+      { q: t("Your MCP server works in Claude Code on your laptop, and fails as a custom connector. What is the most likely reason?", "שרת ה-MCP שלך עובד ב-Claude Code על המחשב שלך, ונכשל בתור custom connector. מה הסיבה הסבירה ביותר?"),
+        options: [t("Connectors don't use MCP", "connectors לא משתמשים ב-MCP"), t("The skill is missing", "חסר skill"), t("The server is reachable only from your network", "השרת נגיש רק מהרשת שלך"), t("Connectors work only with stdio", "connectors עובדים רק עם stdio")], answer: 2,
+        explain: t("A custom connector connects from the provider's cloud, so a server behind your VPN isn't reachable.", "החיבור של custom connector יוצא מהענן של הספק, ולכן שרת שנמצא מאחורי ה-VPN שלך לא נגיש.") },
+      { q: t("What does a plugin add that its skills and MCP settings don't have alone?", "מה plugin מוסיף, שאין ל-skills ולהגדרות ה-MCP שלו לבד?"),
+        options: [t("One install and one version for everybody", "התקנה אחת וגרסה אחת לכולם"), t("A stronger model", "מודל חזק יותר"), t("A sandbox around the code", "sandbox סביב הקוד"), t("Access without signing in", "גישה בלי להתחבר")], answer: 0,
+        explain: t("A plugin is packaging. It is not a sandbox: its code runs with your permissions.", "plugin הוא אריזה. הוא לא sandbox: הקוד שלו רץ עם ההרשאות שלך.") }
+    ],
+    related: ["ai-mcp-servers", "ai-mcp-across-the-org", "agents-managing-agents", "agents-what-is-an-agent", "aisec-agentic-top10"]
+  });
+  const g = (term, en, he, aliases) => INFRA.glossary.push({ term, track: "agents", def: t(en, he), lesson: "agents-mcp-skills-connectors-plugins", ...(aliases ? { aliases } : {}) });
+  g("Agent skill", "A folder with a SKILL.md file that teaches an agent how to do a task. Only its name and description are always loaded; the instructions load when needed.", "תיקייה עם קובץ SKILL.md שמלמדת agent איך לעשות משימה. רק השם והתיאור טעונים תמיד, וההוראות נטענות כשצריך.", ["SKILL.md", "agent skills"]);
+  g("Custom connector", "A remote MCP server that you add to an AI app by its address, in the settings. The connection comes from the provider's cloud.", "שרת MCP מרוחק שמוסיפים לאפליקציית AI לפי הכתובת שלו, דרך ההגדרות. החיבור יוצא מהענן של הספק.", ["custom connectors"]);
+  g("Agent plugin", "An installable package of skills, MCP settings, subagents and hooks for an agent tool, with a name and a version.", "חבילה להתקנה בכלי agent, עם skills, הגדרות MCP וגם subagents ו-hooks, ועם שם וגרסה.", ["agent plugins"]);
+})();

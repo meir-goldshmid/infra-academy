@@ -18,7 +18,7 @@
     el.className = "viz";
     el.innerHTML = `<h3 class="viz-t">${esc(L(v.t))}</h3>${v.intro ? `<p class="viz-intro">${L(v.intro)}</p>` : ""}<div class="viz-b"></div>${v.note ? `<p class="viz-note">${L(v.note)}</p>` : ""}`;
     const box = el.querySelector(".viz-b");
-    return ({ scene, line, lanes, bars }[v.kind] || scene)(box, v, L, lang);
+    return ({ scene, line, lanes, bars, arch: I.mountArch }[v.kind] || scene)(box, v, L, lang);
   };
 
   // js/bidi.js can't work inside SVG, so every LTR run in a Hebrew label gets its own isolated tspan ("100 req/s" keeps its order)

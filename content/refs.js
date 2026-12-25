@@ -3495,5 +3495,15 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Martin Fowler: Yagni","u":"https://martinfowler.com/bliki/Yagni.html"},
     {"t":"Martin Fowler: Beck Design Rules","u":"https://martinfowler.com/bliki/BeckDesignRules.html"},
     {"t":"Google Engineering Practices: What to look for in a code review","u":"https://google.github.io/eng-practices/review/reviewer/looking-for.html"}
+  ],
+  "agents-mcp-skills-connectors-plugins": [
+    {"t":"Claude Code docs: Extend Claude Code (features overview)","u":"https://code.claude.com/docs/en/features-overview"},
+    {"t":"Agent Skills specification","u":"https://agentskills.io/specification"},
+    {"t":"MCP docs: Architecture overview","u":"https://modelcontextprotocol.io/docs/learn/architecture"}
+  ],
+  "obs-logs-push-pull": [
+    {"t":"Kubernetes docs: Logging Architecture","u":"https://kubernetes.io/docs/concepts/cluster-administration/logging/"},
+    {"t":"Fluent Bit docs: Kubernetes filter","u":"https://docs.fluentbit.io/manual/pipeline/filters/kubernetes"},
+    {"t":"Prometheus docs: Metric types","u":"https://prometheus.io/docs/concepts/metric_types/"}
   ]
 });
