@@ -1037,7 +1037,7 @@ spec:
 
 const SC_PIN = `<pre># Dockerfile: base image pinned by digest (tag kept as a comment for humans/Renovate)
 FROM golang:1.25@sha256:2c8b...a91f AS build
-FROM gcr.io/distroless/static-debian12@sha256:7e5c...0d3a
+FROM gcr.io/distroless/static-debian13@sha256:7e5c...0d3a
 
 # GitHub Actions: pin third-party actions to a full commit SHA (tags are mutable)
 - uses: tj-actions/changed-files@a1b2c3d4e5f60718293a4b5c6d7e8f9012345678  # v46.0.1
