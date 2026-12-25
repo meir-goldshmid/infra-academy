@@ -2073,20 +2073,23 @@ INFRA.lessons.push({
     en: "An Auto Scaling group keeps N healthy copies of one launch template spread across AZs: a target-tracking policy (e.g. CPU 50%) moves desired between min and max, health checks replace broken instances, lifecycle hooks drain them before termination, and instance refresh rolls out a new AMI without downtime.",
     he: "ASG שומר N עותקים בריאים של אותו launch template, מפוזרים על פני כמה AZ-ים: policy של target tracking (למשל CPU על 50%) מזיז את ה-desired בין ה-min ל-max, ה-health checks מחליפים instance-ים שבורים, ה-lifecycle hooks מרוקנים אותם לפני כיבוי, ו-instance refresh מגלגל AMI חדש בלי downtime."
   },
+  intro: {
+    en: `<p>Your web tier is four EC2 instances that somebody launched by hand. On Sunday morning traffic doubles and the site crawls, while at night the same four machines do almost nothing. Then one of them hangs, and nobody notices until a customer writes. The task you get is short: "put it in an Auto Scaling group".</p>
+<p>Creating the group takes one command. The harder part is everything around it: which number should trigger scaling, how the group knows that an instance is broken, and how to replace 20 machines with a new AMI without anyone feeling it. By the end you'll be able to build a group that survives a peak, a failure and an update, and to find out why it launched or killed an instance.</p>`,
+    he: `<p>שכבת ה-web שלך היא ארבעה instance-ים ב-EC2 שמישהו הרים ידנית. ביום ראשון בבוקר התעבורה מכפילה את עצמה והאתר זוחל, ובלילה אותן ארבע מכונות כמעט לא עושות כלום. ואז אחת מהן נתקעת, ואף אחד לא שם לב עד שלקוח כותב. המשימה שאתה מקבל קצרה: "תעביר את זה ל-Auto Scaling group".</p>
+<p>ליצור את הקבוצה זו פקודה אחת. החלק הקשה הוא כל מה שמסביב: איזה מספר צריך להפעיל scaling, איך הקבוצה יודעת ש-instance שבור, ואיך מחליפים 20 מכונות ל-AMI חדש בלי שמישהו ירגיש. בסוף השיעור תדע לבנות קבוצה ששורדת שיא, תקלה ועדכון, וגם לברר למה היא הרימה או כיבתה instance.</p>`
+  },
   analogy: {
     en: "An ASG is a restaurant manager with a staffing agency on speed dial. The launch template is the job description (uniform, recipes, training). Min/max is the budget: never fewer than 2 cooks, never more than 20. Target tracking is the rule \"keep every cook at about half capacity\". Health checks replace a cook who stopped cooking, a lifecycle hook lets him finish the plates on the stove before he leaves, and a warm pool is cooks already dressed and waiting in the back room.",
     he: "ASG זה מנהל מסעדה עם חברת כוח אדם על חיוג מהיר. ה-launch template הוא תיאור התפקיד: מדים, מתכונים, הכשרה. ה-min וה-max הם התקציב: אף פעם לא פחות מ-2 טבחים ולא יותר מ-20. ה-target tracking הוא הכלל \"כל טבח עובד בערך בחצי מהקצב שלו\". ה-health checks מחליפים טבח שהפסיק לבשל, lifecycle hook נותן לו לסיים את המנות שעל האש לפני שהוא הולך, ו-warm pool אלה טבחים שכבר לבושים ומחכים בחדר האחורי."
   },
   sections: [
     {
-      h: { en: "Building blocks: launch template, min/max/desired, AZs", he: "אבני הבניין: launch template, min/max/desired ו-AZ-ים" },
+      h: { en: "A loop that keeps the number right: template, min/max/desired, AZs", he: "לולאה ששומרת על המספר הנכון: template, גבולות ו-AZ-ים" },
       body: {
-        en: `<p>An ASG is a <strong>controller loop</strong>: it compares the number of InService healthy instances to <strong>desired</strong> and launches or terminates until they match. Scaling policies only ever change <em>desired</em>, always clamped between <strong>min</strong> and <strong>max</strong>.</p>
-<ul>
-<li><strong>Launch template</strong> (versioned): AMI, instance type, security groups, instance profile (IAM role), user data, IMDSv2, EBS. Launch <em>configurations</em> are legacy; new accounts can't create them.</li>
-<li><strong>Subnets in 2-3 AZs</strong>: the ASG spreads instances evenly across them and keeps rebalancing.</li>
-<li><strong>Target groups</strong>: new instances register with the ALB/NLB automatically.</li>
-</ul>
+        en: `<p>An Auto Scaling group (ASG) is a <strong>controller loop</strong>. It compares the number of healthy instances that are InService to a number called <strong>desired</strong>, and launches or terminates instances until the two match. When you hear "the group scaled", it means that something changed <em>desired</em>, and the loop did the rest. That number always stays between <strong>min</strong> and <strong>max</strong>.</p>
+<p>To launch an instance, the loop has to know what an instance looks like. That's the job of the <strong>launch template</strong>, a versioned description of the AMI, instance type, security groups, instance profile (the IAM role), user data, IMDSv2 and EBS disks. You may still meet launch <em>configurations</em> in old groups. They are the legacy form, and new accounts can't create them.</p>
+<p>It also has to know where to put the instances. You give it <strong>subnets in 2-3 AZs</strong>, and it spreads the instances evenly and keeps rebalancing them. If you attach <strong>target groups</strong>, each new instance registers with the ALB or NLB automatically. Here is the whole thing in one command. Find the template version, the three numbers and the three subnets:</p>
 <pre>aws autoscaling create-auto-scaling-group \\
   --auto-scaling-group-name web-asg \\
   --launch-template LaunchTemplateName=web-lt,Version='7' \\
@@ -2095,13 +2098,12 @@ INFRA.lessons.push({
   --target-group-arns arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/web/abc123 \\
   --health-check-type ELB --health-check-grace-period 120 \\
   --default-instance-warmup 120</pre>
-<p>Rule of thumb for sizing: <strong>min</strong> = what survives losing one AZ at normal load (e.g. 3 AZs × 1 = 3, or 2 per AZ for real prod), <strong>max</strong> = a cost and quota ceiling (check your vCPU service quota), and let the policy own <strong>desired</strong>. If you manage the ASG with Terraform, add <code>desired_capacity</code> to <code>ignore_changes</code> or every apply fights the autoscaler.</p>`,
-        he: `<p>ASG הוא <strong>controller loop</strong>: הוא משווה את מספר ה-instance-ים הבריאים במצב InService ל-<strong>desired</strong>, ומרים או מוריד instance-ים עד שהם שווים. ה-scaling policies משנים רק את ה-<em>desired</em>, ותמיד בתוך הטווח שבין <strong>min</strong> ל-<strong>max</strong>.</p>
-<ul>
-<li><strong>Launch template</strong> (עם גרסאות): AMI, סוג instance, security groups, instance profile עם IAM role, user data, IMDSv2 ודיסקים. ה-launch configurations הם legacy, ו-accounts חדשים כבר לא יכולים ליצור אותם.</li>
-<li><strong>Subnets ב-2 עד 3 AZ-ים</strong>: ה-ASG מפזר את ה-instance-ים שווה בשווה ביניהם ומאזן מחדש כל הזמן.</li>
-<li><strong>Target groups</strong>: instance חדש נרשם ל-ALB או ל-NLB אוטומטית.</li>
-</ul>
+<p>This group starts with 4 instances from version 7 of the template, and may move between 2 and 20. The last two lines, about health checks and warm-up, will make sense in the next sections.</p>
+<p>How do you choose the numbers? Let <strong>min</strong> be what survives the loss of one AZ at normal load: with 3 AZs that can be 1 in each, so 3, and for real production 2 in each. <strong>Max</strong> is a ceiling on cost and quota, so check your vCPU service quota before you write a big number. Leave <strong>desired</strong> to the policy. If Terraform manages the ASG, add <code>desired_capacity</code> to <code>ignore_changes</code>, or every apply will fight the autoscaler.</p>
+<p>So far nothing moves <em>desired</em>. What should?</p>`,
+        he: `<p>ASG, או Auto Scaling group, הוא <strong>controller loop</strong>. הוא משווה את מספר ה-instance-ים הבריאים שבמצב InService למספר שנקרא <strong>desired</strong>, ומרים או מכבה instance-ים עד שהשניים שווים. כשאומרים "הקבוצה עשתה scale", הכוונה היא שמשהו שינה את ה-<em>desired</em>, והלולאה עשתה את השאר. המספר הזה תמיד נשאר בין ה-<strong>min</strong> ל-<strong>max</strong>.</p>
+<p>כדי להרים instance, הלולאה צריכה לדעת איך הוא נראה. זה התפקיד של ה-<strong>launch template</strong>, תיאור עם גרסאות של ה-AMI, סוג ה-instance, ה-security groups, ה-instance profile (כלומר ה-IAM role), ה-user data, ה-IMDSv2 ודיסקי ה-EBS. בקבוצות ישנות עוד אפשר לפגוש launch <em>configurations</em>. זו הצורה הישנה, ו-accounts חדשים כבר לא יכולים ליצור אותן.</p>
+<p>היא צריכה גם לדעת איפה לשים אותם. נותנים לה <strong>subnets ב-2 עד 3 AZ-ים</strong>, והיא מפזרת את ה-instance-ים שווה בשווה וממשיכה לאזן. אם מחברים <strong>target groups</strong>, כל instance חדש נרשם אוטומטית ב-ALB או ב-NLB. הנה הכול בפקודה אחת. חפש בה את גרסת ה-template, את שלושת המספרים ואת שלושת ה-subnets:</p>
 <pre>aws autoscaling create-auto-scaling-group \\
   --auto-scaling-group-name web-asg \\
   --launch-template LaunchTemplateName=web-lt,Version='7' \\
@@ -2110,13 +2112,16 @@ INFRA.lessons.push({
   --target-group-arns arn:aws:elasticloadbalancing:eu-central-1:111122223333:targetgroup/web/abc123 \\
   --health-check-type ELB --health-check-grace-period 120 \\
   --default-instance-warmup 120</pre>
-<p>כלל אצבע לגדלים: ה-<strong>min</strong> הוא מה שמחזיק עומס רגיל גם כשנופל AZ שלם (למשל 3 AZ-ים כפול 1 נותן 3, או 2 בכל AZ בפרודקשן אמיתי). ה-<strong>max</strong> הוא תקרה של עלות ו-quota, אז תבדוק את ה-service quota של ה-vCPU. את ה-<strong>desired</strong> משאירים ל-policy. אם אתה מנהל את ה-ASG ב-Terraform, תוסיף את <code>desired_capacity</code> ל-<code>ignore_changes</code>, אחרת כל apply נלחם ב-autoscaler.</p>`
+<p>הקבוצה הזאת מתחילה עם 4 instance-ים מגרסה 7 של ה-template, ויכולה לזוז בין 2 ל-20. שתי השורות האחרונות, על health checks ו-warm-up, יתבהרו בחלקים הבאים.</p>
+<p>איך בוחרים את המספרים? ה-<strong>min</strong> הוא מה שמחזיק עומס רגיל גם אחרי נפילה של AZ שלם: עם 3 AZ-ים זה יכול להיות 1 בכל אחד, כלומר 3, ובפרודקשן אמיתי 2 בכל אחד. ה-<strong>max</strong> הוא תקרה של עלות ושל quota, אז בדוק את ה-service quota של ה-vCPU לפני שאתה כותב מספר גדול. את ה-<strong>desired</strong> השאר ל-policy. אם Terraform מנהל את ה-ASG, הוסף את <code>desired_capacity</code> ל-<code>ignore_changes</code>, אחרת כל apply יילחם ב-autoscaler.</p>
+<p>בינתיים שום דבר לא מזיז את ה-<em>desired</em>. מה צריך להזיז אותו?</p>`
       }
     },
     {
-      h: { en: "Scaling policies: which one, when, with what numbers", he: "Scaling policies: איזו, מתי ועם אילו מספרים" },
+      h: { en: "What should move desired? Choosing a scaling policy", he: "מה מזיז את ה-desired? בחירת scaling policy" },
       body: {
-        en: `<table>
+        en: `<p>A <strong>scaling policy</strong> is the rule that changes desired. There are five kinds, and the last column of this table is the one to read first:</p>
+<table>
 <tr><th>Policy</th><th>How it works</th><th>Use it when</th></tr>
 <tr><td><strong>Target tracking</strong></td><td>You give a metric and a target (CPU 50%, or ALBRequestCountPerTarget 1000). AWS creates and owns the CloudWatch alarms: scale-out after ~3 one-minute datapoints above target, scale-in after ~15 below.</td><td>The default for 90% of web tiers. Thermostat-style, no tuning of step sizes.</td></tr>
 <tr><td><strong>Step scaling</strong></td><td>Your own alarm with step adjustments: CPU 60-80% → +2, above 80% → +4 (or +30%).</td><td>You need a bigger jump for a bigger breach, or a metric target tracking can't express (queue depth with custom steps).</td></tr>
@@ -2124,6 +2129,7 @@ INFRA.lessons.push({
 <tr><td><strong>Scheduled</strong></td><td>Cron actions that set min/max/desired at a time: <code>0 7 * * 0-4</code> raise min to 10, <code>0 20 * * *</code> drop it to 3.</td><td>Known peaks: business hours, a sale at 10:00, nightly batch.</td></tr>
 <tr><td><strong>Predictive</strong></td><td>ML forecast of the next 48 h from up to 14 days of history (needs at least 24 h), launches capacity ahead of the curve. Start in <em>ForecastOnly</em> mode.</td><td>Daily or weekly cyclic traffic where boot time (minutes) is longer than the ramp. Combine with target tracking for the unexpected.</td></tr>
 </table>
+<p>For most web tiers the first row is enough. You say "keep average CPU at 50%" and AWS builds the alarms and does the arithmetic. Notice how uneven it is on purpose: about 3 minutes to add capacity, about 15 to remove it. Being slow to shrink is cheaper than shrinking in the middle of a peak. This is the policy as a file and one command:</p>
 <pre>cat &gt; cpu50.json &lt;&lt;'EOF'
 {
   "PredefinedMetricSpecification": { "PredefinedMetricType": "ASGAverageCPUUtilization" },
@@ -2133,9 +2139,12 @@ EOF
 aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \\
   --policy-name cpu50 --policy-type TargetTrackingScaling \\
   --target-tracking-configuration file://cpu50.json</pre>
-<p><strong>Instance warm-up</strong> (e.g. 120 s, set once with <code>--default-instance-warmup</code>) tells the ASG not to count a fresh instance's metrics until it has booted, so a cold JVM at 100% CPU doesn't trigger another scale-out. When several policies are active, the ASG picks the one that yields the <em>largest</em> capacity, so scale-out wins.</p>
-<blockquote>💡 Real world: CPU is a proxy. For an ALB-fronted API, <code>ALBRequestCountPerTarget</code> tracks load more directly; for workers, scale on queue backlog per instance (a custom metric = ApproximateNumberOfMessagesVisible ÷ InService instances). Pick a target that leaves headroom for the 2-4 minutes a new instance needs to boot: 50-60% CPU, not 85%.</blockquote>`,
-        he: `<table>
+<p>There's one trap in measuring CPU. A cold JVM can sit at 100% CPU while it starts, and that would trigger another scale-out just because the previous one worked. <strong>Instance warm-up</strong> prevents it: for 120 seconds, say, the ASG doesn't count the metrics of a fresh instance. You set it once for the group with <code>--default-instance-warmup</code>, as we did in the first command.</p>
+<p>You can combine policies, for example a scheduled action for the known morning peak and target tracking for surprises. When several are active, the ASG picks the one that asks for the <em>largest</em> capacity, so scale-out wins.</p>
+<blockquote>💡 Real world: CPU is a proxy. For an API behind an ALB, <code>ALBRequestCountPerTarget</code> tracks load more directly. For workers, scale on queue backlog per instance (a custom metric: ApproximateNumberOfMessagesVisible ÷ InService instances). Pick a target that leaves headroom for the 2-4 minutes a new instance needs to boot: 50-60% CPU, not 85%.</blockquote>
+<p>Now the group has the right <em>number</em> of instances. But are they working?</p>`,
+        he: `<p>ה-<strong>scaling policy</strong> הוא הכלל שמשנה את ה-desired. יש חמישה סוגים, וכדאי לקרוא קודם את העמודה האחרונה בטבלה:</p>
+<table>
 <tr><th>Policy</th><th>איך זה עובד</th><th>מתי משתמשים</th></tr>
 <tr><td><strong>Target tracking</strong></td><td>נותנים metric ויעד, למשל CPU על 50% או ALBRequestCountPerTarget על 1000. ה-alarms של CloudWatch נוצרים ומנוהלים ע"י AWS: scale out אחרי בערך 3 נקודות של דקה מעל היעד, ו-scale in אחרי בערך 15 מתחת.</td><td>ברירת המחדל לרוב שכבות ה-web. עובד כמו תרמוסטט, בלי לכוונן גדלי קפיצות.</td></tr>
 <tr><td><strong>Step scaling</strong></td><td>alarm משלך עם קפיצות לפי חומרה: CPU בין 60% ל-80% מוסיף 2, ומעל 80% מוסיף 4 (או 30%).</td><td>כשצריך קפיצה גדולה יותר על חריגה גדולה יותר, או metric ש-target tracking לא מבטא טוב.</td></tr>
@@ -2143,6 +2152,7 @@ aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \\
 <tr><td><strong>Scheduled</strong></td><td>פעולות cron שקובעות min/max/desired בשעה מסוימת: ב-<code>0 7 * * 0-4</code> מעלים את ה-min ל-10, וב-<code>0 20 * * *</code> מורידים ל-3.</td><td>שיאים ידועים מראש: שעות עבודה, מבצע ב-10:00, batch לילי.</td></tr>
 <tr><td><strong>Predictive</strong></td><td>תחזית ML ל-48 השעות הבאות מתוך עד 14 ימי היסטוריה (צריך לפחות 24 שעות), ומרים קיבולת לפני העלייה. מתחילים במצב <em>ForecastOnly</em>.</td><td>תעבורה מחזורית יומית או שבועית, כשזמן העלייה של instance ארוך מהעלייה בעומס. משלבים עם target tracking בשביל הלא צפוי.</td></tr>
 </table>
+<p>לרוב שכבות ה-web השורה הראשונה מספיקה. אתה אומר "שמור על CPU ממוצע של 50%", ו-AWS בונה את ה-alarms ועושה את החשבון. שים לב שהקצב לא סימטרי, ובכוונה: בערך 3 דקות כדי להוסיף קיבולת, ובערך 15 כדי להוריד אותה. להתכווץ לאט זול יותר מלהתכווץ באמצע שיא. כך זה נראה כקובץ ופקודה אחת:</p>
 <pre>cat &gt; cpu50.json &lt;&lt;'EOF'
 {
   "PredefinedMetricSpecification": { "PredefinedMetricType": "ASGAverageCPUUtilization" },
@@ -2152,16 +2162,18 @@ EOF
 aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \\
   --policy-name cpu50 --policy-type TargetTrackingScaling \\
   --target-tracking-configuration file://cpu50.json</pre>
-<p>ה-<strong>instance warm-up</strong> (למשל 120 s, מגדירים פעם אחת עם <code>--default-instance-warmup</code>) אומר ל-ASG לא לספור את ה-metrics של instance טרי עד שסיים לעלות, כדי ש-JVM קר על 100% CPU לא יגרום ל-scale out נוסף. כשכמה policies פעילים, ה-ASG בוחר את זה שנותן את הקיבולת <em>הגבוהה</em> ביותר, כך שה-scale out תמיד מנצח.</p>
-<blockquote>💡 Real world: ה-CPU הוא רק קירוב. ל-API שיושב מאחורי ALB, ה-metric של <code>ALBRequestCountPerTarget</code> מודד עומס בצורה ישירה יותר; ל-workers עושים scale לפי backlog של התור לכל instance (custom metric של ApproximateNumberOfMessagesVisible חלקי מספר ה-instance-ים ב-InService). תבחר יעד שמשאיר מרווח ל-2 עד 4 הדקות ש-instance חדש צריך כדי לעלות: CPU של 50% עד 60%, לא 85%.</blockquote>`
+<p>במדידה של CPU יש מלכודת אחת. JVM קר יכול לשבת על 100% CPU בזמן שהוא עולה, וזה היה מפעיל עוד scale out רק כי הקודם הצליח. את זה מונע ה-<strong>instance warm-up</strong>: במשך 120 שניות, למשל, ה-ASG לא סופר את ה-metrics של instance טרי. מגדירים אותו פעם אחת לכל הקבוצה עם <code>--default-instance-warmup</code>, כמו שעשינו בפקודה הראשונה.</p>
+<p>אפשר לשלב policies, למשל scheduled action לשיא הבוקר הידוע ו-target tracking להפתעות. כשכמה מהם פעילים, ה-ASG בוחר את זה שמבקש את הקיבולת <em>הגבוהה</em> ביותר, ולכן scale out מנצח.</p>
+<blockquote>💡 מהשטח: CPU הוא רק קירוב. ל-API שיושב מאחורי ALB, ה-metric בשם <code>ALBRequestCountPerTarget</code> מודד עומס בצורה ישירה יותר. ל-workers עושים scale לפי ה-backlog של התור לכל instance (custom metric: הערך של ApproximateNumberOfMessagesVisible חלקי מספר ה-instance-ים שבמצב InService). בחר יעד שמשאיר מרווח ל-2 עד 4 הדקות ש-instance חדש צריך כדי לעלות: CPU של 50% עד 60%, לא 85%.</blockquote>
+<p>עכשיו יש לקבוצה את <em>המספר</em> הנכון של instance-ים. אבל האם הם עובדים?</p>`
       }
     },
     {
-      h: { en: "Health checks, grace period, lifecycle hooks, warm pools", he: "Health checks, grace period, lifecycle hooks ו-warm pools" },
+      h: { en: "Who is broken, and who needs a moment: health checks and hooks", he: "מי שבור ומי רק צריך רגע: health checks ו-hooks" },
       body: {
-        en: `<p><strong>EC2 health check</strong> (default) only knows the VM is running and passes its status checks. A hung process with a running VM stays InService forever. <strong>ELB health check</strong> (<code>--health-check-type ELB</code>) also marks an instance unhealthy when the target group says so, and the ASG replaces it. Use ELB for anything behind a load balancer.</p>
-<p>The <strong>health check grace period</strong> (console default 300 s) is how long a new instance is excused from health checks while user data, package installs and app start-up run. Too short = the ASG kills instances that are still booting, launches new ones, kills those too: a replace loop.</p>
-<p><strong>Lifecycle hooks</strong> pause an instance in <code>Pending:Wait</code> or <code>Terminating:Wait</code> (heartbeat timeout default 3600 s, max 7200 s) so you can act:</p>
+        en: `<p>By default the group uses the <strong>EC2 health check</strong>, and that check knows very little: the VM is running and passes its status checks. A process that hangs on a healthy VM stays InService forever, which is exactly the machine nobody noticed in our story. With the <strong>ELB health check</strong> (<code>--health-check-type ELB</code>) an instance is also unhealthy when the target group says so, and the ASG replaces it. Use it for anything behind a load balancer.</p>
+<p>A strict check creates a new problem: an instance that is still booting fails it too. The <strong>health check grace period</strong> (300 s by default in the console) excuses a new instance while user data, package installs and the app start. If it's too short, the ASG kills instances that are still booting, launches new ones and kills those as well, in an endless replace loop.</p>
+<p>The end of an instance's life needs care too. <strong>Lifecycle hooks</strong> pause it in <code>Pending:Wait</code> on the way in, or in <code>Terminating:Wait</code> on the way out, so that you can act (the heartbeat timeout is 3600 s by default, 7200 s at most). The first command below creates a hook on termination. The second one is the worker saying "I'm done, go on":</p>
 <pre>aws autoscaling put-lifecycle-hook --auto-scaling-group-name web-asg \\
   --lifecycle-hook-name drain --lifecycle-transition autoscaling:EC2_INSTANCE_TERMINATING \\
   --heartbeat-timeout 300 --default-result CONTINUE
@@ -2169,12 +2181,13 @@ aws autoscaling put-scaling-policy --auto-scaling-group-name web-asg \\
 # from the instance (or a Lambda on the EventBridge event), when the work is done:
 aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \\
   --lifecycle-hook-name drain --instance-id i-0abc123 --lifecycle-action-result CONTINUE</pre>
-<p>Typical uses: on terminate, finish in-flight jobs, flush logs, deregister from Consul; on launch, wait for config management or a cache warm-up before taking traffic. For HTTP behind an ALB the target group's <strong>deregistration delay</strong> (default 300 s, often lowered to 30-60 s) already drains connections.</p>
-<p><strong>Warm pools</strong> keep pre-initialized instances <em>Stopped</em> (you pay only for EBS and Elastic IPs), <em>Hibernated</em> or <em>Running</em> next to the group. A scale-out then takes seconds to tens of seconds instead of minutes of boot + user data. Great for apps with a 5-10 minute start-up.</p>
-<blockquote>⚠️ Production tip: ELB health checks + a dependency outage = mass replacement. If the health endpoint checks the database and the DB blips, every target fails and the ASG starts recycling the whole fleet. Keep <code>/healthz</code> shallow (process up, can serve) and put deep checks in monitoring, not in the replacement decision.</blockquote>`,
-        he: `<p><strong>EC2 health check</strong> (ברירת המחדל) יודע רק שה-VM רץ ועובר את ה-status checks. תהליך תקוע על VM שרץ יישאר InService לנצח. <strong>ELB health check</strong> (<code>--health-check-type ELB</code>) מסמן instance כלא בריא גם כשה-target group אומר שהוא נופל, וה-ASG מחליף אותו. לכל דבר שיושב מאחורי load balancer משתמשים ב-ELB.</p>
-<p>ה-<strong>health check grace period</strong> (ברירת המחדל בקונסול היא 300 s) הוא הזמן שבו instance חדש פטור מ-health checks, בזמן שה-user data, ההתקנות והאפליקציה עולים. קצר מדי, וה-ASG הורג instance-ים שעוד עולים, מרים חדשים והורג גם אותם: לולאת החלפות.</p>
-<p>ה-<strong>lifecycle hooks</strong> עוצרים instance במצב <code>Pending:Wait</code> או <code>Terminating:Wait</code> (ה-heartbeat timeout הוא 3600 s כברירת מחדל ועד 7200 s) כדי שתוכל לפעול:</p>
+<p>If nobody sends the second command, the instance continues after 300 seconds because of <code>--default-result CONTINUE</code>. On termination, a hook is the place to finish jobs, flush logs or deregister from Consul. On launch, it's the place to wait for config management or to warm a cache before traffic arrives. For plain HTTP behind an ALB you may not need one: the target group's <strong>deregistration delay</strong> (default 300 s, often lowered to 30-60 s) already drains connections.</p>
+<p>And if your app simply takes 5-10 minutes to start? <strong>Warm pools</strong> keep instances that already did their setup next to the group: <em>Stopped</em> (you pay only for EBS and Elastic IPs), <em>Hibernated</em> or <em>Running</em>. A scale-out then takes seconds to tens of seconds, instead of minutes of boot and user data.</p>
+<blockquote>⚠️ Production tip: ELB health checks + a dependency outage = mass replacement. If the health endpoint checks the database and the DB blips, every target fails and the ASG starts recycling the whole fleet. Keep <code>/healthz</code> shallow (process up, can serve) and put deep checks in monitoring, not in the replacement decision.</blockquote>
+<p>The group now replaces what breaks. What about replacing instances that work fine, only because a new AMI is out?</p>`,
+        he: `<p>כברירת מחדל הקבוצה משתמשת ב-<strong>EC2 health check</strong>, והבדיקה הזאת יודעת מעט מאוד: ה-VM רץ ועובר את ה-status checks. תהליך שנתקע על VM תקין נשאר InService לנצח, וזו בדיוק המכונה שאף אחד לא שם לב אליה בסיפור שלנו. עם <strong>ELB health check</strong> (כלומר <code>--health-check-type ELB</code>), instance נחשב לא בריא גם כשה-target group אומר את זה, וה-ASG מחליף אותו. השתמש בו לכל דבר שיושב מאחורי load balancer.</p>
+<p>בדיקה מחמירה יוצרת בעיה חדשה: גם instance שעדיין עולה נכשל בה. ה-<strong>health check grace period</strong> (ברירת המחדל בקונסול היא 300 s) פוטר instance חדש בזמן שה-user data, ההתקנות והאפליקציה עולים. אם הוא קצר מדי, ה-ASG הורג instance-ים שעוד עולים, מרים חדשים והורג גם אותם, בלולאת החלפות בלי סוף.</p>
+<p>גם סוף החיים של instance דורש תשומת לב. ה-<strong>lifecycle hooks</strong> עוצרים אותו במצב <code>Pending:Wait</code> בכניסה, או במצב <code>Terminating:Wait</code> ביציאה, כדי שתוכל לפעול (ה-heartbeat timeout הוא 3600 s כברירת מחדל, ולכל היותר 7200 s). הפקודה הראשונה כאן יוצרת hook על כיבוי. השנייה היא ה-worker שאומר "סיימתי, אפשר להמשיך":</p>
 <pre>aws autoscaling put-lifecycle-hook --auto-scaling-group-name web-asg \\
   --lifecycle-hook-name drain --lifecycle-transition autoscaling:EC2_INSTANCE_TERMINATING \\
   --heartbeat-timeout 300 --default-result CONTINUE
@@ -2182,15 +2195,17 @@ aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \\
 # from the instance (or a Lambda on the EventBridge event), when the work is done:
 aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \\
   --lifecycle-hook-name drain --instance-id i-0abc123 --lifecycle-action-result CONTINUE</pre>
-<p>שימושים נפוצים: בכיבוי, לסיים jobs שבאמצע, לעשות flush ללוגים ולהוריד את ה-instance מ-Consul. בעלייה, לחכות ל-config management או לחימום cache לפני שמקבלים traffic. ל-HTTP מאחורי ALB, ה-<strong>deregistration delay</strong> של ה-target group (ברירת מחדל 300 s, ובדרך כלל מורידים ל-30 עד 60 שניות) כבר מרוקן את החיבורים.</p>
-<p>ה-<strong>warm pools</strong> מחזיקים ליד הקבוצה instance-ים מאותחלים מראש במצב <em>Stopped</em> (משלמים רק על EBS ועל Elastic IP), <em>Hibernated</em> או <em>Running</em>. ככה scale out לוקח שניות עד עשרות שניות, במקום דקות של boot ו-user data. מצוין לאפליקציות שעולות 5 עד 10 דקות.</p>
-<blockquote>⚠️ Production tip: שילוב של ELB health checks עם נפילה של תלות שווה החלפה המונית. אם ה-health endpoint בודק את ה-DB וה-DB מגמגם, כל ה-targets נכשלים וה-ASG מתחיל למחזר את כל הצי. תשאיר את <code>/healthz</code> רדוד (התהליך חי ויכול לשרת), ואת הבדיקות העמוקות תשים ב-monitoring ולא בהחלטה על החלפה.</blockquote>`
+<p>אם אף אחד לא שולח את הפקודה השנייה, ה-instance ממשיך אחרי 300 שניות בגלל <code>--default-result CONTINUE</code>. בכיבוי, hook הוא המקום לסיים jobs, לעשות flush ללוגים או להוריד את ה-instance מ-Consul. בעלייה, זה המקום לחכות ל-config management או לחמם cache לפני שמגיעה תעבורה. ל-HTTP רגיל מאחורי ALB אולי לא תצטרך אותו: ה-<strong>deregistration delay</strong> של ה-target group (ברירת המחדל 300 s, ובדרך כלל מורידים ל-30 עד 60 שניות) כבר מרוקן את החיבורים.</p>
+<p>ומה אם האפליקציה פשוט צריכה 5 עד 10 דקות כדי לעלות? ה-<strong>warm pools</strong> מחזיקים ליד הקבוצה instance-ים שכבר סיימו את ההכנות, במצב <em>Stopped</em> (משלמים רק על EBS ועל Elastic IP), במצב <em>Hibernated</em> או במצב <em>Running</em>. אז scale out לוקח שניות עד עשרות שניות, במקום דקות של boot ו-user data.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ELB health checks יחד עם נפילה של תלות נותנים החלפה המונית. אם ה-health endpoint בודק את ה-DB וה-DB מגמגם, כל ה-targets נכשלים וה-ASG מתחיל למחזר את כל הצי. השאר את <code>/healthz</code> רדוד (התהליך חי ויכול לשרת), ואת הבדיקות העמוקות שים ב-monitoring ולא בהחלטה על החלפה.</blockquote>
+<p>עכשיו הקבוצה מחליפה את מה שנשבר. ומה לגבי instance-ים שעובדים מצוין, וצריך להחליף אותם רק כי יצא AMI חדש?</p>`
       }
     },
     {
-      h: { en: "Instance refresh: rolling AMI updates", he: "Instance refresh: עדכון AMI בגלגול" },
+      h: { en: "A new AMI without downtime: instance refresh", he: "AMI חדש בלי downtime: ה-instance refresh" },
       body: {
-        en: `<p>Baking a new AMI (Packer, EC2 Image Builder) and bumping the launch template version doesn't touch running instances. <strong>Instance refresh</strong> replaces them in batches while keeping a floor of healthy capacity:</p>
+        en: `<p>Say you baked a patched AMI (with Packer or EC2 Image Builder) and pointed version 8 of the launch template at it. Look at the running instances: nothing changed. The template is only read at launch, so the old machines stay old until something replaces them.</p>
+<p><strong>Instance refresh</strong> is that something. It replaces instances in batches and never goes below a floor of healthy capacity. In this command, find the new version first and then the brakes, all of them in <code>--preferences</code>:</p>
 <pre>aws autoscaling start-instance-refresh --auto-scaling-group-name web-asg \\
   --desired-configuration '{"LaunchTemplate":{"LaunchTemplateName":"web-lt","Version":"8"}}' \\
   --preferences '{"MinHealthyPercentage":90,"MaxHealthyPercentage":110,
@@ -2199,14 +2214,12 @@ aws autoscaling complete-lifecycle-action --auto-scaling-group-name web-asg \\
                   "AutoRollback":true}'
 
 aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</pre>
-<ul>
-<li><strong>MinHealthyPercentage 90</strong> on 20 instances = replace 2 at a time. <strong>MaxHealthyPercentage 110</strong> launches the new ones <em>before</em> terminating old ones (launch-before-terminate).</li>
-<li><strong>Checkpoints</strong> pause at 10% and 50% so you can watch error rates: a built-in canary.</li>
-<li><strong>AutoRollback</strong> (optionally tied to CloudWatch alarms) reverts to the previous launch template if replacements fail health checks.</li>
-<li><strong>SkipMatching</strong> skips instances already on the target config, so a resumed refresh doesn't redo work.</li>
-</ul>
-<p>Related knobs: <strong>max instance lifetime</strong> (e.g. 7 days) recycles instances continuously so nothing drifts or keeps an old kernel; <strong>termination policies</strong> decide who goes first on scale-in (default: balance AZs, then oldest launch template, then closest to the next billing hour).</p>`,
-        he: `<p>כשאופים AMI חדש (Packer, EC2 Image Builder) ומעלים גרסה ל-launch template, ה-instance-ים שכבר רצים לא משתנים. <strong>Instance refresh</strong> מחליף אותם במנות, תוך שמירה על רצפה של קיבולת בריאה:</p>
+<p>With 20 instances, <strong>MinHealthyPercentage 90</strong> means that 2 are replaced at a time. <strong>MaxHealthyPercentage 110</strong> lets the group launch the new ones <em>before</em> it terminates the old ones, so capacity doesn't dip.</p>
+<p>The <strong>checkpoints</strong> pause the refresh at 10% and at 50%, here for 600 seconds each, so you can watch the error rate. In practice you got a canary for free. If the replacements fail their health checks, <strong>AutoRollback</strong> returns to the previous launch template, and you can tie it to CloudWatch alarms too. <strong>SkipMatching</strong> skips instances that already have the target configuration, so a refresh that you run again doesn't repeat work.</p>
+<p>Two related settings are worth knowing. <strong>Max instance lifetime</strong> (for example 7 days) recycles instances all the time, so nothing drifts or keeps an old kernel. <strong>Termination policies</strong> decide who goes first on scale-in. The default is to balance the AZs, then take the oldest launch template, then the instance closest to its next billing hour.</p>
+<p>The group is now safe to run. The next question usually comes from whoever pays the bill.</p>`,
+        he: `<p>נניח שאפית AMI עם patches (ב-Packer או ב-EC2 Image Builder) והפנית אליו את גרסה 8 של ה-launch template. הסתכל על ה-instance-ים שרצים: כלום לא השתנה. ה-template נקרא רק בזמן עלייה, ולכן המכונות הישנות נשארות ישנות עד שמשהו מחליף אותן.</p>
+<p>המשהו הזה הוא <strong>instance refresh</strong>. הוא מחליף instance-ים במנות, ואף פעם לא יורד מתחת לרצפה של קיבולת בריאה. בפקודה הזאת מצא קודם את הגרסה החדשה ואחר כך את הבלמים, שכולם בתוך <code>--preferences</code>:</p>
 <pre>aws autoscaling start-instance-refresh --auto-scaling-group-name web-asg \\
   --desired-configuration '{"LaunchTemplate":{"LaunchTemplateName":"web-lt","Version":"8"}}' \\
   --preferences '{"MinHealthyPercentage":90,"MaxHealthyPercentage":110,
@@ -2215,19 +2228,16 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
                   "AutoRollback":true}'
 
 aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</pre>
-<ul>
-<li><strong>MinHealthyPercentage 90</strong> על 20 instance-ים אומר החלפה של 2 בכל פעם. <strong>MaxHealthyPercentage 110</strong> מרים את החדשים <em>לפני</em> שמכבים את הישנים.</li>
-<li><strong>Checkpoints</strong> עוצרים ב-10% וב-50% כדי שתוכל להסתכל על אחוז השגיאות: canary מובנה.</li>
-<li><strong>AutoRollback</strong> (אפשר לקשר ל-alarms של CloudWatch) מחזיר את ה-launch template הקודם אם ה-instance-ים החדשים נכשלים ב-health checks.</li>
-<li><strong>SkipMatching</strong> מדלג על instance-ים שכבר בקונפיגורציה החדשה, כך ש-refresh שחודש לא עושה עבודה פעמיים.</li>
-</ul>
-<p>כפתורים קשורים: <strong>max instance lifetime</strong> (למשל 7 ימים) ממחזר instance-ים כל הזמן כדי ששום דבר לא יזלוג ולא יישאר עם kernel ישן. ה-<strong>termination policies</strong> קובעות מי יורד ראשון ב-scale in: כברירת מחדל קודם איזון בין AZ-ים, אחר כך ה-launch template הכי ישן, ואחר כך הקרוב ביותר לשעת החיוב הבאה.</p>`
+<p>עם 20 instance-ים, המשמעות של <strong>MinHealthyPercentage 90</strong> היא שמחליפים 2 בכל פעם. ההגדרה <strong>MaxHealthyPercentage 110</strong> מאפשרת להרים את החדשים <em>לפני</em> שמכבים את הישנים, כך שהקיבולת לא יורדת.</p>
+<p>ה-<strong>checkpoints</strong> עוצרים את ה-refresh ב-10% וב-50%, כאן ל-600 שניות בכל פעם, כדי שתוכל להסתכל על אחוז השגיאות. בפועל קיבלת canary בחינם. אם ה-instance-ים החדשים נכשלים ב-health checks, ה-<strong>AutoRollback</strong> חוזר ל-launch template הקודם, ואפשר לקשר אותו גם ל-alarms של CloudWatch. ה-<strong>SkipMatching</strong> מדלג על instance-ים שכבר נמצאים בקונפיגורציה החדשה, כך ש-refresh שמריצים שוב לא חוזר על עבודה.</p>
+<p>יש עוד שתי הגדרות קשורות ששווה להכיר. <strong>Max instance lifetime</strong> (למשל 7 ימים) ממחזר instance-ים כל הזמן, כדי ששום דבר לא יסטה מההגדרה ולא יישאר עם kernel ישן. ה-<strong>termination policies</strong> קובעות מי יורד ראשון ב-scale in. ברירת המחדל היא קודם לאזן בין ה-AZ-ים, אחר כך לקחת את ה-launch template הכי ישן, ואחר כך את ה-instance שהכי קרוב לשעת החיוב הבאה שלו.</p>
+<p>עכשיו בטוח להריץ את הקבוצה. השאלה הבאה מגיעה בדרך כלל ממי שמשלם את החשבון.</p>`
       }
     },
     {
-      h: { en: "Spot, mixed instances, AZ rebalancing, and Kubernetes", he: "Spot, mixed instances, איזון בין AZ-ים ו-Kubernetes" },
+      h: { en: "Can it cost less? Spot, mixed instances, and how it maps to Kubernetes", he: "אפשר לשלם פחות? Spot, סוגי instance מעורבים, והקשר ל-Kubernetes" },
       body: {
-        en: `<p>A <strong>mixed instances policy</strong> lets one ASG use several instance types and both purchase options:</p>
+        en: `<p>Spot instances are spare EC2 capacity, typically 60-90% cheaper, that AWS can take back. An ASG makes them practical, because replacing lost machines is already what it does. A <strong>mixed instances policy</strong> lets one group use several instance types and both purchase options. Look at the list of types, and then at the three lines of <code>InstancesDistribution</code>:</p>
 <pre>"MixedInstancesPolicy": {
   "LaunchTemplate": {
     "LaunchTemplateSpecification": { "LaunchTemplateName": "web-lt", "Version": "8" },
@@ -2242,11 +2252,14 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
   }
 },
 "CapacityRebalance": true</pre>
-<p>Here the first 2 instances are On-Demand, and above that 20% On-Demand, 80% Spot (typically 60-90% cheaper). Spot gives a <strong>2-minute interruption notice</strong>; with <strong>Capacity Rebalancing</strong> the ASG reacts earlier, to the <em>rebalance recommendation</em>, by launching a replacement and then terminating the at-risk instance through your terminate lifecycle hook. More instance types (6-10 across families and generations) = more Spot pools = fewer interruptions.</p>
-<p><strong>AZ rebalancing</strong>: if an AZ loses capacity or you add a subnet, the <code>AZRebalance</code> process evens things out, launching first and terminating after, so it can briefly exceed max (by up to 10%, or 1 instance). You can suspend it during an incident with <code>aws autoscaling suspend-processes --scaling-processes AZRebalance</code>.</p>
-<p><strong>vs Kubernetes</strong>: the HPA is target tracking for Pods (replicas, not VMs); the Cluster Autoscaler scales <em>nodes</em> and on EKS literally changes the desired capacity of the node group's ASG when Pods are Pending; Karpenter skips ASGs and calls EC2 Fleet directly. Same ideas, one layer up (see the Kubernetes autoscaling lessons).</p>
-<blockquote>💡 Real world: a common prod setup for a stateless API: 3 AZs, min 6, max 60, target tracking on <code>ALBRequestCountPerTarget</code>, a scheduled action raising min before the 09:00 peak, ELB health checks with a 120 s grace period, warm-up 120 s, On-Demand base 6 + 70% Spot across 8 instance types, and a weekly instance refresh from the latest patched AMI.</blockquote>`,
-        he: `<p><strong>Mixed instances policy</strong> מאפשר ל-ASG אחד להשתמש בכמה סוגי instance ובשתי שיטות רכישה:</p>
+<p>The first 2 instances are On-Demand. Above them, 20% are On-Demand and 80% are Spot. The list of types matters as much as the percentages: each type in each AZ is a separate Spot pool, so 6-10 types across families and generations mean fewer interruptions.</p>
+<p>When AWS wants an instance back, you get a <strong>2-minute interruption notice</strong>. The last line of the sample, <strong>Capacity Rebalancing</strong>, lets the ASG react earlier, already to the <em>rebalance recommendation</em>. It launches a replacement and then terminates the instance at risk through your termination hook, the same one from before.</p>
+<p>You may also see the group move instances when nobody asked. That's <strong>AZ rebalancing</strong>: after an AZ loses capacity, or after you add a subnet, the <code>AZRebalance</code> process evens things out. It launches first and terminates after, so it can briefly pass max (by 10%, or by 1 instance). During an incident you can stop it with <code>aws autoscaling suspend-processes --scaling-processes AZRebalance</code>.</p>
+<p>If you work with <strong>Kubernetes</strong>, all of this looks familiar one layer up. The HPA is target tracking for Pods. The Cluster Autoscaler scales <em>nodes</em>, and on EKS it literally changes the desired capacity of the node group's ASG when Pods are Pending. Karpenter skips ASGs and calls EC2 Fleet directly.</p>
+<blockquote>💡 Real world: a common production setup for a stateless API has 3 AZs, min 6 and max 60, with target tracking on <code>ALBRequestCountPerTarget</code> and a scheduled action that raises min before the 09:00 peak. ELB health checks have a 120 s grace period, and warm-up is 120 s. The base is 6 On-Demand instances plus 70% Spot across 8 instance types, and a weekly instance refresh brings the latest patched AMI.</blockquote>
+<p>Now go back to the four machines from the beginning. Sunday's peak is handled by target tracking, the quiet nights by scale-in, the hung machine by the ELB health check, and the next AMI by an instance refresh. When the group does something you didn't expect, start with <code>describe-scaling-activities</code>: it says why each instance was launched or terminated.</p>
+<p>The thing to remember: you don't manage instances any more, you manage one number and the rules that move it. To see the same idea with Pods and nodes, continue to <a href="#/lesson/k8s-autoscaling">autoscaling in Kubernetes</a>. For what happens in front of the group, read about <a href="#/lesson/net-load-balancing">load balancing</a>.</p>`,
+        he: `<p>Spot הוא קיבולת פנויה של EC2, בדרך כלל זולה ב-60% עד 90%, ש-AWS יכול לקחת בחזרה. ASG הופך אותה לשימושית, כי להחליף מכונות שנעלמו זה ממילא מה שהוא עושה. <strong>Mixed instances policy</strong> מאפשר לקבוצה אחת להשתמש בכמה סוגי instance ובשתי שיטות הרכישה. הסתכל על רשימת הסוגים, ואחר כך על שלוש השורות של <code>InstancesDistribution</code>:</p>
 <pre>"MixedInstancesPolicy": {
   "LaunchTemplate": {
     "LaunchTemplateSpecification": { "LaunchTemplateName": "web-lt", "Version": "8" },
@@ -2261,10 +2274,13 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
   }
 },
 "CapacityRebalance": true</pre>
-<p>כאן 2 ה-instance-ים הראשונים הם On-Demand, ומעליהם 20% On-Demand ו-80% Spot (בדרך כלל זול ב-60% עד 90%). ה-Spot נותן <strong>התראה של 2 דקות</strong> לפני interruption. עם <strong>Capacity Rebalancing</strong> ה-ASG מגיב מוקדם יותר, כבר ל-<em>rebalance recommendation</em>: מרים מחליף ואז מכבה את ה-instance שבסיכון דרך ה-lifecycle hook של הכיבוי. יותר סוגי instance (6 עד 10 ממשפחות ודורות שונים) נותנים יותר Spot pools, ולכן פחות הפרעות.</p>
-<p><strong>איזון בין AZ-ים</strong>: אם ל-AZ נגמרה קיבולת או שהוספת subnet, תהליך ה-<code>AZRebalance</code> מאזן מחדש. הוא קודם מרים ורק אחר כך מכבה, ולכן יכול לעבור לרגע את ה-max (בעד 10% או ב-instance אחד). בזמן תקלה אפשר להשהות אותו עם <code>aws autoscaling suspend-processes --scaling-processes AZRebalance</code>.</p>
-<p><strong>מול Kubernetes</strong>: ה-HPA הוא target tracking ל-Pod-ים, כלומר replicas ולא VM-ים. ה-Cluster Autoscaler מגדיל <em>nodes</em>, וב-EKS הוא ממש משנה את ה-desired של ה-ASG של ה-node group כשיש Pod-ים ב-Pending. ה-Karpenter מדלג על ASG-ים וקורא ישירות ל-EC2 Fleet. אותם רעיונות, שכבה אחת למעלה (ראה את השיעורים על autoscaling ב-Kubernetes).</p>
-<blockquote>💡 מהשטח: הגדרה נפוצה בפרודקשן ל-API בלי state היא שלושה AZ-ים, min של 6 ו-max של 60. מעליהם יש target tracking על <code>ALBRequestCountPerTarget</code>, ו-scheduled action שמעלה את ה-min לפני השיא של 09:00. יש health checks של ה-ELB עם grace period של 120 s, וגם warm-up של 120 s. הבסיס הוא 6 instance-ים מסוג On-Demand ועוד 70% Spot על פני 8 סוגי instance, ופעם בשבוע רץ instance refresh מה-AMI המעודכן האחרון.</blockquote>`
+<p>שני ה-instance-ים הראשונים הם On-Demand. מעליהם, 20% הם On-Demand ו-80% הם Spot. רשימת הסוגים חשובה לא פחות מהאחוזים: כל סוג בכל AZ הוא Spot pool נפרד, ולכן 6 עד 10 סוגים ממשפחות ומדורות שונים נותנים פחות הפרעות.</p>
+<p>כש-AWS רוצה instance בחזרה, אתה מקבל <strong>התראה של 2 דקות</strong>. השורה האחרונה בדוגמה, <strong>Capacity Rebalancing</strong>, מאפשרת ל-ASG להגיב מוקדם יותר, כבר ל-<em>rebalance recommendation</em>. הוא מרים מחליף, ואז מכבה את ה-instance שבסיכון דרך ה-hook של הכיבוי, אותו אחד מקודם.</p>
+<p>אולי תראה את הקבוצה מזיזה instance-ים גם כשאף אחד לא ביקש. זה <strong>איזון בין AZ-ים</strong>: אחרי ש-AZ איבד קיבולת, או אחרי שהוספת subnet, התהליך <code>AZRebalance</code> מיישר את החלוקה. הוא קודם מרים ורק אחר כך מכבה, ולכן יכול לעבור לרגע את ה-max (ב-10% או ב-instance אחד). בזמן תקלה אפשר לעצור אותו עם <code>aws autoscaling suspend-processes --scaling-processes AZRebalance</code>.</p>
+<p>אם אתה עובד עם <strong>Kubernetes</strong>, כל זה נראה מוכר, שכבה אחת למעלה. ה-HPA הוא target tracking ל-Pod-ים. ה-Cluster Autoscaler מגדיל ומקטין <em>nodes</em>, וב-EKS הוא ממש משנה את ה-desired של ה-ASG של ה-node group כשיש Pod-ים במצב Pending. ה-Karpenter מדלג על ה-ASG וקורא ישירות ל-EC2 Fleet.</p>
+<blockquote>💡 מהשטח: הגדרה נפוצה בפרודקשן ל-API בלי state היא שלושה AZ-ים, min של 6 ו-max של 60, עם target tracking על <code>ALBRequestCountPerTarget</code> ו-scheduled action שמעלה את ה-min לפני השיא של 09:00. ל-ELB health checks יש grace period של 120 s, וגם ה-warm-up הוא 120 s. הבסיס הוא 6 instance-ים מסוג On-Demand ועוד 70% Spot על פני 8 סוגי instance, ופעם בשבוע רץ instance refresh עם ה-AMI המעודכן האחרון.</blockquote>
+<p>עכשיו חזור לארבע המכונות מההתחלה. בשיא של יום ראשון מטפל ה-target tracking, בלילות השקטים ה-scale in, במכונה שנתקעה ה-ELB health check, וב-AMI הבא ה-instance refresh. כשהקבוצה עושה משהו שלא ציפית לו, התחל מ-<code>describe-scaling-activities</code>: שם כתוב למה כל instance עלה או כובה.</p>
+<p>מה לזכור: אתה כבר לא מנהל instance-ים, אתה מנהל מספר אחד ואת הכללים שמזיזים אותו. כדי לראות את אותו רעיון עם Pod-ים ו-nodes, המשך לשיעור על <a href="#/lesson/k8s-autoscaling">autoscaling ב-Kubernetes</a>. על מה שקורה לפני הקבוצה קרא בשיעור על <a href="#/lesson/net-load-balancing">load balancing</a>.</p>`
       }
     }
   ],
@@ -2301,7 +2317,7 @@ aws autoscaling describe-instance-refreshes --auto-scaling-group-name web-asg</p
     { en: "EC2-only health checks behind an ALB: the app hangs, the VM is fine, the ASG never replaces it and the ALB just routes around it at reduced capacity. Use --health-check-type ELB.", he: "Health checks של EC2 בלבד מאחורי ALB: האפליקציה תקועה, ה-VM תקין, ה-ASG לא מחליף אותו וה-ALB פשוט עוקף אותו עם פחות קיבולת. תשתמש ב-<code>--health-check-type ELB</code>." },
     { en: "Grace period shorter than boot time: instances are declared unhealthy while user data is still installing, replaced, and the group never stabilizes. Measure real boot-to-healthy time and add margin.", he: "Grace period קצר מזמן העלייה: instance-ים מוכרזים כלא בריאים בזמן שה-user data עוד מתקין, מוחלפים, והקבוצה אף פעם לא מתייצבת. תמדוד את הזמן האמיתי מ-boot ועד בריא, ותוסיף מרווח." },
     { en: "Terraform owning desired_capacity: every apply resets desired to the coded value and undoes the autoscaler, sometimes in the middle of a peak. Ignore changes to it.", he: "Terraform שמנהל את desired_capacity: כל apply מחזיר את ה-desired לערך שבקוד ומבטל את ה-autoscaler, לפעמים באמצע שיא. תגדיר עליו <code>ignore_changes</code>." },
-    { en: "Spot with a single instance type: one pool, one price spike, and the whole Spot share is interrupted at once. Diversify across 6+ types and use price-capacity-optimized.", he: "Spot עם סוג instance יחיד: pool אחד, קפיצת מחיר אחת, וכל חלק ה-Spot נקטע בבת אחת. תפזר על פני 6 סוגים לפחות ותשתמש ב-price-capacity-optimized." }
+    { en: "Spot with a single instance type: one pool, one capacity shortage, and the whole Spot share is interrupted at once. Diversify across 6+ types and use price-capacity-optimized.", he: "Spot עם סוג instance יחיד: pool אחד, מחסור אחד בקיבולת, וכל חלק ה-Spot נקטע בבת אחת. תפזר על פני 6 סוגים לפחות ותשתמש ב-price-capacity-optimized." }
   ],
   interview: [
     {
@@ -2375,123 +2391,134 @@ INFRA.lessons.push({
     en: "Preventive controls (IAM, SCPs) say what can't happen; detective services tell you what IS happening: GuardDuty spots threats in logs, Config and Security Hub CSPM flag misconfigurations, Inspector finds CVEs, Macie finds PII in S3, Access Analyzer finds external and unused access. Run them org-wide from one delegated security account and route findings with EventBridge.",
     he: "בקרות מונעות (IAM ו-SCPs) קובעות מה אסור שיקרה; שירותים מגלים אומרים לך מה קורה בפועל: GuardDuty מזהה איומים בלוגים, Config ו-Security Hub CSPM מסמנים הגדרות שגויות, Inspector מוצא CVE-ים, Macie מוצא מידע אישי ב-S3, ו-Access Analyzer מוצא גישה חיצונית וגישה שלא בשימוש. מפעילים הכל ברמת ה-Organization מ-account אבטחה אחד עם delegated admin, ומנתבים את ה-findings עם EventBridge."
   },
+  intro: {
+    en: `<p>A security review lands on your desk with five questions. Is anyone using our credentials from outside AWS? Who opened port 22 on that security group, and when? Which images have a known vulnerability? Which buckets hold credit card numbers? What have we shared outside the company? Your IAM policies are in good shape, and they don't answer a single one of them.</p>
+<p>IAM policies and SCPs decide what <em>may</em> happen. To know what <em>is</em> happening you need detective services, and AWS has a whole family of them with names that are easy to mix up. By the end you'll be able to match each question to its service, turn everything on for the entire organization, and send only the findings that matter to the person on call.</p>`,
+    he: `<p>סקר אבטחה נוחת אצלך על השולחן עם חמש שאלות. האם מישהו משתמש ב-credentials שלנו מחוץ ל-AWS? מי פתח את פורט 22 ב-security group ההוא, ומתי? באילו images יש פגיעות ידועה? אילו buckets מכילים מספרי כרטיסי אשראי? ומה שיתפנו מחוץ לחברה? ה-IAM policies שלך במצב טוב, והן לא עונות על אף אחת מהשאלות.</p>
+<p>ה-IAM policies וה-SCPs קובעים מה <em>מותר</em> שיקרה. כדי לדעת מה <em>באמת</em> קורה צריך שירותים מגלים, ול-AWS יש משפחה שלמה כזאת, עם שמות שקל לבלבל ביניהם. בסוף השיעור תדע להתאים לכל שאלה את השירות שלה, להפעיל הכול בכל הארגון, ולשלוח ל-on-call רק את ה-findings שבאמת חשובים.</p>`
+  },
   analogy: {
     en: "Think of a shopping mall. IAM and SCPs are the locks and the guards at the doors. GuardDuty is the CCTV team watching for suspicious behaviour, Config is the building inspector checking every fire door is closed, Inspector checks the shops' equipment against recall notices, Macie finds who left credit card slips on the counter, Access Analyzer lists every key handed to someone outside the mall, CloudTrail is the tape recorder of every door swipe, and Security Hub is the control room where all their reports land on one screen.",
     he: "תחשוב על קניון. IAM ו-SCPs הם המנעולים והשומרים בכניסות. GuardDuty הוא צוות המצלמות שמחפש התנהגות חשודה, Config הוא מהנדס הבטיחות שבודק שכל דלת אש סגורה, Inspector בודק את הציוד בחנויות מול הודעות ריקול, Macie מוצא מי השאיר פתקי אשראי על הדלפק, Access Analyzer מונה כל מפתח שניתן למישהו מחוץ לקניון, CloudTrail הוא מקליט של כל העברת כרטיס בדלת, ו-Security Hub הוא חדר הבקרה שבו כל הדוחות נוחתים על מסך אחד."
   },
   sections: [
     {
-      h: { en: "GuardDuty: threat detection from logs you don't manage", he: "GuardDuty: זיהוי איומים מלוגים שאתה לא מנהל" },
+      h: { en: "Is someone attacking us? GuardDuty", he: "מישהו תוקף אותנו? GuardDuty" },
       body: {
-        en: `<p>GuardDuty is a managed threat detector. Turn it on per Region and it analyzes, with threat intel and ML, <strong>independent copies</strong> of:</p>
+        en: `<p>Start with the most urgent question. <strong>GuardDuty</strong> is a managed threat detector: you turn it on in each Region, and it looks for suspicious behaviour with threat intelligence and ML. It reads <strong>independent copies</strong> of the logs, so you don't have to enable or store anything for it.</p>
+<p>The foundation is three sources: <strong>CloudTrail management events</strong> (API calls), <strong>VPC Flow Logs</strong> and <strong>Route 53 DNS query logs</strong>. Optional protection plans add more:</p>
 <ul>
-<li><strong>CloudTrail management events</strong> (API calls), <strong>VPC Flow Logs</strong> and <strong>Route 53 DNS query logs</strong>. These are foundational; you don't need to enable flow logs yourself.</li>
-<li>Optional protection plans: <strong>S3 Protection</strong> (S3 data events), <strong>EKS Protection</strong> (Kubernetes audit logs), <strong>Runtime Monitoring</strong> (an agent on EKS/ECS/EC2 for process and file events), <strong>Malware Protection</strong> (EBS and S3 scans), <strong>RDS</strong> login activity and <strong>Lambda</strong> network activity.</li>
+<li><strong>S3 Protection</strong> reads S3 data events, and <strong>EKS Protection</strong> reads the Kubernetes audit logs.</li>
+<li><strong>Runtime Monitoring</strong> puts an agent on EKS, ECS or EC2 to see process and file events.</li>
+<li><strong>Malware Protection</strong> scans EBS and S3.</li>
+<li>Two more plans watch <strong>RDS</strong> login activity and <strong>Lambda</strong> network activity.</li>
 </ul>
-<p>Finding types read as <code>ThreatPurpose:ResourceType/ThreatName</code>. Ones you'll actually meet:</p>
+<p>When it sees something, it creates a <strong>finding</strong>. The name looks scary until you know the pattern, <code>ThreatPurpose:ResourceType/ThreatName</code>: what the attacker wants, on which resource, and how. Try to read these five from the name alone, before you look at the right column:</p>
 <table>
 <tr><th>Finding</th><th>Means</th></tr>
 <tr><td><code>UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS</code></td><td>An EC2 role's temporary credentials are being used from an IP outside AWS (SSRF, stolen creds).</td></tr>
 <tr><td><code>CryptoCurrency:EC2/BitcoinTool.B!DNS</code></td><td>An instance resolves mining-pool domains.</td></tr>
 <tr><td><code>Recon:IAMUser/MaliciousIPCaller</code></td><td>API calls from a known malicious IP.</td></tr>
 <tr><td><code>Policy:IAMUser/RootCredentialUsage</code></td><td>Someone used the root user.</td></tr>
-<tr><td><code>PrivilegeEscalation:Kubernetes/PrivilegedContainer</code></td><td>A privileged container was launched on EKS.</td></tr>
+<tr><td><code>PrivilegeEscalation:Kubernetes/AnomalousBehavior.WorkloadDeployed!PrivilegedContainer</code></td><td>A workload with a privileged container was launched on EKS in an unusual way.</td></tr>
 </table>
-<p>Severity: <strong>Low</strong> 1.0-3.9, <strong>Medium</strong> 4.0-6.9, <strong>High</strong> 7.0-8.9, and <strong>Critical</strong> for multi-stage <em>attack sequence</em> findings (Extended Threat Detection). New findings reach EventBridge within about 5 minutes; repeat occurrences update the existing finding (publishing frequency default 6 h, set it to 15 min).</p>
-<blockquote>💡 Real world: GuardDuty doesn't block anything. It's a smoke detector, not a sprinkler. The value comes from what you wire to it: an EventBridge rule on severity ≥ 7 that pages on-call, and for known patterns an automated response (isolate the instance's security group, revoke the role session).</blockquote>`,
-        he: `<p>GuardDuty הוא גלאי איומים מנוהל. מפעילים אותו בכל Region, והוא מנתח עם threat intel ו-ML <strong>עותקים עצמאיים</strong> של:</p>
+<p>The first row answers the first question of the review. Each finding also has a severity: <strong>Low</strong> is 1.0-3.9, <strong>Medium</strong> 4.0-6.9, <strong>High</strong> 7.0-8.9, and <strong>Critical</strong> is kept for <em>attack sequences</em>, several steps that together look like one attack (Extended Threat Detection).</p>
+<p>A new finding reaches EventBridge, the AWS event bus, in near real time. If the same thing happens again, GuardDuty updates the existing finding, and by default it publishes those updates only every 6 hours. Set that to 15 minutes.</p>
+<blockquote>💡 Real world: GuardDuty doesn't block anything. It's a smoke detector, not a sprinkler. The value comes from what you wire to it: an EventBridge rule on severity ≥ 7 that pages on-call, and for known patterns an automated response (isolate the instance's security group, revoke the role session).</blockquote>
+<p>GuardDuty notices an attack. It would be nicer to find the open door before anyone walks through it.</p>`,
+        he: `<p>נתחיל בשאלה הדחופה ביותר. <strong>GuardDuty</strong> הוא גלאי איומים מנוהל: מפעילים אותו בכל Region, והוא מחפש התנהגות חשודה בעזרת threat intelligence ו-ML. הוא קורא <strong>עותקים עצמאיים</strong> של הלוגים, ולכן לא צריך להפעיל או לשמור בשבילו שום דבר.</p>
+<p>הבסיס הוא שלושה מקורות: <strong>CloudTrail management events</strong> (קריאות API), <strong>VPC Flow Logs</strong> ו-<strong>DNS query logs</strong> של Route 53. תוכניות הגנה אופציונליות מוסיפות עוד:</p>
 <ul>
-<li><strong>CloudTrail management events</strong> (קריאות API), <strong>VPC Flow Logs</strong> ו-<strong>DNS query logs</strong> של Route 53. אלה מקורות הבסיס, ואתה לא צריך להפעיל flow logs בעצמך.</li>
-<li>תוכניות הגנה אופציונליות: <strong>S3 Protection</strong> על data events של S3, <strong>EKS Protection</strong> על ה-audit logs של Kubernetes, <strong>Runtime Monitoring</strong> עם agent על EKS, ECS או EC2 לאירועי תהליכים וקבצים, <strong>Malware Protection</strong> שסורק EBS ו-S3, ניטור התחברויות ל-<strong>RDS</strong> ופעילות רשת של <strong>Lambda</strong>.</li>
+<li>ה-<strong>S3 Protection</strong> קורא data events של S3, וה-<strong>EKS Protection</strong> קורא את ה-audit logs של Kubernetes.</li>
+<li>ה-<strong>Runtime Monitoring</strong> שם agent על EKS, על ECS או על EC2, ורואה אירועים של תהליכים וקבצים.</li>
+<li>ה-<strong>Malware Protection</strong> סורק EBS וגם S3.</li>
+<li>שתי תוכניות נוספות עוקבות אחרי התחברויות ל-<strong>RDS</strong> ואחרי פעילות הרשת של <strong>Lambda</strong>.</li>
 </ul>
-<p>שמות ה-findings בנויים בתבנית <code>ThreatPurpose:ResourceType/ThreatName</code>. כאלה שבאמת תפגוש:</p>
+<p>כשהוא רואה משהו, הוא יוצר <strong>finding</strong>. השם נראה מאיים עד שמכירים את התבנית, <code>ThreatPurpose:ResourceType/ThreatName</code>: מה התוקף רוצה, על איזה משאב, ואיך. נסה לפענח את החמישה האלה לפי השם בלבד, לפני שאתה מסתכל בעמודה השנייה:</p>
 <table>
 <tr><th>Finding</th><th>המשמעות</th></tr>
 <tr><td><code>UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS</code></td><td>ה-credentials הזמניים של role של EC2 משמשים מכתובת IP מחוץ ל-AWS, למשל בגלל SSRF או גניבה.</td></tr>
 <tr><td><code>CryptoCurrency:EC2/BitcoinTool.B!DNS</code></td><td>instance מבצע resolve לדומיינים של mining pools.</td></tr>
 <tr><td><code>Recon:IAMUser/MaliciousIPCaller</code></td><td>קריאות API מכתובת IP זדונית ידועה.</td></tr>
 <tr><td><code>Policy:IAMUser/RootCredentialUsage</code></td><td>מישהו השתמש ב-root user.</td></tr>
-<tr><td><code>PrivilegeEscalation:Kubernetes/PrivilegedContainer</code></td><td>הורץ privileged container ב-EKS.</td></tr>
+<tr><td><code>PrivilegeEscalation:Kubernetes/AnomalousBehavior.WorkloadDeployed!PrivilegedContainer</code></td><td>workload עם privileged container הורץ ב-EKS בצורה חריגה.</td></tr>
 </table>
-<p>חומרה: <strong>Low</strong> בין 1.0 ל-3.9, <strong>Medium</strong> בין 4.0 ל-6.9, <strong>High</strong> בין 7.0 ל-8.9, ו-<strong>Critical</strong> ל-findings של <em>attack sequence</em> רב-שלבי (Extended Threat Detection). כל finding חדש מגיע ל-EventBridge תוך כ-5 דקות; מופעים חוזרים מעדכנים את ה-finding הקיים (תדירות הפרסום היא 6 שעות כברירת מחדל, ושווה לשנות ל-15 דקות).</p>
-<blockquote>💡 Real world: ה-GuardDuty לא חוסם כלום. הוא גלאי עשן, לא ספרינקלר. הערך מגיע ממה שמחברים אליו: rule ב-EventBridge על חומרה 7 ומעלה שמעיר את ה-on-call, ולתבניות מוכרות תגובה אוטומטית כמו בידוד ה-security group של ה-instance וביטול ה-session של ה-role.</blockquote>`
+<p>השורה הראשונה עונה על השאלה הראשונה בסקר. לכל finding יש גם חומרה: <strong>Low</strong> בין 1.0 ל-3.9, <strong>Medium</strong> בין 4.0 ל-6.9, ו-<strong>High</strong> בין 7.0 ל-8.9. הדרגה <strong>Critical</strong> שמורה ל-<em>attack sequence</em>, כמה צעדים שנראים יחד כמו מתקפה אחת (Extended Threat Detection).</p>
+<p>כל finding חדש מגיע כמעט בזמן אמת ל-EventBridge, ה-event bus של AWS. אם אותו דבר קורה שוב, GuardDuty מעדכן את ה-finding הקיים, וכברירת מחדל הוא מפרסם את העדכונים האלה רק כל 6 שעות. שנה את זה ל-15 דקות.</p>
+<blockquote>💡 מהשטח: GuardDuty לא חוסם כלום. הוא גלאי עשן, לא ספרינקלר. הערך מגיע ממה שמחברים אליו: rule ב-EventBridge על חומרה 7 ומעלה שמעיר את ה-on-call, ולתבניות מוכרות תגובה אוטומטית, כמו בידוד ה-security group של ה-instance וביטול ה-session של ה-role.</blockquote>
+<p>GuardDuty שם לב למתקפה. היה עדיף למצוא את הדלת הפתוחה לפני שמישהו נכנס דרכה.</p>`
       }
     },
     {
-      h: { en: "Posture: AWS Config and Security Hub CSPM", he: "Posture: AWS Config ו-Security Hub CSPM" },
+      h: { en: "Which doors are open? AWS Config and Security Hub CSPM", he: "אילו דלתות פתוחות? AWS Config ו-Security Hub CSPM" },
       body: {
-        en: `<p><strong>AWS Config</strong> records a <em>configuration item</em> every time a resource changes, so you get a timeline per resource ("who opened port 22 on this security group, and when?") and evaluates <strong>rules</strong> against it:</p>
-<ul>
-<li><strong>Managed rules</strong> (hundreds): <code>restricted-ssh</code>, <code>s3-bucket-public-read-prohibited</code>, <code>encrypted-volumes</code>, <code>iam-root-access-key-check</code>. Triggered on change or periodically (1/3/6/12/24 h).</li>
-<li><strong>Custom rules</strong>: Lambda or Guard policy-as-code.</li>
-<li><strong>Conformance packs</strong>: a YAML bundle of rules + remediations deployed as one unit, org-wide with <code>put-organization-conformance-pack</code> (AWS ships packs for CIS, PCI DSS, NIST, etc.).</li>
-<li><strong>Remediation</strong>: an SSM Automation document per rule, manual or automatic with retries, e.g. <code>AWS-DisablePublicAccessForSecurityGroup</code>.</li>
-</ul>
-<p><strong>Security Hub CSPM</strong> (the original Security Hub, renamed in 2025) does two jobs:</p>
+        en: `<p>The state of your settings is called <strong>posture</strong>, and two services watch it. The first, <strong>AWS Config</strong>, records a <em>configuration item</em> each time a resource changes. That gives every resource a timeline, so "who opened port 22 on this security group, and when?" becomes a lookup.</p>
+<p>Config can also judge what it records, using <strong>rules</strong>. There are hundreds of <strong>managed rules</strong>, such as <code>restricted-ssh</code>, <code>s3-bucket-public-read-prohibited</code>, <code>encrypted-volumes</code> and <code>iam-root-access-key-check</code>. They run when something changes, or periodically (every 1, 3, 6, 12 or 24 hours). For your own policies you write <strong>custom rules</strong>, in Lambda or in Guard, a policy-as-code language.</p>
+<p>Two more pieces make rules practical at scale. A <strong>conformance pack</strong> is a YAML bundle of rules and fixes deployed as one unit, for the whole organization with <code>put-organization-conformance-pack</code>. AWS ships packs for CIS, PCI DSS, NIST and others. And <strong>remediation</strong> attaches an SSM Automation document to a rule, for example <code>AWS-DisablePublicAccessForSecurityGroup</code>, to run by hand or automatically with retries.</p>
+<p>The second service, <strong>Security Hub CSPM</strong> (the original Security Hub, renamed in 2025), does two jobs:</p>
 <ol>
-<li><strong>Posture checks</strong> against standards: AWS Foundational Security Best Practices, CIS AWS Foundations Benchmark, PCI DSS, NIST SP 800-53. Each control gives a pass/fail per resource and a security score in %. It runs those checks <em>through</em> Config rules, so Config recording must be on.</li>
-<li><strong>Aggregation</strong>: it ingests findings from GuardDuty, Inspector, Macie, Access Analyzer, Config, Firewall Manager and third parties, all normalized to the <strong>ASFF</strong> (AWS Security Finding Format) JSON, with cross-Region aggregation into one home Region and workflow status (NEW / NOTIFIED / RESOLVED / SUPPRESSED).</li>
+<li><strong>Posture checks</strong> against known standards: AWS Foundational Security Best Practices (FSBP), CIS AWS Foundations Benchmark, PCI DSS and NIST SP 800-53. Each control passes or fails per resource, and you get a security score in %. The checks run <em>through</em> Config rules, so Config recording must be on.</li>
+<li><strong>Aggregation</strong>: it collects findings from GuardDuty, Inspector, Macie, Access Analyzer, Config, Firewall Manager and third parties. All of them arrive in one JSON format, <strong>ASFF</strong> (AWS Security Finding Format), gathered from all Regions into one home Region, with a workflow status (NEW, NOTIFIED, RESOLVED or SUPPRESSED).</li>
 </ol>
-<p>The newer <strong>AWS Security Hub</strong> experience builds on top of it, correlating findings into exposures and using the OCSF schema; the CSPM controls and ASFF are what SAA-C03-style questions still mean by "Security Hub".</p>
-<blockquote>⚠️ Production tip: Config bills per configuration item recorded. In accounts with heavy churn (autoscaling, ephemeral ENIs, CI runners) "record everything, continuously" can cost more than the workloads. Use periodic recording or exclude noisy resource types in non-prod, and keep continuous recording where audit needs it.</blockquote>`,
-        he: `<p><strong>AWS Config</strong> רושם <em>configuration item</em> בכל פעם שמשאב משתנה, כך שיש ציר זמן לכל משאב ("מי פתח את פורט 22 ב-security group הזה, ומתי?"), ומריץ עליו <strong>rules</strong>:</p>
-<ul>
-<li><strong>Managed rules</strong>, יש מאות כאלה: <code>restricted-ssh</code>, <code>s3-bucket-public-read-prohibited</code>, <code>encrypted-volumes</code>, <code>iam-root-access-key-check</code>. רצים בכל שינוי או באופן מחזורי, כל 1, 3, 6, 12 או 24 שעות.</li>
-<li><strong>Custom rules</strong>: ב-Lambda או ב-Guard כ-policy-as-code.</li>
-<li><strong>Conformance packs</strong>: חבילת YAML של rules ו-remediations שנפרסת כיחידה אחת, וברמת ה-org עם <code>put-organization-conformance-pack</code>. ב-AWS יש packs מוכנים ל-CIS, ל-PCI DSS, ל-NIST ועוד.</li>
-<li><strong>Remediation</strong>: מסמך SSM Automation לכל rule, ידני או אוטומטי עם ניסיונות חוזרים, למשל <code>AWS-DisablePublicAccessForSecurityGroup</code>.</li>
-</ul>
-<p><strong>Security Hub CSPM</strong> (ה-Security Hub המקורי, ששמו שונה ב-2025) עושה שתי עבודות:</p>
+<p>The names are confusing here. A newer product, called just <strong>AWS Security Hub</strong>, builds on top of it: it correlates findings into exposures and uses the OCSF schema. When a question in the style of SAA-C03 says "Security Hub", it still means the CSPM controls and ASFF.</p>
+<blockquote>⚠️ Production tip: Config bills per configuration item recorded. In accounts with heavy churn (autoscaling, ephemeral ENIs, CI runners) "record everything, continuously" can cost more than the workloads. Use periodic recording or exclude noisy resource types in non-prod, and keep continuous recording where audit needs it.</blockquote>
+<p>Both services look at settings. Three questions are still open, and they're about what's <em>inside</em>: the packages, the files and the permissions.</p>`,
+        he: `<p>למצב של ההגדרות קוראים <strong>posture</strong>, ושני שירותים עוקבים אחריו. הראשון, <strong>AWS Config</strong>, רושם <em>configuration item</em> בכל פעם שמשאב משתנה. כך יש לכל משאב ציר זמן, והשאלה "מי פתח את פורט 22 ב-security group הזה, ומתי?" הופכת לחיפוש פשוט.</p>
+<p>Config יודע גם לשפוט את מה שהוא רושם, בעזרת <strong>rules</strong>. יש מאות <strong>managed rules</strong>, כמו <code>restricted-ssh</code>, <code>s3-bucket-public-read-prohibited</code>, <code>encrypted-volumes</code> ו-<code>iam-root-access-key-check</code>. הם רצים כשמשהו משתנה, או באופן מחזורי (כל 1, 3, 6, 12 או 24 שעות). למדיניות משלך כותבים <strong>custom rules</strong>, ב-Lambda או ב-Guard, שהיא שפת policy-as-code.</p>
+<p>עוד שני חלקים הופכים את ה-rules לשימושיים בקנה מידה גדול. <strong>Conformance pack</strong> היא חבילת YAML של rules ותיקונים שנפרסת כיחידה אחת, ולכל הארגון עם <code>put-organization-conformance-pack</code>. ב-AWS יש packs מוכנים ל-CIS, ל-PCI DSS, ל-NIST ועוד. ו-<strong>remediation</strong> מצמיד ל-rule מסמך של SSM Automation, למשל <code>AWS-DisablePublicAccessForSecurityGroup</code>, שרץ ידנית או אוטומטית עם ניסיונות חוזרים.</p>
+<p>השירות השני, <strong>Security Hub CSPM</strong> (ה-Security Hub המקורי, ששמו שונה ב-2025), עושה שתי עבודות:</p>
 <ol>
-<li><strong>בדיקות posture</strong> מול סטנדרטים: AWS Foundational Security Best Practices, CIS AWS Foundations Benchmark, PCI DSS ו-NIST SP 800-53. כל control נותן עבר או נכשל לכל משאב, וציון אבטחה באחוזים. הבדיקות רצות <em>דרך</em> rules של Config, ולכן ה-recording של Config חייב להיות דלוק.</li>
-<li><strong>Aggregation</strong>: הוא קולט findings מ-GuardDuty, מ-Inspector, מ-Macie, מ-Access Analyzer, מ-Config, מ-Firewall Manager ומצד שלישי, כולם מנורמלים לפורמט ה-JSON של <strong>ASFF</strong> (AWS Security Finding Format). יש aggregation בין Regions לתוך Region בית אחד, ו-workflow status של NEW, NOTIFIED, RESOLVED או SUPPRESSED.</li>
+<li><strong>בדיקות posture</strong> מול סטנדרטים מוכרים: AWS Foundational Security Best Practices (בקיצור FSBP), CIS AWS Foundations Benchmark, PCI DSS ו-NIST SP 800-53. כל control עובר או נכשל לכל משאב, ומקבלים ציון אבטחה באחוזים. הבדיקות רצות <em>דרך</em> ה-rules של Config, ולכן ה-recording של Config חייב להיות דלוק.</li>
+<li><strong>ריכוז</strong>: הוא אוסף findings מ-GuardDuty, מ-Inspector, מ-Macie, מ-Access Analyzer, מ-Config, מ-Firewall Manager ומצד שלישי. כולם מגיעים בפורמט JSON אחד, <strong>ASFF</strong> (ראשי תיבות של AWS Security Finding Format), מתרכזים מכל ה-Regions ל-Region בית אחד, ומקבלים workflow status של NEW, NOTIFIED, RESOLVED או SUPPRESSED.</li>
 </ol>
-<p>חוויית <strong>AWS Security Hub</strong> החדשה בנויה מעליו: היא מקשרת findings ל-exposures ומשתמשת בסכמת OCSF. כששאלה בסגנון SAA-C03 אומרת "Security Hub", היא עדיין מתכוונת ל-controls של ה-CSPM ול-ASFF.</p>
-<blockquote>⚠️ Production tip: ה-Config מחויב לפי כל configuration item שנרשם. ב-accounts עם הרבה תחלופה (ENI-ים זמניים, autoscaling ו-CI runners) הגדרה של "תרשום הכל, ברציפות" יכולה לעלות יותר מה-workloads עצמם. בסביבות שאינן prod תשתמש ב-recording מחזורי או תוציא סוגי משאבים רועשים, ותשאיר recording רציף איפה שה-audit צריך אותו.</blockquote>`
+<p>השמות כאן מבלבלים. מוצר חדש יותר, שנקרא פשוט <strong>AWS Security Hub</strong>, בנוי מעליו: הוא מקשר findings ל-exposures ומשתמש בסכמת OCSF. כששאלה בסגנון SAA-C03 אומרת "Security Hub", היא עדיין מתכוונת ל-controls של ה-CSPM ול-ASFF.</p>
+<blockquote>⚠️ טיפ לפרודקשן: Config מחויב לפי כל configuration item שנרשם. ב-accounts עם הרבה תחלופה (ENI-ים זמניים, autoscaling ו-CI runners) הגדרה של "תרשום הכול, ברציפות" יכולה לעלות יותר מה-workloads עצמם. בסביבות שאינן prod השתמש ב-recording מחזורי או הוצא סוגי משאבים רועשים, והשאר recording רציף איפה שה-audit צריך אותו.</blockquote>
+<p>שני השירותים מסתכלים על הגדרות. נשארו שלוש שאלות פתוחות, והן על מה שנמצא <em>בפנים</em>: החבילות, הקבצים וההרשאות.</p>`
       }
     },
     {
-      h: { en: "Inspector, Macie and IAM Access Analyzer", he: "Inspector, Macie ו-IAM Access Analyzer" },
+      h: { en: "CVEs, card numbers and shared buckets: Inspector, Macie, Access Analyzer", he: "CVE-ים, מספרי אשראי ו-buckets משותפים: Inspector, Macie ו-Access Analyzer" },
       body: {
-        en: `<p><strong>Amazon Inspector</strong>: continuous vulnerability management.</p>
+        en: `<p><strong>Amazon Inspector</strong> answers "what do we run that has a known vulnerability?", and keeps answering it all the time. It covers three kinds of compute:</p>
 <ul>
-<li><strong>EC2</strong>: package CVEs and network reachability, agent-based via the SSM agent or agentless from EBS snapshots.</li>
-<li><strong>ECR</strong>: enhanced scanning on push, then <em>continuous</em> rescans when a new CVE is published against an image already in the registry.</li>
-<li><strong>Lambda</strong>: dependency CVEs (standard scanning) and code issues like injection or hard-coded secrets (code scanning).</li>
+<li><strong>EC2</strong>: CVEs in packages and network reachability, through the SSM agent or, without an agent, from EBS snapshots.</li>
+<li><strong>ECR</strong>: enhanced scanning on push, then <em>continuous</em> rescans, so an image that was clean last month is reported when a new CVE is published against it.</li>
+<li><strong>Lambda</strong>: CVEs in dependencies (standard scanning), and problems in your code such as injection or hard-coded secrets (code scanning).</li>
 </ul>
-<p>Each finding gets an <strong>Inspector score</strong>: CVSS adjusted for context (is the port reachable from the internet? is there a known exploit?), which is how you prioritize 4,000 CVEs down to the 20 that matter.</p>
-<p><strong>Amazon Macie</strong>: finds sensitive data in S3. Automated sensitive data discovery samples objects across all buckets daily; targeted jobs scan a bucket fully. Managed data identifiers cover credit card numbers, AWS secret keys, passport numbers and more; add custom regex identifiers for your own IDs. It also reports bucket-level issues (public, unencrypted, shared with another account). Billed per GB inspected, so scope jobs instead of scanning petabytes of logs.</p>
-<p><strong>IAM Access Analyzer</strong>:</p>
+<p>The list will be long. To sort it, use the <strong>Inspector score</strong>: the CVSS score adjusted to your context. Is the port reachable from the internet? Is there a known exploit? That's how 4,000 CVEs become the 20 that matter.</p>
+<p><strong>Amazon Macie</strong> looks inside S3 objects for sensitive data. Automated discovery samples objects from all your buckets every day, and a targeted job scans one bucket fully. It already knows how credit card numbers, AWS secret keys and passport numbers look (these are managed data identifiers), and you add a regex for IDs of your own. It also reports problems of the bucket itself: public, unencrypted, or shared with another account. You pay per GB inspected, so give each job a scope instead of scanning petabytes of logs.</p>
+<p><strong>IAM Access Analyzer</strong> answers the last question, what is shared, and two related ones:</p>
 <ul>
-<li><strong>External access</strong> (free): with the account or the Organization as the <em>zone of trust</em>, it uses automated reasoning on resource policies (S3, IAM role trust, KMS, Lambda, SQS, SNS, Secrets Manager, ECR, EBS/RDS snapshots...) and reports anything reachable from outside, e.g. a bucket shared with account 999988887777.</li>
-<li><strong>Unused access</strong> (paid, per role/user): roles, access keys, passwords and permissions not used within a tracking period (e.g. 90 days). The input for least-privilege clean-ups.</li>
-<li><strong>Policy checks</strong>: <code>validate-policy</code> and <code>check-no-new-access</code> in CI, so a Terraform PR that widens access fails before deploy.</li>
-</ul>`,
-        he: `<p><strong>Amazon Inspector</strong>: ניהול פגיעויות רציף.</p>
-<ul>
-<li><strong>EC2</strong>: CVE-ים בחבילות ונגישות ברשת, עם agent דרך ה-SSM agent או בלי agent מ-snapshots של EBS.</li>
-<li><strong>ECR</strong>: enhanced scanning ב-push, ואז סריקות <em>רציפות</em> כש-CVE חדש מתפרסם נגד image שכבר יושב ב-registry.</li>
-<li><strong>Lambda</strong>: CVE-ים בתלויות (standard scanning) ובעיות בקוד כמו injection או secrets שכתובים בקוד (code scanning).</li>
+<li><strong>External access</strong> (free): you declare a <em>zone of trust</em>, the account or the Organization. It then analyzes resource policies by automated reasoning (S3, IAM role trust, KMS, Lambda, SQS, SNS, Secrets Manager, ECR, EBS and RDS snapshots) and reports whatever is reachable from outside, such as a bucket shared with account 999988887777.</li>
+<li><strong>Unused access</strong> (paid, per role or user): roles, access keys, passwords and permissions that nobody used during a tracking period, for example 90 days. This is your input for a least-privilege clean-up.</li>
+<li><strong>Policy checks</strong>: run <code>validate-policy</code> and <code>check-no-new-access</code> in CI, and a Terraform PR that widens access fails before the deploy.</li>
 </ul>
-<p>כל finding מקבל <strong>Inspector score</strong>: ציון CVSS שמותאם להקשר, למשל אם הפורט נגיש מהאינטרנט ואם יש exploit ידוע. ככה מצמצמים 4,000 CVE-ים ל-20 שבאמת חשובים.</p>
-<p><strong>Amazon Macie</strong>: מוצא מידע רגיש ב-S3. ה-automated sensitive data discovery דוגם אובייקטים מכל ה-buckets כל יום, ו-jobs ממוקדים סורקים bucket במלואו. ה-managed data identifiers מכסים מספרי כרטיסי אשראי, AWS secret keys, מספרי דרכון ועוד, ואפשר להוסיף custom identifiers עם regex למזהים משלך. הוא מדווח גם על בעיות ברמת ה-bucket: ציבורי, לא מוצפן או משותף עם account אחר. החיוב הוא לפי GB שנסרק, אז תגדיר scope ל-jobs במקום לסרוק petabytes של לוגים.</p>
-<p><strong>IAM Access Analyzer</strong>:</p>
+<p>All five questions now have an owner. But only in the one account where you clicked "enable".</p>`,
+        he: `<p><strong>Amazon Inspector</strong> עונה על השאלה "מה רץ אצלנו עם פגיעות ידועה?", וממשיך לענות עליה כל הזמן. הוא מכסה שלושה סוגי compute:</p>
 <ul>
-<li><strong>External access</strong> (בחינם): ה-account או ה-Organization מוגדרים כ-<em>zone of trust</em>, והוא מריץ automated reasoning על resource policies של S3, של trust ב-IAM roles, של KMS, Lambda, SQS, SNS, Secrets Manager, ECR ו-snapshots של EBS ו-RDS. הוא מדווח על כל דבר שנגיש מבחוץ, למשל bucket ששותף עם account מספר 999988887777.</li>
-<li><strong>Unused access</strong> (בתשלום, לפי role או user): roles, access keys, סיסמאות והרשאות שלא היו בשימוש בתקופת המעקב, למשל 90 יום. זה הקלט לניקוי לכיוון least privilege.</li>
-<li><strong>Policy checks</strong>: מריצים <code>validate-policy</code> ו-<code>check-no-new-access</code> ב-CI, כך ש-PR של Terraform שמרחיב גישה נכשל לפני ה-deploy.</li>
-</ul>`
+<li><strong>EC2</strong>: בודקים CVE-ים בחבילות ונגישות ברשת, דרך ה-SSM agent, או בלי agent מתוך snapshots של EBS.</li>
+<li><strong>ECR</strong>: ה-enhanced scanning רץ ב-push, ואחריו סריקות <em>רציפות</em>. כך image שהיה נקי בחודש שעבר מדווח כשמתפרסם נגדו CVE חדש.</li>
+<li><strong>Lambda</strong>: מחפשים CVE-ים בתלויות (standard scanning), ובעיות בקוד שלך כמו injection או secrets שכתובים בקוד (code scanning).</li>
+</ul>
+<p>הרשימה תהיה ארוכה. כדי למיין אותה משתמשים ב-<strong>Inspector score</strong>: ציון CVSS שמותאם להקשר שלך. האם הפורט נגיש מהאינטרנט? האם יש exploit ידוע? כך 4,000 CVE-ים מצטמצמים ל-20 שבאמת חשובים.</p>
+<p><strong>Amazon Macie</strong> מסתכל לתוך האובייקטים ב-S3 ומחפש מידע רגיש. הגילוי האוטומטי דוגם כל יום אובייקטים מכל ה-buckets, ו-job ממוקד סורק bucket אחד במלואו. הוא כבר יודע איך נראים מספרי כרטיסי אשראי, AWS secret keys ומספרי דרכון (אלה ה-managed data identifiers), ולמזהים משלך מוסיפים regex. הוא מדווח גם על בעיות של ה-bucket עצמו: ציבורי, לא מוצפן או משותף עם account אחר. משלמים לפי GB שנסרק, אז הגדר לכל job תחום במקום לסרוק petabytes של לוגים.</p>
+<p><strong>IAM Access Analyzer</strong> עונה על השאלה האחרונה, מה משותף החוצה, ועל עוד שתיים קרובות:</p>
+<ul>
+<li><strong>External access</strong> (בחינם): מגדירים <em>zone of trust</em>, שהוא ה-account או ה-Organization. אז הוא מנתח ב-automated reasoning את ה-resource policies של S3, של trust ב-IAM roles, של KMS, Lambda, SQS, SNS, Secrets Manager, ECR ושל snapshots מ-EBS ומ-RDS. הוא מדווח על כל דבר שנגיש מבחוץ, למשל bucket ששותף עם account מספר 999988887777.</li>
+<li><strong>Unused access</strong> (בתשלום, לפי role או user): מוצא roles, מפתחות גישה, סיסמאות והרשאות שאף אחד לא השתמש בהם בתקופת המעקב, למשל 90 יום. זה הקלט לניקוי בכיוון של least privilege.</li>
+<li><strong>Policy checks</strong>: מריצים <code>validate-policy</code> ו-<code>check-no-new-access</code> ב-CI, ו-PR של Terraform שמרחיב גישה נכשל לפני ה-deploy.</li>
+</ul>
+<p>עכשיו לכל חמש השאלות יש כתובת. אבל רק ב-account אחד, זה שבו לחצת על "enable".</p>`
       }
     },
     {
-      h: { en: "Org-wide: organization trail and delegated admin", he: "ברמת ה-Organization: organization trail ו-delegated admin" },
+      h: { en: "Every account, every Region: org trail and delegated admin", he: "כל account, כל Region: ה-org trail וה-delegated admin" },
       body: {
-        en: `<p>Detective controls are only useful if they cover <strong>every account and every Region</strong>, including the one a developer created last week. The landing-zone pattern:</p>
-<ul>
-<li><strong>Organization trail</strong>: one multi-Region CloudTrail created in the management account (or a CloudTrail delegated admin) that logs every member account into an S3 bucket in the <em>Log Archive</em> account. Member accounts can see it but can't stop or modify it.</li>
-<li><strong>Delegated administrator</strong>: the management account hands admin of each security service to the <em>Security Tooling / Audit</em> account, which then sees all findings and auto-enables new accounts. Nobody needs to log in to the management account for daily security work.</li>
-<li><strong>SCP guardrails</strong>: deny <code>cloudtrail:StopLogging</code>, <code>guardduty:DeleteDetector</code>, <code>config:StopConfigurationRecorder</code>, <code>securityhub:DisableSecurityHub</code> for everyone except the security role.</li>
-</ul>
+        en: `<p>An attacker will look for the account you forgot. Detective controls are useful only if they cover <strong>every account and every Region</strong>, including the account that a developer created last week. Organizations solve this with a landing zone, and three parts of it matter here.</p>
+<p>The first is an <strong>organization trail</strong>. CloudTrail, the record of who called which API, is created once in the management account (or by a CloudTrail delegated admin). It covers all Regions and logs every member account into an S3 bucket in a separate <em>Log Archive</em> account. Members can see the trail, but they can't stop or change it.</p>
+<p>The second is a <strong>delegated administrator</strong>. The management account hands each security service to one <em>Security Tooling</em> (or Audit) account. That account sees all findings and enables new accounts automatically, so nobody has to log in to the management account for daily security work.</p>
+<p>The third is <strong>SCP guardrails</strong>, which stop anyone from switching the alarms off. They deny <code>cloudtrail:StopLogging</code>, <code>guardduty:DeleteDetector</code>, <code>config:StopConfigurationRecorder</code> and <code>securityhub:DisableSecurityHub</code> to everyone except the security role.</p>
+<p>Here are the first two in commands. In this example 111122223333 is the security account. Notice which commands run in the management account, and that the last one runs somewhere else:</p>
 <pre># run in the management account (GuardDuty, Security Hub, Inspector, Macie: per Region)
 aws cloudtrail create-trail --name org-trail --s3-bucket-name org-trail-logs-444455556666 \\
   --is-organization-trail --is-multi-region-trail --enable-log-file-validation \\
@@ -2510,13 +2537,14 @@ aws organizations register-delegated-administrator --account-id 111122223333 \\
 # then, from the security account: auto-enable every current and future member
 aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
   --auto-enable-organization-members ALL</pre>
-<blockquote>💡 Real world: Control Tower sets up the org trail, Config and the Log Archive / Audit accounts for you; you still enable GuardDuty, Security Hub CSPM, Inspector and Macie with delegated admin, usually in Terraform, in every Region you use, and SCP-deny the rest of the Regions so nothing hides there.</blockquote>`,
-        he: `<p>בקרות מגלות שוות משהו רק אם הן מכסות <strong>כל account וכל Region</strong>, כולל את זה שמפתח פתח בשבוע שעבר. התבנית של landing zone:</p>
-<ul>
-<li><strong>Organization trail</strong>: trail אחד של CloudTrail על כל ה-Regions, שנוצר ב-management account (או ב-delegated admin של CloudTrail) ומתעד את כל ה-accounts הבנים לתוך bucket של S3 ב-account של <em>Log Archive</em>. ה-accounts הבנים רואים אותו, אבל לא יכולים לעצור או לשנות אותו.</li>
-<li><strong>Delegated administrator</strong>: ה-management account מעביר את הניהול של כל שירות אבטחה ל-account של <em>Security Tooling</em> (או Audit), שרואה את כל ה-findings ומפעיל אוטומטית כל account חדש. אף אחד לא צריך להתחבר ל-management account לעבודת אבטחה יומיומית.</li>
-<li><strong>SCP guardrails</strong>: חוסמים את <code>cloudtrail:StopLogging</code>, <code>guardduty:DeleteDetector</code>, <code>config:StopConfigurationRecorder</code> ו-<code>securityhub:DisableSecurityHub</code> לכולם חוץ מה-role של צוות האבטחה.</li>
-</ul>
+<p>The middle block is one sentence repeated for each service: "this account is your admin". The last command makes it permanent. <code>ALL</code> means every member that exists today and every one that will join later.</p>
+<blockquote>💡 Real world: Control Tower sets up the org trail, Config and the Log Archive / Audit accounts for you. You still enable GuardDuty, Security Hub CSPM, Inspector and Macie with delegated admin, usually in Terraform, in every Region you use, and SCP-deny the rest of the Regions so nothing hides there.</blockquote>
+<p>Now everything reports to one place. In a large organization that's thousands of findings, and somebody has to decide which of them ring a phone.</p>`,
+        he: `<p>תוקף יחפש את ה-account ששכחת. בקרות מגלות שוות משהו רק אם הן מכסות <strong>כל account וכל Region</strong>, כולל ה-account שמפתח פתח בשבוע שעבר. ארגונים פותרים את זה עם landing zone, ושלושה חלקים ממנו חשובים כאן.</p>
+<p>הראשון הוא <strong>organization trail</strong>. את CloudTrail, התיעוד של מי קרא לאיזה API, יוצרים פעם אחת ב-management account (או ב-delegated admin של CloudTrail). הוא מכסה את כל ה-Regions, ומתעד כל account בן לתוך bucket של S3 ב-account נפרד בשם <em>Log Archive</em>. ה-accounts הבנים רואים את ה-trail, אבל לא יכולים לעצור או לשנות אותו.</p>
+<p>השני הוא <strong>delegated administrator</strong>. ה-management account מעביר כל שירות אבטחה לניהול של account אחד, <em>Security Tooling</em> (או Audit). ה-account הזה רואה את כל ה-findings ומפעיל אוטומטית accounts חדשים, כך שאף אחד לא צריך להתחבר ל-management account לעבודת אבטחה יומיומית.</p>
+<p>השלישי הוא <strong>SCP guardrails</strong>, שמונעים ממישהו לכבות את האזעקות. הם חוסמים את <code>cloudtrail:StopLogging</code>, <code>guardduty:DeleteDetector</code>, <code>config:StopConfigurationRecorder</code> ו-<code>securityhub:DisableSecurityHub</code> לכולם, חוץ מה-role של צוות האבטחה.</p>
+<p>הנה שני הראשונים בפקודות. בדוגמה הזאת 111122223333 הוא ה-account של האבטחה. שים לב אילו פקודות רצות ב-management account, ושהאחרונה רצה במקום אחר:</p>
 <pre># run in the management account (GuardDuty, Security Hub, Inspector, Macie: per Region)
 aws cloudtrail create-trail --name org-trail --s3-bucket-name org-trail-logs-444455556666 \\
   --is-organization-trail --is-multi-region-trail --enable-log-file-validation \\
@@ -2535,13 +2563,15 @@ aws organizations register-delegated-administrator --account-id 111122223333 \\
 # then, from the security account: auto-enable every current and future member
 aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
   --auto-enable-organization-members ALL</pre>
-<blockquote>💡 Real world: ה-Control Tower מקים בשבילך את ה-org trail, את Config ואת ה-accounts של Log Archive ו-Audit. את GuardDuty, את Security Hub CSPM, את Inspector ואת Macie אתה עדיין מפעיל עם delegated admin, בדרך כלל ב-Terraform, בכל Region שאתה משתמש בו, וחוסם ב-SCP את שאר ה-Regions כדי ששום דבר לא יסתתר שם.</blockquote>`
+<p>הבלוק האמצעי הוא משפט אחד שחוזר לכל שירות: "ה-account הזה הוא המנהל שלך". הפקודה האחרונה הופכת את זה לקבוע. הערך <code>ALL</code> כולל כל account שקיים היום וכל account שיצטרף בהמשך.</p>
+<blockquote>💡 מהשטח: Control Tower מקים בשבילך את ה-org trail, את Config ואת ה-accounts של Log Archive ו-Audit. את GuardDuty, את Security Hub CSPM, את Inspector ואת Macie אתה עדיין מפעיל עם delegated admin, בדרך כלל ב-Terraform, בכל Region שאתה משתמש בו, וחוסם ב-SCP את שאר ה-Regions כדי ששום דבר לא יסתתר שם.</blockquote>
+<p>עכשיו הכול מדווח למקום אחד. בארגון גדול אלה אלפי findings, ומישהו צריך להחליט אילו מהם מצלצלים בטלפון.</p>`
       }
     },
     {
-      h: { en: "Routing findings, and which service answers which question", he: "ניתוב findings, ואיזה שירות עונה על איזו שאלה" },
+      h: { en: "What rings the phone, and which service answers which question", he: "מה מצלצל בטלפון, ואיזה שירות עונה על איזו שאלה" },
       body: {
-        en: `<p>Every one of these services emits events to <strong>EventBridge</strong>. Route by severity, not by service:</p>
+        en: `<p>All these services send their events to <strong>EventBridge</strong>, and there you write rules that match some of them. Route by severity, not by service. These two rules catch serious GuardDuty findings, and new critical or high findings in Security Hub:</p>
 <pre>{
   "source": ["aws.guardduty"],
   "detail-type": ["GuardDuty Finding"],
@@ -2555,8 +2585,10 @@ aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
     "Severity": { "Label": ["CRITICAL", "HIGH"] },
     "Workflow": { "Status": ["NEW"] } } }
 }</pre>
-<p>Targets: <strong>SNS</strong> → email / PagerDuty / Slack via Amazon Q Developer in chat applications (formerly AWS Chatbot); a <strong>Lambda</strong> that opens a Jira ticket or runs a response (quarantine security group, snapshot the disk for forensics); or <strong>Step Functions</strong> for a multi-step playbook. Put the rules in the delegated admin account (Security Hub CSPM aggregates there) so you configure routing once, not 200 times. Medium findings go to a daily triage queue, not to the pager.</p>
-<p>Decision table, question → service:</p>
+<p>The first rule compares a number, because GuardDuty's severity is numeric. The second uses labels, and also asks for status NEW, so a finding that someone already handles doesn't ring again.</p>
+<p>A matching event goes to a target. <strong>SNS</strong> is for people: email, PagerDuty, or Slack through Amazon Q Developer in chat applications (formerly AWS Chatbot). A <strong>Lambda</strong> can open a Jira ticket or respond by itself, for example move the instance to a quarantine security group and snapshot the disk for forensics. <strong>Step Functions</strong> fits a playbook with several steps.</p>
+<p>Put the rules in the delegated admin account, where Security Hub CSPM collects everything, and you configure routing once instead of 200 times. Medium findings go to a daily triage queue, not to the pager.</p>
+<p>With that in place, you can go back to the review and fill in the answers. The first row is the first question of the review. Find the other four:</p>
 <table>
 <tr><th>Question</th><th>Service</th></tr>
 <tr><td>Is someone attacking us / are credentials stolen right now?</td><td>GuardDuty</td></tr>
@@ -2567,8 +2599,10 @@ aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
 <tr><td>What is shared outside the account/org? Which permissions are unused?</td><td>IAM Access Analyzer</td></tr>
 <tr><td>Who called which API, from where, when?</td><td>CloudTrail (org trail)</td></tr>
 </table>
-<p><strong>Other clouds</strong>: Google Cloud's <strong>Security Command Center</strong> bundles posture (security health analytics), threat detection (Event Threat Detection, Container Threat Detection), vulnerability findings and org-level aggregation in one product. Azure's <strong>Microsoft Defender for Cloud</strong> combines CSPM (secure score, regulatory compliance on top of Azure Policy) with workload protection plans (Defender for Servers, Containers, Storage) and also covers AWS and GCP accounts; Azure Policy plays Config's role, and Microsoft Sentinel is the SIEM on top.</p>`,
-        he: `<p>כל אחד מהשירותים האלה שולח אירועים ל-<strong>EventBridge</strong>. מנתבים לפי חומרה, לא לפי שירות:</p>
+<p>If you meet the same review on <strong>another cloud</strong>, the jobs are the same and the packaging is different. Google Cloud's <strong>Security Command Center</strong> puts posture (security health analytics), threat detection (Event Threat Detection, Container Threat Detection), vulnerabilities and org-level aggregation in one product.</p>
+<p>On Azure, <strong>Microsoft Defender for Cloud</strong> combines CSPM (a secure score, and regulatory compliance on top of Azure Policy) with protection plans for workloads (Defender for Servers, Containers, Storage), and covers AWS and GCP accounts too. Azure Policy plays Config's role, and Microsoft Sentinel is the SIEM on top.</p>
+<p>Remember the split: locks prevent, detectors tell. A detector that nobody hears is worth nothing, so start with a few loud routes and widen from there. The accounts and SCPs under all this are explained in <a href="#/lesson/cloud-landing-zones">landing zones</a>, and the locks themselves in <a href="#/lesson/cloud-aws-iam-deep">AWS IAM in depth</a>.</p>`,
+        he: `<p>כל השירותים האלה שולחים את האירועים שלהם ל-<strong>EventBridge</strong>, ושם כותבים rules שתופסים חלק מהם. נתב לפי חומרה, לא לפי שירות. שני ה-rules האלה תופסים findings חמורים של GuardDuty, ו-findings חדשים ברמה קריטית או גבוהה ב-Security Hub:</p>
 <pre>{
   "source": ["aws.guardduty"],
   "detail-type": ["GuardDuty Finding"],
@@ -2582,8 +2616,10 @@ aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
     "Severity": { "Label": ["CRITICAL", "HIGH"] },
     "Workflow": { "Status": ["NEW"] } } }
 }</pre>
-<p>יעדים אפשריים: <strong>SNS</strong> ← מייל, PagerDuty, או Slack דרך Amazon Q Developer in chat applications (לשעבר AWS Chatbot). אפשרות שנייה: <strong>Lambda</strong> שפותח ticket ב-Jira או מריץ תגובה, כמו security group של הסגר ו-snapshot לדיסק לצורכי forensics. ואפשרות שלישית: <strong>Step Functions</strong> ל-playbook של כמה שלבים. שמים את ה-rules ב-account של ה-delegated admin, שאליו Security Hub CSPM מרכז הכל, כך שמגדירים ניתוב פעם אחת ולא 200 פעמים. Findings בחומרה Medium הולכים לתור triage יומי, לא ל-pager.</p>
-<p>טבלת החלטה, שאלה ← שירות:</p>
+<p>הראשון משווה מספר, כי החומרה ב-GuardDuty היא מספרית. השני משתמש ב-labels, ודורש גם סטטוס NEW, כדי ש-finding שמישהו כבר מטפל בו לא יצלצל שוב.</p>
+<p>אירוע שמתאים עובר ליעד. ה-<strong>SNS</strong> מיועד לאנשים: מייל, PagerDuty, או Slack דרך Amazon Q Developer in chat applications (לשעבר AWS Chatbot). פונקציית <strong>Lambda</strong> יכולה לפתוח ticket ב-Jira או להגיב לבד, למשל להעביר את ה-instance ל-security group של הסגר ולעשות snapshot לדיסק לצורכי forensics. ל-playbook של כמה שלבים מתאים <strong>Step Functions</strong>.</p>
+<p>שים את ה-rules ב-account של ה-delegated admin, שאליו Security Hub CSPM מרכז הכול, וכך תגדיר את הניתוב פעם אחת ולא 200 פעמים. ה-findings בחומרה Medium הולכים לתור triage יומי, לא ל-pager.</p>
+<p>כשכל זה עומד, אפשר לחזור לסקר ולמלא את התשובות. השורה הראשונה היא השאלה הראשונה בסקר. מצא את ארבע האחרות:</p>
 <table>
 <tr><th>שאלה</th><th>שירות</th></tr>
 <tr><td>מישהו תוקף אותנו או גונב credentials ממש עכשיו?</td><td>GuardDuty</td></tr>
@@ -2594,7 +2630,9 @@ aws guardduty update-organization-configuration --detector-id &lt;id&gt; \\
 <tr><td>מה משותף מחוץ ל-account או ל-org, ואילו הרשאות לא בשימוש?</td><td>IAM Access Analyzer</td></tr>
 <tr><td>מי קרא לאיזה API, מאיפה ומתי?</td><td>CloudTrail (org trail)</td></tr>
 </table>
-<p><strong>עננים אחרים</strong>: ב-Google Cloud, ה-<strong>Security Command Center</strong> מאגד במוצר אחד posture (security health analytics), זיהוי איומים (Event Threat Detection ו-Container Threat Detection), findings של פגיעויות ו-aggregation ברמת הארגון. ב-Azure, ה-<strong>Microsoft Defender for Cloud</strong> משלב CSPM (secure score ו-regulatory compliance מעל Azure Policy) עם תוכניות הגנה ל-workloads כמו Defender for Servers, Containers ו-Storage, ומכסה גם accounts של AWS ו-GCP. ה-Azure Policy ממלא שם את התפקיד של Config, ו-Microsoft Sentinel הוא ה-SIEM שמעל.</p>`
+<p>אם תפגוש את אותו סקר <strong>בענן אחר</strong>, העבודות זהות והאריזה שונה. ב-Google Cloud, ה-<strong>Security Command Center</strong> מאגד במוצר אחד posture (בשם security health analytics), זיהוי איומים (Event Threat Detection וגם Container Threat Detection), פגיעויות וריכוז ברמת הארגון.</p>
+<p>ב-Azure, ה-<strong>Microsoft Defender for Cloud</strong> משלב CSPM (כלומר secure score, ו-regulatory compliance מעל Azure Policy) עם תוכניות הגנה ל-workloads כמו Defender for Servers, Containers ו-Storage, ומכסה גם accounts של AWS ושל GCP. ה-Azure Policy ממלא שם את התפקיד של Config, ו-Microsoft Sentinel הוא ה-SIEM שמעל.</p>
+<p>זכור את החלוקה: מנעולים מונעים, גלאים מודיעים. גלאי שאף אחד לא שומע לא שווה כלום, אז התחל מכמה נתיבים ברורים והרחב משם. ה-accounts וה-SCPs שמתחת לכל זה מוסברים בשיעור על <a href="#/lesson/cloud-landing-zones">landing zones</a>, והמנעולים עצמם בשיעור על <a href="#/lesson/cloud-aws-iam-deep">IAM לעומק ב-AWS</a>.</p>`
       }
     }
   ],
@@ -2720,21 +2758,29 @@ INFRA.lessons.push({
     en: "Patch a fleet like a pipeline, not a chore: signed repos, pins only where a version must not move, automatic security updates, a reboot signal you actually watch, kured to roll kernel reboots one node at a time — and for cattle (Kubernetes nodes, ASGs), rebuild the image instead of patching in place.",
     he: "עושים patching ל-fleet כמו pipeline, לא כמו מטלה: repos חתומים, pinning רק איפה שגרסה אסור שתזוז, עדכוני אבטחה אוטומטיים, סימן reboot שבאמת עוקבים אחריו, ו-kured שמגלגל reboots של kernel אחד-אחד בין ה-nodes. ובשרתים שהם cattle, כמו nodes של Kubernetes או ASG, בונים image חדש במקום לטלאי במקום."
   },
+  intro: {
+    en: `<p>A critical OpenSSL fix came out on Monday. By Wednesday the patch dashboard is green: 100% of the servers have the new package. On Thursday the security team scans the fleet and finds nginx on forty machines still running the vulnerable code. Nobody lied. The package was updated, and the process that uses it never restarted.</p>
+<p>Patching one server is a command. Patching a fleet means knowing where the packages come from, which versions must not move, what still runs the old code, and how to reboot 60 machines without an outage. By the end you'll be able to build that process, and to say when it's better not to patch at all but to replace the machine.</p>`,
+    he: `<p>ביום שני יצא תיקון קריטי ל-OpenSSL. עד יום רביעי הדשבורד של ה-patching ירוק: ב-100% מהשרתים יש את החבילה החדשה. ביום חמישי צוות האבטחה סורק את ה-fleet, ומוצא ש-nginx בארבעים מכונות עדיין מריץ את הקוד הפגיע. אף אחד לא שיקר. החבילה עודכנה, והתהליך שמשתמש בה אף פעם לא עשה restart.</p>
+<p>לעדכן שרת אחד זו פקודה. לעדכן fleet זה לדעת מאיפה מגיעות החבילות, אילו גרסאות אסור להזיז, מה עדיין מריץ את הקוד הישן, ואיך עושים reboot ל-60 מכונות בלי השבתה. בסוף השיעור תדע לבנות את התהליך הזה, וגם לומר מתי עדיף לא לעדכן בכלל אלא להחליף את המכונה.</p>`
+  },
   analogy: {
     en: "An airline fleet. You don't change an engine mid-flight, and you don't ground all planes on the same morning: they go to the hangar one at a time, at night, while the rest keep flying. Some fixes are a temporary inspection sticker (live patching) that buys time until the next hangar visit. And many airlines skip the repair altogether and swap in a freshly serviced plane from the factory (immutable image). The parts only come from certified suppliers with a seal (signed repos).",
     he: "צי מטוסים של חברת תעופה. לא מחליפים מנוע באמצע טיסה, ולא מקרקעים את כל המטוסים באותו בוקר: הם נכנסים להאנגר אחד-אחד, בלילה, בזמן שהשאר ממשיכים לטוס. חלק מהתיקונים הם מדבקת ביקורת זמנית (live patching) שקונה זמן עד הביקור הבא בהאנגר. והרבה חברות בכלל מוותרות על התיקון ומכניסות מטוס חדש שיצא מטופל מהמפעל (immutable image). והחלקים מגיעים רק מספקים מורשים עם חותמת (repos חתומים)."
   },
   sections: [
     {
-      h: { en: "apt vs dnf: repos and signed packages", he: "apt מול dnf: repos וחבילות חתומות" },
+      h: { en: "Where do packages come from, and why trust them?", he: "מאיפה מגיעות החבילות, ולמה לסמוך עליהן?" },
       body: {
-        en: `<table><tr><th></th><th>Debian / Ubuntu</th><th>RHEL / Rocky / Amazon Linux 2023</th></tr>
+        en: `<p>Linux servers install software from <strong>repos</strong>, servers that hold packages and an index of them. There are two big families, and they do the same things with different tools. Keep this table as a dictionary:</p>
+<table><tr><th></th><th>Debian / Ubuntu</th><th>RHEL / Rocky / Amazon Linux 2023</th></tr>
 <tr><td>Package format</td><td><code>.deb</code> (low level: <code>dpkg</code>)</td><td><code>.rpm</code> (low level: <code>rpm</code>)</td></tr>
 <tr><td>High-level tool</td><td><code>apt</code></td><td><code>dnf</code> (<code>yum</code> on old releases)</td></tr>
 <tr><td>Repo config</td><td><code>/etc/apt/sources.list.d/*.sources</code> (deb822) or <code>*.list</code></td><td><code>/etc/yum.repos.d/*.repo</code></td></tr>
 <tr><td>Pending security updates</td><td><code>apt list --upgradable</code></td><td><code>dnf updateinfo list --security</code></td></tr>
 <tr><td>What changed and when</td><td><code>/var/log/apt/history.log</code></td><td><code>dnf history</code></td></tr></table>
-<p>Every repo publishes signed metadata, and the client verifies it with a GPG key before installing anything. The old <code>apt-key add</code> trusted a key for <em>every</em> repo on the machine — a third-party vendor's key could sign a fake <code>openssh-server</code>. It is deprecated; the modern way scopes each key to one repo with <code>Signed-By</code>:</p>
+<p>A package is installed as root, so the real question is who is allowed to give you one. Every repo publishes signed metadata, and the client verifies it with a GPG key before it installs anything. That's only as good as the list of keys you trust.</p>
+<p>The old <code>apt-key add</code> trusted a key for <em>every</em> repo on the machine. A third-party vendor's key could therefore sign a fake <code>openssh-server</code>, and apt would accept it. It's deprecated. The modern way ties each key to one repo with <code>Signed-By</code>. Look at the last line of the first file, and at the two <code>gpgcheck</code> lines of the second:</p>
 <pre># Debian/Ubuntu: one key, trusted for one repo only
 $ sudo install -d -m 0755 /etc/apt/keyrings
 $ curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
@@ -2754,14 +2800,18 @@ enabled=1
 gpgcheck=1
 repo_gpgcheck=1
 gpgkey=https://repo.internal.example/RPM-GPG-KEY-internal</pre>
-<blockquote>⚠️ Production tip: don't point 500 servers straight at the public mirrors. Mirror into a repo you control (Artifactory, Nexus, Pulp, aptly) and take dated <strong>snapshots</strong>, then promote a snapshot dev → staging → prod. "Patch week" becomes "promote snapshot 2026-11-17", and every server gets exactly the same versions — reproducible, and the dev fleet already ran them for a week.</blockquote>`,
-        he: `<table><tr><th></th><th>Debian / Ubuntu</th><th>RHEL / Rocky / Amazon Linux 2023</th></tr>
+<p>In the first file, Docker's key is good for Docker's repo and for nothing else. In the RHEL family, <code>gpgcheck</code> verifies the packages and <code>repo_gpgcheck</code> verifies the repo's metadata.</p>
+<blockquote>⚠️ Production tip: don't point 500 servers straight at the public mirrors. Mirror into a repo you control (Artifactory, Nexus, Pulp, aptly) and take dated <strong>snapshots</strong>, then promote a snapshot dev → staging → prod. "Patch week" becomes "promote snapshot 2026-11-17". Every server gets exactly the same versions, and the dev fleet already ran them for a week.</blockquote>
+<p>Now updates come from a source you trust. But some packages shouldn't take every update.</p>`,
+        he: `<p>שרתי Linux מתקינים תוכנה מ-<strong>repos</strong>, שרתים שמחזיקים חבילות ואינדקס שלהן. יש שתי משפחות גדולות, והן עושות את אותם דברים עם כלים שונים. התייחס לטבלה הזאת כמילון:</p>
+<table><tr><th></th><th>Debian / Ubuntu</th><th>RHEL / Rocky / Amazon Linux 2023</th></tr>
 <tr><td>פורמט חבילה</td><td><code>.deb</code> (ברמה הנמוכה: <code>dpkg</code>)</td><td><code>.rpm</code> (ברמה הנמוכה: <code>rpm</code>)</td></tr>
 <tr><td>הכלי הראשי</td><td><code>apt</code></td><td><code>dnf</code> (<code>yum</code> בגרסאות ישנות)</td></tr>
 <tr><td>הגדרת repos</td><td><code>/etc/apt/sources.list.d/*.sources</code> (deb822) או <code>*.list</code></td><td><code>/etc/yum.repos.d/*.repo</code></td></tr>
 <tr><td>עדכוני אבטחה שמחכים</td><td><code>apt list --upgradable</code></td><td><code>dnf updateinfo list --security</code></td></tr>
 <tr><td>מה השתנה ומתי</td><td><code>/var/log/apt/history.log</code></td><td><code>dnf history</code></td></tr></table>
-<p>כל repo מפרסם metadata חתום, והלקוח מאמת אותו עם מפתח GPG לפני שהוא מתקין משהו. ה-<code>apt-key add</code> הישן נתן אמון במפתח עבור <em>כל</em> ה-repos במכונה — המפתח של ספק צד שלישי יכול היה לחתום על <code>openssh-server</code> מזויף. הוא deprecated, והדרך המודרנית מצמידה כל מפתח ל-repo אחד עם <code>Signed-By</code>:</p>
+<p>חבילה מותקנת כ-root, ולכן השאלה האמיתית היא מי רשאי לתת לך אחת. כל repo מפרסם metadata חתום, והלקוח מאמת אותו עם מפתח GPG לפני שהוא מתקין משהו. זה טוב רק כמו רשימת המפתחות שאתה סומך עליהם.</p>
+<p>הפקודה הישנה <code>apt-key add</code> נתנה אמון במפתח עבור <em>כל</em> ה-repos במכונה. לכן מפתח של ספק צד שלישי יכול היה לחתום על <code>openssh-server</code> מזויף, ו-apt היה מקבל אותו. היא deprecated. הדרך המודרנית מצמידה כל מפתח ל-repo אחד עם <code>Signed-By</code>. הסתכל על השורה האחרונה בקובץ הראשון, ועל שתי שורות ה-<code>gpgcheck</code> בקובץ השני:</p>
 <pre># Debian/Ubuntu: one key, trusted for one repo only
 $ sudo install -d -m 0755 /etc/apt/keyrings
 $ curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
@@ -2781,13 +2831,17 @@ enabled=1
 gpgcheck=1
 repo_gpgcheck=1
 gpgkey=https://repo.internal.example/RPM-GPG-KEY-internal</pre>
-<blockquote>⚠️ טיפ לפרודקשן: אל תפנה 500 שרתים ישר ל-mirrors הציבוריים. תעשה mirror ל-repo שבשליטתך, למשל Artifactory או Pulp, תצלם <strong>snapshots</strong> מתוארכים, ותקדם snapshot מ-dev ל-staging ואז ל-prod. "שבוע ה-patching" הופך ל"לקדם את snapshot 2026-11-17", וכל שרת מקבל בדיוק אותן גרסאות — שחזורי, וה-fleet של dev כבר הריץ אותן שבוע.</blockquote>`
+<p>בקובץ הראשון, המפתח של Docker טוב ל-repo של Docker ולשום דבר אחר. במשפחת RHEL, ההגדרה <code>gpgcheck</code> מאמתת את החבילות, ו-<code>repo_gpgcheck</code> מאמתת את ה-metadata של ה-repo.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תפנה 500 שרתים ישר ל-mirrors הציבוריים. עשה mirror ל-repo שבשליטתך, למשל עם Artifactory או Pulp, צלם <strong>snapshots</strong> מתוארכים, וקדם כל snapshot מ-dev ל-staging ואז ל-prod. "שבוע ה-patching" הופך ל"לקדם את snapshot 2026-11-17". כל שרת מקבל בדיוק אותן גרסאות, וה-fleet של dev כבר הריץ אותן שבוע.</blockquote>
+<p>עכשיו העדכונים מגיעים ממקור שאתה סומך עליו. אבל יש חבילות שלא צריכות לקבל כל עדכון.</p>`
       }
     },
     {
-      h: { en: "Pinning: holding the versions that must not move", he: "Pinning: להחזיק במקום גרסאות שאסור שיזוזו" },
+      h: { en: "Pinning: versions that must not move on their own", he: "Pinning: גרסאות שאסור שיזוזו מעצמן" },
       body: {
-        en: `<pre># apt: freeze one package at its installed version
+        en: `<p>Sometimes a version is tied to something else. <code>kubelet</code> must follow the cluster's version skew policy, and the Kubernetes docs themselves tell you to <code>apt-mark hold</code> it. A database server's major version must match its data directory. A GPU driver must match the CUDA stack. In these cases you <strong>pin</strong> the package, so that a routine upgrade doesn't touch it.</p>
+<p>There are two styles: freeze a package exactly where it is, or allow a series. The first two blocks show both in apt, and the third is dnf:</p>
+<pre># apt: freeze one package at its installed version
 $ sudo apt-mark hold kubelet kubeadm kubectl
 $ apt-mark showhold
 
@@ -2804,10 +2858,12 @@ $ sudo dnf versionlock add postgresql16-server
 $ sudo dnf versionlock list
 $ sudo dnf versionlock delete postgresql16-server
 # blunt alternative in /etc/dnf/dnf.conf:  exclude=kernel*</pre>
-<p>How apt picks: normal repos get priority 500, the installed version 100. A pin of <strong>990-1000</strong> wins over newer versions from other sources; <strong>above 1000</strong> it even forces a downgrade; a <strong>negative</strong> priority blocks that version from ever being installed.</p>
-<p>Pin when a version is coupled to something else: <code>kubelet</code> must follow the cluster's version skew policy (the Kubernetes docs themselves tell you to <code>apt-mark hold</code> it), a database server's major version must match its data directory, a GPU driver must match the CUDA stack.</p>
-<blockquote>💡 Real world: a pin is technical debt with a timer. A held <code>containerd</code> or <code>openssl</code> silently stops receiving security fixes. Keep pins in config management with a comment, an owner and a review date, and make your patch report list held packages separately — "100% patched except the 3 things nobody remembers pinning" is how CVEs survive for a year.</blockquote>`,
-        he: `<pre># apt: freeze one package at its installed version
+<p>The number 1001 in the middle block needs an explanation. When apt has several versions to choose from, each gets a priority: 500 for normal repos and 100 for the installed version. A pin of <strong>990-1000</strong> wins over newer versions from other sources. <strong>Above 1000</strong> it wins even if that means a downgrade. A <strong>negative</strong> priority blocks that version from ever being installed. When you're not sure what apt will do, <code>apt-cache policy</code> shows the winner.</p>
+<blockquote>💡 Real world: a pin is technical debt with a timer. A held <code>containerd</code> or <code>openssl</code> silently stops receiving security fixes. Keep pins in config management with a comment, an owner and a review date, and make your patch report list held packages separately. "100% patched except the 3 things nobody remembers pinning" is how CVEs survive for a year.</blockquote>
+<p>Everything that isn't pinned should be updated without anyone remembering to do it.</p>`,
+        he: `<p>לפעמים גרסה קשורה למשהו אחר. ה-<code>kubelet</code> חייב לעמוד ב-version skew policy של ה-cluster, והתיעוד של Kubernetes עצמו אומר לעשות לו <code>apt-mark hold</code>. גרסה ראשית של שרת DB חייבת להתאים לתיקיית הדאטה שלו. דרייבר של GPU חייב להתאים ל-CUDA. במקרים כאלה עושים לחבילה <strong>pin</strong>, כדי ששדרוג שגרתי לא ייגע בה.</p>
+<p>יש שני סגנונות: להקפיא חבילה בדיוק איפה שהיא, או להתיר סדרה של גרסאות. שני הבלוקים הראשונים מראים את שניהם ב-apt, והשלישי הוא dnf:</p>
+<pre># apt: freeze one package at its installed version
 $ sudo apt-mark hold kubelet kubeadm kubectl
 $ apt-mark showhold
 
@@ -2824,15 +2880,16 @@ $ sudo dnf versionlock add postgresql16-server
 $ sudo dnf versionlock list
 $ sudo dnf versionlock delete postgresql16-server
 # blunt alternative in /etc/dnf/dnf.conf:  exclude=kernel*</pre>
-<p>איך apt בוחר: repos רגילים מקבלים עדיפות 500, והגרסה המותקנת 100. pin של <strong>990-1000</strong> מנצח גרסאות חדשות יותר ממקורות אחרים; <strong>מעל 1000</strong> הוא אפילו כופה downgrade; ועדיפות <strong>שלילית</strong> חוסמת את הגרסה הזו מלהיות מותקנת אי פעם.</p>
-<p>עושים pin כשגרסה קשורה למשהו אחר: ה-<code>kubelet</code> חייב לעמוד ב-version skew policy של ה-cluster (התיעוד של Kubernetes עצמו אומר לעשות לו <code>apt-mark hold</code>), גרסה ראשית של שרת DB חייבת להתאים לתיקיית הדאטה שלו, ודרייבר GPU חייב להתאים ל-CUDA.</p>
-<blockquote>💡 מהשטח: pin הוא חוב טכני עם טיימר. <code>containerd</code> או <code>openssl</code> שמוחזקים במקום מפסיקים בשקט לקבל תיקוני אבטחה. תחזיק את ה-pins ב-config management עם הערה, בעלים ותאריך בדיקה, ותדאג שדוח ה-patching יציג חבילות מוחזקות בנפרד — "100% מעודכנים חוץ מ-3 דברים שאף אחד לא זוכר למה נעלנו" זה בדיוק איך CVE שורד שנה.</blockquote>`
+<p>המספר 1001 בבלוק האמצעי דורש הסבר. כש-apt צריך לבחור בין כמה גרסאות, כל אחת מקבלת עדיפות: 500 ל-repos רגילים, ו-100 לגרסה המותקנת. pin של <strong>990 עד 1000</strong> מנצח גרסאות חדשות יותר ממקורות אחרים. <strong>מעל 1000</strong> הוא מנצח גם אם המשמעות היא downgrade. עדיפות <strong>שלילית</strong> חוסמת את הגרסה הזאת לגמרי. כשאתה לא בטוח מה apt יעשה, הפקודה <code>apt-cache policy</code> מראה מי ניצח.</p>
+<blockquote>💡 מהשטח: pin הוא חוב טכני עם טיימר. <code>containerd</code> או <code>openssl</code> שמוחזקים במקום מפסיקים בשקט לקבל תיקוני אבטחה. החזק את ה-pins ב-config management עם הערה, בעלים ותאריך בדיקה, ודאג שדוח ה-patching יציג חבילות מוחזקות בנפרד. "100% מעודכנים חוץ מ-3 דברים שאף אחד לא זוכר למה נעלנו" זה בדיוק איך CVE שורד שנה.</blockquote>
+<p>כל מה שלא נעול צריך להתעדכן בלי שמישהו יזכור לעשות את זה.</p>`
       }
     },
     {
-      h: { en: "Automatic security updates, and \"does it need a reboot?\"", he: "עדכוני אבטחה אוטומטיים, ו\"צריך reboot?\"" },
+      h: { en: "The package is new, the process is old", he: "החבילה חדשה, התהליך ישן" },
       body: {
-        en: `<pre># Debian/Ubuntu: unattended-upgrades
+        en: `<p>Both families have a service that installs security updates on a timer: <strong>unattended-upgrades</strong> on Debian and Ubuntu, <strong>dnf-automatic</strong> in the RHEL family. The first two parts of this sample turn them on. The third part is the interesting one, because it asks the machine whether the update took effect:</p>
+<pre># Debian/Ubuntu: unattended-upgrades
 $ cat /etc/apt/apt.conf.d/20auto-upgrades
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -2861,14 +2918,18 @@ Reboot is required to fully utilize these updates.
 1
 $ sudo needs-restarting -s                  # RHEL: services still on old libs
 $ sudo needrestart -r l                     # Debian/Ubuntu: list stale services</pre>
-<p>Why this matters: the package manager replaces files on disk, but running processes keep the old code mapped in memory. After an <code>openssl</code> update, nginx still serves TLS with the old, vulnerable library until it restarts (you can see it as <code>(deleted)</code> in <code>/proc/&lt;pid&gt;/maps</code>).</p>
+<p>In the first two parts, notice the choices: only the security origin, <code>containerd.io</code> left out, and no automatic reboot. In the third part, both machines say that they need a reboot, and name the packages that caused it.</p>
+<p>Why would an installed update not be in effect? The package manager replaces files on disk, but a running process keeps the old code mapped in memory. That's our nginx: after the <code>openssl</code> update it serves TLS with the old library until it restarts. You can see it, marked <code>(deleted)</code>, in <code>/proc/&lt;pid&gt;/maps</code>. What you have to restart depends on what was updated:</p>
 <table><tr><th>What was updated</th><th>What makes it effective</th></tr>
 <tr><td>A library (openssl, libcurl)</td><td>Restart the services that load it</td></tr>
 <tr><td>glibc</td><td>Restart almost everything — in practice, reboot</td></tr>
 <tr><td>systemd</td><td><code>systemctl daemon-reexec</code></td></tr>
 <tr><td>Kernel, CPU microcode</td><td>Reboot (or live patch for kernel CVEs)</td></tr></table>
-<blockquote>💡 Real world: Ubuntu ships unattended-upgrades with <code>Automatic-Reboot "false"</code>, so servers quietly sit for months with a patched kernel in <code>/boot</code> and a vulnerable one running. Turn "reboot required" into a metric (a node_exporter textfile, or kured's <code>kured_reboot_required</code>) and alert when a host has needed a reboot for more than 7 days.</blockquote>`,
-        he: `<pre># Debian/Ubuntu: unattended-upgrades
+<p>Only the last row, and in practice glibc, needs a reboot. For libraries, <code>needrestart</code> or <code>needs-restarting -s</code> tells you which services to restart.</p>
+<blockquote>💡 Real world: Ubuntu ships unattended-upgrades with <code>Automatic-Reboot "false"</code>, so servers quietly sit for months with a patched kernel in <code>/boot</code> and a vulnerable one running. Turn "reboot required" into a metric (a node_exporter textfile, or kured's <code>kured_reboot_required</code>) and alert when a host has needed a reboot for more than 7 days.</blockquote>
+<p>Now you know which machines need a reboot. If they're the nodes of one Kubernetes cluster, you can't just reboot them.</p>`,
+        he: `<p>בשתי המשפחות יש שירות שמתקין עדכוני אבטחה לפי טיימר: <strong>unattended-upgrades</strong> ב-Debian וב-Ubuntu, ו-<strong>dnf-automatic</strong> במשפחת RHEL. שני החלקים הראשונים בדוגמה מדליקים אותם. החלק השלישי הוא המעניין, כי הוא שואל את המכונה אם העדכון נכנס לתוקף:</p>
+<pre># Debian/Ubuntu: unattended-upgrades
 $ cat /etc/apt/apt.conf.d/20auto-upgrades
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -2897,19 +2958,24 @@ Reboot is required to fully utilize these updates.
 1
 $ sudo needs-restarting -s                  # RHEL: services still on old libs
 $ sudo needrestart -r l                     # Debian/Ubuntu: list stale services</pre>
-<p>למה זה חשוב: מנהל החבילות מחליף קבצים בדיסק, אבל תהליכים שרצים ממשיכים להחזיק את הקוד הישן בזיכרון. אחרי עדכון של <code>openssl</code>, ה-nginx ממשיך להגיש TLS עם הספרייה הישנה והפגיעה עד שהוא עושה restart (רואים את זה כ-<code>(deleted)</code> בתוך <code>/proc/&lt;pid&gt;/maps</code>).</p>
+<p>בשני החלקים הראשונים שים לב לבחירות: רק המקור של עדכוני האבטחה, החבילה <code>containerd.io</code> נשארת בחוץ, ואין reboot אוטומטי. בחלק השלישי שתי המכונות אומרות שהן צריכות reboot, וגם אילו חבילות גרמו לזה.</p>
+<p>למה שעדכון מותקן לא יהיה בתוקף? מנהל החבילות מחליף קבצים בדיסק, אבל תהליך שרץ ממשיך להחזיק את הקוד הישן בזיכרון. זה ה-nginx שלנו: אחרי העדכון של <code>openssl</code> הוא מגיש TLS עם הספרייה הישנה עד שהוא עושה restart. אפשר לראות אותה, מסומנת כ-<code>(deleted)</code>, בתוך <code>/proc/&lt;pid&gt;/maps</code>. מה צריך להפעיל מחדש? זה תלוי במה שעודכן:</p>
 <table><tr><th>מה עודכן</th><th>מה גורם לעדכון להיכנס לתוקף</th></tr>
 <tr><td>ספרייה, כמו openssl או libcurl</td><td>restart לשירותים שטוענים אותה</td></tr>
 <tr><td>glibc</td><td>restart כמעט לכל דבר — בפועל, reboot</td></tr>
 <tr><td>systemd</td><td><code>systemctl daemon-reexec</code></td></tr>
 <tr><td>Kernel ו-microcode של ה-CPU</td><td>reboot (או live patch ל-CVEs של kernel)</td></tr></table>
-<blockquote>💡 מהשטח: ב-Ubuntu, ה-unattended-upgrades מגיע עם <code>Automatic-Reboot "false"</code>, אז שרתים יושבים בשקט חודשים עם kernel מתוקן ב-<code>/boot</code> ו-kernel פגיע שרץ בפועל. תהפוך את "צריך reboot" למטריקה (קובץ textfile ל-node_exporter, או <code>kured_reboot_required</code> של kured) ותתריע כשמכונה מחכה ל-reboot יותר מ-7 ימים.</blockquote>`
+<p>רק השורה האחרונה, ובפועל גם glibc, דורשות reboot. כשעודכנה ספרייה, <code>needrestart</code> או <code>needs-restarting -s</code> אומרים לאילו שירותים לעשות restart.</p>
+<blockquote>💡 מהשטח: ב-Ubuntu, ה-unattended-upgrades מגיע עם <code>Automatic-Reboot "false"</code>, ולכן שרתים יושבים בשקט חודשים עם kernel מתוקן ב-<code>/boot</code> ו-kernel פגיע שרץ בפועל. הפוך את "צריך reboot" למטריקה (קובץ textfile ל-node_exporter, או <code>kured_reboot_required</code> של kured), והתרע כשמכונה מחכה ל-reboot יותר מ-7 ימים.</blockquote>
+<p>עכשיו אתה יודע אילו מכונות צריכות reboot. אם הן ה-nodes של cluster אחד של Kubernetes, אי אפשר פשוט להפעיל אותן מחדש.</p>`
       }
     },
     {
-      h: { en: "Kernel reboots across a Kubernetes fleet: kured, and live patching's limits", he: "Reboots של kernel ב-fleet של Kubernetes: kured, והגבולות של live patching" },
+      h: { en: "Rebooting 60 Kubernetes nodes, one at a time", he: "Reboot ל-60 nodes של Kubernetes, אחד בכל פעם" },
       body: {
-        en: `<p>Rebooting a node evicts every pod on it, so you can't reboot 60 nodes at once. <strong>kured</strong> (KUbernetes REboot Daemon, a CNCF project) is a DaemonSet that, every <code>--period</code>, checks the reboot sentinel on its node. If a reboot is needed it takes a cluster-wide lock (an annotation on the kured DaemonSet), <strong>cordons</strong> and <strong>drains</strong> the node through the Eviction API (so PDBs are honored), reboots it, uncordons it once it is Ready, and releases the lock. Default concurrency is 1: one node at a time.</p>
+        en: `<p>A reboot takes down every Pod on the node, so 60 nodes together would be an outage. You want someone patient who does them one by one, at night, and stops when something looks wrong. That's <strong>kured</strong> (KUbernetes REboot Daemon, a CNCF project).</p>
+<p>It runs as a DaemonSet, one Pod per node. Every <code>--period</code> it checks its node for the reboot signal, called the sentinel. If a reboot is needed, it takes a cluster-wide lock (an annotation on the kured DaemonSet). Then it <strong>cordons</strong> the node, so nothing new is scheduled there, and <strong>drains</strong> it through the Eviction API, which respects PodDisruptionBudgets (PDBs). After the reboot it waits for Ready, uncordons the node and releases the lock. By default only one node at a time can hold the lock.</p>
+<p>These arguments are its working hours and its brakes:</p>
 <pre># kured DaemonSet args (excerpt)
 args:
   - --period=10m
@@ -2924,11 +2990,16 @@ args:
   - --concurrency=1
 # RHEL-family nodes have no sentinel file; use the exit code instead:
 #  --reboot-sentinel-command=sh -c "! needs-restarting -r"</pre>
-<p>Do the math: 60 nodes × ~6 min (drain 2-3 min, reboot 1-2 min, Ready) ≈ 6 hours — two nights inside a 02:00-05:00 window. Gates that save you: any firing Prometheus alert pauses reboots (filter out the "reboot required" alert itself or you deadlock), and a PDB with <code>minAvailable</code> equal to replicas blocks the drain forever, so set <code>--drain-timeout</code> and alert on it.</p>
-<p><strong>Live patching</strong> (kpatch on RHEL, Canonical Livepatch on Ubuntu Pro) redirects vulnerable kernel functions to fixed versions in memory, no reboot. Limits: it covers the <strong>kernel only</strong> (not glibc, openssl or microcode), only CVEs that can be fixed by swapping functions (not data-structure changes), only supported kernel builds and only for a limited time per build. It buys you weeks until the next window; it does not replace reboots.</p>
+<p>Do the math before you promise a date. 60 nodes × about 6 minutes (drain 2-3 min, reboot 1-2 min, then Ready) ≈ 6 hours. In a window of 02:00-05:00 that's two nights.</p>
+<p>Two of the brakes can also lock you up. Any firing Prometheus alert pauses the reboots, and that includes the "reboot required" alert itself, so filter it out or nothing will ever reboot. And a PDB with <code>minAvailable</code> equal to the number of replicas blocks the drain forever, so set <code>--drain-timeout</code> and alert on it.</p>
+<p>What if the kernel CVE is urgent and the window is far away? <strong>Live patching</strong> (kpatch on RHEL, Canonical Livepatch on Ubuntu Pro) redirects vulnerable kernel functions to fixed versions in memory, with no reboot. These two commands show what is loaded:</p>
 <pre>$ sudo kpatch list                      # RHEL: loaded live patches
-$ canonical-livepatch status --verbose  # Ubuntu Pro: patch state per CVE</pre>`,
-        he: `<p>reboot ל-node מפנה את כל ה-pods שעליו, אז אי אפשר לעשות reboot ל-60 nodes ביחד. <strong>kured</strong> (KUbernetes REboot Daemon, פרויקט של CNCF) הוא DaemonSet שבודק כל <code>--period</code> את קובץ הסימון של ה-reboot ב-node שלו. אם צריך reboot, הוא לוקח lock ברמת ה-cluster (annotation על ה-DaemonSet של kured), עושה <strong>cordon</strong> ו-<strong>drain</strong> ל-node דרך ה-Eviction API (כך ש-PDBs מכובדים), מבצע reboot, עושה uncordon כשה-node חוזר ל-Ready, ומשחרר את ה-lock. ברירת המחדל של concurrency היא 1: node אחד בכל פעם.</p>
+$ canonical-livepatch status --verbose  # Ubuntu Pro: patch state per CVE</pre>
+<p>Know its limits. It covers the <strong>kernel only</strong>, not glibc, openssl or microcode. It handles only CVEs that can be fixed by swapping functions, not by changing data structures. And it works only on supported kernel builds, for a limited time per build. It buys you weeks until the next window, and doesn't replace the reboot.</p>
+<p>All of this repairs machines that are running. Do we have to repair them?</p>`,
+        he: `<p>reboot מפיל את כל ה-Pods שעל ה-node, ולכן 60 nodes ביחד הם השבתה. צריך מישהו סבלני שיעשה אותם אחד-אחד, בלילה, ויעצור כשמשהו נראה לא תקין. זה <strong>kured</strong> (ראשי תיבות של KUbernetes REboot Daemon, פרויקט של CNCF).</p>
+<p>הוא רץ כ-DaemonSet, כלומר Pod אחד על כל node. כל <code>--period</code> הוא בודק אם ב-node שלו יש סימן שצריך reboot, שנקרא sentinel. אם צריך, הוא לוקח lock ברמת ה-cluster (annotation על ה-DaemonSet של kured). אחר כך הוא עושה ל-node <strong>cordon</strong>, כדי ששום דבר חדש לא יגיע אליו, ו-<strong>drain</strong> דרך ה-Eviction API, שמכבד PodDisruptionBudgets (בקיצור PDBs). אחרי ה-reboot הוא מחכה ל-Ready, עושה uncordon ומשחרר את ה-lock. כברירת מחדל רק node אחד בכל פעם יכול להחזיק את ה-lock.</p>
+<p>הארגומנטים האלה הם שעות העבודה שלו והבלמים שלו:</p>
 <pre># kured DaemonSet args (excerpt)
 args:
   - --period=10m
@@ -2943,16 +3014,20 @@ args:
   - --concurrency=1
 # RHEL-family nodes have no sentinel file; use the exit code instead:
 #  --reboot-sentinel-command=sh -c "! needs-restarting -r"</pre>
-<p>תעשה את החשבון: 60 nodes כפול כ-6 דקות לכל אחד (drain של 2-3 דקות, reboot של 1-2 דקות, ואז Ready) זה בערך 6 שעות — שני לילות בחלון של 02:00-05:00. השערים שמצילים אותך: כל alert שבוער ב-Prometheus עוצר את ה-reboots (תסנן החוצה את ה-alert של "צריך reboot" עצמו, אחרת נוצר deadlock), ו-PDB שבו <code>minAvailable</code> שווה למספר ה-replicas חוסם את ה-drain לנצח, אז תגדיר <code>--drain-timeout</code> ותתריע עליו.</p>
-<p><strong>Live patching</strong> (kpatch ב-RHEL, ו-Canonical Livepatch ב-Ubuntu Pro) מפנה פונקציות פגיעות של ה-kernel לגרסאות מתוקנות בזיכרון, בלי reboot. המגבלות: הוא מכסה <strong>רק את ה-kernel</strong> (לא glibc, לא openssl ולא microcode), רק CVEs שאפשר לתקן בהחלפת פונקציות (לא שינויים במבני נתונים), רק builds נתמכים של kernel ורק לזמן מוגבל לכל build. הוא קונה לך שבועות עד החלון הבא; הוא לא מחליף reboots.</p>
+<p>עשה את החשבון לפני שאתה מבטיח תאריך. 60 nodes כפול בערך 6 דקות לכל אחד (drain של 2-3 דקות, reboot של 1-2 דקות, ואז Ready) זה בערך 6 שעות. בחלון של 02:00-05:00 אלה שני לילות.</p>
+<p>שניים מהבלמים יכולים גם לנעול אותך. כל alert פעיל ב-Prometheus עוצר את ה-reboots, וזה כולל את ה-alert של "צריך reboot" עצמו, אז סנן אותו החוצה, אחרת שום דבר לא יעשה reboot. ו-PDB שבו <code>minAvailable</code> שווה למספר ה-replicas חוסם את ה-drain לנצח, אז הגדר <code>--drain-timeout</code> והתרע עליו.</p>
+<p>ומה אם ה-CVE ב-kernel דחוף והחלון רחוק? <strong>Live patching</strong> (הכלי kpatch ב-RHEL, ו-Canonical Livepatch ב-Ubuntu Pro) מפנה פונקציות פגיעות של ה-kernel לגרסאות מתוקנות בזיכרון, בלי reboot. שתי הפקודות האלה מראות מה טעון כרגע:</p>
 <pre>$ sudo kpatch list                      # RHEL: loaded live patches
-$ canonical-livepatch status --verbose  # Ubuntu Pro: patch state per CVE</pre>`
+$ canonical-livepatch status --verbose  # Ubuntu Pro: patch state per CVE</pre>
+<p>הכר את המגבלות. הוא מכסה <strong>רק את ה-kernel</strong>, לא את glibc, לא את openssl ולא microcode. הוא מטפל רק ב-CVEs שאפשר לתקן בהחלפת פונקציות, ולא בשינוי של מבני נתונים. והוא עובד רק על builds נתמכים של kernel, ולזמן מוגבל לכל build. הוא קונה לך שבועות עד החלון הבא, ולא מחליף את ה-reboot.</p>
+<p>כל זה מתקן מכונות שכבר רצות. האם אנחנו חייבים לתקן אותן?</p>`
       }
     },
     {
-      h: { en: "At fleet scale: SSM Patch Manager, or rebuild the image?", he: "בקנה מידה של fleet: SSM Patch Manager, או לבנות image מחדש?" },
+      h: { en: "Repair the machine or replace it? SSM Patch Manager and image rebuilds", he: "לתקן את המכונה או להחליף אותה? SSM Patch Manager ובניית image" },
       body: {
-        en: `<p><strong>AWS SSM Patch Manager</strong> patches EC2 (and on-prem) in place. A <strong>patch baseline</strong> is the policy of which patches are approved: e.g. classification Security, severity Critical/Important, auto-approved 7 days after release (a built-in soak period), plus explicit approve/reject lists. You run the <code>AWS-RunPatchBaseline</code> document with <code>Operation=Scan</code> (compliance report only) or <code>Install</code>, inside a maintenance window, in waves by tag.</p>
+        en: `<p>Some machines you do have to repair: a VM with a database on it, a legacy box, a server with a licence. For many of those on AWS there is <strong>SSM Patch Manager</strong>, which patches EC2 and on-prem servers in place.</p>
+<p>Its policy is called a <strong>patch baseline</strong>: which patches are approved, by classification and severity, plus explicit approve and reject lists. The <code>AWS-RunPatchBaseline</code> document then runs with <code>Operation=Scan</code> (only a compliance report) or <code>Install</code>, inside a maintenance window and in waves by tag. In the sample, look for the 7 days, the canary tag and the error limit:</p>
 <pre>$ aws ssm create-patch-baseline --name al2023-prod \\
     --operating-system AMAZON_LINUX_2023 \\
     --approval-rules 'PatchRules=[{PatchFilterGroup={PatchFilters=[{Key=CLASSIFICATION,Values=[Security]},{Key=SEVERITY,Values=[Critical,Important]}]},ApproveAfterDays=7}]'
@@ -2962,17 +3037,24 @@ $ aws ssm send-command --document-name AWS-RunPatchBaseline \\
     --max-concurrency 10% --max-errors 1
 $ aws ssm describe-instance-patch-states --instance-ids i-0abc123 \\
     --query 'InstancePatchStates[].[InstanceId,MissingCount,InstalledPendingRebootCount]'</pre>
+<p>The baseline approves security patches only 7 days after their release, so others find the bad ones first. The command then touches only the canary wave, 10% at a time, and stops when errors pass the limit of 1. The last query answers Thursday's question: <code>InstalledPendingRebootCount</code> is the number of patches that are installed but not in effect.</p>
+<p>The other way is to not repair at all. You build a new image with the fixes, test it, and replace the machines. Compare the two, especially the row on rollback:</p>
 <table><tr><th></th><th>Patch in place (apt/dnf, SSM, kured)</th><th>Rebuild the image (immutable AMI / node image)</th></tr>
 <tr><td>How</td><td>Update packages on running hosts, reboot in waves</td><td>Build a new AMI weekly (Packer, EC2 Image Builder, or the provider's node image), replace instances</td></tr>
 <tr><td>Drift</td><td>Hosts slowly diverge</td><td>Every host is identical to a tested image</td></tr>
 <tr><td>Rollback</td><td>Downgrading packages: painful</td><td>Roll back to the previous image ID</td></tr>
 <tr><td>Fits</td><td>Pets: VMs with DBs, legacy, licensed boxes</td><td>Cattle: Kubernetes nodes, Auto Scaling groups</td></tr></table>
+<p>For Kubernetes nodes the second column is one command or one PR:</p>
 <pre>$ aws eks update-nodegroup-version --cluster-name prod --nodegroup-name general
 # EKS managed node group: roll every node to the latest AMI release, honoring PDBs
 # Karpenter: pin the AMI version in the EC2NodeClass and bump it in a PR;
 # NodePool expireAfter: 720h recycles every node within 30 days</pre>
-<blockquote>💡 Real world: when a critical OpenSSL or kernel CVE drops, teams with a weekly image pipeline just run it early and roll nodes the same day — the path is exercised every week. Teams with hand-patched pets spend the first days just finding every vulnerable host. Many Kubernetes shops use both: rotate node images weekly, and keep kured for the emergency in between.</blockquote>`,
-        he: `<p><strong>AWS SSM Patch Manager</strong> מעדכן EC2 (וגם שרתי on-prem) במקום. <strong>patch baseline</strong> הוא המדיניות של אילו patches מאושרים: למשל סיווג Security, חומרה Critical או Important, ואישור אוטומטי 7 ימים אחרי השחרור (תקופת soak מובנית), ועוד רשימות מפורשות של אישור ודחייה. מריצים את המסמך <code>AWS-RunPatchBaseline</code> עם <code>Operation=Scan</code> (רק דוח compliance) או <code>Install</code>, בתוך maintenance window, בגלים לפי tag.</p>
+<p>The first command rolls a managed node group to the latest AMI release. With Karpenter, the change is a new AMI version in the EC2NodeClass, and <code>expireAfter</code> makes sure that no node lives longer than 30 days.</p>
+<blockquote>💡 Real world: when a critical OpenSSL or kernel CVE drops, teams with a weekly image pipeline just run it early and roll nodes the same day, because the path is exercised every week. Teams with hand-patched pets spend the first days just finding every vulnerable host. Many Kubernetes shops use both: rotate node images weekly, and keep kured for the emergency in between.</blockquote>
+<p>Back to that Thursday. The dashboard counted packages on disk, and the scanner looked at code in memory. Report the kernel and the services that are actually <em>running</em>, and the two will agree.</p>
+<p>So: sign the source, pin rarely, patch automatically, and treat the restart as part of the patch. For the cluster side of this, continue to <a href="#/lesson/k8s-day2-upgrades">Kubernetes day-2 upgrades</a>. For reducing what there is to attack in the first place, read <a href="#/lesson/linux-hardening">Linux hardening</a>.</p>`,
+        he: `<p>יש מכונות שבאמת חייבים לתקן: VM שיושב עליו DB, מערכת legacy, שרת עם רישיון. כשיש הרבה כאלה ב-AWS, משתמשים ב-<strong>SSM Patch Manager</strong>, שמעדכן במקום גם EC2 וגם שרתי on-prem.</p>
+<p>המדיניות שלו נקראת <strong>patch baseline</strong>: אילו patches מאושרים, לפי סיווג וחומרה, ועוד רשימות מפורשות של אישור ודחייה. אחר כך המסמך <code>AWS-RunPatchBaseline</code> רץ עם <code>Operation=Scan</code> (רק דוח compliance) או עם <code>Install</code>, בתוך maintenance window ובגלים לפי tag. בדוגמה חפש את 7 הימים, את ה-tag של ה-canary ואת מגבלת השגיאות:</p>
 <pre>$ aws ssm create-patch-baseline --name al2023-prod \\
     --operating-system AMAZON_LINUX_2023 \\
     --approval-rules 'PatchRules=[{PatchFilterGroup={PatchFilters=[{Key=CLASSIFICATION,Values=[Security]},{Key=SEVERITY,Values=[Critical,Important]}]},ApproveAfterDays=7}]'
@@ -2982,16 +3064,22 @@ $ aws ssm send-command --document-name AWS-RunPatchBaseline \\
     --max-concurrency 10% --max-errors 1
 $ aws ssm describe-instance-patch-states --instance-ids i-0abc123 \\
     --query 'InstancePatchStates[].[InstanceId,MissingCount,InstalledPendingRebootCount]'</pre>
+<p>ה-baseline מאשר תיקוני אבטחה רק 7 ימים אחרי שיצאו, כך שאחרים מגלים ראשונים את התיקונים הבעייתיים. הפקודה נוגעת רק בגל ה-canary, ב-10% בכל פעם, ונעצרת כשהשגיאות עוברות את המגבלה של 1. השאילתה האחרונה עונה על השאלה של יום חמישי: <code>InstalledPendingRebootCount</code> הוא מספר ה-patches שמותקנים ועדיין לא בתוקף.</p>
+<p>הדרך השנייה היא לא לתקן בכלל. בונים image חדש עם התיקונים, בודקים אותו, ומחליפים את המכונות. השווה בין השתיים, ובעיקר בשורה של ה-rollback:</p>
 <table><tr><th></th><th>Patching במקום (apt/dnf, SSM, kured)</th><th>בנייה מחדש של ה-image (immutable AMI / node image)</th></tr>
 <tr><td>איך</td><td>מעדכנים חבילות על מכונות שרצות, ו-reboot בגלים</td><td>בונים AMI חדש כל שבוע (Packer, EC2 Image Builder, או ה-node image של הספק) ומחליפים את המכונות</td></tr>
 <tr><td>Drift</td><td>המכונות מתרחקות זו מזו לאט</td><td>כל מכונה זהה ל-image שנבדק</td></tr>
 <tr><td>Rollback</td><td>downgrade לחבילות: כואב</td><td>חוזרים ל-image ID הקודם</td></tr>
 <tr><td>מתאים ל-</td><td>Pets: מכונות עם DB, מערכות legacy, שרתים עם רישיון</td><td>Cattle: nodes של Kubernetes ו-Auto Scaling groups</td></tr></table>
+<p>ל-nodes של Kubernetes, העמודה השנייה היא פקודה אחת או PR אחד:</p>
 <pre>$ aws eks update-nodegroup-version --cluster-name prod --nodegroup-name general
 # EKS managed node group: roll every node to the latest AMI release, honoring PDBs
 # Karpenter: pin the AMI version in the EC2NodeClass and bump it in a PR;
 # NodePool expireAfter: 720h recycles every node within 30 days</pre>
-<blockquote>💡 מהשטח: כשיוצא CVE קריטי ב-OpenSSL או ב-kernel, צוותים עם pipeline שבועי של images פשוט מריצים אותו מוקדם ומגלגלים את ה-nodes באותו יום — המסלול הזה רץ כל שבוע. צוותים עם pets שמעדכנים ידנית מבלים את הימים הראשונים רק במציאת כל מכונה פגיעה. הרבה חברות עם Kubernetes עושות את שניהם: מחליפות node images כל שבוע, ומשאירות את kured למקרה חירום באמצע.</blockquote>`
+<p>הפקודה הראשונה מגלגלת managed node group ל-AMI האחרון. עם Karpenter השינוי הוא גרסת AMI חדשה ב-EC2NodeClass, ו-<code>expireAfter</code> דואג ששום node לא יחיה יותר מ-30 יום.</p>
+<blockquote>💡 מהשטח: כשיוצא CVE קריטי ב-OpenSSL או ב-kernel, צוותים עם pipeline שבועי של images פשוט מריצים אותו מוקדם ומגלגלים את ה-nodes באותו יום, כי המסלול הזה רץ כל שבוע. צוותים עם pets שמעדכנים ידנית מבלים את הימים הראשונים רק בחיפוש של כל מכונה פגיעה. הרבה חברות עם Kubernetes עושות את שניהם: מחליפות node images כל שבוע, ומשאירות את kured למקרה חירום באמצע.</blockquote>
+<p>בחזרה ליום חמישי ההוא. הדשבורד ספר חבילות בדיסק, והסורק הסתכל על קוד בזיכרון. דווח על ה-kernel ועל השירותים ש<em>רצים</em> בפועל, והשניים יסכימו.</p>
+<p>אז חתום על המקור, נעל לעתים רחוקות, עדכן אוטומטית, והתייחס ל-restart כחלק מהעדכון. לצד של ה-cluster המשך לשיעור על <a href="#/lesson/k8s-day2-upgrades">שדרוגי day-2 ב-Kubernetes</a>. כדי לצמצם מראש את מה שאפשר לתקוף, קרא את השיעור על <a href="#/lesson/linux-hardening">hardening ל-Linux</a>.</p>`
       }
     }
   ],
@@ -3110,39 +3198,47 @@ INFRA.lessons.push({
     en: "Config changes cause as many big outages as code — often more, because they skip the pipeline and propagate in seconds. Treat config as code: reviewed, validated by schema and policy, rolled out in stages with bake time and automatic rollback, consumed fail-static, behind a kill switch, and audited. A config push should be boring.",
     he: "שינויי config מפילים מערכות לא פחות מקוד — לפעמים יותר, כי הם עוקפים את ה-pipeline ומתפשטים תוך שניות. מתייחסים ל-config כמו לקוד: code review, ולידציה עם schema ו-policy, rollout בשלבים עם bake time ו-rollback אוטומטי, צרכנים שנשארים על הגרסה הטובה האחרונה, kill switch ו-audit מלא. דחיפת config צריכה להיות משעממת."
   },
+  intro: {
+    en: `<p>A colleague asks you to approve a small change: one line in a JSON file, a timeout that goes from 3000 to 30000. No code, no deploy, "it's just config". The tool has a button named "Publish to all regions", and it takes about five seconds.</p>
+<p>If this were a code change of one line, it would go through tests, a canary and a gradual rollout. The config line skips all of that and reaches every server faster than any deploy. In this lesson we'll see why such lines are behind some of the best-known outages, and then build the path a config change should take. By the end you'll know what to ask for before you click that button.</p>`,
+    he: `<p>קולגה מבקש ממך לאשר שינוי קטן: שורה אחת בקובץ JSON, timeout שעובר מ-3000 ל-30000. אין קוד, אין deploy, "זה רק config". בכלי יש כפתור בשם "Publish to all regions", והוא לוקח בערך חמש שניות.</p>
+<p>אם זה היה שינוי של שורה אחת בקוד, הוא היה עובר טסטים, canary ו-rollout הדרגתי. שורת ה-config מדלגת על כל זה, ומגיעה לכל השרתים מהר יותר מכל deploy. בשיעור הזה נראה למה שורות כאלה עומדות מאחורי כמה מההשבתות המפורסמות ביותר, ואז נבנה את המסלול ששינוי config צריך לעבור. בסוף תדע מה לדרוש לפני שאתה לוחץ על הכפתור הזה.</p>`
+  },
   analogy: {
     en: "A restaurant chain. A new oven (code) gets tested in one kitchen for weeks. But the recipe card (config) is edited in head office and faxed to all 2,000 branches at noon: a typo turns \"salt: 50 g\" into \"500 g\" and every lunch in the country is ruined at once. A smart chain sends the new card to one branch first, tastes the dish, waits an hour, then one region, then everyone — and every branch keeps last week's card in the drawer and refuses a card that's obviously wrong.",
     he: "רשת מסעדות. תנור חדש (קוד) נבדק במטבח אחד במשך שבועות. אבל כרטיס המתכון (config) נערך במטה ונשלח בפקס לכל 2,000 הסניפים בצהריים: טעות הקלדה הופכת \"מלח: 50 גרם\" ל\"500 גרם\" וכל ארוחות הצהריים בארץ נהרסות ביחד. רשת חכמה שולחת את הכרטיס החדש לסניף אחד, טועמת, מחכה שעה, אחר כך לאזור אחד, ורק אז לכולם — וכל סניף שומר במגירה את הכרטיס של שבוע שעבר ומסרב לכרטיס שברור שהוא שגוי."
   },
   sections: [
     {
-      h: { en: "Why config is a top outage trigger", he: "למה config הוא אחד הגורמים המובילים להשבתות" },
+      h: { en: "Why does one line of config break so much?", he: "למה שורה אחת של config שוברת כל כך הרבה?" },
       body: {
-        en: `<p>Google's SRE book estimates that roughly <strong>70% of outages are caused by changes to a live system</strong>, and config is the change type with the least protection. Code goes through tests, review, a canary and a progressive rollout; config is often a one-line edit in a UI, pushed everywhere in seconds by a system designed to be fast.</p>
-<p>Why it's more dangerous than code: tiny diff, huge effect (a timeout, a regex, an empty list); propagation is global <em>by design</em>; config is often generated by another system, so nobody reviews the output; and consumers frequently crash on input they never expected.</p>
+        en: `<p>Google's SRE book estimates that roughly <strong>70% of outages are caused by changes to a live system</strong>. Config is the kind of change with the least protection. Code has tests, review, a canary and a progressive rollout. Config is often a one-line edit in a UI, pushed everywhere in seconds by a system that was built to be fast.</p>
+<p>Four things make it more dangerous than it looks. The diff is tiny and the effect is huge: a timeout, a regex, an empty list. It spreads globally <em>by design</em>. It's often generated by another system, so nobody reviews the result. And the programs that read it, its <strong>consumers</strong>, tend to crash on input they never expected.</p>
+<p>These are four public incidents. While you read, look for the same story told four times:</p>
 <table><tr><th>Public incident (high level)</th><th>What happened</th></tr>
 <tr><td>Cloudflare, July 2019</td><td>A new WAF rule with a regex that backtracked catastrophically was pushed to the whole edge at once; CPU hit 100% worldwide and traffic failed for ~27 minutes.</td></tr>
 <tr><td>CrowdStrike, July 2024</td><td>A sensor content/config file sent to all Windows hosts at once crashed about 8.5 million machines; that content type had no staged rollout.</td></tr>
 <tr><td>Google Cloud, June 2025</td><td>Policy data with unexpected blank fields replicated globally within seconds; a new code path without a feature flag or error handling crashed, and many Google Cloud APIs failed for hours.</td></tr>
 <tr><td>Cloudflare, November 2025</td><td>An auto-generated bot-management feature file doubled in size after a database permissions change, exceeded a hard limit in the proxy, and caused widespread 5xx errors.</td></tr></table>
-<p>The pattern repeats: <strong>global at once</strong>, <strong>validated for syntax but not meaning</strong>, and <strong>consumers that crash instead of rejecting bad input</strong>.</p>`,
-        he: `<p>ספר ה-SRE של Google מעריך שבערך <strong>70% מההשבתות נגרמות משינויים במערכת חיה</strong>, ו-config הוא סוג השינוי עם הכי מעט הגנות. קוד עובר טסטים, code review, canary ו-rollout הדרגתי; config הוא הרבה פעמים עריכה של שורה אחת ב-UI, שמערכת שנבנתה להיות מהירה דוחפת לכל מקום תוך שניות.</p>
-<p>למה הוא מסוכן יותר מקוד: diff קטנטן עם השפעה ענקית (timeout, regex, רשימה ריקה); ההתפשטות גלובלית <em>מעצם התכנון</em>; הרבה פעמים מערכת אחרת מייצרת את ה-config, אז אף אחד לא עובר על התוצר; והצרכנים קורסים לא פעם על קלט שהם לא ציפו לו.</p>
+<p>The pattern repeats: the change went <strong>global at once</strong>, it was <strong>validated for syntax but not meaning</strong>, and the <strong>consumers crashed instead of rejecting bad input</strong>. Those are three separate places to stop the next one, and we'll go through them in the order a change meets them.</p>`,
+        he: `<p>ספר ה-SRE של Google מעריך שבערך <strong>70% מההשבתות נגרמות משינויים במערכת חיה</strong>. מכל סוגי השינויים, ל-config יש הכי מעט הגנות. לקוד יש טסטים, code review, canary ו-rollout הדרגתי. ה-config הוא הרבה פעמים עריכה של שורה אחת ב-UI, שמערכת שנבנתה להיות מהירה דוחפת לכל מקום תוך שניות.</p>
+<p>ארבעה דברים הופכים אותו למסוכן יותר ממה שנראה. ה-diff קטנטן וההשפעה ענקית: timeout, regex, רשימה ריקה. הוא מתפשט לכל העולם <em>מעצם התכנון</em>. הרבה פעמים מערכת אחרת מייצרת אותו, ואז אף אחד לא עובר על התוצאה. והתוכנות שקוראות אותו, <strong>הצרכנים</strong> שלו, נוטות לקרוס על קלט שלא ציפו לו.</p>
+<p>אלה ארבע תקלות ציבוריות. בזמן הקריאה חפש את אותו סיפור שמסופר ארבע פעמים:</p>
 <table><tr><th>תקלה ציבורית (ברמה גבוהה)</th><th>מה קרה</th></tr>
 <tr><td>Cloudflare, יולי 2019</td><td>חוק WAF חדש עם regex שנכנס ל-backtracking קטסטרופלי נדחף לכל ה-edge בבת אחת; ה-CPU הגיע ל-100% בכל העולם והטראפיק נכשל כ-27 דקות.</td></tr>
 <tr><td>CrowdStrike, יולי 2024</td><td>קובץ תוכן/config של ה-sensor שנשלח לכל מכונות ה-Windows בבת אחת הפיל בערך 8.5 מיליון מכונות; לסוג התוכן הזה לא היה rollout בשלבים.</td></tr>
 <tr><td>Google Cloud, יוני 2025</td><td>דאטה של policy עם שדות ריקים לא צפויים שוכפל לכל העולם תוך שניות; מסלול קוד חדש בלי feature flag ובלי טיפול בשגיאות קרס, והרבה APIs של Google Cloud נכשלו במשך שעות.</td></tr>
 <tr><td>Cloudflare, נובמבר 2025</td><td>קובץ features של bot management שנוצר אוטומטית הוכפל בגודלו אחרי שינוי הרשאות ב-DB, עבר מגבלה קשיחה ב-proxy, וגרם לשגיאות 5xx נרחבות.</td></tr></table>
-<p>הדפוס חוזר: <strong>גלובלי בבת אחת</strong>, <strong>נבדק לתחביר אבל לא למשמעות</strong>, ו<strong>צרכנים שקורסים במקום לדחות קלט רע</strong>.</p>`
+<p>הדפוס חוזר: השינוי יצא <strong>לכל העולם בבת אחת</strong>, הוא <strong>נבדק לתחביר אבל לא למשמעות</strong>, ו<strong>הצרכנים קרסו במקום לדחות קלט רע</strong>. אלה שלושה מקומות נפרדים שבהם אפשר לעצור את התקלה הבאה, ונעבור עליהם לפי הסדר שבו השינוי פוגש אותם.</p>`
       }
     },
     {
-      h: { en: "Configuration design and config as code (the SRE workbook view)", he: "תכנון configuration ו-config as code (הגישה של ה-SRE workbook)" },
+      h: { en: "Before the change: treat config as code", he: "לפני השינוי: להתייחס ל-config כמו לקוד" },
       body: {
-        en: `<p>The SRE workbook's two configuration chapters boil down to:</p>
-<ul><li><strong>Config is a user interface.</strong> Every knob is a way to break production. Fewer mandatory options, safe defaults, and names that say what they do. Don't expose an internal detail as a knob "just in case".</li>
-<li><strong>Config is code.</strong> It lives in version control, gets reviewed by someone who owns the consumer, is tested in CI and deployed by a pipeline — not edited by hand on a server or in a console.</li>
-<li><strong>Use a real config language for generation</strong> (Jsonnet, CUE) instead of copy-pasting 40 YAML files per environment: define once, override per env, and generate hermetically so the same input always yields the same output. Review the <em>generated diff</em>, not just the template change.</li></ul>
+        en: `<p>The SRE workbook has two chapters on configuration, and their first idea is surprising: <strong>config is a user interface</strong>. The user is the engineer who edits it at night. Every knob is one more way to break production, so have few mandatory options, safe defaults and names that say what they do. Don't expose an internal detail as a knob "just in case".</p>
+<p>The second idea is the one from the title: <strong>config is code</strong>. It lives in version control, someone who owns the consumer reviews it, CI tests it, and a pipeline deploys it. Nobody edits it by hand on a server or in a console.</p>
+<p>The third is about size. Copying 40 YAML files per environment guarantees that one of them will be different. <strong>Use a real config language to generate them</strong> (Jsonnet, CUE): define a value once and override it per environment. The generation should be hermetic, which means that the same input always gives the same output. Then review the <em>generated diff</em>, not just the change in the template.</p>
+<p>A language like CUE can also describe what is allowed. In this schema, look at the bounds next to each type, and then at what happens to a rate limit of zero:</p>
 <pre>// schema.cue — types and bounds, not just syntax
 #RateLimit: {
   service:        string &amp; =~"^[a-z0-9-]+$"
@@ -3154,11 +3250,13 @@ limits: [...#RateLimit]
 
 $ cue vet schema.cue limits.yaml
 limits.3.requestsPerSec: invalid value 0 (out of bound &gt;=1)</pre>
-<blockquote>⚠️ Production tip: the most dangerous config is the one nobody wrote — files generated by another pipeline (feature files, ACLs exported from a DB, routing tables). Put the same gates on generated config as on hand-written config: schema, size limits, and a diff against the last good version.</blockquote>`,
-        he: `<p>שני פרקי ה-configuration ב-SRE workbook מסתכמים בזה:</p>
-<ul><li><strong>Config הוא ממשק משתמש.</strong> כל כפתור הוא עוד דרך לשבור את הפרודקשן. פחות אפשרויות חובה, ברירות מחדל בטוחות, ושמות שאומרים מה הם עושים. לא חושפים פרט פנימי ככפתור "ליתר ביטחון".</li>
-<li><strong>Config הוא קוד.</strong> הוא חי ב-version control, עובר review אצל מי שאחראי על הצרכן, נבדק ב-CI ועולה דרך pipeline — לא נערך ביד על שרת או בקונסולה.</li>
-<li><strong>משתמשים בשפת config אמיתית לייצור</strong> (Jsonnet או CUE) במקום להעתיק 40 קבצי YAML לכל סביבה: מגדירים פעם אחת, דורסים לפי סביבה, ומייצרים בצורה הרמטית כך שאותו קלט תמיד נותן אותו פלט. עוברים על ה-<em>diff של התוצר</em>, לא רק על השינוי בתבנית.</li></ul>
+<p>Zero is a perfectly good integer, and any YAML parser would accept it. The schema refuses it because it says <code>&gt;=1</code>, and the error gives the exact path.</p>
+<blockquote>⚠️ Production tip: the most dangerous config is the one nobody wrote: files generated by another pipeline (feature files, ACLs exported from a DB, routing tables). Put the same gates on generated config as on hand-written config: schema, size limits, and a diff against the last good version.</blockquote>
+<p>A schema is one gate. How many do we need before a change may leave CI?</p>`,
+        he: `<p>ב-SRE workbook יש שני פרקים על configuration, והרעיון הראשון שלהם מפתיע: <strong>config הוא ממשק משתמש</strong>. המשתמש הוא המהנדס שעורך אותו בלילה. כל כפתור הוא עוד דרך לשבור את הפרודקשן, ולכן כדאי שיהיו מעט אפשרויות חובה, ברירות מחדל בטוחות ושמות שאומרים מה הם עושים. אל תחשוף פרט פנימי ככפתור "ליתר ביטחון".</p>
+<p>הרעיון השני הוא זה שבכותרת: <strong>config הוא קוד</strong>. הוא חי ב-version control, מי שאחראי על הצרכן עושה לו review, ה-CI בודק אותו, ו-pipeline מעלה אותו. אף אחד לא עורך אותו ידנית על שרת או בקונסולה.</p>
+<p>השלישי קשור לכמות. מי שמעתיק 40 קבצי YAML לכל סביבה יכול להיות בטוח שאחד מהם יהיה שונה. <strong>השתמש בשפת config אמיתית כדי לייצר אותם</strong> (Jsonnet או CUE): מגדירים ערך פעם אחת, ודורסים אותו לפי סביבה. הייצור צריך להיות הרמטי, כלומר אותו קלט תמיד נותן אותו פלט. ואז עוברים על ה-<em>diff של התוצר</em>, ולא רק על השינוי בתבנית.</p>
+<p>שפה כמו CUE יודעת גם לתאר מה מותר. ב-schema הזה הסתכל על הגבולות שליד כל טיפוס, ואחר כך על מה שקורה ל-rate limit של אפס:</p>
 <pre>// schema.cue — types and bounds, not just syntax
 #RateLimit: {
   service:        string &amp; =~"^[a-z0-9-]+$"
@@ -3170,18 +3268,22 @@ limits: [...#RateLimit]
 
 $ cue vet schema.cue limits.yaml
 limits.3.requestsPerSec: invalid value 0 (out of bound &gt;=1)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: ה-config הכי מסוכן הוא זה שאף אחד לא כתב — קבצים שנוצרים ב-pipeline אחר (קבצי features, ACLs שמיוצאים מ-DB, טבלאות ניתוב). שמים על config שנוצר אוטומטית את אותם שערים כמו על config שנכתב ביד: schema, מגבלות גודל, ו-diff מול הגרסה הטובה האחרונה.</blockquote>`
+<p>אפס הוא מספר שלם תקין לגמרי, וכל parser של YAML היה מקבל אותו. ה-schema דוחה אותו כי כתוב בו <code>&gt;=1</code>, והשגיאה נותנת את הנתיב המדויק.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-config הכי מסוכן הוא זה שאף אחד לא כתב: קבצים שנוצרים ב-pipeline אחר (קבצי features, ACLs שמיוצאים מ-DB, טבלאות ניתוב). שים על config שנוצר אוטומטית את אותם שערים כמו על config שנכתב ביד: schema, מגבלות גודל, ו-diff מול הגרסה הטובה האחרונה.</blockquote>
+<p>schema הוא שער אחד. כמה שערים צריך לפני ששינוי רשאי לצאת מה-CI?</p>`
       }
     },
     {
-      h: { en: "Validate before it ships: five layers", he: "ולידציה לפני שזה יוצא: חמש שכבות" },
+      h: { en: "Five checks in CI, and one in the consumer", he: "חמש בדיקות ב-CI, ועוד אחת אצל הצרכן" },
       body: {
-        en: `<table><tr><th>Layer</th><th>Catches</th><th>Tools</th></tr>
+        en: `<p>Five, and each one catches what the previous one can't see. The middle column is the reason that the layer exists:</p>
+<table><tr><th>Layer</th><th>Catches</th><th>Tools</th></tr>
 <tr><td>Syntax</td><td>Broken YAML/JSON</td><td><code>yamllint</code>, <code>jq .</code></td></tr>
 <tr><td>Schema</td><td>Wrong types, missing fields, out-of-range values</td><td>JSON Schema (<code>check-jsonschema</code>), CUE, protobuf</td></tr>
 <tr><td>Consumer dry-run</td><td>What the real program would reject</td><td><code>nginx -t</code>, <code>envoy --mode validate</code>, <code>promtool check config</code>, <code>kubectl apply --dry-run=server</code>, <code>terraform plan</code></td></tr>
 <tr><td>Policy</td><td>Valid but forbidden: 0.0.0.0/0 allowed, timeout &gt; 30 s, no owner label</td><td>OPA/conftest, Kyverno</td></tr>
 <tr><td>Diff sanity</td><td>"Valid" changes that are suspiciously big</td><td>A guard: change touches &gt; 10% of routes/rules, or file size jumps 2× → block or require a second approver</td></tr></table>
+<p>Our colleague's timeout of 30000 passes the first three layers. It's valid JSON, it's a number, and the proxy accepts it. Whether it's <em>wise</em> is a question of policy. Here are two policies in Rego, the language of OPA. The second one catches the empty list:</p>
 <pre># policy/routes.rego — run with: conftest test --policy policy/ config/routes.json
 package main
 import rego.v1
@@ -3196,13 +3298,18 @@ deny contains msg if {
   count(input.allowed_cidrs) == 0
   msg := "allowed_cidrs is empty: this would block every client"
 }</pre>
-<p>The last line of defense is the <strong>consumer</strong>. When new config fails to parse or validate, it must <strong>fail static</strong>: keep serving with the <strong>last known good</strong> config, alert, and report the version it rejected. Never crash-loop on bad config, and never fall back to "empty" — an empty allowlist denies everyone and an empty route table 404s everything.</p>`,
-        he: `<table><tr><th>שכבה</th><th>מה היא תופסת</th><th>כלים</th></tr>
+<p>Each <code>deny</code> block is a sentence: "refuse if there is a route with a timeout above 30 seconds", "refuse if the list of allowed addresses is empty". If any of them matches, <code>conftest</code> fails and the PR is blocked with that message. The timeout from the beginning is exactly on the limit, so it passes, and 30001 wouldn't.</p>
+<p>Sooner or later something will get through all five. That's why the last line of defense is the <strong>consumer</strong> itself. When a new config fails to parse or validate, it must <strong>fail static</strong>: keep serving with the <strong>last known good</strong> config, alert, and report the version it rejected.</p>
+<p>It must never crash-loop on a bad file, and never fall back to "empty". An empty allowlist denies everyone, and an empty route table returns 404 for everything.</p>
+<p>Now the change is valid as far as anyone can tell. It can still be wrong, and only production will show that.</p>`,
+        he: `<p>חמישה, וכל אחד תופס מה שהקודם לא יכול לראות. העמודה האמצעית היא הסיבה שהשכבה קיימת:</p>
+<table><tr><th>שכבה</th><th>מה היא תופסת</th><th>כלים</th></tr>
 <tr><td>תחביר</td><td>YAML או JSON שבורים</td><td><code>yamllint</code>, <code>jq .</code></td></tr>
 <tr><td>Schema</td><td>טיפוסים שגויים, שדות חסרים, ערכים מחוץ לטווח</td><td>JSON Schema (<code>check-jsonschema</code>), CUE, protobuf</td></tr>
 <tr><td>Dry-run של הצרכן</td><td>מה שהתוכנה האמיתית הייתה דוחה</td><td><code>nginx -t</code>, <code>envoy --mode validate</code>, <code>promtool check config</code>, <code>kubectl apply --dry-run=server</code>, <code>terraform plan</code></td></tr>
 <tr><td>Policy</td><td>תקין אבל אסור: פתוח ל-0.0.0.0/0, timeout מעל 30 שניות, אין label של בעלים</td><td>OPA/conftest, Kyverno</td></tr>
 <tr><td>שפיות של ה-diff</td><td>שינויים "תקינים" שגדולים באופן חשוד</td><td>שומר: שינוי שנוגע ביותר מ-10% מה-routes או החוקים, או קובץ שגדל פי 2 ← חסימה או אישור של עוד אדם</td></tr></table>
+<p>ה-timeout של הקולגה, 30000, עובר את שלוש השכבות הראשונות. זה JSON תקין, זה מספר, וה-proxy מקבל אותו. אם זה <em>נבון</em>, זו כבר שאלה של policy. הנה שני חוקים ב-Rego, השפה של OPA. השני תופס את הרשימה הריקה:</p>
 <pre># policy/routes.rego — run with: conftest test --policy policy/ config/routes.json
 package main
 import rego.v1
@@ -3217,14 +3324,18 @@ deny contains msg if {
   count(input.allowed_cidrs) == 0
   msg := "allowed_cidrs is empty: this would block every client"
 }</pre>
-<p>קו ההגנה האחרון הוא <strong>הצרכן</strong>. כש-config חדש לא עובר parsing או ולידציה, הוא חייב לעשות <strong>fail static</strong>: להמשיך לשרת עם ה-config הטוב האחרון (<strong>last known good</strong>), להתריע, ולדווח על הגרסה שהוא דחה. אסור להיכנס ל-crash loop בגלל config רע, ואסור ליפול ל"ריק" — allowlist ריק חוסם את כולם, וטבלת routes ריקה מחזירה 404 על הכל.</p>`
+<p>כל בלוק <code>deny</code> הוא משפט: "סרב אם יש route עם timeout מעל 30 שניות", "סרב אם רשימת הכתובות המותרות ריקה". אם אחד מהם מתאים, <code>conftest</code> נכשל וה-PR נחסם עם ההודעה הזאת. ה-timeout מההתחלה יושב בדיוק על הגבול, ולכן הוא עובר. הערך 30001 כבר לא היה עובר.</p>
+<p>במוקדם או במאוחר משהו יעבור את כל החמש. לכן קו ההגנה האחרון הוא <strong>הצרכן</strong> עצמו. כש-config חדש לא עובר parsing או ולידציה, הצרכן חייב לעשות <strong>fail static</strong>: להמשיך לשרת עם ה-config הטוב האחרון (<strong>last known good</strong>), להתריע, ולדווח איזו גרסה הוא דחה.</p>
+<p>אסור לו להיכנס ל-crash loop בגלל קובץ רע, ואסור לו ליפול ל"ריק". allowlist ריק חוסם את כולם, וטבלת routes ריקה מחזירה 404 על הכול.</p>
+<p>עכשיו השינוי תקין, עד כמה שאפשר לדעת. הוא עדיין יכול להיות שגוי, ורק הפרודקשן יראה את זה.</p>`
       }
     },
     {
-      h: { en: "Roll out config exactly like code", he: "עושים rollout ל-config בדיוק כמו לקוד" },
+      h: { en: "Roll it out slowly, even though you can do it fast", he: "rollout איטי, גם כשאפשר מהר" },
       body: {
-        en: `<p>Stages: <strong>one canary instance or cell → 1% → one AZ or region → 25% → global</strong>. Each stage has a <strong>bake time</strong> (minutes for high-traffic services; hours when traffic is low or the effect is slow, like memory growth or a nightly job), <strong>automatic health gates</strong> comparing the canary to a control group (error rate, latency, crash count), and <strong>automatic rollback</strong> to the previous version, which is already validated and known good.</p>
-<p>Propagation speed is itself a risk knob. A system that can reach every server in 5 seconds needs a deliberately slow lane for normal changes. Keep an emergency fast lane for incidents, but make it require a reason and leave an audit entry.</p>
+        en: `<p>So let production see it in small portions, exactly as with code: <strong>one canary instance or cell → 1% → one AZ or region → 25% → global</strong>. Three things turn these stages from a delay into a protection.</p>
+<p>The first is <strong>bake time</strong>, how long the change stays at a stage before it may advance. Minutes are enough for a service with a lot of traffic. You need hours when traffic is low, or when the effect is slow, like memory growth or a nightly job. The second is <strong>automatic health gates</strong>, which compare the canary with a control group on error rate, latency and crash count. The third is <strong>automatic rollback</strong> to the previous version, which already passed validation and is known to be good.</p>
+<p>AWS AppConfig is one managed service that works this way. In this command, the whole policy is the name of the strategy in the last argument:</p>
 <pre># AWS AppConfig: validators (JSON Schema or Lambda) run before a deployment starts;
 # CloudWatch alarms on the environment trigger automatic rollback during it.
 $ aws appconfig start-deployment \\
@@ -3233,10 +3344,14 @@ $ aws appconfig start-deployment \\
     --deployment-strategy-id AppConfig.Canary10Percent20Minutes
 # predefined strategies include AppConfig.AllAtOnce,
 # AppConfig.Linear50PercentEvery30Seconds, AppConfig.Linear20PercentEvery6Minutes</pre>
-<p>On Kubernetes, editing a ConfigMap in place changes it for every pod at their next reload or restart, outside any rollout. Generate hashed ConfigMap names (kustomize <code>configMapGenerator</code>) so a config change creates a new ReplicaSet and goes through the same rolling update or Argo Rollouts canary as code.</p>
-<blockquote>💡 Real world: in most of the public postmortems above, the fix list reads the same — "stage the rollout of this config type", "add bake time", "have the consumer reject invalid input and keep the last good version". None of it is new; it's what the code pipeline already did.</blockquote>`,
-        he: `<p>השלבים: <strong>instance או cell אחד של canary ← 1% ← AZ או region אחד ← 25% ← גלובלי</strong>. לכל שלב יש <strong>bake time</strong> (דקות לשירותים עם הרבה טראפיק; שעות כשהטראפיק נמוך או שההשפעה איטית, כמו זיכרון שזוחל למעלה או job לילי), <strong>שערי בריאות אוטומטיים</strong> שמשווים את ה-canary לקבוצת ביקורת (error rate, latency, מספר קריסות), ו-<strong>rollback אוטומטי</strong> לגרסה הקודמת, שכבר עברה ולידציה וידוע שהיא טובה.</p>
-<p>מהירות ההתפשטות היא בעצמה כפתור סיכון. מערכת שמגיעה לכל שרת תוך 5 שניות צריכה נתיב איטי בכוונה לשינויים רגילים. משאירים נתיב חירום מהיר ל-incidents, אבל הוא דורש סיבה ומשאיר רשומת audit.</p>
+<p>It starts small, grows exponentially over 20 minutes, and an alarm on the way rolls it back. Compare it with <code>AppConfig.AllAtOnce</code>, which is the five-second button from the beginning.</p>
+<p>Speed is itself a risk setting. A system that can reach every server in 5 seconds needs a deliberately slow lane for normal changes. Keep a fast lane for incidents, but make it require a reason and leave an audit entry.</p>
+<p>On Kubernetes there is a trap. If you edit a ConfigMap in place, every Pod gets the new value at its next reload or restart, outside any rollout. Generate names with a hash instead (kustomize <code>configMapGenerator</code>). Each change then creates a new ReplicaSet, and goes through the same rolling update or Argo Rollouts canary as code.</p>
+<blockquote>💡 Real world: in most of the public postmortems above, the fix list reads the same: "stage the rollout of this config type", "add bake time", "have the consumer reject invalid input and keep the last good version". None of it is new. It's what the code pipeline already did.</blockquote>
+<p>One kind of config seems to refuse all this: the kind whose whole purpose is to change things immediately.</p>`,
+        he: `<p>אז תן לפרודקשן לראות אותו במנות קטנות, בדיוק כמו עם קוד: <strong>instance או cell אחד של canary ← 1% ← AZ או region אחד ← 25% ← גלובלי</strong>. שלושה דברים הופכים את השלבים האלה מעיכוב להגנה.</p>
+<p>הראשון הוא <strong>bake time</strong>, כמה זמן השינוי נשאר בשלב אחד לפני שמותר לו להתקדם. לשירות עם הרבה תעבורה מספיקות דקות. צריך שעות כשהתעבורה נמוכה, או כשההשפעה איטית, כמו זיכרון שזוחל למעלה או job לילי. השני הוא <strong>שערי בריאות אוטומטיים</strong>, שמשווים את ה-canary לקבוצת ביקורת לפי error rate, latency ומספר קריסות. השלישי הוא <strong>rollback אוטומטי</strong> לגרסה הקודמת, שכבר עברה ולידציה וידוע שהיא טובה.</p>
+<p>AWS AppConfig הוא שירות מנוהל שעובד ככה. בפקודה הזאת, כל המדיניות היא שם האסטרטגיה בארגומנט האחרון:</p>
 <pre># AWS AppConfig: validators (JSON Schema or Lambda) run before a deployment starts;
 # CloudWatch alarms on the environment trigger automatic rollback during it.
 $ aws appconfig start-deployment \\
@@ -3245,35 +3360,44 @@ $ aws appconfig start-deployment \\
     --deployment-strategy-id AppConfig.Canary10Percent20Minutes
 # predefined strategies include AppConfig.AllAtOnce,
 # AppConfig.Linear50PercentEvery30Seconds, AppConfig.Linear20PercentEvery6Minutes</pre>
-<p>ב-Kubernetes, עריכה של ConfigMap במקום משנה אותו לכל ה-pods ב-reload או ב-restart הבא שלהם, מחוץ לכל rollout. מייצרים שמות ConfigMap עם hash (<code>configMapGenerator</code> של kustomize), כך ששינוי config יוצר ReplicaSet חדש ועובר את אותו rolling update או canary של Argo Rollouts כמו קוד.</p>
-<blockquote>💡 מהשטח: ברוב ה-postmortems הציבוריים שלמעלה, רשימת התיקונים נשמעת אותו דבר — "לעשות rollout בשלבים לסוג ה-config הזה", "להוסיף bake time", "שהצרכן ידחה קלט לא תקין וישמור את הגרסה הטובה האחרונה". שום דבר מזה לא חדש; זה מה שה-pipeline של הקוד כבר עשה.</blockquote>`
+<p>האסטרטגיה הזאת מתחילה בקטן, גדלה אקספוננציאלית לאורך 20 דקות, ו-alarm באמצע הדרך מחזיר את ה-config אחורה. השווה אותה ל-<code>AppConfig.AllAtOnce</code>, שהיא הכפתור של חמש השניות מההתחלה.</p>
+<p>המהירות היא בעצמה הגדרה של סיכון. מערכת שמגיעה לכל שרת תוך 5 שניות צריכה נתיב איטי בכוונה לשינויים רגילים. השאר נתיב מהיר ל-incidents, אבל דרוש בו סיבה, ודאג שיישאר ממנו רישום ב-audit.</p>
+<p>ב-Kubernetes יש מלכודת. אם עורכים ConfigMap במקום, כל Pod מקבל את הערך החדש ב-reload או ב-restart הבא שלו, מחוץ לכל rollout. במקום זה ייצר שמות עם hash (בעזרת <code>configMapGenerator</code> של kustomize). אז כל שינוי יוצר ReplicaSet חדש, ועובר את אותו rolling update או את אותו canary של Argo Rollouts כמו קוד.</p>
+<blockquote>💡 מהשטח: ברוב ה-postmortems הציבוריים שלמעלה, רשימת התיקונים נשמעת אותו דבר: "לעשות rollout בשלבים לסוג ה-config הזה", "להוסיף bake time", "שהצרכן ידחה קלט לא תקין וישמור את הגרסה הטובה האחרונה". שום דבר מזה לא חדש. זה מה שה-pipeline של הקוד כבר עשה.</blockquote>
+<p>יש סוג אחד של config שנראה שהוא מסרב לכל זה: הסוג שכל המטרה שלו היא לשנות דברים מיד.</p>`
       }
     },
     {
-      h: { en: "Runtime config, kill switches, audit — and the \"boring push\" checklist", he: "Config בזמן ריצה, kill switches, audit — ורשימת ה\"דחיפה המשעממת\"" },
+      h: { en: "Runtime config, kill switches, and the boring push", he: "config בזמן ריצה, kill switches, והדחיפה המשעממת" },
       body: {
-        en: `<p><strong>Dynamic config</strong> (feature flags, AppConfig, Consul KV, Envoy xDS) changes behavior without a deploy. That speed is the point, and exactly why a flag flip is a production change that needs the same guardrails. Every risky new code path ships behind a <strong>kill switch</strong>: a pre-built, tested off-switch that on-call can flip in seconds. Flags must default safely when the flag service is unreachable. (See the feature flags lesson for flag types and cleanup.)</p>
-<p><strong>Audit</strong>: every change records who, what, when, why and a ticket or PR link — git history for config-as-code, the config service's own audit log (CloudTrail for AppConfig, Kubernetes audit logs for ConfigMaps) for runtime changes — and is emitted as an event onto dashboards (a Grafana annotation), so "what changed?" takes 10 seconds during an incident instead of 30 minutes.</p>
-<p><strong>The "config push should be boring" checklist:</strong></p>
+        en: `<p><strong>Dynamic config</strong> changes behaviour without a deploy: feature flags, AppConfig, Consul KV, Envoy xDS. The speed is the point, and it's also why flipping a flag is a production change that needs the same guardrails. A flag must also have a safe default for the day when the flag service is unreachable. (Flag types and their cleanup are in <a href="#/lesson/arch-feature-flags">feature flags</a>.)</p>
+<p>The same speed can work for you. Ship each risky new code path behind a <strong>kill switch</strong>, an off-switch that was built and tested in advance. When the path misbehaves, the person on call turns it off in seconds, without a deploy.</p>
+<p>The last piece is <strong>audit</strong>. Each change records who, what, when, why, and a link to a ticket or PR. For config as code that's the git history. For runtime changes it's the log of the service itself: CloudTrail for AppConfig, Kubernetes audit logs for ConfigMaps. Send each change to the dashboards too, as a Grafana annotation, and "what changed?" takes 10 seconds during an incident instead of 30 minutes.</p>
+<p>Put it all together and you get a list to run through before any push. If every line is true, the push will be boring, and that's the goal:</p>
 <ul><li>It's in git and was reviewed by someone who owns the consumer.</li>
-<li>Validated: schema, the consumer's own dry-run, policy checks, and a diff-size guard.</li>
+<li>It passed the schema, the consumer's own dry-run, the policy checks and a guard on the size of the diff.</li>
 <li>Consumers fail static: they reject bad config, keep the last known good, and alert.</li>
-<li>Staged: canary, percentage, region by region, with bake time and automatic health gates.</li>
-<li>Rollback is one command, tested, and the previous version is kept.</li>
-<li>New behavior sits behind a kill switch with a safe default.</li>
+<li>It goes out in stages: canary, percentage, region by region, with bake time and automatic health gates.</li>
+<li>Rollback is one command, it was tested, and the previous version is kept.</li>
+<li>New behaviour sits behind a kill switch with a safe default.</li>
 <li>The change is audited and annotated on dashboards.</li>
-<li>Someone is watching, and it's not 17:00 on a Friday or inside a freeze without a reason.</li></ul>`,
-        he: `<p><strong>Config דינמי</strong> (feature flags, AppConfig, Consul KV, xDS של Envoy) משנה התנהגות בלי deploy. המהירות הזו היא כל הרעיון, ובדיוק בגללה הדלקת flag היא שינוי פרודקשן שצריך את אותם מעקות בטיחות. כל מסלול קוד חדש ומסוכן יוצא מאחורי <strong>kill switch</strong>: מתג כיבוי מוכן ובדוק שה-on-call יכול להפוך תוך שניות. Flags חייבים ליפול לברירת מחדל בטוחה כששירות ה-flags לא זמין. (על סוגי flags וניקוי שלהם יש שיעור feature flags.)</p>
-<p><strong>Audit</strong>: כל שינוי רושם מי, מה, מתי, למה, וקישור לטיקט או ל-PR — היסטוריית git ל-config as code, ולשינויים בזמן ריצה ה-audit log של שירות ה-config עצמו (CloudTrail ל-AppConfig, audit logs של Kubernetes ל-ConfigMaps) — והוא נשלח כאירוע לדשבורדים (annotation ב-Grafana), כך שהשאלה "מה השתנה?" לוקחת 10 שניות בזמן incident במקום 30 דקות.</p>
-<p><strong>רשימת "דחיפת config צריכה להיות משעממת":</strong></p>
+<li>Someone is watching, and it's not 17:00 on a Friday, or inside a freeze, without a reason.</li></ul>
+<p>Now answer your colleague. Ask where it was validated, who gets it first, how long it stays there, and how it comes back. If the only button is "all regions", fix the button before the next line of config.</p>
+<p>The same stages for code are in <a href="#/lesson/rel-deployments">deployment strategies</a>. How to limit the damage when a change slips through anyway is the subject of <a href="#/lesson/staff-cells-blast-radius">cells and blast radius</a>.</p>`,
+        he: `<p><strong>Config דינמי</strong> משנה התנהגות בלי deploy: feature flags, AppConfig, Consul KV, או xDS של Envoy. המהירות היא כל הרעיון, והיא גם הסיבה שהפיכת flag היא שינוי פרודקשן שצריך את אותם מעקות בטיחות. ל-flag חייבת להיות גם ברירת מחדל בטוחה ליום שבו שירות ה-flags לא זמין. (על סוגי flags ועל הניקוי שלהם יש שיעור נפרד: <a href="#/lesson/arch-feature-flags">feature flags</a>.)</p>
+<p>אותה מהירות יכולה גם לעבוד בשבילך. הוצא כל מסלול קוד חדש ומסוכן מאחורי <strong>kill switch</strong>, מתג כיבוי שנבנה ונבדק מראש. כשהמסלול מתנהג רע, ה-on-call מכבה אותו תוך שניות, בלי deploy.</p>
+<p>החלק האחרון הוא <strong>audit</strong>. כל שינוי רושם מי, מה, מתי, למה, וקישור לטיקט או ל-PR. ב-config as code זו היסטוריית ה-git. בשינויים בזמן ריצה זה הלוג של השירות עצמו: CloudTrail ל-AppConfig, ו-audit logs של Kubernetes ל-ConfigMaps. שלח כל שינוי גם לדשבורדים, כ-annotation ב-Grafana, והשאלה "מה השתנה?" תיקח 10 שניות בזמן incident במקום 30 דקות.</p>
+<p>כשמחברים הכול מקבלים רשימה שעוברים עליה לפני כל דחיפה. אם כל שורה נכונה, הדחיפה תהיה משעממת, וזו המטרה:</p>
 <ul><li>זה ב-git, ומי שאחראי על הצרכן עשה לזה review.</li>
-<li>עבר ולידציה: schema, ה-dry-run של הצרכן עצמו, בדיקות policy, ושומר על גודל ה-diff.</li>
+<li>זה עבר את ה-schema, את ה-dry-run של הצרכן עצמו, את בדיקות ה-policy ואת השומר על גודל ה-diff.</li>
 <li>הצרכנים עושים fail static: דוחים config רע, נשארים על ה-last known good, ומתריעים.</li>
-<li>בשלבים: canary, אחוזים, region אחרי region, עם bake time ושערי בריאות אוטומטיים.</li>
-<li>ה-rollback הוא פקודה אחת, נבדק, והגרסה הקודמת נשמרת.</li>
+<li>זה יוצא בשלבים: canary, אחוזים, region אחרי region, עם bake time ושערי בריאות אוטומטיים.</li>
+<li>ה-rollback הוא פקודה אחת, הוא נבדק, והגרסה הקודמת נשמרת.</li>
 <li>התנהגות חדשה יושבת מאחורי kill switch עם ברירת מחדל בטוחה.</li>
 <li>השינוי מתועד ב-audit ומסומן על הדשבורדים.</li>
-<li>מישהו מסתכל, וזה לא יום שישי ב-17:00 או בתוך freeze בלי סיבה טובה.</li></ul>`
+<li>מישהו מסתכל, וזה לא יום שישי ב-17:00 או באמצע freeze, בלי סיבה טובה.</li></ul>
+<p>עכשיו ענה לקולגה. שאל איפה השינוי עבר ולידציה, מי מקבל אותו ראשון, כמה זמן הוא נשאר שם, ואיך מחזירים אותו. אם הכפתור היחיד הוא "all regions", תקן את הכפתור לפני שורת ה-config הבאה.</p>
+<p>אותם שלבים, הפעם לקוד, נמצאים בשיעור על <a href="#/lesson/rel-deployments">אסטרטגיות deployment</a>. איך מגבילים את הנזק כששינוי בכל זאת חומק? על זה השיעור על <a href="#/lesson/staff-cells-blast-radius">cells ו-blast radius</a>.</p>`
       }
     }
   ],
@@ -3410,106 +3534,118 @@ INFRA.lessons.push({
     en: "Spiky or event-driven load goes serverless, steady load goes on servers, and many services with a platform team go on Kubernetes. The real question is who pays the ops tax: you or the cloud.",
     he: "עומס קופצני או מבוסס אירועים הולך ל-serverless, עומס יציב הולך לשרתים, והרבה שירותים עם צוות platform הולכים ל-Kubernetes. השאלה האמיתית היא מי משלם את מס התפעול: אתה או הענן."
   },
+  intro: {
+    en: `<p>Your team is about to write a new service, and in the planning meeting someone asks where it will run. One person says Lambda, because it's cheap. Another says Kubernetes, because that's the standard. The most senior engineer in the room says "just take a VM". All three have seen their choice work well, and none of them said what the service does.</p>
+<p>The answer depends on two things: the shape of the load, and who has the time to operate the platform. In this lesson we'll line up the options, put real prices on them, and end with a short list of questions that you can ask in that meeting instead of naming a favourite.</p>`,
+    he: `<p>הצוות שלך עומד לכתוב שירות חדש, ובישיבת התכנון מישהו שואל איפה הוא ירוץ. אחד אומר Lambda, כי זה זול. אחר אומר Kubernetes, כי זה הסטנדרט. המהנדס הוותיק בחדר אומר "פשוט תיקחו VM". כל השלושה ראו את הבחירה שלהם עובדת טוב, ואף אחד מהם לא אמר מה השירות עושה.</p>
+<p>התשובה תלויה בשני דברים: צורת העומס, ולמי יש זמן לתפעל את הפלטפורמה. בשיעור הזה נסדר את האפשרויות על קו אחד, נצמיד להן מחירים אמיתיים, ונסיים עם רשימה קצרה של שאלות שאפשר לשאול בישיבה כזאת, במקום לנקוב במועדף.</p>`
+  },
   analogy: {
     en: "Getting around a city. A VM is owning a car: you choose it, insure it, fix it, and it sits in the parking lot costing money even when you don't drive. Kubernetes is running your own taxi company: many cars, dispatchers and a garage, great when you move a lot of people, overkill for one commute. Serverless is calling a taxi: you pay per ride, nothing when you stay home, but long trips get expensive and you can't choose the car.",
     he: "להתנייד בעיר. VM זה רכב פרטי: אתה בוחר אותו, מבטח, מתקן, והוא עומד בחניה ועולה כסף גם כשאתה לא נוסע. Kubernetes זה להפעיל חברת מוניות משלך: הרבה רכבים, סדרנים ומוסך, מצוין כשמסיעים הרבה אנשים, מוגזם לנסיעה אחת לעבודה. Serverless זה להזמין מונית: משלמים לפי נסיעה, כלום כשנשארים בבית, אבל נסיעות ארוכות יוצאות יקרות ואי אפשר לבחור את הרכב."
   },
   sections: [
     {
-      h: { en: "The spectrum: what you manage vs what the cloud manages", he: "הספקטרום: מה אתה מנהל ומה הענן מנהל" },
+      h: { en: "One line, four options: who does the work?", he: "קו אחד, ארבע אפשרויות: מי עושה את העבודה?" },
       body: {
-        en: `<p>The options sit on one line. Moving right, the cloud takes more of the work, and you give up control and pay a different way.</p>
+        en: `<p>The options sit on one line. As you move along it, the cloud takes more of the work, and in return you give up control and pay in a different way. Read the table from top to bottom and watch the third column get shorter:</p>
 <table><tr><th>Option</th><th>Examples</th><th>You manage</th><th>You pay for</th></tr>
 <tr><td>VM</td><td>EC2, Azure VM, Compute Engine</td><td>OS, patches, runtime, scaling, deploys</td><td>Every hour it runs</td></tr>
 <tr><td>Managed Kubernetes</td><td>EKS, AKS, GKE</td><td>Cluster upgrades, nodes (unless Autopilot/Karpenter), add-ons, manifests</td><td>Nodes + control plane (EKS ≈ $73/month per cluster)</td></tr>
 <tr><td>Serverless containers</td><td>Cloud Run, Azure Container Apps, ECS on Fargate</td><td>The container image and its settings</td><td>vCPU/memory while handling requests (or while running)</td></tr>
 <tr><td>Functions (FaaS)</td><td>Lambda, Azure Functions, Cloud Run functions</td><td>The function code</td><td>Per request + per GB-second</td></tr></table>
-<p>Serverless containers are the middle ground most teams forget: you ship a normal container, there is no cluster to run, and it scales to zero. See <a href="#/lesson/faas-vs-container-serverless">FaaS vs serverless containers</a>.</p>`,
-        he: `<p>האפשרויות יושבות על קו אחד. ככל שזזים ימינה, הענן לוקח יותר מהעבודה, ואתה מוותר על שליטה ומשלם בצורה אחרת.</p>
+<p>With a VM you manage everything from the operating system up. With a function you manage the code of the function and nothing else.</p>
+<p>The third row is the middle ground that many teams forget. With <strong>serverless containers</strong> you ship a normal container, there is no cluster to run, and it scales to zero. The difference between it and functions has its own lesson, <a href="#/lesson/faas-vs-container-serverless">FaaS vs serverless containers</a>.</p>
+<p>The table says what you hand over. What do you get, and what does it cost you later?</p>`,
+        he: `<p>האפשרויות יושבות על קו אחד. ככל שמתקדמים בו, הענן לוקח יותר מהעבודה, ובתמורה אתה מוותר על שליטה ומשלם בצורה אחרת. קרא את הטבלה מלמעלה למטה, וראה איך העמודה השלישית מתקצרת:</p>
 <table><tr><th>אפשרות</th><th>דוגמאות</th><th>מה אתה מנהל</th><th>על מה משלמים</th></tr>
 <tr><td>VM</td><td>EC2, Azure VM, Compute Engine</td><td>מערכת הפעלה, עדכונים, runtime, scaling ו-deploy</td><td>כל שעה שהיא דולקת</td></tr>
 <tr><td>Kubernetes מנוהל</td><td>EKS, AKS, GKE</td><td>שדרוגי cluster, nodes (אלא אם יש Autopilot או Karpenter), add-ons ו-manifests</td><td>nodes ועוד control plane (ב-EKS בערך 73 דולר לחודש ל-cluster)</td></tr>
 <tr><td>Serverless containers</td><td>Cloud Run, Azure Container Apps, ECS על Fargate</td><td>ה-image של הקונטיינר וההגדרות שלו</td><td>vCPU וזיכרון בזמן טיפול בבקשות, או בזמן ריצה</td></tr>
 <tr><td>פונקציות (FaaS)</td><td>Lambda, Azure Functions, Cloud Run functions</td><td>הקוד של הפונקציה</td><td>לפי בקשה ולפי GB-second</td></tr></table>
-<p>האמצע שהרבה צוותים שוכחים הוא serverless containers: שולחים קונטיינר רגיל, אין cluster לתחזק, וזה יורד לאפס. ראה את השיעור <a href="#/lesson/faas-vs-container-serverless">FaaS מול serverless containers</a>.</p>`
+<p>עם VM אתה מנהל הכול, ממערכת ההפעלה ומעלה. עם פונקציה אתה מנהל את הקוד שלה ושום דבר אחר.</p>
+<p>השורה השלישית היא האמצע שהרבה צוותים שוכחים. עם <strong>serverless containers</strong> שולחים קונטיינר רגיל, אין cluster לתחזק, והכול יורד לאפס כשאין עבודה. להבדל בינם לבין פונקציות יש שיעור משלו: <a href="#/lesson/faas-vs-container-serverless">FaaS מול serverless containers</a>.</p>
+<p>הטבלה אומרת מה אתה מוסר לענן. מה אתה מקבל, ומה זה יעלה לך בהמשך?</p>`
       }
     },
     {
-      h: { en: "Pros and cons, honestly", he: "יתרונות וחסרונות, בכנות" },
+      h: { en: "What each one gives you, and what it asks in return", he: "מה כל אחת נותנת, ומה היא דורשת בתמורה" },
       body: {
-        en: `<ul>
-<li><strong>VM.</strong> Pros: full control (kernel, GPUs, licensed software, odd ports), cheapest for steady load especially with reserved/savings plans, no execution limits, any legacy app runs. Cons: you patch the OS, you build scaling (autoscaling groups, images), slow scale-out (minutes), and you pay when idle.</li>
-<li><strong>Kubernetes.</strong> Pros: one platform for dozens of services, good bin-packing (many services share nodes), portable across clouds, a huge ecosystem (GitOps, autoscalers, service mesh), long-running and stateful workloads are fine. Cons: steep learning curve, an upgrade roughly every 4 months, someone must own the cluster, and the minimum cost and complexity are high for a few services.</li>
-<li><strong>Functions (FaaS).</strong> Pros: zero idle cost, scales per request in seconds, no servers or OS, native triggers (queues, storage events, schedules), great for glue code. Cons: cold starts, hard limits (Lambda: 30 minutes, 6 MB synchronous payload, 10 GB memory), expensive at steady high volume, harder local testing and debugging, and vendor lock-in through triggers and IAM.</li>
-<li><strong>Serverless containers.</strong> Pros: any language or binary in a container, one instance serves many concurrent requests (Cloud Run defaults to 80), scales to zero, portable image. Cons: still cold starts, request timeouts (Cloud Run up to 60 minutes), less control over networking than Kubernetes, and per-second pricing still loses to VMs at steady high load.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>VM.</strong> יתרונות: שליטה מלאה (kernel, GPU, תוכנה עם רישיון, פורטים לא רגילים), הכי זול לעומס יציב בעיקר עם reserved או savings plans, אין מגבלות זמן ריצה, וכל אפליקציה ישנה רצה. חסרונות: אתה מעדכן את מערכת ההפעלה, אתה בונה את ה-scaling (autoscaling groups ו-images), scale-out איטי של דקות, ומשלמים גם כשהמכונה לא עובדת.</li>
-<li><strong>Kubernetes.</strong> יתרונות: פלטפורמה אחת לעשרות שירותים, bin-packing טוב (הרבה שירותים חולקים nodes), נייד בין עננים, אקוסיסטם ענק (GitOps, autoscalers, service mesh), ו-workloads ארוכים או עם state עובדים טוב. חסרונות: עקומת למידה תלולה, שדרוג בערך כל 4 חודשים, מישהו חייב להיות הבעלים של ה-cluster, והעלות והמורכבות המינימליות גבוהות כשיש רק כמה שירותים.</li>
-<li><strong>פונקציות (FaaS).</strong> יתרונות: אפס עלות כשאין עבודה, scaling לפי בקשה תוך שניות, בלי שרתים ובלי מערכת הפעלה, triggers מובנים (תורים, אירועי storage, תזמון), ומצוין לקוד שמחבר בין מערכות. חסרונות: cold starts, מגבלות קשיחות (ב-Lambda: 30 דקות, payload סינכרוני של 6 MB, 10 GB זיכרון), יקר בעומס גבוה ויציב, קשה יותר לבדוק ולדבג מקומית, ו-lock-in דרך ה-triggers וה-IAM.</li>
-<li><strong>Serverless containers.</strong> יתרונות: כל שפה או בינארי בתוך קונטיינר, instance אחד משרת הרבה בקשות במקביל (ב-Cloud Run ברירת המחדל היא 80), יורד לאפס, וה-image נייד. חסרונות: עדיין יש cold starts, יש timeout לבקשה (ב-Cloud Run עד 60 דקות), פחות שליטה ברשת מאשר ב-Kubernetes, ותמחור לפי שנייה עדיין מפסיד ל-VM בעומס גבוה ויציב.</li>
-</ul>`
+        en: `<p><strong>A VM</strong> gives you full control: the kernel, GPUs, licensed software, odd ports. There's no limit on how long something runs, any legacy app works, and for steady load it's the cheapest option, especially with reserved or savings plans. In return you patch the OS and build the scaling yourself (images, autoscaling groups). Adding a machine takes minutes, and you pay when it's idle.</p>
+<p><strong>Kubernetes</strong> gives you one platform for dozens of services. They share nodes, which is called <strong>bin-packing</strong>, it works across clouds, and a huge ecosystem comes with it: GitOps, autoscalers, service meshes. Long-running and stateful workloads are fine. In return it's hard to learn, there is an upgrade roughly every 4 months, and someone must own the cluster. For a few services the minimum cost and complexity are high.</p>
+<p><strong>Functions (FaaS)</strong> cost nothing when idle and scale per request in seconds. There are no servers and no OS, and the triggers are built in (queues, storage events, schedules), so they are great for glue code. In return you get <strong>cold starts</strong>, the delay while a new copy of the function starts, and hard limits. On Lambda these are 30 minutes, a 6 MB synchronous payload and 10 GB of memory. At steady high volume they're expensive, local testing and debugging are harder, and the triggers and IAM tie you to the vendor.</p>
+<p><strong>Serverless containers</strong> accept any language or binary in a portable image, scale to zero, and let one instance serve many requests at once (on Cloud Run the default is 80, or 80 per vCPU when you deploy from the CLI). In return there are still cold starts, a request timeout (up to 60 minutes on Cloud Run), and less control over networking than in Kubernetes. Paying per second also still loses to a VM when the load is high and steady.</p>
+<p>The words "expensive at steady load" came up twice. How steady, and how expensive?</p>`,
+        he: `<p>ב-<strong>VM</strong> יש לך שליטה מלאה: kernel, GPU, תוכנה עם רישיון, פורטים לא רגילים. אין הגבלה על זמן הריצה, כל אפליקציה ישנה עובדת, ולעומס יציב זו האפשרות הזולה ביותר, בעיקר עם reserved או עם savings plans. בתמורה אתה מעדכן את מערכת ההפעלה ובונה את ה-scaling בעצמך (images ו-autoscaling groups). להוסיף מכונה לוקח דקות, ומשלמים גם כשהיא לא עובדת.</p>
+<p>ב-<strong>Kubernetes</strong> אתה מקבל פלטפורמה אחת לעשרות שירותים. הם חולקים nodes, מה שנקרא <strong>bin-packing</strong>, היא עובדת בעננים שונים, ומגיע איתה אקוסיסטם ענק: GitOps, autoscalers ו-service mesh. גם workloads ארוכים או עם state עובדים טוב. בתמורה קשה ללמוד אותו, יש שדרוג בערך כל 4 חודשים, ומישהו חייב להיות הבעלים של ה-cluster. כשיש רק כמה שירותים, העלות והמורכבות המינימליות גבוהות.</p>
+<p><strong>פונקציות (FaaS)</strong> לא עולות כלום כשאין עבודה, וגדלות לפי בקשה תוך שניות. אין שרתים ואין מערכת הפעלה, וה-triggers מובנים (תורים, אירועי storage, תזמון), ולכן הן מצוינות לקוד שמחבר בין מערכות. בתמורה מקבלים <strong>cold starts</strong>, העיכוב בזמן שעותק חדש של הפונקציה עולה, ומגבלות קשיחות. ב-Lambda אלה 30 דקות, payload סינכרוני של 6 MB וזיכרון של 10 GB. בעומס גבוה ויציב הן יקרות, קשה יותר לבדוק ולדבג אותן מקומית, וה-triggers וה-IAM קושרים אותך לספק.</p>
+<p><strong>Serverless containers</strong> מקבלים כל שפה או בינארי בתוך image נייד, יורדים לאפס, ומאפשרים ל-instance אחד לשרת הרבה בקשות במקביל (ב-Cloud Run ברירת המחדל היא 80, או 80 לכל vCPU כשעושים deploy מה-CLI). בתמורה עדיין יש cold starts, יש timeout לבקשה (ב-Cloud Run עד 60 דקות), ויש פחות שליטה ברשת מאשר ב-Kubernetes. גם כאן, תשלום לפי שנייה מפסיד ל-VM כשהעומס גבוה ויציב.</p>
+<p>פעמיים כבר ראינו "יקר בעומס יציב". כמה יציב, וכמה יקר?</p>`
       }
     },
     {
-      h: { en: "The cost curve: where serverless stops being cheap", he: "עקומת העלות: איפה serverless מפסיק להיות זול" },
+      h: { en: "Where does serverless stop being cheap?", he: "מתי serverless מפסיק להיות זול?" },
       body: {
-        en: `<p>Serverless cost grows linearly with traffic. Servers cost a fixed amount until they are full. So there is a crossover point.</p>
-<p>Example on AWS (us-east-1 list prices, x86): a 512 MB Lambda that runs 100 ms per request costs about $0.20 per million requests plus 0.05 GB-s × $0.0000166667 ≈ $0.83 per million, so about <strong>$1.03 per million requests</strong>.</p>
+        en: `<p>Serverless cost grows in a straight line with traffic. A server costs a fixed amount until it's full. Two such lines have to cross somewhere, so let's find out where.</p>
+<p>Take a Lambda of 512 MB that runs 100 ms per request, at us-east-1 list prices on x86. The requests cost about $0.20 per million. The compute is 0.05 GB-s × $0.0000166667 per request, or about $0.83 per million. Together that's about <strong>$1.03 per million requests</strong>. Now try two loads:</p>
 <ul>
-<li>1 million requests a month: about $1. A VM that sits idle all month costs more.</li>
-<li>A steady 100 requests/second is about 260 million requests a month, or about <strong>$270/month</strong> for Lambda alone. Put API Gateway in front: REST APIs cost $3.50 per million (about $900 more), HTTP APIs $1.00 per million.</li>
-<li>Two small instances behind a load balancer that handle the same load cost roughly $120/month plus the load balancer.</li>
+<li><strong>1 million requests a month:</strong> about $1. A VM that sits idle all month costs more.</li>
+<li><strong>A steady 100 requests per second:</strong> about 260 million requests a month, so about <strong>$270/month</strong> for Lambda alone. The API Gateway in front may cost more than the function: REST APIs are $3.50 per million (about $900 more), HTTP APIs $1.00 per million.</li>
 </ul>
-<p>Rule of thumb: when a function is busy more than about 20-30% of the time, around the clock, compare it with containers or VMs. Count the people cost too: a Kubernetes cluster that saves $500/month but needs half an engineer to run is not cheaper.</p>`,
-        he: `<p>העלות של serverless עולה באופן ליניארי עם הטראפיק. שרתים עולים סכום קבוע עד שהם מתמלאים. לכן יש נקודת חיתוך.</p>
-<p>דוגמה ב-AWS (מחירון us-east-1, x86): פונקציית Lambda עם 512 MB שרצה 100 ms לכל בקשה עולה בערך 0.20 דולר למיליון בקשות, ועוד 0.05 GB-s כפול 0.0000166667 דולר, כלומר בערך 0.83 דולר למיליון. ביחד בערך <strong>1.03 דולר למיליון בקשות</strong>.</p>
+<p>Two small instances behind a load balancer handle the second load for roughly $120/month, plus the load balancer. The same function is the obvious choice at one end and the expensive one at the other.</p>
+<p>As a rule of thumb, when a function is busy more than about 20-30% of the time, around the clock, compare it with containers or VMs. And count people too. A Kubernetes cluster that saves $500/month but needs half an engineer to run isn't cheaper.</p>
+<p>Let's turn all this into questions.</p>`,
+        he: `<p>העלות של serverless עולה בקו ישר עם התעבורה. שרת עולה סכום קבוע עד שהוא מתמלא. שני קווים כאלה חייבים להיחתך איפשהו, אז בוא נמצא איפה.</p>
+<p>קח פונקציית Lambda עם 512 MB שרצה 100 ms לכל בקשה, לפי המחירון של us-east-1 ב-x86. הבקשות עולות בערך 0.20 דולר למיליון. ה-compute הוא 0.05 GB-s כפול 0.0000166667 דולר לבקשה, כלומר בערך 0.83 דולר למיליון. ביחד זה בערך <strong>1.03 דולר למיליון בקשות</strong>. עכשיו נסה שני עומסים:</p>
 <ul>
-<li>מיליון בקשות בחודש: בערך דולר אחד. VM שעומד בטל כל החודש עולה יותר.</li>
-<li>עומס קבוע של 100 בקשות בשנייה הוא בערך 260 מיליון בקשות בחודש, כלומר בערך <strong>270 דולר לחודש</strong> רק על Lambda. אם שמים API Gateway לפני: REST API עולה 3.50 דולר למיליון (בערך 900 דולר נוספים), ו-HTTP API עולה דולר אחד למיליון.</li>
-<li>שתי מכונות קטנות מאחורי load balancer שמטפלות באותו עומס עולות בערך 120 דולר לחודש, ועוד ה-load balancer.</li>
+<li><strong>מיליון בקשות בחודש:</strong> בערך דולר אחד. VM שעומד בטל כל החודש עולה יותר.</li>
+<li><strong>100 בקשות בשנייה, כל הזמן:</strong> בערך 260 מיליון בקשות בחודש, כלומר בערך <strong>270 דולר לחודש</strong> רק על Lambda. ה-API Gateway שלפניה יכול לעלות יותר מהפונקציה: REST API עולה 3.50 דולר למיליון (בערך 900 דולר נוספים), ו-HTTP API עולה דולר אחד למיליון.</li>
 </ul>
-<p>כלל אצבע: כשפונקציה עסוקה יותר מבערך 20-30% מהזמן, מסביב לשעון, כדאי להשוות לקונטיינרים או ל-VM. וצריך לספור גם את עלות האנשים: cluster של Kubernetes שחוסך 500 דולר בחודש אבל דורש חצי מהנדס כדי לתפעל אותו הוא לא באמת זול יותר.</p>`
+<p>שתי מכונות קטנות מאחורי load balancer מטפלות בעומס השני בערך ב-120 דולר לחודש, ועוד ה-load balancer. אותה פונקציה היא הבחירה הברורה בקצה אחד והבחירה היקרה בקצה השני.</p>
+<p>כלל אצבע: כשפונקציה עסוקה יותר מבערך 20-30% מהזמן, מסביב לשעון, השווה אותה לקונטיינרים או ל-VM. וספור גם אנשים. cluster של Kubernetes שחוסך 500 דולר בחודש, אבל דורש חצי מהנדס כדי לתפעל אותו, הוא לא באמת זול יותר.</p>
+<p>בוא נהפוך את כל זה לשאלות.</p>`
       }
     },
     {
-      h: { en: "A decision guide you can say out loud", he: "מדריך החלטה שאפשר להגיד בקול" },
+      h: { en: "Five questions to ask in the meeting", he: "חמש שאלות לשאול בישיבה" },
       body: {
-        en: `<ol>
-<li><strong>Is it event glue</strong> (a file landed, a message arrived, a cron job, a webhook)? Functions.</li>
+        en: `<p>Ask them in this order, and stop at the first "yes":</p>
+<ol>
+<li><strong>Is it event glue?</strong> A file landed, a message arrived, a cron job, a webhook. Functions.</li>
 <li><strong>Is it an HTTP service with spiky or low traffic</strong>, or a small team with a few services? Serverless containers (Cloud Run, Container Apps, Fargate).</li>
-<li><strong>Do you run 10+ services</strong> with a team that can own a platform, need sidecars, operators, GPUs scheduling, or custom networking? Kubernetes.</li>
-<li><strong>Is it steady and heavy, needs special hardware, a licensed OS or software, or it's a legacy app that can't be containerized?</strong> VMs, built from images and run in autoscaling groups.</li>
-<li><strong>Stateful databases?</strong> Usually none of the above: use a managed database service.</li>
+<li><strong>Do you run 10+ services</strong> with a team that can own a platform, or need sidecars, operators, GPU scheduling or custom networking? Kubernetes.</li>
+<li><strong>Is it steady and heavy</strong>, does it need special hardware or a licensed OS or software, or is it a legacy app that can't be containerized? VMs, built from images and run in autoscaling groups.</li>
+<li><strong>Is it a stateful database?</strong> Usually none of the above: use a managed database service.</li>
 </ol>
-<p>Most real systems mix them: an API on Kubernetes or Cloud Run, image processing in Lambda triggered by S3, a database as a managed service, and one VM for a legacy license server.</p>`,
-        he: `<ol>
-<li><strong>זה קוד שמחבר בין מערכות</strong> (קובץ נחת, הודעה הגיעה, cron, webhook)? פונקציות.</li>
-<li><strong>זה שירות HTTP עם טראפיק נמוך או קופצני</strong>, או צוות קטן עם כמה שירותים? Serverless containers (Cloud Run, Container Apps, Fargate).</li>
-<li><strong>יש לך יותר מ-10 שירותים</strong> וצוות שיכול להחזיק פלטפורמה, או שצריך sidecars, operators, תזמון של GPU או רשת מותאמת? Kubernetes.</li>
-<li><strong>העומס יציב וכבד, צריך חומרה מיוחדת, מערכת הפעלה או תוכנה עם רישיון, או שזו אפליקציה ישנה שאי אפשר להכניס לקונטיינר?</strong> VM, שנבנה מ-images ורץ ב-autoscaling groups.</li>
-<li><strong>מסד נתונים עם state?</strong> בדרך כלל אף אחד מאלה: שירות מסד נתונים מנוהל.</li>
+<p>Ask about one workload at a time, because most real systems are a mix: an API on Kubernetes or Cloud Run, image processing in a Lambda triggered by S3, the database as a managed service, and one VM for an old license server.</p>
+<p>The choice is made, and then production starts. Each option has its own way to surprise you.</p>`,
+        he: `<p>שאל אותן לפי הסדר, ועצור ב"כן" הראשון:</p>
+<ol>
+<li><strong>האם זה קוד שמחבר בין מערכות?</strong> קובץ נחת, הודעה הגיעה, cron, webhook. פונקציות.</li>
+<li><strong>האם זה שירות HTTP עם תעבורה נמוכה או קופצנית</strong>, או צוות קטן עם כמה שירותים? Serverless containers (למשל Cloud Run, Container Apps או Fargate).</li>
+<li><strong>האם יש לך יותר מ-10 שירותים</strong> וצוות שיכול להחזיק פלטפורמה, או שצריך sidecars, operators, תזמון של GPU או רשת מותאמת? Kubernetes.</li>
+<li><strong>האם העומס יציב וכבד</strong>, צריך חומרה מיוחדת או מערכת הפעלה או תוכנה עם רישיון, או שזו אפליקציה ישנה שאי אפשר להכניס לקונטיינר? VM, שנבנה מ-images ורץ ב-autoscaling groups.</li>
+<li><strong>האם זה מסד נתונים עם state?</strong> בדרך כלל אף אחד מאלה: שירות מסד נתונים מנוהל.</li>
 </ol>
-<p>רוב המערכות האמיתיות משלבות: API על Kubernetes או Cloud Run, עיבוד תמונות ב-Lambda שמופעל מ-S3, מסד נתונים כשירות מנוהל, ו-VM אחד לשרת רישיונות ישן.</p>`
+<p>שואלים על workload אחד בכל פעם, כי רוב המערכות האמיתיות הן תערובת: API על Kubernetes או על Cloud Run, עיבוד תמונות ב-Lambda שמופעלת מ-S3, מסד הנתונים כשירות מנוהל, ו-VM אחד לשרת רישיונות ישן.</p>
+<p>הבחירה נעשתה, ואז מתחיל הפרודקשן. לכל אפשרות יש דרך משלה להפתיע אותך.</p>`
       }
     },
     {
-      h: { en: "Production traps per option", he: "המלכודות בפרודקשן לכל אפשרות" },
+      h: { en: "How each choice surprises you in production", he: "איך כל בחירה מפתיעה אותך בפרודקשן" },
       body: {
-        en: `<ul>
-<li><strong>Lambda + relational DB:</strong> 1,000 concurrent functions open 1,000 connections and Postgres falls over. Use RDS Proxy or a pooler, cap concurrency (<code>reserved-concurrent-executions</code>), or use serverless containers where many requests share one pool.</li>
-<li><strong>Cold starts on the user path:</strong> Java or .NET functions with big dependencies can take seconds. Use SnapStart, provisioned concurrency or <code>--min-instances=1</code>, or keep latency-critical paths on always-on compute.</li>
-<li><strong>Kubernetes for three services:</strong> the cluster becomes the product. Upgrades, CNI, ingress and certificates eat the team's time.</li>
-<li><strong>Snowflake VMs:</strong> hand-patched over SSH, nobody can rebuild them. Bake images (Packer), use autoscaling groups, and replace instead of fixing.</li>
-<li><strong>Hidden costs:</strong> NAT Gateway per-GB charges for functions in a VPC, API Gateway per request, cross-AZ traffic between Pods, and idle node capacity.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Lambda עם מסד נתונים רלציוני:</strong> 1,000 פונקציות במקביל פותחות 1,000 חיבורים, ו-Postgres נופל. משתמשים ב-RDS Proxy או ב-pooler, מגבילים concurrency (<code>reserved-concurrent-executions</code>), או עוברים ל-serverless containers שבהם הרבה בקשות חולקות pool אחד.</li>
-<li><strong>Cold starts בנתיב של המשתמש:</strong> פונקציות Java או .NET עם הרבה תלויות יכולות לקחת שניות. משתמשים ב-SnapStart, ב-provisioned concurrency או ב-<code>--min-instances=1</code>, או משאירים נתיבים רגישים ל-latency על compute שתמיד דולק.</li>
-<li><strong>Kubernetes לשלושה שירותים:</strong> ה-cluster הופך למוצר. שדרוגים, CNI, ingress ותעודות אוכלים את הזמן של הצוות.</li>
-<li><strong>VM-ים שכל אחד שונה:</strong> מעדכנים אותם ביד דרך SSH, ואף אחד לא יודע לבנות אותם מחדש. בונים images (Packer), משתמשים ב-autoscaling groups, ומחליפים במקום לתקן.</li>
-<li><strong>עלויות נסתרות:</strong> חיוב לפי GB ב-NAT Gateway לפונקציות בתוך VPC, API Gateway לפי בקשה, תעבורה בין AZ-ים בין Pods, ו-capacity של nodes שעומד בטל.</li>
-</ul>`
+        en: `<p><strong>Lambda in front of a relational database</strong> is the classic one. Each copy of the function opens its own connection, so 1,000 concurrent functions open 1,000 connections and Postgres falls over. Put RDS Proxy or another pooler in between and cap the concurrency (<code>reserved-concurrent-executions</code>). Serverless containers suffer less, because many requests share one pool.</p>
+<p><strong>Cold starts</strong> hurt when a user is waiting. A Java or .NET function with big dependencies can take seconds to start. SnapStart, provisioned concurrency or <code>--min-instances=1</code> help, and so does keeping the latency-critical path on compute that is always on.</p>
+<p><strong>Kubernetes for three services</strong> goes wrong slowly. Upgrades, CNI, ingress and certificates eat the team's time, until the cluster is the product. <strong>Snowflake VMs</strong> go wrong slowly too: they were patched by hand over SSH, each one is different, and nobody can rebuild them. Bake images (Packer), use autoscaling groups, and replace machines instead of fixing them.</p>
+<p>And with any option, look for the <strong>costs that weren't in the comparison</strong>: NAT Gateway charges per GB for functions in a VPC, API Gateway per request, cross-AZ traffic between Pods, and node capacity that sits idle.</p>
+<p>Now return to the meeting. The three engineers were each right about a different service. Ask what the load looks like and who will be on call for the platform, and the argument usually ends by itself. If you remember one sentence, take this one: spiky goes serverless, steady goes on servers, many services with a platform team go on Kubernetes.</p>
+<p>Continue to <a href="#/lesson/cloud-serverless">serverless</a>, or, if you chose Kubernetes, to <a href="#/lesson/k8s-cost">Kubernetes cost</a>.</p>`,
+        he: `<p><strong>Lambda לפני מסד נתונים רלציוני</strong> היא המלכודת הקלאסית. כל עותק של הפונקציה פותח חיבור משלו, ולכן 1,000 פונקציות במקביל פותחות 1,000 חיבורים, ו-Postgres נופל. שים באמצע RDS Proxy או pooler אחר, והגבל את ה-concurrency (עם <code>reserved-concurrent-executions</code>). ב-serverless containers הבעיה קטנה יותר, כי הרבה בקשות חולקות pool אחד.</p>
+<p><strong>Cold starts</strong> כואבים כשמשתמש מחכה. פונקציה ב-Java או ב-.NET עם הרבה תלויות יכולה לעלות במשך שניות. עוזרים כאן SnapStart, או provisioned concurrency, או <code>--min-instances=1</code>. עוזר גם להשאיר את הנתיב הרגיש ל-latency על compute שתמיד דולק.</p>
+<p><strong>Kubernetes לשלושה שירותים</strong> משתבש לאט. שדרוגים, CNI, ingress ותעודות אוכלים את הזמן של הצוות, עד שה-cluster הוא המוצר. גם <strong>VM-ים שכל אחד מהם שונה</strong> משתבשים לאט: עדכנו אותם ידנית דרך SSH, ואף אחד לא יודע לבנות אותם מחדש. בנה images (עם Packer), השתמש ב-autoscaling groups, והחלף מכונות במקום לתקן אותן.</p>
+<p>ובכל אפשרות, חפש את <strong>העלויות שלא היו בהשוואה</strong>: חיוב לפי GB ב-NAT Gateway לפונקציות בתוך VPC, חיוב לפי בקשה ב-API Gateway, תעבורה בין AZ-ים בין Pods, וקיבולת של nodes שעומדת בטלה.</p>
+<p>עכשיו חזור לישיבה. כל אחד מהשלושה צדק לגבי שירות אחר. שאל איך נראה העומס ומי יהיה on-call על הפלטפורמה, והוויכוח בדרך כלל נגמר מעצמו. אם תזכור משפט אחד, קח את זה: עומס קופצני הולך ל-serverless, עומס יציב הולך לשרתים, והרבה שירותים עם צוות platform הולכים ל-Kubernetes.</p>
+<p>כדי להעמיק בצד הראשון, קרא את השיעור על <a href="#/lesson/cloud-serverless">serverless</a>. אם בחרת ב-Kubernetes, החשבון שווה שיעור משלו: <a href="#/lesson/k8s-cost">עלויות ב-Kubernetes</a>.</p>`
       }
     }
   ],
@@ -3522,7 +3658,7 @@ INFRA.lessons.push({
   handsOn: [
     { cmd: "aws lambda put-function-concurrency --function-name resize-images --reserved-concurrent-executions 20", what: { en: "Cap a function's concurrency so a burst can't open thousands of database connections.", he: "מגביל את ה-concurrency של פונקציה, כדי ש-burst לא יפתח אלפי חיבורים למסד הנתונים." } },
     { cmd: "gcloud run deploy api --image=REGION-docker.pkg.dev/proj/repo/api:1.4.2 --concurrency=80 --min-instances=1 --max-instances=50", what: { en: "A serverless container: many requests per instance, one kept warm against cold starts, and a ceiling on cost.", he: "Serverless container: הרבה בקשות לכל instance, אחד נשאר חם נגד cold starts, ותקרה לעלות." } },
-    { cmd: "aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name Duration --dimensions Name=FunctionName,Value=api --statistics Sum --period 86400 --start-time 2026-11-01T00:00:00Z --end-time 2026-12-01T00:00:00Z", what: { en: "Total execution time per day. Divide by 86,400 seconds to see how busy the function really is: near 1 or more means always-on compute is probably cheaper.", he: "זמן הריצה הכולל לכל יום. מחלקים ב-86,400 שניות ורואים כמה הפונקציה באמת עסוקה: קרוב ל-1 או יותר אומר ש-compute שתמיד דולק כנראה זול יותר." } },
+    { cmd: "aws cloudwatch get-metric-statistics --namespace AWS/Lambda --metric-name Duration --dimensions Name=FunctionName,Value=api --statistics Sum --period 86400 --start-time 2026-11-01T00:00:00Z --end-time 2026-12-01T00:00:00Z", what: { en: "Total execution time per day, in milliseconds. Divide by 86,400,000 (the milliseconds in a day) to see how busy the function really is: near 1 or more means always-on compute is probably cheaper.", he: "זמן הריצה הכולל לכל יום, במילישניות. מחלקים ב-86,400,000 (מספר המילישניות ביום) ורואים כמה הפונקציה באמת עסוקה: קרוב ל-1 או יותר אומר ש-compute שתמיד דולק כנראה זול יותר." } },
     { cmd: "kubectl top nodes && kubectl get pods -A --no-headers | wc -l", what: { en: "How full is your cluster? Low node usage with few Pods means you pay Kubernetes overhead without its bin-packing benefit.", he: "כמה ה-cluster שלך מלא? ניצול נמוך של nodes עם מעט Pods אומר שאתה משלם על התקורה של Kubernetes בלי להרוויח מה-bin-packing." } }
   ],
   mnemonic: {
@@ -3615,15 +3751,21 @@ INFRA.lessons.push({
     en: "Bandwidth is the theoretical max, capacity is the most you can carry while still meeting your SLO, throughput is what you carry right now, latency is how long one item takes, and Little's Law ties them together: in-flight = throughput × latency.",
     he: "Bandwidth הוא המקסימום התיאורטי, capacity הוא הכי הרבה שאפשר להעביר ועדיין לעמוד ב-SLO, throughput הוא מה שעובר עכשיו, ו-latency הוא כמה זמן לוקח פריט אחד. חוק Little מחבר ביניהם: כמה בדרך = throughput כפול latency."
   },
+  intro: {
+    en: `<p>The site is slow, and four people are on the call. The network engineer says that the link has plenty of <em>bandwidth</em>. The developer says that <em>throughput</em> is normal. The manager asks if we're out of <em>capacity</em>. The customer, who started all this, only knows that a page takes six seconds. Everyone is right, and nobody is answering the same question.</p>
+<p>These words get mixed up because in daily speech they all mean "fast". Here we'll separate them with one picture, a highway, and then connect them with one formula that fits on a sticky note. By the end you'll be able to say which number is the problem, and to calculate how many Pods you need without guessing.</p>`,
+    he: `<p>האתר איטי, וארבעה אנשים בשיחה. איש הרשת אומר שיש בקו הרבה <em>bandwidth</em>. המפתח אומר שה-<em>throughput</em> רגיל. המנהלת שואלת אם נגמר לנו ה-<em>capacity</em>. הלקוח, שהתחיל את כל זה, יודע רק שדף נטען שש שניות. כולם צודקים, ואף אחד לא עונה על אותה שאלה.</p>
+<p>המילים האלה מתבלבלות כי בשפה של יום-יום כולן אומרות "מהיר". כאן נפריד ביניהן בעזרת תמונה אחת, כביש מהיר, ואז נחבר אותן בנוסחה אחת שנכנסת בפתק. בסוף השיעור תדע לומר איזה מספר הוא הבעיה, ולחשב כמה Pods צריך בלי לנחש.</p>`
+  },
   analogy: {
     en: "Picture a highway. Bandwidth is lanes × speed limit: the number on the sign. Capacity is the most cars per hour it carries before it jams. Throughput is how many cars pass the toll booth this hour. Latency is how long your trip takes. Utilization is how full the road is compared to its capacity. Concurrency is how many cars are on the road right now. Every performance question is one of these six.",
     he: "תחשוב על כביש מהיר. Bandwidth זה מספר הנתיבים כפול המהירות המותרת: המספר שעל השלט. Capacity זה הכי הרבה מכוניות בשעה שהכביש מעביר לפני שנוצר פקק. Throughput זה כמה מכוניות עוברות במחסום האגרה בשעה הזאת. Latency זה כמה זמן הנסיעה שלך לוקחת. Utilization זה כמה הכביש מלא ביחס ל-capacity שלו. Concurrency זה כמה מכוניות נמצאות על הכביש ברגע זה. כל שאלת ביצועים היא אחת מהשש האלה."
   },
   sections: [
     {
-      h: { en: "Six words, one picture", he: "שש מילים, תמונה אחת" },
+      h: { en: "Six words, one highway", he: "שש מילים, כביש אחד" },
       body: {
-        en: `<p>Most performance confusion comes from using these words as if they mean the same thing. They don't. Each answers a different question.</p>
+        en: `<p>Each of these words answers a different question. If you remember the question, you'll pick the right word. Read the second column first, then see how it looks on the road and on a server:</p>
 <table><tr><th>Word</th><th>Question it answers</th><th>Unit</th><th>On the highway</th><th>On a server</th></tr>
 <tr><td><strong>Bandwidth</strong></td><td>What is the theoretical maximum?</td><td>bits/s, MB/s</td><td>Lanes × speed limit</td><td>A 10 Gbps NIC, a disk rated 1,000 MB/s</td></tr>
 <tr><td><strong>Capacity</strong></td><td>How much can it carry while still healthy?</td><td>req/s at an SLO</td><td>Cars per hour before the jam</td><td>400 req/s per Pod at p99 &lt; 200 ms</td></tr>
@@ -3631,8 +3773,9 @@ INFRA.lessons.push({
 <tr><td><strong>Latency</strong></td><td>How long does one item take?</td><td>ms (p50, p99)</td><td>Your trip time</td><td>p99 = 180 ms</td></tr>
 <tr><td><strong>Utilization</strong></td><td>How full is it?</td><td>%</td><td>Throughput ÷ capacity</td><td>CPU at 65%</td></tr>
 <tr><td><strong>Concurrency</strong></td><td>How many are in progress right now?</td><td>count</td><td>Cars on the road now</td><td>200 requests in flight</td></tr></table>
-<p>One sentence to remember the difference between the top three: <em>bandwidth is the sign, capacity is what the road really handles, throughput is today's traffic.</em> Throughput can never be higher than capacity for long, and capacity is always lower than bandwidth.</p>`,
-        he: `<p>רוב הבלבול סביב ביצועים מגיע מזה שמשתמשים במילים האלה כאילו הן אותו דבר. הן לא. כל אחת עונה על שאלה אחרת.</p>
+<p>The first three are the ones that people swap. One sentence keeps them apart: <em>bandwidth is the sign, capacity is what the road really handles, throughput is today's traffic.</em> Throughput can't stay above capacity for long, and capacity is always lower than bandwidth.</p>
+<p>So on that call, "plenty of bandwidth" was a statement about the sign. Nobody had said how many cars are on the road, or how long a trip takes. Those two are connected.</p>`,
+        he: `<p>כל אחת מהמילים האלה עונה על שאלה אחרת. אם תזכור את השאלה, תבחר את המילה הנכונה. קרא קודם את העמודה השנייה, ואז ראה איך זה נראה בכביש ובשרת:</p>
 <table><tr><th>מילה</th><th>על איזו שאלה היא עונה</th><th>יחידה</th><th>בכביש</th><th>בשרת</th></tr>
 <tr><td><strong>Bandwidth</strong></td><td>מה המקסימום התיאורטי?</td><td>bits/s, MB/s</td><td>נתיבים כפול מהירות מותרת</td><td>כרטיס רשת של 10 Gbps, דיסק שמדורג ל-1,000 MB/s</td></tr>
 <tr><td><strong>Capacity</strong></td><td>כמה הוא מעביר ועדיין בריא?</td><td>req/s ב-SLO מסוים</td><td>מכוניות בשעה לפני הפקק</td><td>400 req/s ל-Pod ב-p99 מתחת ל-200 ms</td></tr>
@@ -3640,106 +3783,123 @@ INFRA.lessons.push({
 <tr><td><strong>Latency</strong></td><td>כמה זמן לוקח פריט אחד?</td><td>ms (p50, p99)</td><td>זמן הנסיעה שלך</td><td>p99 של 180 ms</td></tr>
 <tr><td><strong>Utilization</strong></td><td>כמה הוא מלא?</td><td>%</td><td>throughput חלקי capacity</td><td>CPU ב-65%</td></tr>
 <tr><td><strong>Concurrency</strong></td><td>כמה פריטים בטיפול ברגע זה?</td><td>מספר</td><td>מכוניות על הכביש עכשיו</td><td>200 בקשות בדרך</td></tr></table>
-<p>משפט אחד כדי לזכור את ההבדל בין שלוש הראשונות: <em>bandwidth זה השלט, capacity זה מה שהכביש באמת מעביר, ו-throughput זה התנועה של היום.</em> Throughput לא יכול להיות גבוה מה-capacity לאורך זמן, ו-capacity תמיד נמוך מה-bandwidth.</p>`
+<p>שלוש הראשונות הן אלה שאנשים מחליפים ביניהן. משפט אחד מפריד אותן: <em>bandwidth זה השלט, capacity זה מה שהכביש באמת מעביר, ו-throughput זה התנועה של היום.</em> ה-throughput לא יכול להישאר מעל ה-capacity לאורך זמן, וה-capacity תמיד נמוך מה-bandwidth.</p>
+<p>אז בשיחה ההיא, "יש הרבה bandwidth" היה משפט על השלט. אף אחד לא אמר כמה מכוניות נמצאות על הכביש, או כמה זמן לוקחת נסיעה. ושני אלה קשורים זה לזה.</p>`
       }
     },
     {
-      h: { en: "Little's Law: the one formula that connects them", he: "חוק Little: הנוסחה אחת שמחברת ביניהם" },
+      h: { en: "The formula that connects them: Little's Law", he: "הנוסחה שמחברת ביניהן: חוק Little" },
       body: {
-        en: `<p><strong>In-flight = throughput × latency</strong> (written L = λ × W). On the highway: if 3,600 cars enter per hour (1 per second) and each trip takes 600 seconds, there are 600 cars on the road at any moment. It holds for any stable system, with no assumptions about the traffic pattern.</p>
-<p><strong>Forward use, sizing Pods:</strong> an API serves 2,000 req/s at 100 ms average latency.</p>
+        en: `<p>Suppose 3,600 cars enter the highway every hour, which is one per second, and each trip takes 600 seconds. How many cars are on the road right now? 600, because everyone who entered in the last 600 seconds is still driving.</p>
+<p>That's Little's Law: <strong>in-flight = throughput × latency</strong> (you'll see it written L = λ × W). It holds for any stable system, with no assumptions about the pattern of the traffic, and you can use it in two directions.</p>
+<p><strong>Forward, to size Pods.</strong> An API serves 2,000 req/s with an average latency of 100 ms. How many Pods is that?</p>
 <pre>in-flight = 2,000 req/s × 0.1 s = 200 concurrent requests
 each Pod handles 50 concurrent  -> 200 / 50 = 4 Pods minimum
 add headroom (run at ~65%)      -> 4 / 0.65 ≈ 7 Pods</pre>
-<p><strong>Reverse use, finding a ceiling:</strong> a database connection pool has 20 connections and each query holds one for 50 ms.</p>
+<p>At any moment there are 200 requests in progress. Four Pods could hold them if they were completely full, and we don't want them full, so we run 7. The reason for that 65% is coming up.</p>
+<p><strong>Backward, to find a ceiling.</strong> A database connection pool has 20 connections, and each query holds one for 50 ms:</p>
 <pre>max throughput = in-flight / latency = 20 / 0.05 s = 400 queries/s</pre>
-<p>That pool can never do more than 400 queries/s, no matter how many CPUs the app has. If queries slow down to 100 ms, the ceiling drops to 200/s. This is why a slow database suddenly "runs out of connections": latency went up, so the same throughput needs more in-flight slots.</p>`,
-        he: `<p><strong>כמה בדרך = throughput כפול latency</strong> (בכתיב מקובל L = λ × W). בכביש: אם 3,600 מכוניות נכנסות בשעה (אחת בשנייה) וכל נסיעה לוקחת 600 שניות, יש על הכביש 600 מכוניות בכל רגע. זה נכון לכל מערכת יציבה, בלי שום הנחה על צורת התנועה.</p>
-<p><strong>שימוש קדימה, חישוב כמות Pods:</strong> API משרת 2,000 req/s עם latency ממוצע של 100 ms.</p>
+<p>That pool will never do more than 400 queries/s, no matter how many CPUs the app has. If queries slow down to 100 ms, the ceiling drops to 200/s. This is what happens when a slow database suddenly "runs out of connections": latency went up, so the same throughput needs more places at the same time.</p>
+<p>The formula multiplies throughput by latency. They are different things, and a system can be excellent at one and terrible at the other.</p>`,
+        he: `<p>נניח ש-3,600 מכוניות נכנסות לכביש בכל שעה, כלומר אחת בשנייה, וכל נסיעה לוקחת 600 שניות. כמה מכוניות נמצאות על הכביש עכשיו? 600, כי כל מי שנכנס ב-600 השניות האחרונות עדיין נוסע.</p>
+<p>זה חוק Little: <strong>כמה בדרך = throughput כפול latency</strong> (בכתיב המקובל <code>L = λ × W</code>). הוא נכון לכל מערכת יציבה, בלי שום הנחה על צורת התנועה, ואפשר להשתמש בו בשני כיוונים.</p>
+<p><strong>קדימה, כדי לחשב כמות Pods.</strong> API משרת 2,000 req/s עם latency ממוצע של 100 ms. כמה Pods זה?</p>
 <pre>in-flight = 2,000 req/s × 0.1 s = 200 concurrent requests
 each Pod handles 50 concurrent  -> 200 / 50 = 4 Pods minimum
 add headroom (run at ~65%)      -> 4 / 0.65 ≈ 7 Pods</pre>
-<p><strong>שימוש הפוך, מציאת תקרה:</strong> ל-pool של חיבורים למסד נתונים יש 20 חיבורים, וכל שאילתה מחזיקה חיבור למשך 50 ms.</p>
+<p>בכל רגע יש 200 בקשות בטיפול. ארבעה Pods יכלו להחזיק אותן אם היו מלאים לגמרי, ואנחנו לא רוצים אותם מלאים, ולכן מריצים 7. את הסיבה ל-65% האלה נראה עוד מעט.</p>
+<p><strong>אחורה, כדי למצוא תקרה.</strong> ל-pool של חיבורים למסד נתונים יש 20 חיבורים, וכל שאילתה מחזיקה אחד מהם למשך 50 ms:</p>
 <pre>max throughput = in-flight / latency = 20 / 0.05 s = 400 queries/s</pre>
-<p>ה-pool הזה לעולם לא יעבור 400 שאילתות בשנייה, לא משנה כמה CPU יש לאפליקציה. אם השאילתות מאטות ל-100 ms, התקרה יורדת ל-200 בשנייה. זו הסיבה שמסד נתונים איטי פתאום "נגמרים לו החיבורים": ה-latency עלה, ולכן אותו throughput צריך יותר מקומות בו-זמנית.</p>`
+<p>ה-pool הזה לעולם לא יעבור 400 שאילתות בשנייה, לא משנה כמה CPU יש לאפליקציה. אם השאילתות מאטות ל-100 ms, התקרה יורדת ל-200 בשנייה. זה מה שקורה כשלמסד נתונים איטי פתאום "נגמרים החיבורים": ה-latency עלה, ולכן אותו throughput צריך יותר מקומות בו-זמנית.</p>
+<p>הנוסחה כופלת throughput ב-latency. אלה שני דברים שונים, ומערכת יכולה להיות מצוינת באחד וגרועה מאוד בשני.</p>`
       }
     },
     {
-      h: { en: "Throughput and latency are not the same thing", he: "Throughput ו-latency הם לא אותו דבר" },
+      h: { en: "A cargo ship and a motorbike: which one is fast?", he: "ספינת משא ואופנוע: מי מהם מהיר?" },
       body: {
-        en: `<p>A cargo ship carries 20,000 containers across the ocean: enormous throughput, latency of weeks. A motorbike courier carries one envelope across town in 20 minutes: tiny throughput, great latency. "Fast" means nothing until you say which one.</p>
-<ul>
-<li><strong>Batching trades latency for throughput.</strong> Kafka producers wait up to <code>linger.ms</code> to fill a batch: fewer, bigger requests and much higher throughput, but each message waits a few extra milliseconds. Databases do the same with group commit.</li>
-<li><strong>Disks have both.</strong> IOPS counts small operations per second (latency-bound), MB/s counts bulk bytes (bandwidth-bound). A disk can do 1,000 MB/s on sequential reads and still struggle at 4 KB random writes. See <a href="#/lesson/storage-io">Storage &amp; IO</a>.</li>
-<li><strong>Networks: bits, not bytes.</strong> 1 Gbps = 125 MB/s of bandwidth. Real <em>goodput</em> (useful bytes your app receives) is lower: TCP/IP headers, TLS, retransmits and protocol chatter take a share, so expect roughly 110-118 MB/s on a clean 1 Gbps link.</li>
-<li><strong>More bandwidth doesn't fix latency.</strong> A 100 ms round trip from Europe to the US stays 100 ms on a 100 Gbps link. Only distance, fewer round trips or caching fix that.</li>
-</ul>`,
-        he: `<p>ספינת משא מעבירה 20,000 מכולות על פני האוקיינוס: throughput עצום, latency של שבועות. שליח על אופנוע מעביר מעטפה אחת בתוך העיר תוך 20 דקות: throughput קטן, latency מצוין. "מהיר" לא אומר כלום עד שאומרים איזה מהשניים.</p>
-<ul>
-<li><strong>Batching מחליף latency ב-throughput.</strong> Producer של Kafka מחכה עד <code>linger.ms</code> כדי למלא batch: פחות בקשות, גדולות יותר, ו-throughput הרבה יותר גבוה, אבל כל הודעה מחכה עוד כמה מילישניות. מסדי נתונים עושים את אותו דבר עם group commit.</li>
-<li><strong>לדיסקים יש את שניהם.</strong> IOPS סופר פעולות קטנות בשנייה (מוגבל ב-latency), ו-MB/s סופר בייטים בכמות גדולה (מוגבל ב-bandwidth). דיסק יכול לעשות 1,000 MB/s בקריאה רציפה ועדיין להתקשות בכתיבות אקראיות של 4 KB. ראה את השיעור <a href="#/lesson/storage-io">Storage ו-IO</a>.</li>
-<li><strong>ברשת סופרים ביטים, לא בייטים.</strong> 1 Gbps זה 125 MB/s של bandwidth. ה-<em>goodput</em> בפועל (הבייטים השימושיים שהאפליקציה מקבלת) נמוך יותר: headers של TCP/IP, TLS, שליחות חוזרות ודיבור של הפרוטוקול לוקחים חלק, אז בקו נקי של 1 Gbps צפוי בערך 110-118 MB/s.</li>
-<li><strong>יותר bandwidth לא מתקן latency.</strong> Round trip של 100 ms מאירופה לארה"ב נשאר 100 ms גם בקו של 100 Gbps. רק מרחק קצר יותר, פחות round trips או caching מתקנים את זה.</li>
-</ul>`
+        en: `<p>A cargo ship carries 20,000 containers across the ocean: enormous throughput, and a latency of weeks. A motorbike courier carries one envelope across town in 20 minutes: tiny throughput, great latency. "Fast" means nothing until you say which one. The same split appears all over a system.</p>
+<p><strong>Batching trades latency for throughput.</strong> A Kafka producer waits up to <code>linger.ms</code> to fill a batch. It sends fewer, bigger requests and moves far more data, and each message pays with a few extra milliseconds. Databases do the same with group commit.</p>
+<p><strong>A disk has two ratings.</strong> IOPS counts small operations per second and is limited by latency. MB/s counts bulk bytes and is limited by bandwidth. That's why a disk can read 1,000 MB/s sequentially and still struggle with random writes of 4 KB. (More on this in <a href="#/lesson/storage-io">Storage &amp; IO</a>.)</p>
+<p><strong>A network is measured in bits, not bytes.</strong> Divide by 8: 1 Gbps is 125 MB/s of bandwidth. What the application receives, the <em>goodput</em>, is lower, because TCP/IP headers, TLS and retransmits take a share. On a clean 1 Gbps link expect roughly 110-118 MB/s.</p>
+<p><strong>And more bandwidth doesn't fix latency.</strong> A round trip of 100 ms from Europe to the US stays 100 ms on a 100 Gbps link. Only a shorter distance, fewer round trips or caching will help.</p>
+<p>Latency has one more surprise. The same request, on the same server, can be quick at noon and very slow at five past noon.</p>`,
+        he: `<p>ספינת משא מעבירה 20,000 מכולות על פני האוקיינוס: throughput עצום, ו-latency של שבועות. שליח על אופנוע מעביר מעטפה אחת בתוך העיר ב-20 דקות: throughput זעיר, ו-latency מצוין. המילה "מהיר" לא אומרת כלום עד שאומרים איזה מהשניים. אותה חלוקה מופיעה בכל מקום במערכת.</p>
+<p><strong>Batching קונה throughput במחיר של latency.</strong> Producer של Kafka מחכה עד <code>linger.ms</code> כדי למלא batch. הוא שולח פחות בקשות, גדולות יותר, ומעביר הרבה יותר דאטה, וכל הודעה משלמת בכמה מילישניות נוספות. מסדי נתונים עושים את אותו דבר עם group commit.</p>
+<p><strong>לדיסק יש שני דירוגים.</strong> IOPS סופר פעולות קטנות בשנייה, ומוגבל על ידי latency. לעומתו, MB/s סופר בייטים בכמות גדולה, ומוגבל על ידי bandwidth. לכן דיסק יכול לקרוא 1,000 MB/s ברצף, ועדיין להתקשות בכתיבות אקראיות של 4 KB. (עוד על זה בשיעור <a href="#/lesson/storage-io">Storage ו-IO</a>.)</p>
+<p><strong>רשת נמדדת בביטים, לא בבייטים.</strong> חלק ב-8: קו של 1 Gbps הוא 125 MB/s של bandwidth. מה שהאפליקציה מקבלת בפועל, ה-<em>goodput</em>, נמוך יותר, כי headers של TCP/IP, הצפנת TLS ושליחות חוזרות לוקחים חלק. בקו נקי של 1 Gbps צפה לבערך 110-118 MB/s.</p>
+<p><strong>ויותר bandwidth לא מתקן latency.</strong> Round trip של 100 ms מאירופה לארה"ב נשאר 100 ms גם בקו של 100 Gbps. יעזרו רק מרחק קצר יותר, פחות round trips או caching.</p>
+<p>ל-latency יש עוד הפתעה אחת. אותה בקשה, על אותו שרת, יכולה להיות מהירה בצהריים ואיטית מאוד חמש דקות אחר כך.</p>`
       }
     },
     {
-      h: { en: "Capacity and the utilization cliff", he: "Capacity והצוק של ה-utilization" },
+      h: { en: "Why does everything slow down before it's full?", he: "למה הכול מאט עוד לפני שמתמלא?" },
       body: {
-        en: `<p>An empty highway and a half-full highway have the same trip time. At 90% full, one driver brakes and everyone waits. Servers behave the same way: latency stays flat for a long time, then shoots up near saturation.</p>
-<p>The simplest queueing model (M/M/1, one server, random arrivals) gives the intuition: time spent <em>waiting in the queue</em> grows like <code>ρ / (1 − ρ)</code>, where ρ is utilization, measured in units of the service time:</p>
+        en: `<p>On an empty highway and on a half-full one, your trip takes the same time. At 90% full, one driver brakes and everyone behind waits. Servers behave the same way: latency stays flat for a long time, and near saturation it shoots up.</p>
+<p>The simplest model of a queue (M/M/1: one server, random arrivals) shows how steep it gets. The time spent <em>waiting in the queue</em> grows like <code>ρ / (1 − ρ)</code>, where ρ is the utilization, and it's measured in units of the service time. Before you read the table, guess how much worse 95% is than 80%:</p>
 <table><tr><th>Utilization</th><th>Queue wait (× service time)</th></tr>
 <tr><td>50%</td><td>1×</td></tr><tr><td>80%</td><td>4×</td></tr><tr><td>90%</td><td>9×</td></tr><tr><td>95%</td><td>19×</td></tr></table>
-<p>Going from 80% to 95% busy nearly <strong>quintuples</strong> the wait. That's why latency-sensitive services target about 60-70% utilization, while batch jobs can happily run at 90%+.</p>
-<p>So <strong>capacity is only meaningful with an SLO attached</strong>: not "a Pod does 600 req/s" (that may be the point where p99 is 3 seconds), but "a Pod does <strong>400 req/s at p99 &lt; 200 ms</strong>". You find that number with a load test: raise the load step by step and watch p99; the knee of the curve is your capacity.</p>`,
-        he: `<p>בכביש ריק ובכביש חצי מלא זמן הנסיעה זהה. ב-90% תפוסה, נהג אחד בולם וכולם מחכים. שרתים מתנהגים אותו דבר: ה-latency נשאר שטוח הרבה זמן, ואז מזנק כשמתקרבים לרוויה.</p>
-<p>מודל התורים הכי פשוט (M/M/1, שרת אחד והגעות אקראיות) נותן את האינטואיציה: הזמן <em>שמחכים בתור</em> גדל כמו <code>ρ / (1 − ρ)</code>, כאשר ρ הוא ה-utilization, ביחידות של זמן השירות:</p>
+<p>The wait nearly <strong>quintuples</strong>, for 15 more points of utilization. That's the reason for the 65% from before. Services that are sensitive to latency aim for about 60-70%, and batch jobs, where nobody is waiting, can run at 90%+.</p>
+<p>It also changes what the word capacity means. "A Pod does 600 req/s" says little, because maybe that's the point where p99 is already 3 seconds. "A Pod does <strong>400 req/s at p99 &lt; 200 ms</strong>" is a number you can plan with. <strong>Capacity is meaningful only with an SLO attached</strong>, the target that you promised to meet.</p>
+<p>You find it with a load test: raise the load step by step and watch p99. The knee of the curve, where it starts to bend up, is your capacity. With that number in hand, planning is mostly arithmetic.</p>`,
+        he: `<p>בכביש ריק ובכביש חצי מלא הנסיעה שלך לוקחת אותו זמן. ב-90% תפוסה, נהג אחד בולם וכל מי שמאחוריו מחכה. שרתים מתנהגים אותו דבר: ה-latency נשאר שטוח הרבה זמן, וקרוב לרוויה הוא מזנק.</p>
+<p>המודל הכי פשוט של תור (M/M/1: שרת אחד והגעות אקראיות) מראה כמה זה תלול. הזמן <em>שמחכים בתור</em> גדל כמו <code>ρ / (1 − ρ)</code>, כאשר ρ הוא ה-utilization, והוא נמדד ביחידות של זמן השירות. לפני שאתה קורא את הטבלה, נחש פי כמה 95% גרוע מ-80%:</p>
 <table><tr><th>Utilization</th><th>המתנה בתור (כפול זמן השירות)</th></tr>
 <tr><td>50%</td><td>פי 1</td></tr><tr><td>80%</td><td>פי 4</td></tr><tr><td>90%</td><td>פי 9</td></tr><tr><td>95%</td><td>פי 19</td></tr></table>
-<p>מעבר מ-80% ל-95% עומס מגדיל את ההמתנה כמעט <strong>פי חמישה</strong>. לכן שירותים רגישים ל-latency מכוונים ל-utilization של בערך 60-70%, בזמן ש-batch jobs יכולים לרוץ בשקט מעל 90%.</p>
-<p>לכן <strong>ל-capacity יש משמעות רק כשמצמידים לו SLO</strong>: לא "Pod עושה 600 req/s" (אולי שם ה-p99 כבר 3 שניות), אלא "Pod עושה <strong>400 req/s ב-p99 מתחת ל-200 ms</strong>". את המספר הזה מוצאים ב-load test: מעלים את העומס בשלבים ומסתכלים על ה-p99. נקודת השבירה של העקומה היא ה-capacity שלך.</p>`
+<p>ההמתנה גדלה כמעט <strong>פי חמישה</strong>, בשביל עוד 15 נקודות של utilization. זו הסיבה ל-65% מקודם. שירותים שרגישים ל-latency מכוונים לבערך 60-70%, ו-batch jobs, שאף אחד לא מחכה להם, יכולים לרוץ גם מעל 90%.</p>
+<p>זה משנה גם את המשמעות של המילה capacity. המשפט "Pod עושה 600 req/s" אומר מעט, כי אולי שם ה-p99 כבר 3 שניות. לעומתו, "Pod עושה <strong>400 req/s ב-p99 מתחת ל-200 ms</strong>" הוא מספר שאפשר לתכנן איתו. <strong>ל-capacity יש משמעות רק כשמצמידים לו SLO</strong>, היעד שהתחייבת לעמוד בו.</p>
+<p>את המספר מוצאים ב-load test: מעלים את העומס בשלבים ומסתכלים על ה-p99. הברך של העקומה, המקום שבו היא מתחילה להתעקם למעלה, היא ה-capacity שלך. כשהמספר הזה ביד, התכנון הוא בעיקר חשבון.</p>`
       }
     },
     {
-      h: { en: "Capacity planning in five lines", he: "Capacity planning בחמש שורות" },
+      h: { en: "Capacity planning in five steps", he: "Capacity planning בחמישה צעדים" },
       body: {
-        en: `<ol>
-<li><strong>Measure capacity per unit</strong> with a load test: "one Pod = 400 req/s at p99 &lt; 200 ms".</li>
-<li><strong>Forecast peak, not average:</strong> today's peak × expected growth (e.g. 3,000 req/s × 1.5 for next year's season = 4,500 req/s).</li>
-<li><strong>Add headroom and N+1:</strong> run at ~65% and survive losing a zone. Normal day: 4,500 / 400 ≈ 12 Pods at full capacity, / 0.65 ≈ 19 Pods. Zone down: the 2 surviving zones must still hold at least 12, so at least 6 per zone. 7 per zone (21 total) covers both.</li>
-<li><strong>Check every bottleneck on the path,</strong> not just the Pods: database connections (Little's Law again), NAT gateway and load balancer limits, cloud API quotas, third-party rate limits, Kafka partitions.</li>
-<li><strong>Re-test after big changes</strong> and before peak season. Capacity silently shrinks when code gets slower.</li>
+        en: `<p>Say that today's peak is 3,000 req/s, the service runs in 3 zones, and next year's season is on the way. These are the steps, with the numbers filled in:</p>
+<ol>
+<li><strong>Measure the capacity of one unit</strong> with a load test: one Pod = 400 req/s at p99 &lt; 200 ms.</li>
+<li><strong>Forecast the peak, not the average.</strong> Today's peak × the expected growth: 3,000 × 1.5 = 4,500 req/s.</li>
+<li><strong>Add headroom, and survive losing a zone (N+1).</strong> On a normal day 4,500 / 400 ≈ 12 Pods at full capacity, and 12 / 0.65 ≈ 19 Pods. When a zone is down, the 2 zones that remain must still hold at least 12, so at least 6 each. 7 per zone (21 in total) covers both.</li>
+<li><strong>Check every bottleneck on the path,</strong> not only the Pods: database connections (Little's Law again), limits of the NAT gateway and the load balancer, cloud API quotas, rate limits of third parties, Kafka partitions.</li>
+<li><strong>Test again after big changes</strong> and before peak season. Capacity shrinks silently when the code gets slower.</li>
 </ol>
-<p>Deeper: <a href="#/lesson/rel-capacity-planning">Capacity Planning &amp; Load Testing</a> and <a href="#/lesson/staff-queueing-tail-latency">Queueing &amp; Tail Latency</a>.</p>`,
-        he: `<ol>
-<li><strong>מודדים capacity ליחידה</strong> עם load test: "Pod אחד = 400 req/s ב-p99 מתחת ל-200 ms".</li>
-<li><strong>חוזים את השיא, לא את הממוצע:</strong> השיא של היום כפול הצמיחה הצפויה (למשל 3,000 req/s כפול 1.5 לעונה של השנה הבאה = 4,500 req/s).</li>
-<li><strong>מוסיפים headroom ו-N+1:</strong> רצים בבערך 65% ושורדים נפילה של zone. ביום רגיל: 4,500 חלקי 400 זה בערך 12 Pods ב-capacity מלא, וחלקי 0.65 זה בערך 19 Pods. כש-zone נופל: שני ה-zones שנשארים חייבים להחזיק לפחות 12, כלומר לפחות 6 בכל zone. 7 בכל zone (21 בסך הכל) מכסים את שני המצבים.</li>
-<li><strong>בודקים כל צוואר בקבוק בדרך,</strong> לא רק את ה-Pods: חיבורים למסד הנתונים (שוב חוק Little), מגבלות של NAT gateway ושל load balancer, quotas של ה-API של הענן, rate limits של צד שלישי, ו-partitions ב-Kafka.</li>
+<p>Step 4 is the one that people skip. Twenty-one Pods behind a pool that allows 400 queries/s are still limited to 400 queries/s. The full process is in <a href="#/lesson/rel-capacity-planning">Capacity Planning &amp; Load Testing</a>.</p>
+<p>A few pairs of words are still easy to confuse, and they tend to come up in interviews.</p>`,
+        he: `<p>נניח שהשיא היום הוא 3,000 req/s, השירות רץ ב-3 zones, והעונה של השנה הבאה מתקרבת. אלה הצעדים, עם המספרים בפנים:</p>
+<ol>
+<li><strong>מודדים את ה-capacity של יחידה אחת</strong> בעזרת load test. נניח ש-Pod אחד נותן 400 req/s ב-p99 מתחת ל-200 ms.</li>
+<li><strong>חוזים את השיא, לא את הממוצע.</strong> השיא של היום כפול הצמיחה הצפויה: 3,000 כפול 1.5 הם 4,500 req/s.</li>
+<li><strong>מוסיפים headroom, ומתכוננים לנפילה של zone (כלומר N+1).</strong> ביום רגיל, 4,500 חלקי 400 זה בערך 12 Pods ב-capacity מלא, ו-12 חלקי 0.65 זה בערך 19 Pods. כש-zone נופל, שני ה-zones שנשארים חייבים להחזיק לפחות 12, כלומר לפחות 6 בכל אחד. 7 בכל zone (ביחד 21) מכסים את שני המצבים.</li>
+<li><strong>בודקים כל צוואר בקבוק בדרך,</strong> לא רק את ה-Pods: חיבורים למסד הנתונים (שוב חוק Little), מגבלות של NAT gateway ושל load balancer, מכסות של ה-API של הענן, rate limits של צד שלישי, ו-partitions ב-Kafka.</li>
 <li><strong>בודקים שוב אחרי שינויים גדולים</strong> ולפני עונת שיא. ה-capacity מתכווץ בשקט כשהקוד נהיה איטי יותר.</li>
 </ol>
-<p>להעמקה: <a href="#/lesson/rel-capacity-planning">Capacity planning ו-load testing</a> ו-<a href="#/lesson/staff-queueing-tail-latency">תורים ו-tail latency</a>.</p>`
+<p>על צעד 4 אנשים מדלגים. 21 Pods מאחורי pool שמאפשר 400 שאילתות בשנייה עדיין מוגבלים ל-400 שאילתות בשנייה. התהליך המלא נמצא בשיעור <a href="#/lesson/rel-capacity-planning">Capacity planning ו-load testing</a>.</p>
+<p>נשארו כמה זוגות של מילים שקל לבלבל ביניהן, והן נוטות לעלות בראיונות.</p>`
       }
     },
     {
-      h: { en: "Quick pairs interviewers love", he: "זוגות מהירים שמראיינים אוהבים" },
+      h: { en: "Six pairs that interviewers like", he: "שישה זוגות שמראיינים אוהבים" },
       body: {
-        en: `<ul>
-<li><strong>Throughput vs capacity:</strong> what flows now vs the most that can flow while still meeting the SLO.</li>
+        en: `<p>Try to answer each one aloud before you read it:</p>
+<ul>
+<li><strong>Throughput vs capacity:</strong> what flows now vs the most that can flow while you still meet the SLO.</li>
 <li><strong>Latency vs bandwidth:</strong> how long one item takes vs how much can move per second. A wider pipe doesn't make the water arrive sooner.</li>
-<li><strong>Latency vs response time:</strong> often used as synonyms. Strictly, response time is what the client sees (queue wait + service time + network); latency is sometimes only the wait or only the network part. Say which one you mean.</li>
-<li><strong>Scale up vs scale out:</strong> a bigger machine vs more machines. Up is simple but has a ceiling and a single point of failure; out needs a stateless design or sharding.</li>
-<li><strong>Average vs p99:</strong> the average hides the slow tail. If p50 is 40 ms and p99 is 2 s, 1 in 100 users waits 2 seconds, and a page that calls 50 services hits that tail most of the time.</li>
-<li><strong>Concurrency vs parallelism:</strong> dealing with many things at once (interleaving) vs doing many things at the same instant (multiple cores). See <a href="#/lesson/pr-concurrency-parallelism">Concurrency vs Parallelism</a>.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Throughput מול capacity:</strong> מה שעובר עכשיו, מול הכי הרבה שיכול לעבור ועדיין לעמוד ב-SLO.</li>
-<li><strong>Latency מול bandwidth:</strong> כמה זמן לוקח פריט אחד, מול כמה אפשר להעביר בשנייה. צינור רחב יותר לא גורם למים להגיע מהר יותר.</li>
-<li><strong>Latency מול response time:</strong> הרבה פעמים משתמשים בהם כמילים נרדפות. בדיוק, response time הוא מה שהלקוח רואה (המתנה בתור, זמן שירות ורשת), ו-latency הוא לפעמים רק ההמתנה או רק החלק של הרשת. תגיד לאיזה מהם אתה מתכוון.</li>
-<li><strong>Scale up מול scale out:</strong> מכונה גדולה יותר מול יותר מכונות. Up פשוט, אבל יש לו תקרה ונקודת כשל אחת. Out דורש תכנון stateless או sharding.</li>
-<li><strong>ממוצע מול p99:</strong> הממוצע מסתיר את הזנב האיטי. אם ה-p50 הוא 40 ms וה-p99 הוא 2 s, משתמש אחד מכל 100 מחכה 2 שניות, ודף שקורא ל-50 שירותים נתקל בזנב הזה ברוב הפעמים.</li>
+<li><strong>Latency vs response time:</strong> often used as synonyms. Strictly, response time is what the client sees (queue wait + service time + network), and latency is sometimes only the wait or only the network part. Say which one you mean.</li>
+<li><strong>Scale up vs scale out:</strong> a bigger machine vs more machines. Up is simple, but it has a ceiling and is a single point of failure. Out needs a stateless design or sharding.</li>
+<li><strong>Average vs p99:</strong> the average hides the slow tail. If p50 is 40 ms and p99 is 2 s, 1 request in 100 waits 2 seconds or more. A page that calls 50 services meets that tail in about 39% of its loads (1 − 0.99<sup>50</sup>).</li>
+<li><strong>Concurrency vs parallelism:</strong> dealing with many things in the same period (interleaving) vs doing many things at the same instant (multiple cores). See <a href="#/lesson/pr-concurrency-parallelism">Concurrency vs Parallelism</a>.</li>
+</ul>
+<p>Now go back to the call about the slow site and put each sentence in its place. The link's bandwidth is fine. The throughput is normal. The customer is talking about latency. And the manager's question has an answer only if somebody measured capacity against an SLO. The next thing to ask is how utilized each part of the path is, because the one near its cliff is where the six seconds are.</p>
+<p>What to remember: name the question before the number, and when two numbers are known, Little's Law gives you the third. For the mathematics of the cliff and the tail, continue to <a href="#/lesson/staff-queueing-tail-latency">Queueing &amp; Tail Latency</a>.</p>`,
+        he: `<p>נסה לענות בקול על כל אחד לפני שאתה קורא:</p>
+<ul>
+<li><strong>Throughput מול capacity:</strong> מה שעובר עכשיו, מול הכי הרבה שיכול לעבור כשעדיין עומדים ב-SLO.</li>
+<li><strong>Latency מול bandwidth:</strong> כמה זמן לוקח פריט אחד, מול כמה אפשר להעביר בשנייה. צינור רחב יותר לא גורם למים להגיע מוקדם יותר.</li>
+<li><strong>Latency מול response time:</strong> הרבה פעמים משתמשים בהם כמילים נרדפות. אם מדייקים, response time הוא מה שהלקוח רואה (המתנה בתור, זמן שירות ורשת), ו-latency הוא לפעמים רק ההמתנה או רק החלק של הרשת. אמור לאיזה מהם אתה מתכוון.</li>
+<li><strong>Scale up מול scale out:</strong> מכונה גדולה יותר, מול יותר מכונות. הראשון פשוט, אבל יש לו תקרה והוא נקודת כשל אחת. השני דורש תכנון stateless או sharding.</li>
+<li><strong>ממוצע מול p99:</strong> הממוצע מסתיר את הזנב האיטי. אם ה-p50 הוא 40 ms וה-p99 הוא 2 s, בקשה אחת מכל 100 מחכה 2 שניות או יותר. דף שקורא ל-50 שירותים פוגש את הזנב הזה בערך ב-39% מהטעינות, לפי החישוב <bdi dir="ltr">1 − 0.99<sup>50</sup></bdi>.</li>
 <li><strong>Concurrency מול parallelism:</strong> לטפל בהרבה דברים באותה תקופה (לסירוגין), מול לעשות הרבה דברים באותו רגע ממש (כמה cores). ראה את השיעור <a href="#/lesson/pr-concurrency-parallelism">Concurrency מול parallelism</a>.</li>
-</ul>`
+</ul>
+<p>עכשיו חזור לשיחה על האתר האיטי, ושים כל משפט במקום שלו. ה-bandwidth של הקו בסדר. ה-throughput רגיל. הלקוח מדבר על latency. ולשאלה של המנהלת יש תשובה רק אם מישהו מדד capacity מול SLO. הדבר הבא לשאול הוא כמה עמוס כל חלק בדרך, כי שש השניות נמצאות בחלק שקרוב לצוק שלו.</p>
+<p>מה לזכור: קודם השאלה ואחר כך המספר, וכשידועים שני מספרים, חוק Little נותן את השלישי. למתמטיקה של הצוק ושל הזנב המשך לשיעור על <a href="#/lesson/staff-queueing-tail-latency">תורים ו-tail latency</a>.</p>`
       }
     }
   ],
@@ -3862,203 +4022,201 @@ INFRA.lessons.push({
     en: "IoT Hub talks to devices (both ways, one identity per device). Event Hubs swallows huge telemetry streams you can replay. Event Grid pushes small 'something happened' notifications to whoever subscribed. Service Bus delivers business commands reliably, in order, exactly to one worker.",
     he: "IoT Hub מדבר עם מכשירים (בשני הכיוונים, זהות לכל מכשיר). Event Hubs בולע זרמי טלמטריה ענקיים שאפשר לקרוא שוב. Event Grid דוחף הודעות קטנות של \"משהו קרה\" למי שנרשם. Service Bus מעביר פקודות עסקיות באמינות, בסדר, ל-worker אחד בדיוק."
   },
+  intro: {
+    en: `<p>You joined a project on Azure that connects electricity meters to the cloud, and the diagram has four boxes with nearly the same name: IoT Hub, Event Hubs, Event Grid and Service Bus. All four take messages in and give messages out. In the design review someone asks the obvious question: "why isn't it just one of them?"</p>
+<p>They look alike because all of them carry small pieces of data. They differ in what the sender expects to happen next, and that one question is enough to tell them apart. We'll meet each service through the job it was built for, and at the end put all four to work in one system of 50,000 meters. By then you'll be able to answer the reviewer, and to spot the design where somebody picked the wrong box.</p>`,
+    he: `<p>הצטרפת לפרויקט ב-Azure שמחבר מוני חשמל לענן, ובתרשים יש ארבע תיבות עם כמעט אותו שם: IoT Hub וגם Event Hubs, ולידן Event Grid וגם Service Bus. כל הארבע מקבלות הודעות ומוציאות הודעות. ב-design review מישהו שואל את השאלה המתבקשת: "למה לא מספיקה אחת מהן?"</p>
+<p>הן נראות דומות כי כולן מעבירות חתיכות קטנות של דאטה. הן נבדלות במה שהשולח מצפה שיקרה אחר כך, והשאלה האחת הזאת מספיקה כדי להפריד ביניהן. נכיר כל שירות דרך העבודה שבשבילה הוא נבנה, ובסוף נפעיל את כל הארבעה במערכת אחת של 50,000 מונים. אז תדע לענות לשואל, וגם לזהות תכנון שבו מישהו בחר בתיבה הלא נכונה.</p>`
+  },
   analogy: {
     en: "Think of a busy airport. IoT Hub is passport control: every traveler (device) has their own passport, gets checked in, and the airport can also call a specific traveler back to the desk. Event Hubs is the baggage conveyor belt: a firehose of suitcases on parallel belts, and the belt keeps recording everything for days so you can rewind it. Event Grid is the PA system: 'Flight 302 has landed' is announced once and everyone who cares reacts. Service Bus is the courier desk: a sealed package with a signature, delivered once to one person, in order, and if nobody can take it, it goes to the lost-and-found (the dead-letter queue).",
     he: "תחשוב על נמל תעופה עמוס. IoT Hub הוא ביקורת הדרכונים: לכל נוסע (מכשיר) יש דרכון משלו, הוא נבדק בכניסה, ושדה התעופה גם יכול לקרוא לנוסע מסוים לחזור לדלפק. Event Hubs הוא מסוע המזוודות: זרם אדיר של מזוודות על כמה מסועים במקביל, והמסוע מקליט הכל לכמה ימים כדי שאפשר יהיה להריץ אחורה. Event Grid הוא מערכת הכריזה: \"טיסה 302 נחתה\" נאמר פעם אחת, וכל מי שזה רלוונטי לו מגיב. Service Bus הוא דלפק השליחויות: חבילה חתומה, נמסרת פעם אחת לאדם אחד, לפי הסדר, ואם אף אחד לא יכול לקבל אותה היא הולכת לאבדות ומציאות (ה-dead-letter queue)."
   },
   sections: [
     {
-      h: { en: "Start with the question: message, event, or event stream?", he: "מתחילים בשאלה: הודעה, אירוע או זרם אירועים?" },
+      h: { en: "What does the sender expect to happen?", he: "מה השולח מצפה שיקרה?" },
       body: {
-        en: `<p>Microsoft's own guidance splits the family by what the sender expects. Answer this first and the service almost picks itself:</p>
+        en: `<p>Microsoft's own guidance splits the family by the expectation of the sender. Answer that first, and the service almost picks itself. There are four cases:</p>
 <ul>
-<li><strong>Message (a command):</strong> "Charge this card", "Resize this image". The sender <em>expects someone to do the work</em> and cares that it happens exactly once. → <strong>Service Bus</strong> (or Storage Queues for simple cases).</li>
-<li><strong>Discrete event (a notification):</strong> "A blob was created", "Device 17 connected". The sender doesn't care who reacts, or whether anyone does. It's small and it's a fact. → <strong>Event Grid</strong>.</li>
-<li><strong>Event stream (telemetry):</strong> millions of readings per second, where the value is in the series, not in one reading. → <strong>Event Hubs</strong>.</li>
-<li><strong>Devices:</strong> the stream comes from physical things that need their own identity, and you also need to talk back to them. → <strong>IoT Hub</strong> in front, which feeds the other three.</li>
+<li><strong>A message, which is a command:</strong> "Charge this card", "Resize this image". The sender <em>expects someone to do the work</em>, and cares that it happens exactly once. That's <strong>Service Bus</strong> (or Storage Queues for simple cases).</li>
+<li><strong>A discrete event, which is a notification:</strong> "A blob was created", "Device 17 connected". It's a small fact, and the sender doesn't care who reacts, or whether anyone does. That's <strong>Event Grid</strong>.</li>
+<li><strong>An event stream, which is telemetry:</strong> up to millions of readings per second, where the value is in the series and not in one reading. That's <strong>Event Hubs</strong>.</li>
+<li><strong>Devices:</strong> the stream comes from physical things that need their own identity, and you also have to talk back to them. That's <strong>IoT Hub</strong>, which stands in front and feeds the other three.</li>
 </ul>
-<p>The general theory of queue vs pub/sub vs log is in <a href="#/lesson/arch-brokers">Message Brokers</a> and <a href="#/lesson/pr-queue-kinds">Kinds of Queues</a>; the cross-cloud map is in <a href="#/lesson/cloud-event-services">Cloud Eventing Services</a>. This lesson zooms into Azure, where people mix these four up most.</p>`,
-        he: `<p>ההנחיה של Microsoft עצמה מחלקת את המשפחה לפי מה שהשולח מצפה. עונים על זה קודם, והשירות כמעט בוחר את עצמו:</p>
+<p>This is the Azure version of a general subject. The theory of queue, pub/sub and log is in <a href="#/lesson/arch-brokers">Message Brokers</a> and <a href="#/lesson/pr-queue-kinds">Kinds of Queues</a>, and the map between clouds is in <a href="#/lesson/cloud-event-services">Cloud Eventing Services</a>.</p>
+<p>Our data starts at a meter on a wall, so we'll start with the service that knows the meter.</p>`,
+        he: `<p>ההנחיה של Microsoft עצמה מחלקת את המשפחה לפי הציפייה של השולח. ענה על זה קודם, והשירות כמעט בוחר את עצמו. יש ארבעה מקרים:</p>
 <ul>
-<li><strong>הודעה (פקודה):</strong> "תחייב את הכרטיס", "תקטין את התמונה". השולח <em>מצפה שמישהו יעשה את העבודה</em>, וחשוב לו שהיא תקרה פעם אחת בדיוק. השירות: <strong>Service Bus</strong> (או Storage Queues למקרים פשוטים).</li>
-<li><strong>אירוע בודד (התראה):</strong> "נוצר blob", "מכשיר 17 התחבר". לשולח לא אכפת מי מגיב, או אם בכלל מישהו מגיב. זה קטן, וזו עובדה. השירות: <strong>Event Grid</strong>.</li>
-<li><strong>זרם אירועים (טלמטריה):</strong> מיליוני מדידות בשנייה, והערך הוא ברצף ולא במדידה בודדת. השירות: <strong>Event Hubs</strong>.</li>
-<li><strong>מכשירים:</strong> הזרם מגיע מדברים פיזיים שצריכים זהות משלהם, וצריך גם לדבר איתם בחזרה. השירות: <strong>IoT Hub</strong> בכניסה, והוא מזין את שלושת האחרים.</li>
+<li><strong>הודעה, כלומר פקודה:</strong> "חייב את הכרטיס", "הקטן את התמונה". השולח <em>מצפה שמישהו יעשה את העבודה</em>, וחשוב לו שהיא תקרה פעם אחת בדיוק. השירות הוא <strong>Service Bus</strong> (או Storage Queues למקרים פשוטים).</li>
+<li><strong>אירוע בודד, כלומר התראה:</strong> "נוצר blob", "מכשיר 17 התחבר". זו עובדה קטנה, ולשולח לא אכפת מי מגיב, או אם בכלל מישהו מגיב. השירות הוא <strong>Event Grid</strong>.</li>
+<li><strong>זרם אירועים, כלומר טלמטריה:</strong> עד מיליוני מדידות בשנייה, והערך הוא ברצף ולא במדידה אחת. השירות הוא <strong>Event Hubs</strong>.</li>
+<li><strong>מכשירים:</strong> הזרם מגיע מדברים פיזיים שצריכים זהות משלהם, וצריך גם לדבר איתם בחזרה. השירות הוא <strong>IoT Hub</strong>, שעומד בכניסה ומזין את שלושת האחרים.</li>
 </ul>
-<p>התאוריה הכללית של תור מול pub/sub מול log נמצאת בשיעור <a href="#/lesson/arch-brokers">Message Brokers</a> ובשיעור <a href="#/lesson/pr-queue-kinds">סוגי תורים</a>, והמפה בין העננים בשיעור <a href="#/lesson/cloud-event-services">שירותי Eventing בענן</a>. השיעור הזה מתמקד ב-Azure, שם הכי קל לבלבל בין הארבעה.</p>`
+<p>זו הגרסה של Azure לנושא כללי. התאוריה של תור, pub/sub ו-log נמצאת בשיעור <a href="#/lesson/arch-brokers">Message Brokers</a> ובשיעור <a href="#/lesson/pr-queue-kinds">סוגי תורים</a>, והמפה בין העננים בשיעור <a href="#/lesson/cloud-event-services">שירותי Eventing בענן</a>.</p>
+<p>הדאטה שלנו מתחיל במונה על קיר, ולכן נתחיל מהשירות שמכיר את המונה.</p>`
       }
     },
     {
-      h: { en: "IoT Hub: the front door for devices", he: "IoT Hub: דלת הכניסה למכשירים" },
+      h: { en: "IoT Hub: it knows every device by name", he: "IoT Hub: מכיר כל מכשיר בשם" },
       body: {
-        en: `<p>IoT Hub is not "a queue for IoT". It is a <strong>device gateway</strong>: it knows every device by name and lets you talk in both directions.</p>
-<ul>
-<li><strong>Per-device identity:</strong> every device is registered with its own key or X.509 certificate. You can disable one stolen device without touching the rest. New devices enroll at scale through <strong>DPS</strong> (Device Provisioning Service).</li>
-<li><strong>Device-to-cloud (D2C):</strong> telemetry over MQTT, AMQP or HTTPS. Max message size is <strong>256 KB</strong>, and billing meters messages in <strong>4 KB chunks</strong> (a 9 KB message counts as 3).</li>
-<li><strong>Cloud-to-device:</strong> C2D messages (queued per device), <strong>direct methods</strong> (a synchronous call: "reboot now", with a response), and <strong>device twins</strong> (a JSON document with <code>desired</code> and <code>reported</code> properties: you set <code>desired.firmware = 2.1</code>, the device reports back when it got there).</li>
-<li><strong>Capacity by units:</strong> Standard tiers are sold per unit: S1 ≈ 400,000 messages/day, S2 ≈ 6 million, S3 ≈ 300 million per unit. The <strong>Basic</strong> tier is D2C only: no C2D, no twins, no direct methods.</li>
-<li><strong>Where the data goes:</strong> every hub has a <strong>built-in Event Hub-compatible endpoint</strong>, so any Event Hubs reader (Stream Analytics, Functions, a Kafka-style consumer) can read the telemetry. <strong>Message routing</strong> sends selected messages to Event Hubs, Service Bus queues/topics or Storage, and device lifecycle events ("connected", "created") flow to Event Grid.</li>
-</ul>
-<p>Fleet concerns (identity rotation, OTA firmware rollouts, shadows) are covered in <a href="#/lesson/iot-fleets-ota">IoT Fleets &amp; OTA Updates</a>.</p>`,
-        he: `<p>IoT Hub הוא לא "תור ל-IoT". הוא <strong>gateway למכשירים</strong>: הוא מכיר כל מכשיר בשם ומאפשר לדבר בשני הכיוונים.</p>
-<ul>
-<li><strong>זהות לכל מכשיר:</strong> כל מכשיר רשום עם מפתח או תעודת X.509 משלו. אפשר לחסום מכשיר אחד שנגנב בלי לגעת בשאר. מכשירים חדשים נרשמים בכמויות דרך <strong>DPS</strong> (Device Provisioning Service).</li>
-<li><strong>מהמכשיר לענן (D2C):</strong> טלמטריה ב-MQTT, AMQP או HTTPS. הגודל המקסימלי של הודעה הוא <strong>256 KB</strong>, והחיוב סופר הודעות ביחידות של <strong>4 KB</strong> (הודעה של 9 KB נספרת כ-3).</li>
-<li><strong>מהענן למכשיר:</strong> הודעות C2D (בתור נפרד לכל מכשיר), <strong>direct methods</strong> (קריאה סינכרונית כמו "תעשה reboot עכשיו", עם תשובה), ו-<strong>device twins</strong> (מסמך JSON עם מאפייני <code>desired</code> ו-<code>reported</code>: אתה קובע <code>desired.firmware = 2.1</code>, והמכשיר מדווח כשהוא הגיע לשם).</li>
-<li><strong>קיבולת לפי יחידות:</strong> השכבות הסטנדרטיות נמכרות לפי unit. ב-S1 בערך 400,000 הודעות ביום, ב-S2 בערך 6 מיליון, וב-S3 בערך 300 מיליון לכל unit. שכבת <strong>Basic</strong> היא D2C בלבד: בלי C2D, בלי twins ובלי direct methods.</li>
-<li><strong>לאן הדאטה הולך:</strong> לכל hub יש <strong>endpoint מובנה שתואם ל-Event Hubs</strong>, כך שכל מי שיודע לקרוא מ-Event Hubs (Stream Analytics, Functions, צרכן בסגנון Kafka) יכול לקרוא את הטלמטריה. <strong>Message routing</strong> שולח הודעות נבחרות ל-Event Hubs, לתורים או topics של Service Bus או ל-Storage, ואירועי מחזור החיים של מכשיר ("התחבר", "נוצר") עוברים ל-Event Grid.</li>
-</ul>
-<p>נושאים של fleet (החלפת זהויות, עדכוני firmware בגלים, shadows) מוסברים בשיעור <a href="#/lesson/iot-fleets-ota">IoT Fleets ועדכוני OTA</a>.</p>`
+        en: `<p>IoT Hub isn't "a queue for IoT". It's a <strong>device gateway</strong>, and it begins with identity. Each device is registered with its own key or X.509 certificate, so you can block one stolen meter without touching the rest. New devices enroll in bulk through <strong>DPS</strong> (Device Provisioning Service).</p>
+<p>From the device to the cloud (<strong>D2C</strong>) you get telemetry over MQTT, AMQP or HTTPS. A message can be up to <strong>256 KB</strong>, but the bill counts <strong>chunks of 4 KB</strong>, so one message of 9 KB counts as 3.</p>
+<p>The other direction is what makes it special, and there are three ways to talk to a device. <strong>C2D messages</strong> wait in a queue per device. A <strong>direct method</strong> is a synchronous call with a response, like "reboot now". A <strong>device twin</strong> is a JSON document with <code>desired</code> and <code>reported</code> properties: you set <code>desired.firmware = 2.1</code>, and the device reports back when it got there. The twin suits a device that is offline half of the day, because the wish waits for it.</p>
+<p>You buy capacity in <strong>units</strong>. One unit of S1 is about 400,000 messages/day, S2 about 6 million, and S3 about 300 million. There's also a cheaper <strong>Basic</strong> tier, and it's D2C only: no C2D, no twins, no direct methods.</p>
+<p>And where does the data go? Every hub has a <strong>built-in endpoint that is compatible with Event Hubs</strong>, so any Event Hubs reader (Stream Analytics, Functions, a Kafka-style consumer) can read the telemetry from it. <strong>Message routing</strong> sends chosen messages to Event Hubs, to Service Bus queues or topics, or to Storage. Lifecycle events of devices ("connected", "created") go to Event Grid.</p>
+<p>Running a whole fleet, with identity rotation and firmware waves, is covered in <a href="#/lesson/iot-fleets-ota">IoT Fleets &amp; OTA Updates</a>. Here we follow the telemetry to its next stop.</p>`,
+        he: `<p>IoT Hub הוא לא "תור ל-IoT". הוא <strong>gateway למכשירים</strong>, והוא מתחיל בזהות. כל מכשיר רשום עם מפתח או תעודת X.509 משלו, ולכן אפשר לחסום מונה אחד שנגנב בלי לגעת בשאר. מכשירים חדשים נרשמים בכמויות דרך <strong>DPS</strong> (ראשי תיבות של Device Provisioning Service).</p>
+<p>מהמכשיר לענן (<strong>D2C</strong>) מגיעה טלמטריה ב-MQTT, ב-AMQP או ב-HTTPS. הודעה יכולה להיות עד <strong>256 KB</strong>, אבל החשבון סופר <strong>יחידות של 4 KB</strong>, ולכן הודעה אחת של 9 KB נספרת כ-3.</p>
+<p>הכיוון השני הוא מה שמייחד אותו, ויש שלוש דרכים לדבר עם מכשיר. <strong>הודעות C2D</strong> מחכות בתור נפרד לכל מכשיר. <strong>Direct method</strong> היא קריאה סינכרונית עם תשובה, כמו "עשה reboot עכשיו". <strong>Device twin</strong> הוא מסמך JSON עם מאפייני <code>desired</code> ומאפייני <code>reported</code>: אתה קובע <code>desired.firmware = 2.1</code>, והמכשיר מדווח כשהוא הגיע לשם. ה-twin מתאים למכשיר שמנותק חצי מהיום, כי הבקשה מחכה לו.</p>
+<p>קיבולת קונים ב-<strong>units</strong>. ב-S1 כל unit נותן בערך 400,000 הודעות ביום, ב-S2 בערך 6 מיליון, וב-S3 בערך 300 מיליון. יש גם שכבת <strong>Basic</strong> זולה יותר, והיא D2C בלבד: בלי C2D, בלי twins ובלי direct methods.</p>
+<p>ולאן הדאטה הולך? לכל hub יש <strong>endpoint מובנה שתואם ל-Event Hubs</strong>, ולכן כל מי שיודע לקרוא מ-Event Hubs (למשל Stream Analytics, Functions או צרכן בסגנון Kafka) יכול לקרוא ממנו את הטלמטריה. ה-<strong>message routing</strong> שולח הודעות נבחרות ל-Event Hubs, לתורים או ל-topics של Service Bus, או ל-Storage. אירועי מחזור החיים של מכשירים ("התחבר", "נוצר") עוברים ל-Event Grid.</p>
+<p>איך מנהלים fleet שלם, עם החלפת זהויות וגלים של firmware? על זה השיעור <a href="#/lesson/iot-fleets-ota">IoT Fleets ועדכוני OTA</a>. כאן נעקוב אחרי הטלמטריה לתחנה הבאה שלה.</p>`
       }
     },
     {
-      h: { en: "Event Hubs: the firehose you can rewind", he: "Event Hubs: צינור ענק שאפשר להריץ אחורה" },
+      h: { en: "Event Hubs: a stream you can rewind", he: "Event Hubs: זרם שאפשר להריץ אחורה" },
       body: {
-        en: `<p>Event Hubs is a <strong>partitioned, append-only log</strong>, the same idea as Kafka (it even speaks the Kafka protocol, so most Kafka clients connect by changing the connection string). Readers don't delete events: each reader keeps its own position (offset/checkpoint) and can go back.</p>
-<ul>
-<li><strong>Partitions</strong> are the unit of parallelism and ordering. Events with the same partition key land in the same partition, in order. One consumer group can have at most one active reader per partition, so <em>partitions = your max parallel readers</em>.</li>
-<li><strong>Consumer groups</strong> are independent views of the stream: the analytics job, the archiver and the alerting service each read everything at their own pace.</li>
-<li><strong>Throughput units (Standard tier):</strong> 1 TU = up to <strong>1 MB/s or 1,000 events/s in</strong>, and <strong>2 MB/s or 4,096 events/s out</strong>. Go over and you get throttled (<code>ServerBusy</code>). Auto-inflate can raise TUs automatically, but it does not lower them.</li>
-<li><strong>Retention:</strong> up to <strong>7 days</strong> on Standard, up to <strong>90 days</strong> on Premium and Dedicated. For longer, turn on <strong>Capture</strong>, which writes the stream as Avro/Parquet files to Blob Storage or ADLS.</li>
-<li>Max event size: <strong>1 MB</strong>.</li>
-</ul>
-<p>What it does <em>not</em> do: no per-message ack, no dead-letter queue, no per-message delivery to one worker. A "bad" event stays in the stream; your consumer must skip it and record it somewhere. Kafka mechanics (lag, rebalancing, ordering) are in <a href="#/lesson/staff-kafka-deep">Kafka Deep Dive</a>.</p>`,
-        he: `<p>Event Hubs הוא <strong>log מחולק ל-partitions שרק מוסיפים לו</strong>, אותו רעיון כמו Kafka (הוא אפילו מדבר בפרוטוקול של Kafka, כך שרוב ה-clients של Kafka מתחברים רק עם שינוי של connection string). הקוראים לא מוחקים אירועים: כל קורא שומר את המיקום שלו (offset או checkpoint) ויכול לחזור אחורה.</p>
-<ul>
-<li><strong>Partitions</strong> הם יחידת המקביליות והסדר. אירועים עם אותו partition key נוחתים באותו partition, לפי הסדר. ב-consumer group אחד יש לכל היותר קורא פעיל אחד לכל partition, ולכן <em>מספר ה-partitions הוא מספר הקוראים המקבילים המקסימלי שלך</em>.</li>
-<li><strong>Consumer groups</strong> הם מבטים עצמאיים על אותו זרם: ה-job של האנליטיקה, הארכיון ושירות ההתראות קוראים כל אחד את הכל, כל אחד בקצב שלו.</li>
-<li><strong>Throughput units (שכבת Standard):</strong> TU אחד נותן עד <strong>1 MB או 1,000 אירועים בשנייה בכניסה</strong>, ועד <strong>2 MB או 4,096 אירועים בשנייה ביציאה</strong>. מי שעובר את זה מקבל throttling (שגיאת <code>ServerBusy</code>). Auto-inflate יכול להעלות TUs אוטומטית, אבל הוא לא מוריד אותם.</li>
-<li><strong>Retention:</strong> עד <strong>7 ימים</strong> ב-Standard, ועד <strong>90 ימים</strong> ב-Premium וב-Dedicated. לתקופה ארוכה יותר מפעילים <strong>Capture</strong>, שכותב את הזרם כקבצי Avro או Parquet ל-Blob Storage או ל-ADLS.</li>
-<li>גודל מקסימלי לאירוע: <strong>1 MB</strong>.</li>
-</ul>
-<p>מה הוא <em>לא</em> עושה: אין ack לכל הודעה, אין dead-letter queue, ואין מסירה של הודעה ל-worker אחד. אירוע "רע" נשאר בזרם, והצרכן שלך צריך לדלג עליו ולרשום אותו בצד. המכניקה של Kafka (lag, rebalancing, סדר) מוסברת בשיעור <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>.</p>`
+        en: `<p>Three teams want the readings: analytics, billing and the data lake. If the first reader deleted what it read, the others would get nothing. Event Hubs solves this by being a <strong>partitioned, append-only log</strong>, the same idea as Kafka. (It even speaks the Kafka protocol, so most Kafka clients connect after a change of configuration.) Reading deletes nothing. Each reader keeps its own position, an offset, and can go back.</p>
+<p><strong>Partitions</strong> are the unit of both order and parallelism. Events with the same partition key land in the same partition, in order. Inside a consumer group each partition has at most one active reader, so <em>the number of partitions is your maximum of parallel readers</em>. A <strong>consumer group</strong> is one independent view of the stream: each of our three teams gets its own, and reads everything at its own pace.</p>
+<p>On the Standard tier you pay for <strong>throughput units</strong>. One TU allows up to <strong>1 MB/s or 1,000 events/s in</strong>, and <strong>2 MB/s or 4,096 events/s out</strong>. Above that you get throttled with <code>ServerBusy</code>. Auto-inflate can raise the number of TUs for you, but it doesn't lower it.</p>
+<p>How far back can you rewind? Up to <strong>7 days</strong> on Standard and <strong>90 days</strong> on Premium and Dedicated. To keep data longer, turn on <strong>Capture</strong>, which writes the stream to Blob Storage or ADLS as Avro files (for Parquet there is a no-code editor in the portal). One event can be up to <strong>1 MB</strong>, or 20 MB on Dedicated.</p>
+<p>Notice what is missing: no ack per message, no dead-letter queue, no delivery of each message to one worker. A "bad" event stays in the stream, and your consumer has to skip it and record it somewhere. The mechanics that Event Hubs shares with Kafka, like lag and rebalancing, are in <a href="#/lesson/staff-kafka-deep">Kafka Deep Dive</a>.</p>
+<p>A log waits for readers to come. What if you want to be told the moment something happens?</p>`,
+        he: `<p>שלושה צוותים רוצים את המדידות: אנליטיקה, חיוב ו-data lake. אם הקורא הראשון היה מוחק את מה שקרא, האחרים לא היו מקבלים כלום. Event Hubs פותר את זה כי הוא <strong>log מחולק ל-partitions, שרק מוסיפים לו</strong>, אותו רעיון כמו Kafka. (הוא אפילו מדבר בפרוטוקול של Kafka, ולכן רוב ה-clients של Kafka מתחברים אחרי שינוי בקונפיגורציה.) קריאה לא מוחקת כלום. כל קורא שומר את המיקום שלו, שנקרא offset, ויכול לחזור אחורה.</p>
+<p>ה-<strong>partitions</strong> הם יחידת הסדר וגם יחידת המקביליות. אירועים עם אותו partition key נוחתים באותו partition, לפי הסדר. בתוך consumer group יש לכל partition לכל היותר קורא פעיל אחד, ולכן <em>מספר ה-partitions הוא מספר הקוראים המקבילים המקסימלי שלך</em>. <strong>Consumer group</strong> הוא מבט עצמאי אחד על הזרם: כל אחד משלושת הצוותים מקבל אחד משלו, וקורא את הכול בקצב שלו.</p>
+<p>בשכבת Standard משלמים על <strong>throughput units</strong>. TU אחד מאפשר עד <strong>1 MB או 1,000 אירועים בשנייה בכניסה</strong>, ועד <strong>2 MB או 4,096 אירועים בשנייה ביציאה</strong>. מעל זה מקבלים throttling עם השגיאה <code>ServerBusy</code>. ה-auto-inflate יכול להעלות בשבילך את מספר ה-TUs, אבל הוא לא מוריד אותו.</p>
+<p>כמה רחוק אפשר לחזור? עד <strong>7 ימים</strong> ב-Standard, ועד <strong>90 ימים</strong> ב-Premium וב-Dedicated. כדי לשמור יותר זמן מפעילים <strong>Capture</strong>, שכותב את הזרם ל-Blob Storage או ל-ADLS כקבצי Avro (בשביל Parquet יש no-code editor בפורטל). אירוע אחד יכול להיות עד <strong>1 MB</strong>, או 20 MB ב-Dedicated.</p>
+<p>שים לב מה חסר: אין ack לכל הודעה, אין dead-letter queue, ואין מסירה של כל הודעה ל-worker אחד. אירוע "רע" נשאר בזרם, והצרכן שלך צריך לדלג עליו ולרשום אותו בצד. המכניקה המשותפת עם Kafka, כמו lag ו-rebalancing, מוסברת בשיעור <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>.</p>
+<p>log מחכה שהקוראים יבואו אליו. ומה אם אתה רוצה שיודיעו לך ברגע שמשהו קורה?</p>`
       }
     },
     {
-      h: { en: "Event Grid: the PA system that pushes notifications", he: "Event Grid: מערכת כריזה שדוחפת התראות" },
+      h: { en: "Event Grid: tells everyone who asked", he: "Event Grid: מודיע לכל מי שביקש" },
       body: {
-        en: `<p>Event Grid is a <strong>router</strong>, not a buffer. Something publishes a small fact ("blob created", "resource deleted", "device connected"), Event Grid matches it against subscriptions and <strong>pushes</strong> it to each handler: an Azure Function, a webhook, a Service Bus queue, an Event Hub or a Storage queue.</p>
-<ul>
-<li><strong>Built-in sources:</strong> most Azure services publish system events with zero code (Storage, Resource Groups, Key Vault, IoT Hub, Container Registry...). You can also create custom topics for your own events.</li>
-<li><strong>Filtering:</strong> by event type, subject prefix/suffix (<code>/blobServices/default/containers/uploads/</code>, <code>.jpg</code>) and advanced filters on data fields, so a handler only gets what it needs.</li>
-<li><strong>Delivery:</strong> at-least-once. If the handler fails, Event Grid retries with exponential backoff; the default policy is up to <strong>30 attempts within 24 hours</strong>. After that the event is dropped unless you configured <strong>dead-lettering to a blob container</strong>.</li>
-<li><strong>Size:</strong> up to <strong>1 MB</strong> per event, billed per 64 KB. Events should be small notifications that point at the data ("blob X was created"), not carry the data.</li>
-<li><strong>Schema:</strong> the Event Grid schema or the vendor-neutral <strong>CloudEvents 1.0</strong> schema (prefer CloudEvents for new work).</li>
-<li><strong>Namespaces</strong> (the newer flavor) add <strong>pull delivery</strong> (consumers fetch and ack, like a queue) and a built-in <strong>MQTT broker</strong>, which overlaps with IoT Hub for simple device pub/sub but has no twins or direct methods.</li>
-</ul>`,
-        he: `<p>Event Grid הוא <strong>נתב</strong>, לא buffer. משהו מפרסם עובדה קטנה ("נוצר blob", "משאב נמחק", "מכשיר התחבר"), ה-Event Grid מתאים אותה ל-subscriptions <strong>ודוחף</strong> אותה לכל handler: Azure Function, webhook, תור של Service Bus, Event Hub או תור של Storage.</p>
-<ul>
-<li><strong>מקורות מובנים:</strong> רוב שירותי Azure מפרסמים system events בלי שורת קוד (Storage, Resource Groups, Key Vault, IoT Hub, Container Registry ועוד). אפשר גם ליצור custom topics לאירועים שלך.</li>
-<li><strong>סינון:</strong> לפי סוג אירוע, לפי תחילת או סוף ה-subject (<code>/blobServices/default/containers/uploads/</code>, <code>.jpg</code>), ולפי advanced filters על שדות בדאטה, כך שכל handler מקבל רק מה שהוא צריך.</li>
-<li><strong>מסירה:</strong> at-least-once. אם ה-handler נכשל, Event Grid מנסה שוב עם exponential backoff. מדיניות ברירת המחדל היא עד <strong>30 ניסיונות בתוך 24 שעות</strong>. אחרי זה האירוע נזרק, אלא אם הגדרת <strong>dead-lettering ל-container של blob</strong>.</li>
-<li><strong>גודל:</strong> עד <strong>1 MB</strong> לאירוע, עם חיוב לכל 64 KB. אירועים צריכים להיות התראות קטנות שמצביעות על הדאטה ("נוצר blob X"), ולא לשאת את הדאטה עצמו.</li>
-<li><strong>סכמה:</strong> הסכמה של Event Grid או הסכמה הניטרלית <strong>CloudEvents 1.0</strong> (בעבודה חדשה עדיף CloudEvents).</li>
-<li><strong>Namespaces</strong> (הגרסה החדשה יותר) מוסיפים <strong>pull delivery</strong> (צרכנים מושכים ועושים ack, כמו בתור) ו-<strong>MQTT broker</strong> מובנה. זה חופף ל-IoT Hub בתרחישי pub/sub פשוטים של מכשירים, אבל בלי twins ובלי direct methods.</li>
-</ul>`
+        en: `<p>Event Grid is a <strong>router</strong>, not a buffer. Something publishes a small fact ("blob created", "resource deleted", "device disconnected"). Event Grid compares it with the subscriptions and <strong>pushes</strong> it to each handler that matches: an Azure Function, a webhook, a Service Bus queue, an Event Hub or a Storage queue.</p>
+<p>You often don't have to publish anything yourself. Most Azure services send system events with zero code (Storage, Resource Groups, Key Vault, IoT Hub, Container Registry and more), and custom topics are there for events of your own. For new work choose the vendor-neutral <strong>CloudEvents 1.0</strong> schema over the older Event Grid one.</p>
+<p>Each subscription can <strong>filter</strong>, so a handler gets only what it needs: by event type, by the start or end of the subject (<code>/blobServices/default/containers/uploads/</code>, <code>.jpg</code>), or by fields in the data.</p>
+<p>Now the part that surprises people. Delivery is at-least-once, so the same event may arrive twice. If a handler fails, Event Grid retries with exponential backoff, by default up to <strong>30 attempts within 24 hours</strong>. After that the event is dropped, unless you configured <strong>dead-lettering to a blob container</strong>.</p>
+<p>An event can be up to <strong>1 MB</strong>, and you pay for every 64 KB. Better to keep it small and let it point at the data ("blob X was created") than to carry the data itself.</p>
+<p>The newer flavour, <strong>namespaces</strong>, adds <strong>pull delivery</strong>, where consumers fetch and ack as with a queue, and a built-in <strong>MQTT broker</strong>. That broker overlaps with IoT Hub for simple pub/sub between devices, without twins or direct methods.</p>
+<p>An event that nobody handled is forgotten after a day. For "a meter went offline" that's acceptable. For "charge this customer" it isn't.</p>`,
+        he: `<p>Event Grid הוא <strong>נתב</strong>, לא buffer. משהו מפרסם עובדה קטנה ("נוצר blob", "משאב נמחק", "מכשיר התנתק"). ה-Event Grid משווה אותה ל-subscriptions, <strong>ודוחף</strong> אותה לכל handler שמתאים: Azure Function, webhook, תור של Service Bus, Event Hub או תור של Storage.</p>
+<p>הרבה פעמים אתה בכלל לא צריך לפרסם משהו בעצמך. רוב שירותי Azure שולחים system events בלי שורת קוד (Storage, Resource Groups, Key Vault, IoT Hub, Container Registry ועוד), ולאירועים משלך יש custom topics. בעבודה חדשה העדף את הסכמה הניטרלית <strong>CloudEvents 1.0</strong> על פני הסכמה הישנה של Event Grid.</p>
+<p>כל subscription יכול <strong>לסנן</strong>, כך שכל handler מקבל רק מה שהוא צריך: לפי סוג האירוע, לפי תחילת או סוף ה-subject (<code>/blobServices/default/containers/uploads/</code> או <code>.jpg</code>), או לפי שדות בתוך הדאטה.</p>
+<p>עכשיו החלק שמפתיע אנשים. המסירה היא at-least-once, ולכן אותו אירוע יכול להגיע פעמיים. אם handler נכשל, Event Grid מנסה שוב עם exponential backoff, וכברירת מחדל עד <strong>30 ניסיונות בתוך 24 שעות</strong>. אחרי זה האירוע נזרק, אלא אם הגדרת <strong>dead-lettering ל-container של blob</strong>.</p>
+<p>אירוע יכול להיות עד <strong>1 MB</strong>, ומשלמים על כל 64 KB. עדיף שהוא יהיה קטן ויצביע על הדאטה ("נוצר blob X"), ולא יישא את הדאטה עצמו.</p>
+<p>הגרסה החדשה יותר, <strong>namespaces</strong>, מוסיפה <strong>pull delivery</strong>, שבו צרכנים מושכים ועושים ack כמו בתור, ו-<strong>MQTT broker</strong> מובנה. ה-broker הזה חופף ל-IoT Hub בתרחישי pub/sub פשוטים בין מכשירים, אבל בלי twins ובלי direct methods.</p>
+<p>אירוע שאף אחד לא טיפל בו נשכח אחרי יממה. בשביל "מונה התנתק" זה סביר. בשביל "חייב את הלקוח" זה לא.</p>`
       }
     },
     {
-      h: { en: "Service Bus (and Storage Queues): the reliable courier", he: "Service Bus (ו-Storage Queues): השליח האמין" },
+      h: { en: "Service Bus: work that has to be done", he: "Service Bus: עבודה שחייבת להיעשות" },
       body: {
-        en: `<p>Service Bus is the <strong>enterprise message broker</strong>: each message is a unit of work that must be processed once, carefully.</p>
-<ul>
-<li><strong>Queues</strong> (one consumer gets each message) and <strong>topics with subscriptions</strong> (each subscription gets a copy, with SQL-like filters).</li>
-<li><strong>Peek-lock:</strong> the consumer locks a message, processes it, then completes it. Crash, and the lock expires and the message comes back. After too many failed deliveries (<code>MaxDeliveryCount</code>, default 10) it moves to the <strong>dead-letter queue</strong>.</li>
-<li><strong>Sessions:</strong> group messages by <code>SessionId</code> (an order ID, a customer ID) to get strict FIFO per session, handled by one consumer at a time.</li>
-<li><strong>Duplicate detection</strong> on <code>MessageId</code> within a time window, <strong>scheduled messages</strong> ("deliver at 09:00"), and <strong>transactions</strong> (receive from one queue and send to another atomically).</li>
-<li><strong>Size:</strong> up to <strong>256 KB</strong> per message on Standard, up to <strong>100 MB</strong> on Premium. Premium also gives dedicated capacity and private networking.</li>
-</ul>
-<p><strong>Storage Queues</strong> are the budget option: part of a Storage account, messages up to <strong>64 KB</strong>, huge queue size, very cheap, but no topics, no sessions/FIFO, no built-in DLQ. Fine for simple background jobs; pick Service Bus when ordering, dead-lettering or transactions matter.</p>`,
-        he: `<p>Service Bus הוא <strong>message broker ארגוני</strong>: כל הודעה היא יחידת עבודה שצריך לעבד פעם אחת, בזהירות.</p>
-<ul>
-<li><strong>Queues</strong> (כל הודעה מגיעה לצרכן אחד) ו-<strong>topics עם subscriptions</strong> (כל subscription מקבל עותק, עם פילטרים בסגנון SQL).</li>
-<li><strong>Peek-lock:</strong> הצרכן נועל הודעה, מעבד אותה, ואז מסמן אותה כ-complete. אם הוא קורס, הנעילה פגה וההודעה חוזרת. אחרי יותר מדי ניסיונות כושלים (<code>MaxDeliveryCount</code>, ברירת מחדל 10) היא עוברת ל-<strong>dead-letter queue</strong>.</li>
-<li><strong>Sessions:</strong> מקבצים הודעות לפי <code>SessionId</code> (מספר הזמנה, מזהה לקוח) ומקבלים FIFO קשיח לכל session, שמטופל על ידי צרכן אחד בכל רגע.</li>
-<li><strong>Duplicate detection</strong> לפי <code>MessageId</code> בתוך חלון זמן, <strong>הודעות מתוזמנות</strong> ("תמסור ב-09:00"), ו-<strong>טרנזקציות</strong> (לקבל מתור אחד ולשלוח לתור אחר באופן אטומי).</li>
-<li><strong>גודל:</strong> עד <strong>256 KB</strong> להודעה ב-Standard, ועד <strong>100 MB</strong> ב-Premium. Premium נותן גם קיבולת ייעודית ורשת פרטית.</li>
-</ul>
-<p><strong>Storage Queues</strong> הן האפשרות החסכונית: חלק מ-Storage account, הודעות עד <strong>64 KB</strong>, תור ענק, זול מאוד, אבל בלי topics, בלי sessions או FIFO ובלי DLQ מובנה. מתאים ל-jobs פשוטים ברקע. בוחרים Service Bus כשחשובים סדר, dead-lettering או טרנזקציות.</p>`
+        en: `<p>Service Bus is a <strong>message broker</strong>, and each message in it is a unit of work that somebody must finish. It has <strong>queues</strong>, where each message goes to one consumer, and <strong>topics with subscriptions</strong>, where each subscription gets its own copy, with SQL-like filters.</p>
+<p>The careful part is called <strong>peek-lock</strong>. A consumer locks a message, does the work, and only then marks it complete. If the consumer crashes in the middle, the lock expires and the message comes back for someone else. After too many failed deliveries (<code>MaxDeliveryCount</code>, 10 by default) it moves aside to the <strong>dead-letter queue</strong> (DLQ), where a person can look at it.</p>
+<p>When order matters, use <strong>sessions</strong>. Messages with the same <code>SessionId</code>, for example a customer ID, are handled strictly first-in first-out, by one consumer at a time. There is also <strong>duplicate detection</strong> on <code>MessageId</code> within a time window, <strong>scheduled messages</strong> ("deliver at 09:00"), and <strong>transactions</strong>, which receive from one queue and send to another atomically.</p>
+<p>A message can be up to <strong>256 KB</strong> on Standard, and up to <strong>100 MB</strong> on Premium (over AMQP). Premium also gives dedicated capacity and private networking.</p>
+<p>For simple background jobs there's a cheaper cousin, <strong>Storage Queues</strong>. They are part of a Storage account, with messages up to <strong>64 KB</strong> and a huge queue size. They have no topics, no sessions or FIFO, and no built-in DLQ. Move up to Service Bus when ordering, dead-lettering or transactions matter.</p>
+<p>That's the whole family. Let's put them next to each other.</p>`,
+        he: `<p>Service Bus הוא <strong>message broker</strong>, וכל הודעה בו היא יחידת עבודה שמישהו חייב לסיים. יש בו <strong>queues</strong>, שבהם כל הודעה מגיעה לצרכן אחד, ו-<strong>topics עם subscriptions</strong>, שבהם כל subscription מקבל עותק משלו, עם פילטרים בסגנון SQL.</p>
+<p>החלק הזהיר נקרא <strong>peek-lock</strong>. צרכן נועל הודעה, עושה את העבודה, ורק אז מסמן אותה כ-complete. אם הוא קורס באמצע, הנעילה פגה וההודעה חוזרת בשביל מישהו אחר. אחרי יותר מדי ניסיונות כושלים (<code>MaxDeliveryCount</code>, ברירת המחדל היא 10) היא עוברת הצידה ל-<strong>dead-letter queue</strong> (בקיצור DLQ), ושם אדם יכול להסתכל עליה.</p>
+<p>כשהסדר חשוב, משתמשים ב-<strong>sessions</strong>. הודעות עם אותו <code>SessionId</code>, למשל מזהה לקוח, מטופלות בדיוק לפי סדר ההגעה, על ידי צרכן אחד בכל רגע. יש גם <strong>duplicate detection</strong> לפי <code>MessageId</code> בתוך חלון זמן, <strong>הודעות מתוזמנות</strong> ("מסור ב-09:00"), ו-<strong>טרנזקציות</strong>, שמקבלות מתור אחד ושולחות לתור אחר באופן אטומי.</p>
+<p>הודעה יכולה להיות עד <strong>256 KB</strong> ב-Standard, ועד <strong>100 MB</strong> ב-Premium (דרך AMQP). ה-Premium נותן גם קיבולת ייעודית ורשת פרטית.</p>
+<p>ל-jobs פשוטים ברקע יש קרוב משפחה זול יותר, <strong>Storage Queues</strong>. הן חלק מ-Storage account, עם הודעות עד <strong>64 KB</strong> ותור ענק. אין להן topics, אין sessions או FIFO, ואין DLQ מובנה. עבור ל-Service Bus כשחשובים לך סדר, dead-lettering או טרנזקציות.</p>
+<p>זו כל המשפחה. בוא נשים אותם זה ליד זה.</p>`
       }
     },
     {
-      h: { en: "Side by side: the one table to remember", he: "זה לצד זה: הטבלה אחת שצריך לזכור" },
+      h: { en: "Side by side: the one table to remember", he: "זה לצד זה: הטבלה האחת שצריך לזכור" },
       body: {
-        en: `<table><tr><th></th><th>IoT Hub</th><th>Event Hubs</th><th>Event Grid</th><th>Service Bus</th></tr>
+        en: `<p>Don't try to memorize every cell. If you read only three rows, read "Carries", "Replay" and "Failed messages", because most wrong choices show up there:</p>
+<table><tr><th></th><th>IoT Hub</th><th>Event Hubs</th><th>Event Grid</th><th>Service Bus</th></tr>
 <tr><td>Shape</td><td>Device gateway</td><td>Partitioned log (stream)</td><td>Push router (pub/sub)</td><td>Broker: queues + topics</td></tr>
 <tr><td>Carries</td><td>Device telemetry + commands</td><td>High-volume event streams</td><td>Small "X happened" notifications</td><td>Business commands / work items</td></tr>
 <tr><td>Direction</td><td>Both ways (D2C and C2D)</td><td>In, then many readers pull</td><td>Push to subscribers</td><td>Consumers pull (peek-lock)</td></tr>
 <tr><td>Identity</td><td>Per device</td><td>Per app / namespace</td><td>Per topic / subscription</td><td>Per app / namespace</td></tr>
-<tr><td>Max size</td><td>256 KB (D2C)</td><td>1 MB</td><td>1 MB</td><td>256 KB Std / 100 MB Premium</td></tr>
+<tr><td>Max size</td><td>256 KB (D2C)</td><td>1 MB (20 MB Dedicated)</td><td>1 MB</td><td>256 KB Std / 100 MB Premium</td></tr>
 <tr><td>Replay</td><td>Via built-in endpoint retention</td><td>Yes: up to 7 days (Std), 90 (Premium/Dedicated)</td><td>No</td><td>No (deleted on complete)</td></tr>
 <tr><td>Ordering</td><td>Per device, best effort</td><td>Per partition</td><td>None guaranteed</td><td>FIFO per session</td></tr>
-<tr><td>Failed messages</td><td>Routing fallback</td><td>Consumer's problem</td><td>Retries 24 h, then DLQ to blob</td><td>DLQ after MaxDeliveryCount</td></tr>
+<tr><td>Failed messages</td><td>Routing fallback</td><td>Consumer's problem</td><td>Retries 24 h, then DLQ to blob if configured</td><td>DLQ after MaxDeliveryCount</td></tr>
 <tr><td>Scale knob</td><td>Units (S1/S2/S3)</td><td>TUs / PUs / CUs + partitions</td><td>Mostly automatic</td><td>Messaging units (Premium)</td></tr>
-<tr><td>Kafka-ish?</td><td>No</td><td>Yes (Kafka endpoint)</td><td>No</td><td>No (AMQP)</td></tr></table>`,
-        he: `<table><tr><th></th><th>IoT Hub</th><th>Event Hubs</th><th>Event Grid</th><th>Service Bus</th></tr>
+<tr><td>Kafka-ish?</td><td>No</td><td>Yes (Kafka endpoint)</td><td>No</td><td>No (AMQP)</td></tr></table>
+<p>For example, someone who needs to process yesterday's data again after a bug fix can stop at the "Replay" row: only the stream services can do it. The table describes the services. When you design, you go in the other direction, from a need to a service.</p>`,
+        he: `<p>אל תנסה לשנן כל תא. אם תקרא רק שלוש שורות, קרא את "מה עובר בו", את "קריאה חוזרת" ואת "הודעות שנכשלו", כי שם מתגלות רוב הבחירות השגויות:</p>
+<table><tr><th></th><th>IoT Hub</th><th>Event Hubs</th><th>Event Grid</th><th>Service Bus</th></tr>
 <tr><td>מה זה</td><td>Gateway למכשירים</td><td>Log מחולק ל-partitions (זרם)</td><td>נתב שדוחף (pub/sub)</td><td>Broker: תורים ו-topics</td></tr>
 <tr><td>מה עובר בו</td><td>טלמטריה מהמכשיר ופקודות אליו</td><td>זרמי אירועים בנפח גבוה</td><td>התראות קטנות של "משהו קרה"</td><td>פקודות עסקיות ויחידות עבודה</td></tr>
 <tr><td>כיוון</td><td>שני הכיוונים (D2C ו-C2D)</td><td>נכנס, והרבה קוראים מושכים</td><td>דחיפה למנויים</td><td>צרכנים מושכים (peek-lock)</td></tr>
 <tr><td>זהות</td><td>לכל מכשיר</td><td>לכל אפליקציה או namespace</td><td>לכל topic או subscription</td><td>לכל אפליקציה או namespace</td></tr>
-<tr><td>גודל מקסימלי</td><td>256 KB ב-D2C</td><td>1 MB</td><td>1 MB</td><td>256 KB ב-Standard, עד 100 MB ב-Premium</td></tr>
+<tr><td>גודל מקסימלי</td><td>256 KB ב-D2C</td><td>1 MB, ועד 20 MB ב-Dedicated</td><td>1 MB</td><td>256 KB ב-Standard, עד 100 MB ב-Premium</td></tr>
 <tr><td>קריאה חוזרת</td><td>דרך ה-retention של ה-endpoint המובנה</td><td>כן: עד 7 ימים ב-Standard, עד 90 ב-Premium או Dedicated</td><td>לא</td><td>לא (נמחק אחרי complete)</td></tr>
 <tr><td>סדר</td><td>לכל מכשיר, best effort</td><td>לכל partition</td><td>אין הבטחה</td><td>FIFO לכל session</td></tr>
-<tr><td>הודעות שנכשלו</td><td>Fallback route</td><td>באחריות הצרכן</td><td>ניסיונות במשך 24 שעות, ואז DLQ ל-blob</td><td>DLQ אחרי MaxDeliveryCount</td></tr>
+<tr><td>הודעות שנכשלו</td><td>Fallback route</td><td>באחריות הצרכן</td><td>ניסיונות במשך 24 שעות, ואז DLQ ל-blob אם הוגדר</td><td>DLQ אחרי MaxDeliveryCount</td></tr>
 <tr><td>איך מגדילים</td><td>Units (S1, S2, S3)</td><td>TUs, PUs או CUs, ועוד partitions</td><td>בעיקר אוטומטי</td><td>Messaging units (ב-Premium)</td></tr>
-<tr><td>דומה ל-Kafka?</td><td>לא</td><td>כן (Kafka endpoint)</td><td>לא</td><td>לא (AMQP)</td></tr></table>`
+<tr><td>דומה ל-Kafka?</td><td>לא</td><td>כן (Kafka endpoint)</td><td>לא</td><td>לא (AMQP)</td></tr></table>
+<p>למשל, מי שצריך לעבד שוב את הדאטה של אתמול אחרי תיקון באג יכול לעצור בשורה "קריאה חוזרת": רק השירותים של הזרם יודעים לעשות את זה. הטבלה מתארת את השירותים. בתכנון הולכים בכיוון ההפוך, מצורך לשירות.</p>`
       }
     },
     {
-      h: { en: "Decision guide and the AWS / GCP equivalents", he: "מדריך החלטה והמקבילות ב-AWS וב-GCP" },
+      h: { en: "From a need to a service, on Azure and elsewhere", he: "מצורך לשירות, ב-Azure ובעננים אחרים" },
       body: {
-        en: `<ol>
-<li><strong>Do the senders have their own identity, and do you need to talk back to them</strong> (commands, config, firmware)? IoT Hub (or Event Grid's MQTT broker for simple pub/sub without twins).</li>
-<li><strong>Is it a firehose</strong> (thousands to millions of events/s) that several consumers read, and you may need to replay? Event Hubs.</li>
+        en: `<p>Ask these questions about each flow of data separately:</p>
+<ol>
+<li><strong>Do the senders have their own identity, and do you need to talk back to them</strong> (commands, config, firmware)? IoT Hub, or Event Grid's MQTT broker for simple pub/sub without twins.</li>
+<li><strong>Is it a firehose</strong> (thousands to millions of events/s) that several consumers read, and may need to replay? Event Hubs.</li>
 <li><strong>Is it "something changed, whoever cares, react"</strong>, especially from Azure resources? Event Grid.</li>
-<li><strong>Is it a job that must be done exactly once, maybe in order, with retries and a DLQ?</strong> Service Bus. Simple and cheap with no ordering needs? Storage Queues.</li>
+<li><strong>Is it a job that must be done once, maybe in order, with retries and a DLQ?</strong> Service Bus. If it's simple and needs no ordering, Storage Queues.</li>
 </ol>
+<p>The questions work on any cloud, only the names change. This table translates them. Look at the last cell of the first row:</p>
 <table><tr><th>Azure</th><th>AWS</th><th>GCP</th></tr>
 <tr><td>IoT Hub (+ DPS)</td><td>AWS IoT Core (+ fleet provisioning)</td><td>No first-party service today: MQTT brokers or partner platforms feeding Pub/Sub</td></tr>
 <tr><td>Event Hubs</td><td>Kinesis Data Streams, or Amazon MSK for real Kafka</td><td>Pub/Sub (or Managed Service for Apache Kafka)</td></tr>
 <tr><td>Event Grid</td><td>EventBridge (and SNS for simple fan-out)</td><td>Eventarc (on top of Pub/Sub)</td></tr>
 <tr><td>Service Bus</td><td>SQS (queues) + SNS (topics), or Amazon MQ</td><td>Pub/Sub (pull subscriptions) or Cloud Tasks</td></tr>
 <tr><td>Storage Queues</td><td>SQS Standard</td><td>Cloud Tasks / Pub/Sub</td></tr></table>
-<p>Translation tables for the rest of the cloud are in <a href="#/lesson/aws-for-azure-engineers">AWS for Azure Engineers</a> and <a href="#/lesson/cloud-provider-map">The Rosetta Stone</a>.</p>`,
-        he: `<ol>
-<li><strong>לשולחים יש זהות משלהם, וצריך לדבר איתם בחזרה</strong> (פקודות, config, firmware)? IoT Hub (או ה-MQTT broker של Event Grid ל-pub/sub פשוט בלי twins).</li>
-<li><strong>זה צינור ענק</strong> (אלפים עד מיליוני אירועים בשנייה) שכמה צרכנים קוראים, ואולי תצטרך לקרוא שוב? Event Hubs.</li>
+<p>Google has no first-party device gateway today, so there you bring an MQTT broker and connect it to Pub/Sub. For the rest of the vocabulary see <a href="#/lesson/aws-for-azure-engineers">AWS for Azure Engineers</a> and <a href="#/lesson/cloud-provider-map">The Rosetta Stone</a>.</p>
+<p>One question is left, the reviewer's: why does one system need all four?</p>`,
+        he: `<p>שאל את השאלות האלה על כל זרימה של דאטה בנפרד:</p>
+<ol>
+<li><strong>לשולחים יש זהות משלהם, וצריך לדבר איתם בחזרה</strong> (פקודות, config, firmware)? IoT Hub, או ה-MQTT broker של Event Grid בשביל pub/sub פשוט בלי twins.</li>
+<li><strong>זה צינור ענק</strong> (אלפים עד מיליוני אירועים בשנייה) שכמה צרכנים קוראים, ואולי יצטרכו לקרוא שוב? Event Hubs.</li>
 <li><strong>זה "משהו השתנה, מי שאכפת לו שיגיב"</strong>, בעיקר ממשאבים של Azure? Event Grid.</li>
-<li><strong>זו עבודה שחייבת לקרות פעם אחת בדיוק, אולי לפי סדר, עם retries ו-DLQ?</strong> Service Bus. פשוט וזול בלי דרישת סדר? Storage Queues.</li>
+<li><strong>זו עבודה שחייבת לקרות פעם אחת, אולי לפי סדר, עם retries ו-DLQ?</strong> Service Bus. אם היא פשוטה ואין דרישת סדר, Storage Queues.</li>
 </ol>
+<p>השאלות עובדות בכל ענן, ורק השמות משתנים. הטבלה הזאת מתרגמת אותם. הסתכל על התא האחרון בשורה הראשונה:</p>
 <table><tr><th>Azure</th><th>AWS</th><th>GCP</th></tr>
 <tr><td>IoT Hub (ו-DPS)</td><td>AWS IoT Core (ו-fleet provisioning)</td><td>אין היום שירות של Google עצמה: MQTT brokers או פלטפורמות של שותפים שמזינים את Pub/Sub</td></tr>
 <tr><td>Event Hubs</td><td>Kinesis Data Streams, או Amazon MSK ל-Kafka אמיתי</td><td>Pub/Sub (או Managed Service for Apache Kafka)</td></tr>
 <tr><td>Event Grid</td><td>EventBridge (ו-SNS ל-fan-out פשוט)</td><td>Eventarc (מעל Pub/Sub)</td></tr>
 <tr><td>Service Bus</td><td>SQS (תורים) ו-SNS (topics), או Amazon MQ</td><td>Pub/Sub (pull subscriptions) או Cloud Tasks</td></tr>
 <tr><td>Storage Queues</td><td>SQS Standard</td><td>Cloud Tasks או Pub/Sub</td></tr></table>
-<p>טבלאות תרגום לשאר הענן נמצאות בשיעור <a href="#/lesson/aws-for-azure-engineers">AWS למהנדסי Azure</a> ובשיעור <a href="#/lesson/cloud-provider-map">אבן הרוזטה</a>.</p>`
+<p>ל-Google אין היום gateway משלה למכשירים, ולכן שם מביאים MQTT broker ומחברים אותו ל-Pub/Sub. לשאר המילון ראה את השיעור <a href="#/lesson/aws-for-azure-engineers">AWS למהנדסי Azure</a> ואת השיעור <a href="#/lesson/cloud-provider-map">אבן הרוזטה</a>.</p>
+<p>נשארה שאלה אחת, זו מה-design review: למה מערכת אחת צריכה את כל הארבעה?</p>`
       }
     },
     {
-      h: { en: "Production example: one fleet, all four services", he: "דוגמה מפרודקשן: fleet אחד, כל ארבעת השירותים" },
+      h: { en: "50,000 meters, and a job for each service", he: "50,000 מונים, ועבודה לכל שירות" },
       body: {
-        en: `<p>A company runs 50,000 smart meters. Each sends a 1 KB reading every 60 seconds, so about 833 messages/s and about <strong>72 million messages/day</strong>. Here is how the four services split the job:</p>
+        en: `<p>Back to our project. The company runs 50,000 smart meters, and each one sends a 1 KB reading every 60 seconds. That's about 833 messages/s, or about <strong>72 million messages/day</strong>. Follow a reading, and then the other things that happen around it:</p>
 <ol>
-<li><strong>IoT Hub</strong> (S2, 12 units = 72 million/day; pick 13-14 units for headroom, since a 1 KB message is one 4 KB chunk). Each meter has an X.509 identity enrolled through DPS.</li>
-<li><strong>Routing → Event Hubs</strong> for telemetry: 16 partitions keyed by meter ID, 2 TUs (≈ 0.8 MB/s in). Consumer groups: Stream Analytics for anomaly detection, a billing aggregator, and Capture writing Parquet to ADLS for the data team.</li>
-<li><strong>Event Grid</strong> gets <code>DeviceConnected</code>/<code>DeviceDisconnected</code> from IoT Hub and pushes them to a Function that updates the "meter offline" dashboard and opens a ticket after 30 minutes.</li>
-<li><strong>Service Bus</strong> carries work that must happen once: "send a technician to meter 4411" and "apply tariff change" messages, in sessions per customer so changes apply in order, with a DLQ that pages the on-call when it's not empty.</li>
-<li><strong>Back to the devices:</strong> a firmware rollout sets <code>desired.firmwareVersion</code> in the device twins of 1% of meters first; a job watches <code>reported</code> properties before widening the wave.</li>
+<li><strong>IoT Hub</strong> receives everything. A 1 KB message is one 4 KB chunk, so 12 units of S2 cover exactly 72 million/day, and you take 13-14 for headroom. Each meter has an X.509 identity that was enrolled through DPS.</li>
+<li><strong>Event Hubs</strong> gets the telemetry by routing: 16 partitions keyed by meter ID, and 2 TUs (≈ 0.8 MB/s in). Stream Analytics looks for anomalies in one consumer group, a billing aggregator reads in another, and Capture writes files to ADLS for the data team.</li>
+<li><strong>Event Grid</strong> gets <code>DeviceConnected</code> and <code>DeviceDisconnected</code> from IoT Hub. It pushes them to a Function that updates the "meter offline" dashboard, and opens a ticket after 30 minutes.</li>
+<li><strong>Service Bus</strong> carries the work that must happen: "send a technician to meter 4411", "apply the tariff change". There's a session per customer, so changes apply in order, and a DLQ that pages the on-call when it isn't empty.</li>
+<li><strong>Back to the devices</strong>, a firmware rollout sets <code>desired.firmwareVersion</code> in the twins of 1% of the meters first. A job watches the <code>reported</code> properties before the wave gets wider.</li>
 </ol>
-<p>The mistake this design avoids: pushing all 72 million readings through Event Grid (wrong tool: per-event pricing and push to handlers) or through Service Bus (no replay, and you'd pay for a broker to do a log's job).</p>`,
-        he: `<p>חברה מפעילה 50,000 מוני חשמל חכמים. כל מונה שולח מדידה של 1 KB כל 60 שניות, כלומר בערך 833 הודעות בשנייה ובערך <strong>72 מיליון הודעות ביום</strong>. כך ארבעת השירותים מחלקים את העבודה:</p>
+<p>Now you can answer the reviewer by trying to remove a box. Push all 72 million readings through Event Grid, and you pay per event and push each one to handlers, for data that nobody reacts to one by one. Push them through Service Bus, and you lose replay and pay a broker to do the job of a log. Drop IoT Hub, and you can't block one stolen meter or update its firmware.</p>
+<p>What to remember: a message says "do this", an event says "this happened", and a stream is a lot of this happening. One warning for the way out: in all of these, delivery can repeat, so your handlers must tolerate the same message twice. That's the subject of <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`,
+        he: `<p>בחזרה לפרויקט שלנו. החברה מפעילה 50,000 מונים חכמים, וכל אחד שולח מדידה של 1 KB כל 60 שניות. אלה בערך 833 הודעות בשנייה, או בערך <strong>72 מיליון הודעות ביום</strong>. עקוב אחרי מדידה אחת, ואחר כך אחרי הדברים האחרים שקורים סביבה:</p>
 <ol>
-<li><strong>IoT Hub</strong> (S2, 12 units נותנים 72 מיליון ביום, בוחרים 13-14 בשביל מרווח, כי הודעה של 1 KB היא יחידה אחת של 4 KB). לכל מונה יש זהות X.509 שנרשמה דרך DPS.</li>
-<li><strong>Routing ל-Event Hubs</strong> בשביל הטלמטריה: 16 partitions לפי מזהה מונה, 2 TUs (בערך 0.8 MB בשנייה בכניסה). Consumer groups: Stream Analytics לזיהוי חריגות, מאגרגטור לחיוב, ו-Capture שכותב Parquet ל-ADLS בשביל צוות הדאטה.</li>
-<li><strong>Event Grid</strong> מקבל את <code>DeviceConnected</code> ו-<code>DeviceDisconnected</code> מה-IoT Hub ודוחף אותם ל-Function שמעדכנת את הדשבורד של "מונה לא מחובר" ופותחת קריאה אחרי 30 דקות.</li>
-<li><strong>Service Bus</strong> נושא עבודה שחייבת לקרות פעם אחת: הודעות כמו "לשלוח טכנאי למונה 4411" ו"להחיל שינוי תעריף", ב-sessions לפי לקוח כדי שהשינויים יחולו לפי הסדר, עם DLQ שמקפיץ את ה-on-call כשהוא לא ריק.</li>
-<li><strong>בחזרה למכשירים:</strong> עדכון firmware קובע <code>desired.firmwareVersion</code> ב-device twins של 1% מהמונים קודם. job עוקב אחרי מאפייני ה-<code>reported</code> לפני שמרחיבים את הגל.</li>
+<li><strong>IoT Hub</strong> מקבל את הכול. הודעה של 1 KB היא יחידה אחת של 4 KB, ולכן 12 units של S2 מכסים בדיוק 72 מיליון ביום, ולוקחים 13-14 בשביל מרווח. לכל מונה יש זהות X.509 שנרשמה דרך DPS.</li>
+<li><strong>Event Hubs</strong> מקבל את הטלמטריה דרך ה-routing: יש בו 16 partitions לפי מזהה מונה, ו-2 TUs (בערך 0.8 MB בשנייה בכניסה). Stream Analytics מחפש חריגות ב-consumer group אחד, אגרגטור לחיוב קורא באחר, ו-Capture כותב קבצים ל-ADLS בשביל צוות הדאטה.</li>
+<li><strong>Event Grid</strong> מקבל את <code>DeviceConnected</code> ואת <code>DeviceDisconnected</code> מה-IoT Hub. הוא דוחף אותם ל-Function שמעדכנת את הדשבורד של "מונה לא מחובר", ופותחת קריאה אחרי 30 דקות.</li>
+<li><strong>Service Bus</strong> נושא את העבודה שחייבת לקרות: "שלח טכנאי למונה 4411", "החל את שינוי התעריף". יש session לכל לקוח, כדי שהשינויים יחולו לפי הסדר, ו-DLQ שמעיר את ה-on-call כשהוא לא ריק.</li>
+<li><strong>בחזרה למכשירים</strong>, גלגול firmware קובע קודם <code>desired.firmwareVersion</code> ב-twins של 1% מהמונים. job עוקב אחרי מאפייני ה-<code>reported</code> לפני שמרחיבים את הגל.</li>
 </ol>
-<p>הטעות שהתכנון הזה חוסך: להעביר את כל 72 מיליון המדידות דרך Event Grid (כלי לא נכון: תמחור לפי אירוע ודחיפה ל-handlers) או דרך Service Bus (אין קריאה חוזרת, ומשלמים על broker שעושה עבודה של log).</p>`
+<p>עכשיו אפשר לענות לשואל על ידי ניסיון להוריד תיבה. העבר את כל 72 מיליון המדידות דרך Event Grid, ותשלם על כל אירוע ותדחוף כל אחד ל-handlers, בשביל דאטה שאף אחד לא מגיב אליו אחד-אחד. העבר אותן דרך Service Bus, ותאבד את הקריאה החוזרת ותשלם ל-broker שיעשה עבודה של log. הורד את IoT Hub, ולא תוכל לחסום מונה אחד שנגנב או לעדכן לו firmware.</p>
+<p>מה לזכור: הודעה אומרת "עשה את זה", אירוע אומר "זה קרה", וזרם הוא הרבה מזה שקורה. ואזהרה אחת לדרך: בכל אלה המסירה יכולה לחזור על עצמה, ולכן ה-handlers שלך חייבים לסבול את אותה הודעה פעמיים. על זה השיעור <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`
       }
     }
   ],
@@ -4181,30 +4339,40 @@ INFRA.lessons.push({
     en: "A queue inside the database lets you save the data and the 'do this next' message in ONE transaction, so they can never disagree. It's great up to a few thousand jobs per second; past that, or when you need fan-out and replay, use a real broker fed by an outbox.",
     he: "תור בתוך מסד הנתונים מאפשר לשמור את הנתונים ואת ההודעה \"מה עושים הלאה\" בטרנזקציה אחת, כך שהם אף פעם לא סותרים זה את זה. זה מצוין עד כמה אלפי jobs בשנייה. מעבר לזה, או כשצריך fan-out ו-replay, עוברים ל-broker אמיתי שמוזן מ-outbox."
   },
+  intro: {
+    en: `<p>A user uploads a photo, and the app has to make a thumbnail in the background. You save the photo's row in the database, then send a message to a broker, and it works for months. One night the process crashes between those two lines. The photo is saved, the message was never sent, and the user looks at an empty square until support opens a ticket.</p>
+<p>You could add another system to repair the gap. Or you could ask why the message went to a different system in the first place, when the database already knows how to save two things together. In this lesson we'll build a queue inside the database, first in SQL Server, which has one built in, and then in Postgres, where you make one from a table. By the end you'll be able to say when this is enough, and when it's time for a real broker.</p>`,
+    he: `<p>משתמש מעלה תמונה, והאפליקציה צריכה ליצור לה thumbnail ברקע. אתה שומר את השורה של התמונה במסד הנתונים, אחר כך שולח הודעה ל-broker, וזה עובד חודשים. לילה אחד התהליך קורס בין שתי השורות האלה. התמונה נשמרה, ההודעה אף פעם לא נשלחה, והמשתמש מסתכל על ריבוע ריק עד שהתמיכה פותחת קריאה.</p>
+<p>אפשר להוסיף עוד מערכת שתתקן את הפער. ואפשר לשאול למה ההודעה הלכה מלכתחילה למערכת אחרת, כשמסד הנתונים כבר יודע לשמור שני דברים ביחד. בשיעור הזה נבנה תור בתוך מסד הנתונים, קודם ב-SQL Server, שבו הוא מובנה, ואחר כך ב-Postgres, שבו יוצרים אותו מטבלה. בסוף תדע לומר מתי זה מספיק, ומתי הגיע הזמן ל-broker אמיתי.</p>`
+  },
   analogy: {
     en: "A restaurant can pass orders to the kitchen in two ways. The waiter can write the order in the bill book AND shout it to the kitchen: if he gets distracted after writing, the customer pays for food nobody cooks. Or the bill book itself has a tear-off kitchen slip: one pen stroke writes both, so they always match. A database queue is the tear-off slip. A separate broker is a fast, loud kitchen radio: great for a busy chain with many kitchens, but now you need a way to make sure what's on the bill and what's on the radio agree.",
     he: "מסעדה יכולה להעביר הזמנות למטבח בשתי דרכים. המלצר כותב את ההזמנה בפנקס החשבונות וגם צועק אותה למטבח: אם הוא מתבלבל אחרי שכתב, הלקוח משלם על אוכל שאף אחד לא מבשל. או שלפנקס יש ספח שנתלש למטבח: משיכת עט אחת כותבת את שניהם, ולכן הם תמיד תואמים. תור בתוך מסד הנתונים הוא הספח. broker נפרד הוא קשר רדיו מהיר למטבח: מעולה לרשת עמוסה עם הרבה מטבחים, אבל עכשיו צריך דרך לוודא שמה שכתוב בחשבון ומה שנאמר ברדיו מסכימים."
   },
   sections: [
     {
-      h: { en: "Why put a queue in the database at all", he: "למה בכלל לשים תור בתוך מסד הנתונים" },
+      h: { en: "The crash between two lines", he: "הקריסה שבין שתי שורות" },
       body: {
-        en: `<p>The classic bug is the <strong>dual write</strong>: your code saves an order to the database, then publishes "order created" to a broker. If the process dies between the two, the order exists but nobody ships it. Flip the order and you can publish a message about an order that was rolled back.</p>
+        en: `<p>The bug from the photo story has a name, the <strong>dual write</strong>: one action has to be written to two systems, and nothing ties the two writes together. Here it is with an order. Look at the moment between the lines:</p>
 <pre>BEGIN; INSERT INTO orders ...; COMMIT;   -- succeeds
 publish("order.created", 42)              -- process crashes here = lost message</pre>
-<p>A queue that lives in the same database fixes this by construction: the business row and the message row commit together or not at all. That is the whole point. Bonus: no new system to run, back up, secure or page someone about.</p>
-<p>The price: the database is now also your message system, so its CPU, connections, locks and vacuum are shared with your real traffic. Keep that trade-off in mind for the rest of the lesson. The generic queue ideas (acks, retries, DLQs) are in <a href="#/lesson/arch-queues">Queues: delivery, acks and DLQs</a>.</p>`,
-        he: `<p>הבאג הקלאסי הוא <strong>dual write</strong>: הקוד שומר הזמנה במסד הנתונים, ואחר כך שולח את ההודעה "order created" ל-broker. אם התהליך נופל בין שתי הפעולות, ההזמנה קיימת אבל אף אחד לא שולח אותה. אם הופכים את הסדר, אפשר לשלוח הודעה על הזמנה שעשתה rollback.</p>
+<p>The order exists, and nobody ships it. Changing the order of the lines doesn't help. Then you can publish a message about an order that was later rolled back.</p>
+<p>A queue that lives in the same database removes the gap. The business row and the message row commit together or not at all, because they are two rows in one transaction. That's the whole point. As a bonus, there's no new system to run, back up, secure or be woken up by.</p>
+<p>The price is that the database is now your messaging system too. Its CPU, connections, locks and vacuum are shared with your real traffic. Keep this trade-off in mind, because we'll come back to it at the end. The general ideas of queues, such as acks, retries and dead-letter queues (DLQs), are in <a href="#/lesson/arch-queues">Queues: delivery, acks and DLQs</a>.</p>
+<p>One database took the idea all the way and shipped a complete messaging system inside.</p>`,
+        he: `<p>לבאג מסיפור התמונה יש שם, <strong>dual write</strong>: פעולה אחת צריכה להיכתב בשתי מערכות, ושום דבר לא קושר בין שתי הכתיבות. הנה הוא עם הזמנה. הסתכל על הרגע שבין השורות:</p>
 <pre>BEGIN; INSERT INTO orders ...; COMMIT;   -- succeeds
 publish("order.created", 42)              -- process crashes here = lost message</pre>
-<p>תור שגר באותו מסד נתונים פותר את זה מעצם המבנה: השורה העסקית ושורת ההודעה נשמרות ביחד או בכלל לא. זה כל העניין. בונוס: אין מערכת חדשה להריץ, לגבות, לאבטח או להעיר בגללה מישהו בלילה.</p>
-<p>המחיר: מסד הנתונים הוא עכשיו גם מערכת ההודעות שלך, ולכן ה-CPU, החיבורים, ה-locks וה-vacuum שלו משותפים עם הטראפיק האמיתי. כדאי לזכור את ה-trade-off הזה לאורך כל השיעור. הרעיונות הכלליים של תורים (acks, ניסיונות חוזרים, DLQ) נמצאים בשיעור <a href="#/lesson/arch-queues">תורים: מסירה, acks ו-DLQ</a>.</p>`
+<p>ההזמנה קיימת, ואף אחד לא שולח אותה. להפוך את סדר השורות לא עוזר, כי אז אפשר לפרסם הודעה על הזמנה שאחר כך עשתה rollback.</p>
+<p>תור שגר באותו מסד נתונים מעלים את הפער. השורה העסקית ושורת ההודעה נשמרות ביחד או בכלל לא, כי אלה שתי שורות בטרנזקציה אחת. זה כל העניין. ובונוס: אין מערכת חדשה להריץ, לגבות, לאבטח או להתעורר בגללה בלילה.</p>
+<p>המחיר הוא שמסד הנתונים הוא עכשיו גם מערכת ההודעות שלך. ה-CPU, החיבורים, ה-locks וה-vacuum שלו משותפים עם התעבורה האמיתית. זכור את ה-trade-off הזה, כי נחזור אליו בסוף. הרעיונות הכלליים של תורים, כמו acks, ניסיונות חוזרים ו-dead-letter queues (בקיצור DLQ), נמצאים בשיעור <a href="#/lesson/arch-queues">תורים: מסירה, acks ו-DLQ</a>.</p>
+<p>מסד נתונים אחד לקח את הרעיון עד הסוף, והגיע עם מערכת הודעות שלמה בפנים.</p>`
       }
     },
     {
-      h: { en: "SQL Server Service Broker in plain words", he: "Service Broker של SQL Server במילים פשוטות" },
+      h: { en: "SQL Server's built-in queue: Service Broker", he: "התור המובנה של SQL Server: ה-Service Broker" },
       body: {
-        en: `<p>Service Broker has been built into SQL Server since 2005. It has a lot of nouns, but each one is simple:</p>
+        en: `<p>Service Broker has been part of SQL Server since 2005. What scares people is the number of nouns. Each one is simple when you think of a phone call between two offices, and this table is the dictionary:</p>
 <table><tr><th>Object</th><th>Plain meaning</th></tr>
 <tr><td>Message type</td><td>A named kind of message, optionally validated (e.g. well-formed XML).</td></tr>
 <tr><td>Contract</td><td>Which message types each side may send in a conversation.</td></tr>
@@ -4212,6 +4380,7 @@ publish("order.created", 42)              -- process crashes here = lost message
 <tr><td>Service</td><td>An address (a name) bound to one queue. You send to a service, not to a queue.</td></tr>
 <tr><td>Dialog (conversation)</td><td>A two-way, long-lived channel between two services. Messages in it arrive exactly once and in order.</td></tr>
 <tr><td>Conversation group</td><td>Related conversations that get locked together, so only one reader processes, say, all messages of order 42 at a time.</td></tr></table>
+<p>Now the photo example in full. It has three parts: a one-time setup that creates those objects, a sender and a receiver. In the sender, find the <code>INSERT</code> and the <code>SEND</code>, and check that both are between <code>BEGIN TRANSACTION</code> and <code>COMMIT</code>:</p>
 <pre>-- one-time setup
 ALTER DATABASE Shop SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE;
 CREATE MESSAGE TYPE [//shop/ResizeImage] VALIDATION = WELL_FORMED_XML;
@@ -4249,8 +4418,10 @@ BEGIN TRANSACTION;
     END CONVERSATION @rh;
   END
 COMMIT;</pre>
-<p>If the receiver's transaction rolls back, the message goes back on the queue. If the sender's transaction rolls back, the message was never sent. That is the transactional guarantee.</p>`,
-        he: `<p>Service Broker מובנה ב-SQL Server מאז 2005. יש בו הרבה מושגים, אבל כל אחד מהם פשוט:</p>
+<p>If the sender's transaction rolls back, the message was never sent. If the receiver's rolls back, because <code>DoResize</code> failed for example, the message returns to the queue. The crash between two lines has nowhere to happen.</p>
+<p>Notice also <code>WAITFOR ... TIMEOUT 5000</code>. The receiver sleeps up to 5 seconds until a message arrives, so it doesn't have to ask again and again.</p>
+<p>But somebody has to run this receiver. Who?</p>`,
+        he: `<p>Service Broker הוא חלק מ-SQL Server מאז 2005. מה שמפחיד אנשים הוא מספר המושגים. כל אחד מהם פשוט כשחושבים על שיחת טלפון בין שני משרדים, והטבלה הזאת היא המילון:</p>
 <table><tr><th>אובייקט</th><th>מה זה אומר</th></tr>
 <tr><td>Message type</td><td>סוג הודעה עם שם, ואפשר גם לבדוק אותו (למשל XML תקין).</td></tr>
 <tr><td>Contract</td><td>אילו סוגי הודעות כל צד רשאי לשלוח בשיחה.</td></tr>
@@ -4258,6 +4429,7 @@ COMMIT;</pre>
 <tr><td>Service</td><td>כתובת (שם) שמחוברת לתור אחד. שולחים ל-service, לא לתור.</td></tr>
 <tr><td>Dialog (שיחה)</td><td>ערוץ דו-כיווני וארוך טווח בין שני services. ההודעות בו מגיעות פעם אחת בדיוק ובסדר הנכון.</td></tr>
 <tr><td>Conversation group</td><td>שיחות קשורות שננעלות יחד, כך שרק קורא אחד מטפל, למשל, בכל ההודעות של הזמנה 42 באותו רגע.</td></tr></table>
+<p>עכשיו הדוגמה של התמונה, במלואה. יש בה שלושה חלקים: הקמה חד-פעמית שיוצרת את האובייקטים האלה, שולח ומקבל. אצל השולח מצא את ה-<code>INSERT</code> ואת ה-<code>SEND</code>, ובדוק ששניהם נמצאים בין <code>BEGIN TRANSACTION</code> ל-<code>COMMIT</code>:</p>
 <pre>-- one-time setup
 ALTER DATABASE Shop SET ENABLE_BROKER WITH ROLLBACK IMMEDIATE;
 CREATE MESSAGE TYPE [//shop/ResizeImage] VALIDATION = WELL_FORMED_XML;
@@ -4295,48 +4467,54 @@ BEGIN TRANSACTION;
     END CONVERSATION @rh;
   END
 COMMIT;</pre>
-<p>אם הטרנזקציה של הקורא עושה rollback, ההודעה חוזרת לתור. אם הטרנזקציה של השולח עושה rollback, ההודעה אף פעם לא נשלחה. זו ההבטחה הטרנזקציונית.</p>`
+<p>אם הטרנזקציה של השולח עושה rollback, ההודעה אף פעם לא נשלחה. אם זו של המקבל עושה rollback, למשל כי <code>DoResize</code> נכשל, ההודעה חוזרת לתור. לקריסה שבין שתי השורות אין איפה לקרות.</p>
+<p>שים לב גם ל-<code>WAITFOR ... TIMEOUT 5000</code>. המקבל ישן עד 5 שניות עד שמגיעה הודעה, ולכן הוא לא צריך לשאול שוב ושוב.</p>
+<p>אבל מישהו צריך להריץ את המקבל הזה. מי?</p>`
       }
     },
     {
-      h: { en: "Activation (the workers), poison messages and where it runs", he: "Activation (ה-workers), הודעות רעל ואיפה זה רץ" },
+      h: { en: "Who runs the workers, and what happens to a bad message?", he: "מי מריץ את ה-workers, ומה קורה להודעה רעה?" },
       body: {
-        en: `<p><strong>Internal activation</strong> is Service Broker's built-in worker pool. You attach a stored procedure to the queue; when messages arrive, SQL Server starts it for you. If messages keep arriving faster than they are processed, it starts more copies, up to <code>MAX_QUEUE_READERS</code>. Each copy loops on <code>WAITFOR (RECEIVE ...)</code> and exits when the queue stays empty.</p>
+        en: `<p>SQL Server can do it itself. With <strong>internal activation</strong> you attach a stored procedure to the queue, and when messages arrive the server starts it. If they arrive faster than they are processed, it starts more copies, up to <code>MAX_QUEUE_READERS</code>. Each copy loops on <code>WAITFOR (RECEIVE ...)</code> and exits when the queue stays empty. That's a worker pool in one statement:</p>
 <pre>ALTER QUEUE dbo.ResizeQueue WITH ACTIVATION (
   STATUS = ON,
   PROCEDURE_NAME = dbo.ProcessResizeQueue,
   MAX_QUEUE_READERS = 4,
   EXECUTE AS OWNER);</pre>
-<p><strong>External activation</strong> is for work that doesn't belong in T-SQL (calling an API, resizing an image in .NET): SQL Server raises an event, and an outside service (the External Activator, or your own app) wakes up and reads the queue.</p>
-<p><strong>Poison messages:</strong> if a <code>RECEIVE</code> transaction rolls back <strong>5 times in a row</strong>, SQL Server disables the queue (<code>is_receive_enabled = 0</code>) and every message behind it stops. Don't let a bad message roll back forever: catch the error, commit the receive, write the message to your own error table (your DLQ), then <code>END CONVERSATION</code>. Re-enable with <code>ALTER QUEUE dbo.ResizeQueue WITH STATUS = ON;</code>.</p>
-<p><strong>Where it runs:</strong></p>
+<p>Here there will be at most 4 readers. Work that doesn't belong in T-SQL, like calling an API or resizing an image in .NET, uses <strong>external activation</strong>: SQL Server raises an event, and an outside service (the External Activator, or your own app) wakes up and reads the queue.</p>
+<p>Now think about a message that always fails, say a photo with a broken file. The receiver rolls back, the message returns, and the next attempt fails too. This is a <strong>poison message</strong>. After <strong>5 rollbacks in a row</strong>, SQL Server disables the whole queue (<code>is_receive_enabled = 0</code>), and every good message behind it waits.</p>
+<p>So don't let a bad message roll back forever. Catch the error, write the message to an error table of your own (your DLQ), run <code>END CONVERSATION</code>, and commit the receive. If the queue is already disabled, fix the cause and turn it on with <code>ALTER QUEUE dbo.ResizeQueue WITH STATUS = ON;</code>.</p>
+<p>Before you plan around Service Broker, check where your database runs:</p>
 <ul>
-<li>SQL Server (on a VM or on-prem): full support, including other databases and other instances through <code>CREATE ROUTE</code> and a Service Broker endpoint (TCP 4022 by default).</li>
-<li>Azure SQL Managed Instance: supported, including cross-instance.</li>
-<li>Azure SQL Database: only inside the same database. No cross-database messaging.</li>
+<li><strong>SQL Server</strong> (on a VM or on-prem): full support, including other databases and other instances through <code>CREATE ROUTE</code> and a Service Broker endpoint (TCP 4022 by default).</li>
+<li><strong>Azure SQL Managed Instance:</strong> supported, including between instances.</li>
+<li><strong>Azure SQL Database:</strong> not supported.</li>
 </ul>
-<p>You may already use it without knowing: <code>SqlDependency</code> and query notifications ("tell my app when this query's result changes") run on Service Broker.</p>`,
-        he: `<p><strong>Internal activation</strong> הוא ה-worker pool המובנה של Service Broker. מחברים stored procedure לתור, וכשהודעות מגיעות, SQL Server מפעיל אותה לבד. אם ההודעות ממשיכות להגיע מהר יותר ממה שמעבדים אותן, הוא מפעיל עוד עותקים, עד <code>MAX_QUEUE_READERS</code>. כל עותק רץ בלולאה על <code>WAITFOR (RECEIVE ...)</code> ויוצא כשהתור נשאר ריק.</p>
+<p>You may already depend on it without knowing: <code>SqlDependency</code> and query notifications ("tell my app when this query's result changes") run on Service Broker.</p>
+<p>And if you're on Postgres, which has nothing like this built in?</p>`,
+        he: `<p>SQL Server יכול לעשות את זה בעצמו. עם <strong>internal activation</strong> מחברים stored procedure לתור, וכשהודעות מגיעות השרת מפעיל אותה. אם הן מגיעות מהר יותר ממה שמעבדים אותן, הוא מפעיל עוד עותקים, עד <code>MAX_QUEUE_READERS</code>. כל עותק רץ בלולאה על <code>WAITFOR (RECEIVE ...)</code>, ויוצא כשהתור נשאר ריק. זה worker pool בפקודה אחת:</p>
 <pre>ALTER QUEUE dbo.ResizeQueue WITH ACTIVATION (
   STATUS = ON,
   PROCEDURE_NAME = dbo.ProcessResizeQueue,
   MAX_QUEUE_READERS = 4,
   EXECUTE AS OWNER);</pre>
-<p><strong>External activation</strong> מיועד לעבודה שלא שייכת ל-T-SQL (קריאה ל-API, עיבוד תמונה ב-.NET): SQL Server מעלה אירוע, ושירות חיצוני (ה-External Activator או האפליקציה שלך) מתעורר וקורא מהתור.</p>
-<p><strong>הודעות רעל (poison messages):</strong> אם טרנזקציה של <code>RECEIVE</code> עושה rollback <strong>5 פעמים ברצף</strong>, SQL Server מכבה את התור (<code>is_receive_enabled = 0</code>) וכל ההודעות שמאחוריה נתקעות. אל תיתן להודעה רעה לעשות rollback לנצח: תופסים את השגיאה, עושים commit ל-receive, כותבים את ההודעה לטבלת שגיאות משלך (ה-DLQ שלך), ואז <code>END CONVERSATION</code>. מדליקים מחדש עם <code>ALTER QUEUE dbo.ResizeQueue WITH STATUS = ON;</code></p>
-<p><strong>איפה זה רץ:</strong></p>
+<p>כאן יהיו לכל היותר 4 קוראים. לעבודה שלא שייכת ל-T-SQL, כמו קריאה ל-API או עיבוד תמונה ב-.NET, יש <strong>external activation</strong>: SQL Server מעלה אירוע, ושירות חיצוני (ה-External Activator או האפליקציה שלך) מתעורר וקורא מהתור.</p>
+<p>עכשיו חשוב על הודעה שתמיד נכשלת, נניח תמונה עם קובץ פגום. המקבל עושה rollback, ההודעה חוזרת, וגם הניסיון הבא נכשל. להודעה כזאת קוראים <strong>poison message</strong>. אחרי <strong>5 פעמים של rollback ברצף</strong>, SQL Server מכבה את כל התור (<code>is_receive_enabled = 0</code>), וכל ההודעות הטובות שמאחוריה מחכות.</p>
+<p>אז אל תיתן להודעה רעה לעשות rollback לנצח. תפוס את השגיאה, כתוב את ההודעה לטבלת שגיאות משלך (ה-DLQ שלך), הרץ <code>END CONVERSATION</code>, ועשה commit ל-receive. אם התור כבר כבוי, תקן את הסיבה והדלק אותו עם <code>ALTER QUEUE dbo.ResizeQueue WITH STATUS = ON;</code></p>
+<p>לפני שאתה מתכנן סביב Service Broker, בדוק איפה מסד הנתונים שלך רץ:</p>
 <ul>
-<li>SQL Server על VM או on-prem: תמיכה מלאה, כולל מסדי נתונים אחרים ו-instances אחרים דרך <code>CREATE ROUTE</code> ו-endpoint של Service Broker (ברירת המחדל היא TCP 4022).</li>
-<li>Azure SQL Managed Instance: נתמך, כולל בין instances.</li>
-<li>Azure SQL Database: רק בתוך אותו מסד נתונים. אין הודעות בין מסדי נתונים.</li>
+<li><strong>SQL Server</strong> על VM או on-prem: תמיכה מלאה, כולל מסדי נתונים אחרים ו-instances אחרים, דרך <code>CREATE ROUTE</code> ו-endpoint של Service Broker (ברירת המחדל היא TCP 4022).</li>
+<li><strong>Azure SQL Managed Instance:</strong> נתמך, כולל בין instances.</li>
+<li><strong>Azure SQL Database:</strong> לא נתמך.</li>
 </ul>
-<p>יכול להיות שאתה כבר משתמש בזה בלי לדעת: <code>SqlDependency</code> ו-query notifications ("תודיע לאפליקציה כשהתוצאה של השאילתה משתנה") רצים על Service Broker.</p>`
+<p>יכול להיות שאתה כבר תלוי בו בלי לדעת: <code>SqlDependency</code> ו-query notifications ("הודע לאפליקציה כשהתוצאה של השאילתה משתנה") רצים על Service Broker.</p>
+<p>ומה אם אתה על Postgres, שאין בו שום דבר כזה מובנה?</p>`
       }
     },
     {
-      h: { en: "The Postgres way: a jobs table, SKIP LOCKED, LISTEN/NOTIFY and pgmq", he: "הדרך של Postgres: טבלת jobs, SKIP LOCKED, LISTEN/NOTIFY ו-pgmq" },
+      h: { en: "The Postgres way: a table and SKIP LOCKED", he: "הדרך של Postgres: טבלה ו-SKIP LOCKED" },
       body: {
-        en: `<p>Postgres has no Service Broker. Instead you build a queue from a plain table, and one clause makes it work with many workers: <code>FOR UPDATE SKIP LOCKED</code> ("lock the rows I pick, and skip rows another worker already locked"). Workers never wait on each other and never take the same job.</p>
+        en: `<p>Then you use a plain table. The hard part of a table as a queue is that two workers may pick the same row, or stand in line behind each other's locks. One clause solves both: <code>FOR UPDATE SKIP LOCKED</code>, which means "lock the rows I pick, and skip rows that another worker already locked". Look for it in the last block:</p>
 <pre>CREATE TABLE jobs (
   id         bigserial PRIMARY KEY,
   kind       text NOT NULL,
@@ -4365,15 +4543,14 @@ WITH next AS (
 UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
 FROM next WHERE jobs.id = next.id
 RETURNING jobs.id, jobs.kind, jobs.payload;</pre>
-<p>Two ways to run the worker:</p>
-<ul>
-<li><strong>Claim and commit</strong> (above): mark the job <code>running</code>, commit, do the work, then mark it done. You need a reaper that re-queues jobs whose <code>locked_at</code> is too old (the worker died). This is SQS's visibility timeout, built by hand.</li>
-<li><strong>Hold the transaction</strong>: select with <code>SKIP LOCKED</code>, do the work, <code>DELETE</code>, commit. A crash rolls back and the job is free again automatically, but a long job keeps a transaction open, holding locks and blocking vacuum. Only for short jobs.</li>
-</ul>
-<p><strong>LISTEN/NOTIFY</strong> lets workers sleep instead of polling: the producer runs <code>NOTIFY jobs_ready</code> in its transaction, and the notification is delivered only on commit. It is not durable (a worker that isn't connected misses it) and the payload must be under 8000 bytes, so treat it as a doorbell and still poll every few seconds as a safety net.</p>
-<p><strong>pgmq</strong> is an extension that packages all of this as an SQS-like API: <code>pgmq.send</code>, <code>pgmq.read</code> with a visibility timeout, <code>pgmq.delete</code> and <code>pgmq.archive</code>.</p>
-<p>Many job libraries are built on a jobs table like this: Solid Queue (the Rails 8 default), River (Go), Oban (Elixir) and graphile-worker (Node) claim rows with SKIP LOCKED; GoodJob (Ruby) uses Postgres advisory locks for the same job; and on SQL Server, Hangfire uses plain tables too. Oracle has queues built in: Advanced Queuing and its newer successor, Transactional Event Queues.</p>`,
-        he: `<p>ל-Postgres אין Service Broker. במקום זה בונים תור מטבלה רגילה, ופסוקית אחת גורמת לזה לעבוד עם הרבה workers: <code>FOR UPDATE SKIP LOCKED</code> ("תנעל את השורות שבחרתי, ותדלג על שורות ש-worker אחר כבר נעל"). ה-workers אף פעם לא מחכים זה לזה ואף פעם לא לוקחים את אותו job.</p>
+<p>The middle block is our fix for the photo bug: two inserts, one commit. The last block takes up to 10 jobs that are ready, marks them <code>running</code> and returns them. A second worker that runs it at the same moment gets the next 10, without waiting.</p>
+<p>What if a worker dies in the middle of a job? There are two designs. In the one above, <strong>claim and commit</strong>, the worker commits first, then works, then marks the job done. If it dies, the job stays <code>running</code>, so you need a reaper: a small task that returns jobs with an old <code>locked_at</code> to the queue. This is the visibility timeout of SQS, built by hand.</p>
+<p>The other design is to <strong>hold the transaction</strong>: select with <code>SKIP LOCKED</code>, do the work, <code>DELETE</code> the row, commit. A crash rolls back and frees the job by itself. The cost is a transaction that stays open during the work, holding locks and blocking vacuum, so it's only for short jobs.</p>
+<p>So far workers have to ask for jobs all the time. <strong>LISTEN/NOTIFY</strong> lets them sleep: the producer runs <code>NOTIFY jobs_ready</code> in its transaction, and the notification goes out only on commit. It's a doorbell and not a mailbox. A worker that isn't connected misses it, and the payload must be under 8000 bytes, so keep polling every few seconds as a safety net.</p>
+<p>You don't have to write all this yourself. The <strong>pgmq</strong> extension packages it as an API that looks like SQS: <code>pgmq.send</code>, <code>pgmq.read</code> with a visibility timeout, <code>pgmq.delete</code> and <code>pgmq.archive</code>. Job libraries do the same inside your language. Solid Queue (the Rails 8 default), River (Go), Oban (Elixir) and graphile-worker (Node) claim rows with SKIP LOCKED, and GoodJob (Ruby) uses Postgres advisory locks.</p>
+<p>The idea isn't limited to Postgres either. Hangfire uses plain tables on SQL Server, and Oracle has queues built in: Advanced Queuing and its newer successor, Transactional Event Queues.</p>
+<p>If it's this easy, why does anyone run Kafka?</p>`,
+        he: `<p>אז משתמשים בטבלה רגילה. החלק הקשה בטבלה בתור queue הוא ששני workers עלולים לבחור את אותה שורה, או לעמוד בתור מאחורי ה-locks אחד של השני. פסוקית אחת פותרת את שניהם: <code>FOR UPDATE SKIP LOCKED</code>, כלומר "נעל את השורות שבחרתי, ודלג על שורות ש-worker אחר כבר נעל". חפש אותה בבלוק האחרון:</p>
 <pre>CREATE TABLE jobs (
   id         bigserial PRIMARY KEY,
   kind       text NOT NULL,
@@ -4402,68 +4579,75 @@ WITH next AS (
 UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
 FROM next WHERE jobs.id = next.id
 RETURNING jobs.id, jobs.kind, jobs.payload;</pre>
-<p>יש שתי דרכים להריץ את ה-worker:</p>
-<ul>
-<li><strong>לתפוס ולעשות commit</strong> (כמו למעלה): מסמנים את ה-job כ-<code>running</code>, עושים commit, מבצעים את העבודה ואז מסמנים שהסתיים. צריך תהליך ניקוי שמחזיר לתור jobs שה-<code>locked_at</code> שלהם ישן מדי (ה-worker מת). זה ה-visibility timeout של SQS, בנוי ביד.</li>
-<li><strong>להחזיק את הטרנזקציה פתוחה</strong>: בוחרים עם <code>SKIP LOCKED</code>, מבצעים את העבודה, מוחקים עם <code>DELETE</code> ועושים commit. קריסה גורמת ל-rollback וה-job משתחרר לבד, אבל job ארוך משאיר טרנזקציה פתוחה, מחזיק locks וחוסם את ה-vacuum. מתאים רק ל-jobs קצרים.</li>
-</ul>
-<p><strong>LISTEN/NOTIFY</strong> מאפשר ל-workers לישון במקום לעשות polling: מי ששולח מריץ <code>NOTIFY jobs_ready</code> בתוך הטרנזקציה שלו, וההתראה נמסרת רק אחרי commit. היא לא נשמרת (worker שלא מחובר מפספס אותה) וה-payload חייב להיות קטן מ-8000 בתים. לכן מתייחסים אליה כמו לפעמון דלת, וממשיכים לעשות polling כל כמה שניות כרשת ביטחון.</p>
-<p><strong>pgmq</strong> הוא extension שאורז את כל זה ב-API שדומה ל-SQS: <code>pgmq.send</code>, <code>pgmq.read</code> עם visibility timeout, <code>pgmq.delete</code> ו-<code>pgmq.archive</code>.</p>
-<p>הרבה ספריות jobs בנויות על טבלת jobs כזו: Solid Queue (ברירת המחדל ב-Rails 8), River ב-Go, Oban ב-Elixir ו-graphile-worker ב-Node תופסות שורות עם SKIP LOCKED. GoodJob ב-Ruby עושה את אותו הדבר עם advisory locks של Postgres. גם Hangfire ב-SQL Server משתמש בטבלאות רגילות. ב-Oracle יש תורים מובנים: Advanced Queuing, והגרסה החדשה שלו, Transactional Event Queues.</p>`
+<p>הבלוק האמצעי הוא התיקון שלנו לבאג של התמונה: שתי פעולות insert, ו-commit אחד. הבלוק האחרון לוקח עד 10 jobs מוכנים, מסמן אותם כ-<code>running</code> ומחזיר אותם. worker שני שמריץ אותו באותו רגע מקבל את ה-10 הבאים, בלי לחכות.</p>
+<p>מה קורה אם worker מת באמצע job? יש שני תכנונים. בזה שלמעלה, <strong>לתפוס ולעשות commit</strong>, ה-worker עושה קודם commit, אחר כך עובד, ואז מסמן שהסתיים. אם הוא מת, ה-job נשאר במצב <code>running</code>, ולכן צריך תהליך ניקוי: משימה קטנה שמחזירה לתור jobs עם <code>locked_at</code> ישן. זה ה-visibility timeout של SQS, בנוי ביד.</p>
+<p>התכנון השני הוא <strong>להחזיק את הטרנזקציה פתוחה</strong>: בוחרים עם <code>SKIP LOCKED</code>, עושים את העבודה, מוחקים את השורה עם <code>DELETE</code>, ועושים commit. קריסה גורמת ל-rollback ומשחררת את ה-job לבד. המחיר הוא טרנזקציה שנשארת פתוחה לאורך כל העבודה, מחזיקה locks וחוסמת את ה-vacuum, ולכן זה מתאים רק ל-jobs קצרים.</p>
+<p>עד כאן ה-workers צריכים לבקש jobs כל הזמן. ה-<strong>LISTEN/NOTIFY</strong> מאפשר להם לישון: מי ששולח מריץ <code>NOTIFY jobs_ready</code> בתוך הטרנזקציה שלו, וההתראה יוצאת רק אחרי commit. זה פעמון דלת, לא תיבת דואר. worker שלא מחובר מפספס אותה, וה-payload חייב להיות קטן מ-8000 בתים, אז המשך לעשות polling כל כמה שניות כרשת ביטחון.</p>
+<p>אתה לא חייב לכתוב את כל זה בעצמך. ה-extension בשם <strong>pgmq</strong> אורז את זה ב-API שנראה כמו SQS: יש בו <code>pgmq.send</code>, <code>pgmq.read</code> עם visibility timeout, <code>pgmq.delete</code> וגם <code>pgmq.archive</code>. ספריות jobs עושות את אותו דבר בתוך השפה שלך. Solid Queue (ברירת המחדל ב-Rails 8), River ב-Go, Oban ב-Elixir ו-graphile-worker ב-Node תופסות שורות עם SKIP LOCKED, ו-GoodJob ב-Ruby משתמשת ב-advisory locks של Postgres.</p>
+<p>הרעיון גם לא מוגבל ל-Postgres. הספרייה Hangfire משתמשת בטבלאות רגילות ב-SQL Server, וב-Oracle יש תורים מובנים: Advanced Queuing, והיורש החדש יותר שלו, Transactional Event Queues.</p>
+<p>אם זה כל כך קל, למה מישהו מריץ Kafka?</p>`
       }
     },
     {
-      h: { en: "DB queue vs a real broker, and the outbox bridge", he: "תור במסד הנתונים מול broker אמיתי, וה-outbox שמחבר ביניהם" },
+      h: { en: "When do you need a real broker? And the outbox between them", he: "מתי צריך broker אמיתי? וה-outbox שמחבר ביניהם" },
       body: {
-        en: `<table><tr><th></th><th>Service Broker</th><th>Postgres SKIP LOCKED / pgmq</th><th>RabbitMQ</th><th>Kafka</th><th>SQS / Service Bus</th></tr>
+        en: `<p>Because a database queue is good at one thing, the shared transaction, and brokers are good at others. Compare the first row with the three below it:</p>
+<table><tr><th></th><th>Service Broker</th><th>Postgres SKIP LOCKED / pgmq</th><th>RabbitMQ</th><th>Kafka</th><th>SQS / Service Bus</th></tr>
 <tr><td>Same transaction as your data</td><td>Yes, native</td><td>Yes</td><td>No (needs outbox)</td><td>No (needs outbox)</td><td>No (needs outbox)</td></tr>
 <tr><td>Rough throughput</td><td>Hundreds to low thousands msg/s, bounded by the DB</td><td>Hundreds to low thousands jobs/s on one primary</td><td>Tens of thousands msg/s per node</td><td>Millions msg/s per cluster</td><td>Very high, managed</td></tr>
 <tr><td>Fan-out to many consumers</td><td>One dialog per target</td><td>Build it yourself</td><td>Exchanges</td><td>Consumer groups</td><td>SNS / topics</td></tr>
 <tr><td>Replay old messages</td><td>No</td><td>Only if you keep the rows</td><td>Streams only</td><td>Yes, by offset</td><td>No</td></tr>
 <tr><td>Extra ops</td><td>None, but DBA skills</td><td>None</td><td>A cluster</td><td>A cluster (or managed)</td><td>None, managed</td></tr>
 <tr><td>Who knows it</td><td>Few people, mostly SQL Server DBAs</td><td>Most backend engineers</td><td>Common</td><td>Common</td><td>Common</td></tr></table>
-<p><strong>The outbox is the bridge.</strong> When you need Kafka or RabbitMQ but still want the "one transaction" guarantee, write an <code>outbox</code> row in the same transaction as the business row, and let a relay (a poller, or CDC such as Debezium reading the WAL) publish it to the broker. That is a database queue whose only consumer is the publisher. Details in <a href="#/lesson/staff-exactly-once">Exactly-once in practice</a> and <a href="#/lesson/arch-event-driven">Event-driven architecture</a>.</p>
-<p><strong>Decision guide:</strong></p>
+<p>The first row is where the database wins. The next three, throughput, fan-out and replay, are where brokers win. The numbers are rough, but the gap between low thousands and millions is real.</p>
+<p>Do you have to choose? Not entirely. When you need Kafka or RabbitMQ and still want "one transaction", you write an <strong>outbox</strong>: a row in an <code>outbox</code> table, in the same transaction as the business row. A relay then publishes it to the broker. The relay is a poller, or CDC (change data capture) such as Debezium, which reads the WAL. If you look closely, an outbox is a database queue whose only consumer is the publisher.</p>
+<p>Three situations cover most decisions:</p>
 <ol>
-<li>Background jobs for one app, hundreds to low thousands per second, and they must match the data? A database queue. No new infrastructure.</li>
-<li>Already deep in SQL Server and want in-database workers with ordering per entity? Service Broker works, but document it well: few engineers will recognize it, and hiring or on-call handover gets harder.</li>
-<li>Many teams consuming the same events, fan-out, replay, or tens of thousands of messages per second? A real broker (<a href="#/lesson/arch-brokers">RabbitMQ, Kafka or a cloud broker</a>), fed by an outbox.</li>
-</ol>`,
-        he: `<table><tr><th></th><th>Service Broker</th><th>Postgres עם SKIP LOCKED או pgmq</th><th>RabbitMQ</th><th>Kafka</th><th>SQS או Service Bus</th></tr>
+<li><strong>Background jobs of one app</strong>, hundreds to low thousands per second, that must match the data: a database queue, with no new infrastructure.</li>
+<li><strong>Already deep in SQL Server</strong>, and you want workers in the database with ordering per entity: Service Broker works. Document it well, because few engineers will recognize it, and hiring or an on-call handover gets harder.</li>
+<li><strong>Many teams that consume the same events</strong>, fan-out, replay, or tens of thousands of messages per second: a real broker (<a href="#/lesson/arch-brokers">RabbitMQ, Kafka or a cloud broker</a>), fed by an outbox.</li>
+</ol>
+<p>The relay can publish the same row twice, so consumers must be ready for that. The details are in <a href="#/lesson/staff-exactly-once">Exactly-once in practice</a> and <a href="#/lesson/arch-event-driven">Event-driven architecture</a>.</p>
+<p>Suppose you chose the database queue. It's time to pay the price we mentioned at the start.</p>`,
+        he: `<p>כי תור במסד הנתונים טוב בדבר אחד, הטרנזקציה המשותפת, ו-brokers טובים בדברים אחרים. השווה את השורה הראשונה לשלוש שמתחתיה:</p>
+<table><tr><th></th><th>Service Broker</th><th>Postgres עם SKIP LOCKED או pgmq</th><th>RabbitMQ</th><th>Kafka</th><th>SQS או Service Bus</th></tr>
 <tr><td>אותה טרנזקציה כמו הנתונים</td><td>כן, מובנה</td><td>כן</td><td>לא (צריך outbox)</td><td>לא (צריך outbox)</td><td>לא (צריך outbox)</td></tr>
 <tr><td>throughput בערך</td><td>מאות עד כמה אלפי הודעות בשנייה, מוגבל על ידי מסד הנתונים</td><td>מאות עד כמה אלפי jobs בשנייה על primary אחד</td><td>עשרות אלפי הודעות בשנייה לכל node</td><td>מיליוני הודעות בשנייה לכל cluster</td><td>גבוה מאוד, מנוהל</td></tr>
 <tr><td>fan-out להרבה צרכנים</td><td>dialog אחד לכל יעד</td><td>בונים לבד</td><td>Exchanges</td><td>Consumer groups</td><td>SNS או topics</td></tr>
 <tr><td>replay של הודעות ישנות</td><td>לא</td><td>רק אם שומרים את השורות</td><td>רק ב-Streams</td><td>כן, לפי offset</td><td>לא</td></tr>
 <tr><td>תפעול נוסף</td><td>אין, אבל צריך ידע של DBA</td><td>אין</td><td>cluster</td><td>cluster (או מנוהל)</td><td>אין, מנוהל</td></tr>
 <tr><td>מי מכיר את זה</td><td>מעטים, בעיקר DBA-ים של SQL Server</td><td>רוב מהנדסי ה-backend</td><td>נפוץ</td><td>נפוץ</td><td>נפוץ</td></tr></table>
-<p><strong>ה-outbox הוא הגשר.</strong> כשצריך Kafka או RabbitMQ אבל עדיין רוצים את ההבטחה של "טרנזקציה אחת", כותבים שורת <code>outbox</code> באותה טרנזקציה של השורה העסקית, ונותנים לתהליך מעביר (poller, או CDC כמו Debezium שקורא את ה-WAL) לפרסם אותה ל-broker. זה בעצם תור במסד הנתונים שהצרכן היחיד שלו הוא מי שמפרסם. הפרטים בשיעורים <a href="#/lesson/staff-exactly-once">Exactly-once בפועל</a> ו-<a href="#/lesson/arch-event-driven">ארכיטקטורה מבוססת אירועים</a>.</p>
-<p><strong>מדריך החלטה:</strong></p>
+<p>בשורה הראשונה מסד הנתונים מנצח. בשלוש הבאות (ה-throughput, ה-fan-out וה-replay) מנצחים ה-brokers. המספרים הם הערכה גסה, אבל הפער בין אלפים בודדים למיליונים אמיתי.</p>
+<p>חייבים לבחור? לא לגמרי. כשצריך Kafka או RabbitMQ ועדיין רוצים "טרנזקציה אחת", כותבים <strong>outbox</strong>: שורה בטבלת <code>outbox</code>, באותה טרנזקציה של השורה העסקית. אחר כך תהליך מעביר מפרסם אותה ל-broker. המעביר הוא poller, או CDC (ראשי תיבות של change data capture) כמו Debezium, שקורא את ה-WAL. אם מסתכלים מקרוב, outbox הוא תור במסד הנתונים שהצרכן היחיד שלו הוא מי שמפרסם.</p>
+<p>שלושה מצבים מכסים את רוב ההחלטות:</p>
 <ol>
-<li>jobs ברקע לאפליקציה אחת, מאות עד כמה אלפים בשנייה, והם חייבים להתאים לנתונים? תור במסד הנתונים. בלי תשתית חדשה.</li>
-<li>אתה כבר עמוק ב-SQL Server ורוצה workers בתוך מסד הנתונים עם סדר לכל ישות? Service Broker עובד, אבל תתעד אותו היטב: מעט מהנדסים יזהו אותו, וגיוס או העברת on-call נהיים קשים יותר.</li>
-<li>הרבה צוותים צורכים את אותם אירועים, צריך fan-out, replay או עשרות אלפי הודעות בשנייה? broker אמיתי (<a href="#/lesson/arch-brokers">RabbitMQ, Kafka או broker של ענן</a>) שמוזן מ-outbox.</li>
-</ol>`
+<li><strong>jobs ברקע של אפליקציה אחת</strong>, מאות עד כמה אלפים בשנייה, שחייבים להתאים לנתונים: תור במסד הנתונים, בלי תשתית חדשה.</li>
+<li><strong>אתה כבר עמוק ב-SQL Server</strong>, ורוצה workers בתוך מסד הנתונים עם סדר לכל ישות: Service Broker עובד. תעד אותו היטב, כי מעט מהנדסים יזהו אותו, וגיוס או העברת on-call נהיים קשים יותר.</li>
+<li><strong>הרבה צוותים שצורכים את אותם אירועים</strong>, או צורך ב-fan-out, ב-replay או בעשרות אלפי הודעות בשנייה: broker אמיתי (<a href="#/lesson/arch-brokers">RabbitMQ, Kafka או broker של ענן</a>) שמוזן מ-outbox.</li>
+</ol>
+<p>המעביר יכול לפרסם את אותה שורה פעמיים, ולכן הצרכנים צריכים להיות מוכנים לזה. הפרטים בשיעור <a href="#/lesson/staff-exactly-once">Exactly-once בפועל</a> ובשיעור <a href="#/lesson/arch-event-driven">ארכיטקטורה מבוססת אירועים</a>.</p>
+<p>נניח שבחרת בתור במסד הנתונים. הגיע הזמן לשלם את המחיר שהזכרנו בהתחלה.</p>`
       }
     },
     {
-      h: { en: "Production traps", he: "המלכודות בפרודקשן" },
+      h: { en: "The price: what breaks in production", he: "המחיר: מה נשבר בפרודקשן" },
       body: {
-        en: `<ul>
-<li><strong>Postgres bloat:</strong> a queue table is all inserts, updates and deletes, so it fills with dead tuples. Tune autovacuum on that table (<code>autovacuum_vacuum_scale_factor</code> low), keep it small (move finished jobs out or delete in batches), and watch <code>n_dead_tup</code>. See <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at scale</a>.</li>
-<li><strong>Long transactions:</strong> a worker that holds a transaction during a 5-minute job blocks vacuum for the whole database and holds row locks. Claim and commit, then work.</li>
-<li><strong>Polling that hammers the database:</strong> 200 workers polling every 100 ms is 2,000 queries per second of nothing. Use LISTEN/NOTIFY or <code>WAITFOR (RECEIVE)</code>, back off when empty, and keep the partial index so an empty poll is cheap.</li>
-<li><strong>Service Broker conversation leaks:</strong> "fire and forget" (the target ends the dialog but the sender never ends its side) leaves rows piling up in <code>sys.conversation_endpoints</code>. The sender must also <code>END CONVERSATION</code> when it receives the EndDialog message.</li>
-<li><strong>Restored database, silent broker:</strong> a restored, attached or copied database often comes back with <code>is_broker_enabled = 0</code>. Messages are accepted and go nowhere until you run <code>ENABLE_BROKER</code> (or <code>NEW_BROKER</code> for a copy).</li>
-<li><strong>Sharing the database:</strong> the queue competes with OLTP for connections, workers, locks and IO. A job storm can slow checkout. Cap worker concurrency and watch it like any other database load.</li>
-</ul>`,
-        he: `<ul>
-<li><strong>Bloat ב-Postgres:</strong> טבלת תור היא רק inserts, updates ו-deletes, ולכן היא מתמלאת ב-dead tuples. מכווננים autovacuum על הטבלה הזו (<code>autovacuum_vacuum_scale_factor</code> נמוך), שומרים אותה קטנה (מוציאים jobs שהסתיימו או מוחקים ב-batches), ועוקבים אחרי <code>n_dead_tup</code>. ראה <a href="#/lesson/staff-postgres-at-scale">PostgreSQL בסקייל</a>.</li>
-<li><strong>טרנזקציות ארוכות:</strong> worker שמחזיק טרנזקציה פתוחה במשך job של 5 דקות חוסם את ה-vacuum לכל מסד הנתונים ומחזיק locks על שורות. תופסים, עושים commit, ורק אז עובדים.</li>
-<li><strong>polling שמפציץ את מסד הנתונים:</strong> 200 workers שעושים polling כל 100 ms הם 2,000 שאילתות בשנייה על כלום. משתמשים ב-LISTEN/NOTIFY או ב-<code>WAITFOR (RECEIVE)</code>, מאטים כשהתור ריק, ושומרים את ה-partial index כדי ש-poll ריק יהיה זול.</li>
-<li><strong>שיחות שנשארות פתוחות ב-Service Broker:</strong> "שלח ושכח" (היעד סוגר את ה-dialog אבל השולח אף פעם לא סוגר את הצד שלו) משאיר שורות שמצטברות ב-<code>sys.conversation_endpoints</code>. גם השולח חייב להריץ <code>END CONVERSATION</code> כשמגיעה אליו הודעת EndDialog.</li>
-<li><strong>מסד נתונים משוחזר, broker שקט:</strong> מסד נתונים ששוחזר, צורף או הועתק חוזר הרבה פעמים עם <code>is_broker_enabled = 0</code>. הודעות מתקבלות ולא מגיעות לשום מקום עד שמריצים <code>ENABLE_BROKER</code> (או <code>NEW_BROKER</code> בעותק).</li>
-<li><strong>מסד נתונים משותף:</strong> התור מתחרה עם ה-OLTP על חיבורים, workers, locks ו-IO. סערת jobs יכולה להאט את ה-checkout. מגבילים את ה-concurrency של ה-workers ועוקבים אחרי זה כמו אחרי כל עומס אחר על מסד הנתונים.</li>
-</ul>`
+        en: `<p>On Postgres, the first trouble is usually <strong>bloat</strong>. A queue table is all inserts, updates and deletes, so it fills up with dead tuples, old versions of rows that vacuum has to clean. Give this table its own autovacuum settings (a low <code>autovacuum_vacuum_scale_factor</code>), keep it small by moving finished jobs out or deleting in batches, and watch <code>n_dead_tup</code>. There's more on this in <a href="#/lesson/staff-postgres-at-scale">PostgreSQL at scale</a>.</p>
+<p><strong>Long transactions</strong> make it worse. A worker that holds a transaction open during a 5-minute job blocks vacuum for the whole database, and keeps its row locks. Claim, commit, and only then work.</p>
+<p><strong>Polling</strong> can become the load itself. 200 workers that poll every 100 ms are 2,000 queries per second about nothing. Use LISTEN/NOTIFY or <code>WAITFOR (RECEIVE)</code>, slow down when the queue is empty, and keep the partial index, so that an empty poll is cheap.</p>
+<p>Service Broker has two traps of its own. The first is a <strong>leak of conversations</strong>. If the target ends the dialog and the sender never ends its side, rows pile up in <code>sys.conversation_endpoints</code>. The sender must also run <code>END CONVERSATION</code> when it receives the EndDialog message, and our short example leaves that part to you.</p>
+<p>The second appears after a restore. A database that was restored, attached or copied often comes back with <code>is_broker_enabled = 0</code>. Messages are accepted and go nowhere, until you run <code>ENABLE_BROKER</code> (or <code>NEW_BROKER</code> for a copy).</p>
+<p>And with any of them, the queue <strong>shares the database</strong> with your users. It competes for connections, workers, locks and IO, so a storm of jobs can slow down the checkout. Cap the concurrency of the workers, and watch it like any other load on the database.</p>
+<p>Back to the photo with the empty square. With the job row in the same transaction as the photo row, that crash can't lose the message any more. The worker may still crash after making the thumbnail and before marking the job done, and then the job runs again. So write jobs that can run twice safely.</p>
+<p>The rule to remember: if the message must agree with the data, start in the same database, and move to a broker when other teams, replay or volume ask for it. The guarantee everything here rests on is explained in <a href="#/lesson/db-transactions">database transactions</a>, and running twice safely in <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`,
+        he: `<p>ב-Postgres, הצרה הראשונה היא בדרך כלל <strong>bloat</strong>. טבלת תור היא כולה inserts, updates ו-deletes, ולכן היא מתמלאת ב-dead tuples, גרסאות ישנות של שורות שה-vacuum צריך לנקות. תן לטבלה הזאת הגדרות autovacuum משלה (ערך נמוך של <code>autovacuum_vacuum_scale_factor</code>), שמור אותה קטנה על ידי הוצאה של jobs שהסתיימו או מחיקה ב-batches, ועקוב אחרי <code>n_dead_tup</code>. עוד על זה בשיעור <a href="#/lesson/staff-postgres-at-scale">PostgreSQL בסקייל</a>.</p>
+<p><strong>טרנזקציות ארוכות</strong> מחמירות את זה. worker שמחזיק טרנזקציה פתוחה במשך job של 5 דקות חוסם את ה-vacuum לכל מסד הנתונים, וממשיך להחזיק את ה-locks על השורות שלו. תפוס, עשה commit, ורק אז עבוד.</p>
+<p>גם ה-<strong>polling</strong> יכול להפוך לעומס בעצמו. 200 workers שעושים polling כל 100 ms הם 2,000 שאילתות בשנייה על כלום. השתמש ב-LISTEN/NOTIFY או ב-<code>WAITFOR (RECEIVE)</code>, האט כשהתור ריק, ושמור על ה-partial index, כדי ש-poll ריק יהיה זול.</p>
+<p>ל-Service Broker יש שתי מלכודות משלו. הראשונה היא <strong>שיחות שנשארות פתוחות</strong>. אם היעד סוגר את ה-dialog והשולח אף פעם לא סוגר את הצד שלו, שורות מצטברות ב-<code>sys.conversation_endpoints</code>. גם השולח חייב להריץ <code>END CONVERSATION</code> כשמגיעה אליו הודעת EndDialog, והדוגמה הקצרה שלנו משאירה לך את החלק הזה.</p>
+<p>השנייה מופיעה אחרי שחזור. מסד נתונים ששוחזר, צורף או הועתק חוזר הרבה פעמים עם <code>is_broker_enabled = 0</code>. ההודעות מתקבלות ולא מגיעות לשום מקום, עד שמריצים <code>ENABLE_BROKER</code> (או <code>NEW_BROKER</code> בעותק).</p>
+<p>ובכל אחד מהם, התור <strong>חולק את מסד הנתונים</strong> עם המשתמשים שלך. הוא מתחרה על חיבורים, workers, locks ו-IO, ולכן סערת jobs יכולה להאט את ה-checkout. הגבל את ה-concurrency של ה-workers, ועקוב אחרי התור כמו אחרי כל עומס אחר על מסד הנתונים.</p>
+<p>בחזרה לתמונה עם הריבוע הריק. כשהשורה של ה-job נמצאת באותה טרנזקציה עם השורה של התמונה, הקריסה ההיא כבר לא יכולה לאבד את ההודעה. ה-worker עדיין יכול לקרוס אחרי שיצר את ה-thumbnail ולפני שסימן שה-job הסתיים, ואז ה-job ירוץ שוב. לכן כתוב jobs שבטוח להריץ פעמיים.</p>
+<p>הכלל לזכור: אם ההודעה חייבת להסכים עם הנתונים, התחל באותו מסד נתונים, ועבור ל-broker כשצוותים אחרים, replay או נפח דורשים את זה. ההבטחה שעליה הכול נשען מוסברת בשיעור על <a href="#/lesson/db-transactions">טרנזקציות במסד נתונים</a>, והרצה בטוחה פעמיים בשיעור על <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`
       }
     }
   ],
@@ -4481,7 +4665,7 @@ RETURNING jobs.id, jobs.kind, jobs.payload;</pre>
     { cmd: 'sqlcmd -S localhost -d Shop -Q "SELECT name, is_receive_enabled, is_activation_enabled, max_readers, activation_procedure FROM sys.service_queues;"', what: { en: "List Service Broker queues: is receive on (a poison message turns it off), is activation on, and how many readers it may start.", he: "מציג את התורים של Service Broker: האם receive דלוק (הודעת רעל מכבה אותו), האם activation דלוק, וכמה קוראים מותר להפעיל." } },
     { cmd: 'sqlcmd -S localhost -d Shop -Q "SELECT to_service_name, enqueue_time, transmission_status FROM sys.transmission_queue;"', what: { en: "Messages that were sent but not delivered yet. transmission_status tells you why (missing route, disabled broker, permissions).", he: "הודעות שנשלחו ועוד לא נמסרו. העמודה transmission_status אומרת למה (חסר route, broker כבוי, הרשאות)." } },
     { cmd: 'sqlcmd -S localhost -Q "SELECT * FROM sys.dm_broker_activated_tasks; SELECT name, is_broker_enabled FROM sys.databases;"', what: { en: "Which activated procedures are running right now, and which databases have the broker enabled (check this after every restore).", he: "אילו procedures שהופעלו רצות עכשיו, ובאילו מסדי נתונים ה-broker דלוק (לבדוק אחרי כל שחזור)." } },
-    { cmd: 'psql -d shop -c "BEGIN; SELECT id FROM jobs WHERE status = \'queued\' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;"  # run in two terminals, without COMMIT', what: { en: "Open two psql sessions and run the claim in both inside an open transaction: each gets a different job, and neither waits.", he: "פותחים שתי sessions של psql ומריצים את התפיסה בשתיהן בתוך טרנזקציה פתוחה: כל אחת מקבלת job אחר, ואף אחת לא מחכה." } },
+    { cmd: "psql -d shop   # in two terminals; then in each: BEGIN; SELECT id FROM jobs WHERE status = 'queued' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;", what: { en: "Open two psql sessions and run the claim in both inside an open transaction, without COMMIT: each gets a different job, and neither waits.", he: "פותחים שתי sessions של psql ומריצים את התפיסה בשתיהן בתוך טרנזקציה פתוחה, בלי COMMIT: כל אחת מקבלת job אחר, ואף אחת לא מחכה." } },
     { cmd: 'psql -d shop -c "SELECT n_live_tup, n_dead_tup, last_autovacuum FROM pg_stat_user_tables WHERE relname = \'jobs\';"', what: { en: "Check the queue table for bloat. Dead tuples growing faster than autovacuum clears them means the table needs its own vacuum settings.", he: "בודק bloat בטבלת התור. אם ה-dead tuples גדלים מהר יותר ממה ש-autovacuum מנקה, הטבלה צריכה הגדרות vacuum משלה." } }
   ],
   mnemonic: {
