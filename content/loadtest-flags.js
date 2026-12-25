@@ -306,6 +306,12 @@ wrong type (string vs bool)      code default, TYPE_MISMATCH   same; catch in CI
       "A load test is only worth the number it can defend. Pick the test type by the question, drive load with an open (arrival-rate) model so a slow system can't quietly slow the test down, feed it real data and real cache behavior, make sure the generator is not the bottleneck, and read the knee, not the average. Then shrink it into a fixed-rate CI gate.",
       "בדיקת עומס שווה רק את המספר שהיא יכולה להגן עליו. בוחרים את סוג הבדיקה לפי השאלה, מייצרים עומס במודל פתוח (arrival rate) כדי שמערכת איטית לא תאט בשקט את הבדיקה עצמה, מאכילים אותה ב-data אמיתי ובהתנהגות cache אמיתית, מוודאים שה-generator הוא לא צוואר הבקבוק, וקוראים את ה-knee ולא את הממוצע. אחר כך מקטינים אותה ל-gate בקצב קבוע ב-CI."
     ),
+    intro: {
+      en: `<p>The big sale is on Sunday. On Wednesday the team ran a load test at 2,000 RPS, every graph was green, and the report said "passed". On Sunday the site falls over at 1,500 RPS. Nobody lied, and the tool worked. The test simply asked the system a much easier question than the customers did.</p>
+<p>This happens a lot, and the reasons are few and well known: a test that slows down together with the server, fifty product IDs that all sit in the cache, or a load generator that ran out of CPU before the target did. By the end you'll be able to choose the right kind of test, check with a short formula whether the load was real, write one in k6 or Locust, and read the results to find the true limit. The basics are in <a href="#/lesson/pr-performance-testing">performance testing and profiling</a>. Here we make the test <strong>tell the truth</strong>.</p>`,
+      he: `<p>המבצע הגדול ביום ראשון. ביום רביעי הצוות הריץ בדיקת עומס של 2,000 RPS, כל הגרפים היו ירוקים, ובדוח נכתב "עבר". ביום ראשון האתר נופל ב-1,500 RPS. אף אחד לא שיקר, והכלי עבד. הבדיקה פשוט שאלה את המערכת שאלה הרבה יותר קלה מזו ששאלו הלקוחות.</p>
+<p>זה קורה הרבה, והסיבות מעטות ומוכרות: בדיקה שמאטה יחד עם השרת, חמישים מזהי מוצר שכולם יושבים ב-cache, או generator של עומס שנגמר לו ה-CPU לפני שנגמר ליעד. בסוף השיעור תדע לבחור את סוג הבדיקה הנכון, לבדוק עם נוסחה קצרה אם העומס היה אמיתי, לכתוב בדיקה ב-k6 או ב-Locust, ולקרוא את התוצאות כדי למצוא את הגבול האמיתי. הבסיס נמצא בשיעור על <a href="#/lesson/pr-performance-testing">בדיקות ביצועים ו-profiling</a>. כאן נגרום לבדיקה <strong>להגיד את האמת</strong>.</p>`
+    },
     analogy: T(
       "Testing a new restaurant by sending 300 friends who each order, wait for the food, eat for 20 minutes, then order again. When the kitchen slows down, your friends politely order less, so the kitchen never drowns. On opening night real guests walk in at 8 pm whatever the kitchen is doing, they all order the same special that isn't prepped, and the host who seated your friends was too busy to seat anyone faster than the kitchen. The test measured your friends' manners, not the kitchen.",
       "בודקים מסעדה חדשה עם 300 חברים: כל אחד מזמין, מחכה לאוכל, אוכל 20 דקות, ורק אז מזמין שוב. כשהמטבח מאט, החברים מנומסים ומזמינים פחות, אז המטבח אף פעם לא טובע. בערב הפתיחה אורחים אמיתיים נכנסים ב-20:00 בלי קשר למה שקורה במטבח, כולם מזמינים את המנה המיוחדת שלא הוכנה מראש, והמארחת שהושיבה את החברים לא הספיקה להושיב אף אחד מהר יותר ממה שהמטבח עבד. הבדיקה מדדה את הנימוס של החברים, לא את המטבח."
@@ -314,47 +320,49 @@ wrong type (string vs bool)      code default, TYPE_MISMATCH   same; catch in CI
       {
         h: T("Six test types, six different questions", "שישה סוגי בדיקות, שש שאלות שונות"),
         body: T(
-          `<p>The basics (open model, thresholds, profiling the bottleneck) are in the lesson on performance testing and profiling. This lesson goes deeper into making the test <strong>tell the truth</strong>. Start with the question, because each type answers exactly one:</p>
+          `<p>"Let's run a load test" isn't a plan yet, because there are six kinds of test and each one answers exactly one question. So start with the question. Find yours in the third column, and it will tell you the shape and the length of the run:</p>
 <pre>${P.types}</pre>
-<ul>
-<li><strong>Smoke</strong> runs on every script change. A broken login step that returns 401 in 3 ms makes every later number meaningless.</li>
-<li><strong>Load</strong> needs a written target: "2,400 RPS of the sale mix, p95 under 250 ms, errors under 0.5%, for 20 minutes".</li>
-<li><strong>Stress</strong> must include the way <em>down</em>. A system that fails at 2x and does not recover when load drops back to 1x is metastable, and that is the real finding.</li>
-<li><strong>Spike</strong> tests everything that is cold: autoscaler reaction (often 2-4 minutes for new nodes), connection pools, JIT, CDN and cache misses.</li>
-<li><strong>Breakpoint</strong> gives you the knee, the number capacity planning needs.</li>
-</ul>
-<blockquote>💡 Real world: the most common "passed" load test is a load test that never reached its target rate. Always compare <em>offered</em> rate (what you asked for) with <em>achieved</em> rate (what the server saw in its own access logs).</blockquote>`,
-          `<p>הבסיס (מודל פתוח, thresholds, profiling של צוואר הבקבוק) נמצא בשיעור על בדיקות ביצועים ו-profiling. השיעור הזה צולל לאיך גורמים לבדיקה <strong>להגיד את האמת</strong>. מתחילים מהשאלה, כי כל סוג עונה בדיוק על אחת:</p>
+<p><strong>Smoke</strong> comes first and runs on every script change. A broken login step that returns 401 in 3 ms makes every later number meaningless, and fast. <strong>Load</strong> needs a written target, such as "2,400 RPS of the sale mix, p95 under 250 ms, errors under 0.5%, for 20 minutes". Without one, nobody can say whether the test passed.</p>
+<p><strong>Stress</strong> must include the way <em>down</em>. A system that fails at 2x and does not recover when load drops back to 1x is metastable, meaning that it stays stuck in the bad state, and that is the real finding. <strong>Spike</strong> tests everything that is cold: the autoscaler (often 2-4 minutes for new nodes), connection pools, JIT, CDN and cache misses.</p>
+<p><strong>Soak</strong> runs for hours, to catch what grows slowly. And <strong>breakpoint</strong> gives you the knee, the point where more load stops giving more throughput. That is the number that capacity planning needs.</p>
+<blockquote>💡 Real world: the most common "passed" load test is one that never reached its target rate. Always compare the <em>offered</em> rate (what you asked for) with the <em>achieved</em> rate (what the server saw in its own access logs).</blockquote>
+<p>How can a test ask for 2,000 RPS and quietly send fewer? The answer is in how the virtual users behave.</p>`,
+          `<p>"בואו נריץ בדיקת עומס" זו עוד לא תוכנית, כי יש שישה סוגי בדיקות, וכל אחד עונה בדיוק על שאלה אחת. לכן מתחילים מהשאלה. מצא את שלך בעמודה השלישית, והיא תגיד לך מה הצורה ומה האורך של הריצה:</p>
 <pre>${P.types}</pre>
-<ul>
-<li><strong>Smoke</strong> רץ בכל שינוי בסקריפט. שלב login שבור שמחזיר 401 תוך 3 ms הופך כל מספר שאחריו לחסר משמעות.</li>
-<li><strong>Load</strong> צריך יעד כתוב: "2,400 RPS בתמהיל של ה-sale, p95 מתחת ל-250 ms, שגיאות מתחת ל-0.5%, למשך 20 דקות".</li>
-<li><strong>Stress</strong> חייב לכלול גם את הירידה. מערכת שנופלת ב-2x ולא מתאוששת כשהעומס חוזר ל-1x היא metastable, וזה הממצא האמיתי.</li>
-<li><strong>Spike</strong> בודק את כל מה שקר: תגובת ה-autoscaler (לרוב 2-4 דקות ל-nodes חדשים), connection pools, JIT, ו-misses ב-CDN וב-cache.</li>
-<li><strong>Breakpoint</strong> נותן לך את ה-knee, המספר ש-capacity planning צריך.</li>
-</ul>
-<blockquote>💡 מהשטח: בדיקת העומס ה"עוברת" הכי נפוצה היא כזו שבכלל לא הגיעה לקצב היעד. תמיד תשווה בין הקצב ה<em>מוצע</em> (מה שביקשת) לקצב ש<em>הושג</em> (מה שהשרת ראה ב-access logs שלו).</blockquote>`
+<p><strong>Smoke</strong> בא ראשון ורץ בכל שינוי בסקריפט. שלב login שבור שמחזיר 401 תוך 3 ms הופך כל מספר שאחריו למהיר ולחסר משמעות. <strong>Load</strong> צריך יעד כתוב, כמו "2,400 RPS בתמהיל של ה-sale, p95 מתחת ל-250 ms, שגיאות מתחת ל-0.5%, למשך 20 דקות". בלי יעד, אף אחד לא יכול להגיד אם הבדיקה עברה.</p>
+<p><strong>Stress</strong> חייב לכלול גם את <em>הירידה</em>. מערכת שנופלת כשהעומס כפול, ולא מתאוששת כשהוא חוזר לרגיל, היא metastable, כלומר נשארת תקועה במצב הרע, וזה הממצא האמיתי. <strong>Spike</strong> בודק את כל מה שקר: ה-autoscaler (לרוב 2-4 דקות ל-nodes חדשים), connection pools, JIT, ו-misses ב-CDN וב-cache.</p>
+<p><strong>Soak</strong> רץ שעות, כדי לתפוס מה שגדל לאט. ו-<strong>breakpoint</strong> נותן לך את ה-knee, הנקודה שבה עוד עומס כבר לא נותן עוד throughput. זה המספר ש-capacity planning צריך.</p>
+<blockquote>💡 מהשטח: בדיקת העומס ה"עוברת" הכי נפוצה היא כזו שבכלל לא הגיעה לקצב היעד. תמיד השווה בין הקצב ה<em>מוצע</em> (מה שביקשת) לקצב ש<em>הושג</em> (מה שהשרת ראה ב-access logs שלו).</blockquote>
+<p>איך בדיקה מבקשת 2,000 RPS ושולחת בשקט פחות? התשובה היא באיך שהמשתמשים הווירטואליים מתנהגים.</p>`
         )
       },
       {
         h: T("Closed vs open workload: the math that exposes a lying test", "מודל סגור מול פתוח: החשבון שחושף בדיקה משקרת"),
         body: T(
-          `<p>In a <strong>closed</strong> model a fixed number of virtual users (VUs) loop: send, wait for the answer, think, repeat. Throughput is not something you set; it falls out of the formula. In an <strong>open</strong> model requests arrive at a rate you set, independent of how the system is doing, which is how a sale, a push notification or a cron storm actually behaves.</p>
+          `<p>There are two ways to generate load. In a <strong>closed</strong> model, a fixed number of virtual users (VUs) loop: send, wait for the answer, think, repeat. You don't set the throughput, it falls out of a formula. In an <strong>open</strong> model, requests arrive at a rate that you set, no matter how the system is doing. That is how a sale, a push notification or a cron storm behaves.</p>
+<p>The difference is small while the server is fast. Follow X, the rate that reaches the server, as the response time R grows:</p>
 <pre>${P.closedMath}</pre>
-<p>The closed test backs off by exactly the amount the system slows down, so the queue never forms and p95 stays pretty. That is <strong>coordinated omission</strong> on the load side: the requests that would have waited are never sent. It also has a measurement side: tools that time a request from when it was <em>sent</em> rather than when it was <em>due</em> hide the waiting. wrk2 and HdrHistogram-based tools correct for it; k6 arrival-rate executors avoid it by scheduling iterations on a clock and report <code>dropped_iterations</code> when they could not keep up.</p>
+<p>There is the Wednesday test. The closed model starts at almost 2,000 RPS, and when the server slows to one second, the load <em>drops</em> to 1,250. The test backs off by exactly the amount the system slows down, so the queue never forms and p95 stays pretty. In the open model the same slowdown puts 2,000 requests in flight, and that is what Sunday looked like.</p>
+<p>This has a name, <strong>coordinated omission</strong>: the requests that would have waited are never sent. It has a measurement side too. A tool that times a request from when it was <em>sent</em>, and not from when it was <em>due</em>, hides the waiting. wrk2 and tools based on HdrHistogram correct for it. The arrival-rate executors in k6 avoid it by scheduling iterations on a clock, and they report <code>dropped_iterations</code> when they couldn't keep up.</p>
+<p>The closed model isn't wrong, it just describes different clients. The test is who decides when the next request is sent:</p>
 <table>
 <tr><th>Use closed when</th><th>Use open when</th></tr>
 <tr><td>The client population really is fixed and waits: 400 call-center agents, a fleet of 5,000 devices with backoff, a pool of batch workers</td><td>Clients are independent people or systems: web and mobile users, webhooks, partner APIs, anything driven by a marketing email or a sale</td></tr>
 </table>
-<blockquote>⚠️ Production tip: long think time is the worst case. With <code>sleep(1.4)</code> per iteration the server sees only a fraction of the VU count as concurrency, and adding VUs seems to "fix" capacity. Convert every closed test to an RPS number with <code>X = N / (R + Z)</code> before you believe it.</blockquote>`,
-          `<p>במודל <strong>סגור</strong> מספר קבוע של משתמשים וירטואליים (VUs) רץ בלולאה: שולח, מחכה לתשובה, חושב, וחוזר חלילה. את ה-throughput לא קובעים, הוא יוצא מהנוסחה. במודל <strong>פתוח</strong> הבקשות מגיעות בקצב שאתה קובע, בלי קשר למצב המערכת. ככה בדיוק מתנהגים sale, push notification או סערת cron.</p>
+<blockquote>⚠️ Production tip: long think time is the worst case. With <code>sleep(1.4)</code> per iteration, only a fraction of the VUs are really working at any moment, and adding VUs seems to "fix" capacity. Convert every closed test to an RPS number with <code>X = N / (R + Z)</code> before you believe it.</blockquote>
+<p>An open model sends the right number of requests. They also have to be the right requests.</p>`,
+          `<p>יש שתי דרכים לייצר עומס. במודל <strong>סגור</strong>, מספר קבוע של משתמשים וירטואליים (VUs) רץ בלולאה: שולח, מחכה לתשובה, חושב, וחוזר חלילה. את ה-throughput לא קובעים, הוא יוצא מנוסחה. במודל <strong>פתוח</strong>, הבקשות מגיעות בקצב שאתה קובע, בלי קשר למצב המערכת. ככה מתנהגים מבצע, push notification או סערת cron.</p>
+<p>כל עוד השרת מהיר, ההבדל קטן. עקוב אחרי X, הקצב שמגיע לשרת, כשזמן התגובה R גדל:</p>
 <pre>${P.closedMath}</pre>
-<p>הבדיקה הסגורה נסוגה בדיוק בכמה שהמערכת מאטה, אז התור אף פעם לא נוצר וה-p95 נשאר יפה. זה <strong>coordinated omission</strong> בצד העומס: הבקשות שהיו צריכות לחכות פשוט לא נשלחות. יש לזה גם צד של מדידה: כלים שמודדים בקשה מרגע ה<em>שליחה</em> במקום מהרגע שהיא <em>הייתה אמורה</em> לצאת, מסתירים את ההמתנה. כלים כמו wrk2 וכאלה שמבוססים על HdrHistogram מתקנים את זה. ב-k6, ה-executors של arrival rate נמנעים מזה כי הם מתזמנים iterations לפי שעון, ומדווחים <code>dropped_iterations</code> כשהם לא עמדו בקצב.</p>
+<p>הנה הבדיקה של יום רביעי. המודל הסגור מתחיל בכמעט 2,000 RPS, וכשהשרת מאט לשנייה אחת, העומס <em>יורד</em> ל-1,250. הבדיקה נסוגה בדיוק בכמה שהמערכת מאטה, ולכן התור אף פעם לא נוצר וה-p95 נשאר יפה. במודל הפתוח אותה האטה שמה 2,000 בקשות באוויר, וככה נראה יום ראשון.</p>
+<p>יש לזה שם, <strong>coordinated omission</strong>: הבקשות שהיו צריכות לחכות פשוט לא נשלחות. ויש לזה גם צד של מדידה. כלי שמודד בקשה מרגע ה<em>שליחה</em>, ולא מהרגע שהיא <em>הייתה אמורה</em> לצאת, מסתיר את ההמתנה. wrk2 וכלים שמבוססים על HdrHistogram מתקנים את זה. ב-k6, ה-executors של arrival rate נמנעים מזה כי הם מתזמנים iterations לפי שעון, ומדווחים <code>dropped_iterations</code> כשהם לא עמדו בקצב.</p>
+<p>המודל הסגור לא שגוי, הוא פשוט מתאר לקוחות אחרים. המבחן הוא מי מחליט מתי נשלחת הבקשה הבאה:</p>
 <table>
 <tr><th>מודל סגור מתאים כש...</th><th>מודל פתוח מתאים כש...</th></tr>
 <tr><td>אוכלוסיית הלקוחות באמת קבועה ומחכה: 400 נציגי מוקד, צי של 5,000 מכשירים עם backoff, pool של batch workers</td><td>הלקוחות הם אנשים או מערכות בלתי תלויים: משתמשי web ומובייל, webhooks, APIs של שותפים, כל מה שמונע ממייל שיווקי או מ-sale</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: המקרה הגרוע הוא think time ארוך. עם <code>sleep(1.4)</code> בכל iteration השרת רואה רק חלק קטן ממספר ה-VUs כ-concurrency, והוספת VUs נראית כאילו היא "מתקנת" את ה-capacity. תמיר כל בדיקה סגורה למספר RPS עם <code>X = N / (R + Z)</code> לפני שאתה מאמין לה.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: המקרה הגרוע הוא think time ארוך. עם <code>sleep(1.4)</code> בכל iteration, רק חלק קטן מה-VUs באמת עובד בכל רגע, והוספת VUs נראית כאילו היא "מתקנת" את ה-capacity. המר כל בדיקה סגורה למספר RPS עם <code>X = N / (R + Z)</code> לפני שאתה מאמין לה.</blockquote>
+<p>מודל פתוח שולח את מספר הבקשות הנכון. הן צריכות להיות גם הבקשות הנכונות.</p>`
         )
       },
       {
@@ -362,47 +370,58 @@ wrong type (string vs bool)      code default, TYPE_MISMATCH   same; catch in CI
         body: T(
           `<p>A perfect open-model test with fake traffic still lies. Four things make it real:</p>
 <ul>
-<li><strong>Mix</strong>: take endpoint ratios from a peak hour of access logs (for example 78% product pages, 12% search, 6% cart, 4% checkout), not from guesses.</li>
-<li><strong>Data variety</strong>: real traffic is skewed (a few hot items, a long tail). Sample 100k-500k real IDs from logs so you keep both the hot set and the tail. Fifty IDs in a CSV give you a 99% cache hit rate the sale will never see.</li>
-<li><strong>Cache warmth</strong>: decide on purpose. Run once from cold (after a deploy, after a cache flush, a new region) and once warm. Bypass or account for the CDN, or you are load testing Cloudflare.</li>
-<li><strong>Session shape</strong>: think time, login frequency, token refresh, payload sizes. In an open model the <em>session</em> arrival rate is open; think time lives inside the session.</li>
+<li><strong>Mix</strong>: take the endpoint ratios from a peak hour of access logs (for example 78% product pages, 12% search, 6% cart, 4% checkout), not from guesses.</li>
+<li><strong>Data variety</strong>: real traffic is skewed, with a few hot items and a long tail. Sample 100k-500k real IDs from the logs, so that you keep both. Fifty IDs in a CSV give you a 99% cache hit rate that the sale will never see.</li>
+<li><strong>Cache warmth</strong>: decide on purpose. Run once from cold (as after a deploy, a cache flush, or in a new region) and once warm. Bypass the CDN or account for it, or you are load testing Cloudflare.</li>
+<li><strong>Session shape</strong>: think time, login frequency, token refresh, payload sizes. In an open model it is the <em>session</em> arrival rate that is open, and the think time lives inside the session.</li>
 </ul>
-<p><strong>Replay and shadowing</strong> skip the modelling and use the real thing:</p>
+<p>That is a lot of modelling. You can also skip it and use the real thing. <strong>Replay</strong> records real traffic and plays it back, and <strong>shadowing</strong> copies live requests to another version. The sample shows both. Notice the <code>200%</code> in the second step, which doubles the captured rate, and the <code>mirrorPercentage</code> at the end:</p>
 <pre>${P.replay}</pre>
-<blockquote>⚠️ Production tip: replayed or mirrored writes are real writes. Mirror only idempotent reads, or point the shadow at an isolated stack with its own database, and strip side effects (emails, payments, webhooks). Mirroring also adds load to shared dependencies: 10% mirrored traffic to v2 is 10% more traffic on the DB both versions use.</blockquote>`,
+<p>With replay you get the true mix, skew and session shape for free. With the Istio mirror, users see only the answers of v1, while v2 receives a copy of 10% of the requests.</p>
+<blockquote>⚠️ Production tip: replayed or mirrored writes are real writes. Mirror only idempotent reads, or point the shadow at an isolated stack with its own database, and strip side effects (emails, payments, webhooks). Mirroring also loads shared dependencies: 10% mirrored traffic to v2 is 10% more traffic on the DB that both versions use.</blockquote>
+<p>We have a model and we have data. Now let's write the test.</p>`,
           `<p>בדיקה מושלמת במודל פתוח עם traffic מזויף עדיין משקרת. ארבעה דברים הופכים אותה לאמיתית:</p>
 <ul>
 <li><strong>תמהיל</strong>: לוקחים את היחסים בין ה-endpoints משעת שיא ב-access logs (למשל 78% דפי מוצר, 12% חיפוש, 6% עגלה, 4% checkout), לא מניחושים.</li>
-<li><strong>מגוון ב-data</strong>: ה-traffic האמיתי מוטה (מעט פריטים חמים וזנב ארוך). תדגום 100k-500k מזהים אמיתיים מהלוגים, כדי לשמור גם על הקבוצה החמה וגם על הזנב. חמישים מזהים בקובץ CSV נותנים hit rate של 99% ב-cache, שה-sale לעולם לא יראה.</li>
-<li><strong>חום ה-cache</strong>: מחליטים במודע. מריצים פעם אחת מקר (אחרי deploy, אחרי flush ל-cache, ב-region חדש) ופעם אחת חם. עוקפים את ה-CDN או מביאים אותו בחשבון, אחרת אתה בודק את Cloudflare ולא את המערכת שלך.</li>
+<li><strong>מגוון ב-data</strong>: ה-traffic האמיתי מוטה, עם מעט פריטים חמים וזנב ארוך. דגום 100k-500k מזהים אמיתיים מהלוגים, כדי לשמור על שניהם. חמישים מזהים בקובץ CSV נותנים hit rate של 99% ב-cache, שהמבצע לעולם לא יראה.</li>
+<li><strong>חום ה-cache</strong>: מחליטים במודע. מריצים פעם אחת מקר (כמו אחרי deploy, אחרי flush ל-cache או ב-region חדש) ופעם אחת חם. עוקפים את ה-CDN או מביאים אותו בחשבון, אחרת אתה בודק את Cloudflare ולא את המערכת שלך.</li>
 <li><strong>צורת ה-session</strong>: משך ה-think time, תדירות login, רענון tokens, גודל payloads. במודל פתוח, קצב ההגעה של ה-<em>sessions</em> הוא הפתוח, וה-think time חי בתוך ה-session.</li>
 </ul>
-<p>אפשר גם לדלג על המידול ולהשתמש בדבר האמיתי, עם <strong>replay</strong> או <strong>shadowing</strong>:</p>
+<p>זה הרבה מידול. אפשר גם לדלג עליו ולהשתמש בדבר האמיתי. <strong>Replay</strong> מקליט traffic אמיתי ומנגן אותו שוב, ו-<strong>shadowing</strong> מעתיק בקשות חיות לגרסה אחרת. הדוגמה מראה את שניהם. שים לב ל-<code>200%</code> בשלב השני, שמכפיל את הקצב שהוקלט, ול-<code>mirrorPercentage</code> בסוף:</p>
 <pre>${P.replay}</pre>
-<blockquote>⚠️ טיפ לפרודקשן: כתיבות שעוברות replay או mirror הן כתיבות אמיתיות. תעשה mirror רק לקריאות idempotent, או תכוון את ה-shadow ל-stack מבודד עם DB משלו, ותוריד side effects (מיילים, תשלומים, webhooks). גם mirroring מוסיף עומס על תלויות משותפות: 10% traffic שמשוכפל ל-v2 הם עוד 10% traffic על ה-DB ששתי הגרסאות משתמשות בו.</blockquote>`
+<p>עם replay מקבלים בחינם את התמהיל, ההטיה וצורת ה-session האמיתיים. עם ה-mirror של Istio, המשתמשים רואים רק את התשובות של v1, ו-v2 מקבלת עותק של 10% מהבקשות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כתיבות שעוברות replay או mirror הן כתיבות אמיתיות. עשה mirror רק לקריאות idempotent, או כוון את ה-shadow ל-stack מבודד עם DB משלו, והורד side effects (מיילים, תשלומים, webhooks). גם mirroring מוסיף עומס על תלויות משותפות: 10% traffic שמשוכפל ל-v2 הם עוד 10% traffic על ה-DB ששתי הגרסאות משתמשות בו.</blockquote>
+<p>יש לנו מודל ויש לנו data. עכשיו נכתוב את הבדיקה.</p>`
         )
       },
       {
         h: T("A production-grade k6 script, and the Locust equivalent", "סקריפט k6 ברמת פרודקשן, והמקבילה ב-Locust"),
         body: T(
-          `<p>Two scenarios with their own rates, real IDs, per-scenario thresholds, an automatic abort, and a guard that the generator delivered the rate it promised:</p>
+          `<p>This is a k6 script for the sale. It looks long, but it has only two parts: <code>options</code> describes the load and the pass conditions, and the two functions at the bottom say what one user does. Browsing and checkout are separate scenarios, each with its own rate. Before you read the explanation, try to find where the load itself is set:</p>
 <pre>${P.k6}</pre>
-<p>Things to notice: <code>preAllocatedVUs</code>/<code>maxVUs</code> are a pool, not the load; the load is <code>rate</code>. A threshold on <code>dropped_iterations</code> turns "the generator fell behind" from a footnote into a failed run. <code>abortOnFail</code> with <code>delayAbortEval</code> stops a run that is clearly hurting the target. Tag requests with a stable <code>name</code> so 200k URLs don't become 200k metric series.</p>
-<p>Locust is Python, pleasant for complex user journeys, and fundamentally <strong>closed</strong>: each user waits for its response.</p>
+<p>The load is <code>rate</code> (and <code>target</code> in the stages). <code>preAllocatedVUs</code> and <code>maxVUs</code> are only a pool of workers that k6 draws from to keep that rate. The stages climb to 2,400, hold, and come back down, so the run also answers the recovery question from the first section.</p>
+<p>The <code>thresholds</code> block turns the run into pass or fail. A threshold on <code>dropped_iterations</code> makes "the generator fell behind" a failed run instead of a footnote. <code>abortOnFail</code> with <code>delayAbortEval</code> stops a run that is clearly hurting the target. And each request carries a fixed <code>name</code> tag, so that 200k URLs don't become 200k metric series.</p>
+<p>If your team lives in Python, Locust is pleasant for complex user journeys. It is also fundamentally <strong>closed</strong>: each user waits for its response. In this version of the same test, look for the setting that takes the place of <code>rate</code>:</p>
 <pre>${P.locust}</pre>
-<blockquote>💡 Real world: Locust's <code>constant_throughput(1)</code> paces each user to one task per second, but only while responses are faster than the pacing. Once the system slows past that, throughput drops just like any closed model. If the question is "what happens at 2,400 RPS no matter what", use an open-model tool or give Locust far more users than you need and watch the achieved rate.</blockquote>`,
-          `<p>שני scenarios עם קצב משלהם, מזהים אמיתיים, thresholds לכל scenario, עצירה אוטומטית, ושמירה שה-generator באמת סיפק את הקצב שהבטיח:</p>
+<p>There isn't one. You set the number of users (<code>-u 3000</code>) and their think time, and the throughput is whatever comes out of the formula.</p>
+<blockquote>💡 Real world: Locust's <code>constant_throughput(1)</code> paces each user to one task per second, but only while responses are faster than the pacing. Once the system slows past that, throughput drops as in any closed model. If the question is "what happens at 2,400 RPS no matter what", use an open-model tool, or give Locust far more users than you need and watch the achieved rate.</blockquote>
+<p>These two aren't the only choices, and one machine may not be enough to run them.</p>`,
+          `<p>זה סקריפט k6 למבצע. הוא נראה ארוך, אבל יש בו רק שני חלקים: <code>options</code> מתאר את העומס ואת תנאי המעבר, ושתי הפונקציות בתחתית אומרות מה עושה משתמש אחד. הגלישה וה-checkout הם scenarios נפרדים, לכל אחד קצב משלו. לפני שתקרא את ההסבר, נסה למצוא איפה נקבע העומס עצמו:</p>
 <pre>${P.k6}</pre>
-<p>שים לב: <code>preAllocatedVUs</code> ו-<code>maxVUs</code> הם pool, לא העומס. העומס הוא <code>rate</code>. הגדרת threshold על <code>dropped_iterations</code> הופך את "ה-generator נשאר מאחור" מהערת שוליים לריצה שנכשלה. <code>abortOnFail</code> יחד עם <code>delayAbortEval</code> עוצר ריצה שבבירור פוגעת ביעד. תן לבקשות tag יציב של <code>name</code>, כדי ש-200k כתובות לא יהפכו ל-200k סדרות של מטריקות.</p>
-<p>את Locust כותבים ב-Python, הוא נוח למסעות משתמש מורכבים, ובבסיס שלו הוא מודל <strong>סגור</strong>: כל משתמש מחכה לתשובה שלו.</p>
+<p>העומס הוא <code>rate</code> (ובתוך ה-stages, <code>target</code>). <code>preAllocatedVUs</code> ו-<code>maxVUs</code> הם רק pool של עובדים ש-k6 לוקח ממנו כדי לשמור על הקצב הזה. ה-stages עולים ל-2,400, מחזיקים ויורדים חזרה, ולכן הריצה עונה גם על שאלת ההתאוששות מהסעיף הראשון.</p>
+<p>הבלוק של <code>thresholds</code> הופך את הריצה לעבר או נכשל. הגדרת threshold על <code>dropped_iterations</code> הופכת את "ה-generator נשאר מאחור" לריצה שנכשלה, במקום להערת שוליים. <code>abortOnFail</code> יחד עם <code>delayAbortEval</code> עוצר ריצה שבבירור פוגעת ביעד. וכל בקשה נושאת tag קבוע של <code>name</code>, כדי ש-200k כתובות לא יהפכו ל-200k סדרות של מטריקות.</p>
+<p>אם הצוות שלך חי ב-Python, אז Locust נוח למסעות משתמש מורכבים. הוא גם מודל <strong>סגור</strong> מיסודו: כל משתמש מחכה לתשובה שלו. בגרסה הזו של אותה בדיקה, חפש את ההגדרה שמחליפה את <code>rate</code>:</p>
 <pre>${P.locust}</pre>
-<blockquote>💡 מהשטח: ב-Locust, <code>constant_throughput(1)</code> מקצב כל משתמש למשימה אחת בשנייה, אבל רק כל עוד התשובות מהירות מהקצב הזה. ברגע שהמערכת מאטה מעבר לזה, ה-throughput יורד כמו בכל מודל סגור. אם השאלה היא "מה קורה ב-2,400 RPS לא משנה מה", תשתמש בכלי עם מודל פתוח, או תיתן ל-Locust הרבה יותר משתמשים ממה שצריך ותעקוב אחרי הקצב שהושג.</blockquote>`
+<p>אין כזו. קובעים את מספר המשתמשים (<code>-u 3000</code>) ואת ה-think time שלהם, וה-throughput הוא מה שיוצא מהנוסחה.</p>
+<blockquote>💡 מהשטח: ב-Locust, <code>constant_throughput(1)</code> מקצב כל משתמש למשימה אחת בשנייה, אבל רק כל עוד התשובות מהירות מהקצב הזה. ברגע שהמערכת מאטה מעבר לזה, ה-throughput יורד כמו בכל מודל סגור. אם השאלה היא "מה קורה ב-2,400 RPS לא משנה מה", השתמש בכלי עם מודל פתוח, או תן ל-Locust הרבה יותר משתמשים ממה שצריך ועקוב אחרי הקצב שהושג.</blockquote>
+<p>השניים האלה הם לא האפשרויות היחידות, וייתכן שמכונה אחת לא תספיק כדי להריץ אותם.</p>`
         )
       },
       {
         h: T("Tools compared, running distributed, and a saturated generator", "השוואת כלים, הרצה מבוזרת ו-generator רווי"),
         body: T(
-          `<table>
+          `<p>When you compare tools, the scripting language is what people argue about, but the "Load model" column matters more. It decides whether the tool can ask your question at all:</p>
+<table>
 <tr><th>Tool</th><th>Scripts in</th><th>Load model</th><th>Distributed</th><th>Good for</th></tr>
 <tr><td>k6</td><td>JavaScript (Go engine)</td><td>both: VU executors and arrival-rate executors</td><td>k6 operator on Kubernetes; Grafana Cloud k6</td><td>CI gates, thresholds as code, API tests</td></tr>
 <tr><td>Locust</td><td>Python</td><td>closed (users + wait_time)</td><td>built in: master + workers</td><td>complex Python-heavy journeys</td></tr>
@@ -412,11 +431,16 @@ wrong type (string vs bool)      code default, TYPE_MISMATCH   same; catch in CI
 <tr><td>vegeta, wrk2</td><td>CLI</td><td>open, constant rate; corrected latency</td><td>run many copies</td><td>one endpoint, exact rate, honest percentiles</td></tr>
 <tr><td>Hosted</td><td>varies</td><td>tool's own</td><td>managed</td><td>Grafana Cloud k6, Azure Load Testing (JMeter and Locust), Distributed Load Testing on AWS (a solution you deploy), Gatling Enterprise, BlazeMeter</td></tr>
 </table>
+<p>For a large test you need several machines that act as one. In k6 this is done by an operator on Kubernetes, and in Locust by a master with workers. Look at <code>parallelism</code> in the first sample and at <code>--expect-workers</code> in the second:</p>
 <pre>${P.dist}</pre>
-<p><strong>Check the generator before you trust the target's numbers.</strong> A CPU-bound generator sends late, measures its own scheduling delay as latency, and caps the rate:</p>
+<p>With k6, the arrival rate in the script is the total, and the operator splits it between the six runner Pods. With Locust, the master waits until all eight workers have joined before it starts, so the run doesn't begin with half the load.</p>
+<p>Now the third reason from the opening. <strong>Check the generator before you trust the target's numbers.</strong> A generator that is out of CPU sends late, measures its own scheduling delay as latency, and caps the rate. Run these on it <em>during</em> the test:</p>
 <pre>${P.genCheck}</pre>
-<blockquote>⚠️ Production tip: keep generators below about 70% CPU, put them in the same region as the target (or measure the cross-region RTT and subtract it in your head), use keep-alive unless connection setup is what you are testing, and spread load across several source IPs when the target is a single VIP.</blockquote>`,
-          `<table>
+<p>The last lines deserve attention. A source IP has 28,232 ports toward one destination, and without keep-alive each closed connection holds its port for 60 seconds. That is about 470 new connections per second, and then errors that look like a server problem and come from the generator.</p>
+<blockquote>⚠️ Production tip: keep generators below about 70% CPU. Put them in the same region as the target, or measure the cross-region RTT and subtract it in your head. Use keep-alive, unless connection setup is what you are testing. And spread the load across several source IPs when the target is a single VIP.</blockquote>
+<p>The load is real and the generator is healthy. What do the results say?</p>`,
+          `<p>כשמשווים כלים, מתווכחים בדרך כלל על שפת הסקריפטים, אבל העמודה של מודל העומס חשובה יותר. היא קובעת אם הכלי בכלל מסוגל לשאול את השאלה שלך:</p>
+<table>
 <tr><th>כלי</th><th>כותבים ב-</th><th>מודל עומס</th><th>הרצה מבוזרת</th><th>טוב ל-</th></tr>
 <tr><td>k6</td><td>JavaScript (מנוע Go)</td><td>שניהם: executors של VUs ושל arrival rate</td><td>ה-operator של k6 על Kubernetes, או ב-Grafana Cloud k6</td><td>בדיקות API, הגדרת thresholds כקוד, וחסימה ב-CI</td></tr>
 <tr><td>Locust</td><td>Python</td><td>סגור (users עם wait_time)</td><td>מובנה: master ו-workers</td><td>מסעות משתמש מורכבים עם הרבה Python</td></tr>
@@ -426,37 +450,53 @@ wrong type (string vs bool)      code default, TYPE_MISMATCH   same; catch in CI
 <tr><td>vegeta, wrk2</td><td>CLI</td><td>פתוח, קצב קבוע; latency מתוקן</td><td>מריצים הרבה עותקים</td><td>endpoint אחד, קצב מדויק, percentiles כנים</td></tr>
 <tr><td>מנוהל</td><td>משתנה</td><td>לפי הכלי</td><td>מנוהל</td><td>Grafana Cloud k6<br>Azure Load Testing, שמריץ JMeter ו-Locust<br>Distributed Load Testing on AWS, פתרון שאתה פורס<br>Gatling Enterprise<br>BlazeMeter</td></tr>
 </table>
+<p>לבדיקה גדולה צריך כמה מכונות שפועלות כאחת. ב-k6 עושה את זה operator על Kubernetes, וב-Locust יש master עם workers. הסתכל על <code>parallelism</code> בדוגמה הראשונה ועל <code>--expect-workers</code> בשנייה:</p>
 <pre>${P.dist}</pre>
-<p><strong>בודקים את ה-generator לפני שמאמינים למספרים של היעד.</strong> כש-generator חסום על CPU, הוא שולח באיחור, מודד את עיכוב התזמון של עצמו כ-latency, ומגביל את הקצב:</p>
+<p>ב-k6, ה-arrival rate שבסקריפט הוא הסך הכולל, וה-operator מחלק אותו בין ששת ה-Pods של ה-runners. ב-Locust, ה-master מחכה שכל שמונת ה-workers יצטרפו לפני שהוא מתחיל, כדי שהריצה לא תתחיל בחצי עומס.</p>
+<p>עכשיו הסיבה השלישית מהפתיחה. <strong>בודקים את ה-generator לפני שמאמינים למספרים של היעד.</strong> כשנגמר ל-generator ה-CPU, הוא שולח באיחור, מודד את עיכוב התזמון של עצמו כ-latency, ומגביל את הקצב. הרץ עליו את אלה <em>בזמן</em> הבדיקה:</p>
 <pre>${P.genCheck}</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תשאיר את ה-generators מתחת לבערך 70% CPU, תשים אותם באותו region כמו היעד (או תמדוד את ה-RTT בין ה-regions ותוריד אותו בראש), תשתמש ב-keep-alive אלא אם הקמת חיבורים היא בדיוק מה שאתה בודק, ותפזר את העומס על כמה כתובות IP מקור כשהיעד הוא VIP יחיד.</blockquote>`
+<p>השורות האחרונות ראויות לתשומת לב. לכתובת IP אחת יש 28,232 ports מול יעד אחד, ובלי keep-alive כל חיבור שנסגר מחזיק את ה-port שלו 60 שניות. יוצא בערך 470 חיבורים חדשים בשנייה, ואחר כך שגיאות שנראות כמו בעיה בשרת ומגיעות מה-generator.</p>
+<blockquote>⚠️ טיפ לפרודקשן: השאר את ה-generators מתחת לבערך 70% CPU. שים אותם באותו region כמו היעד, או מדוד את ה-RTT בין ה-regions והורד אותו בראש. השתמש ב-keep-alive, אלא אם הקמת חיבורים היא בדיוק מה שאתה בודק. ופזר את העומס על כמה כתובות IP מקור כשהיעד הוא VIP יחיד.</blockquote>
+<p>העומס אמיתי וה-generator בריא. מה התוצאות אומרות?</p>`
         )
       },
       {
-        h: T("Reading results, CI gates, and testing in production safely", "קריאת תוצאות, gates ב-CI ובדיקה בפרודקשן בבטחה"),
+        h: T("Reading the results, guarding CI, and testing in production safely", "לקרוא את התוצאות, לשמור על ה-CI ולבדוק בפרודקשן בבטחה"),
         body: T(
-          `<p>Read a step-up or breakpoint run as a table of offered load against what happened, next to the system's own metrics:</p>
+          `<p>Read a breakpoint run as a table: the load you offered against what happened, next to the system's own metrics. In this one, find the first row where the two left columns stop matching:</p>
 <pre>${P.knee}</pre>
-<ul>
-<li><strong>The knee</strong> is where achieved stops tracking offered and p99 bends upward. Capacity is the last row that met the SLO, minus headroom.</li>
-<li><strong>USE on the system under test</strong>: for each resource (CPU, memory, DB pool, thread pool, disk, NIC) check Utilization, Saturation (queue/wait) and Errors. Here CPU at 71% says "fine"; DB pool wait of 180 ms says "this is it".</li>
-<li><strong>Little's law sanity check</strong>: in-flight = throughput × latency. If the server shows 900 concurrent requests while the tool reports 1,500 RPS at 55 ms (82 in flight), the tool is not measuring what the server experiences.</li>
-</ul>
-<p><strong>In CI</strong>, a full load test is too slow and noisy. Use a small fixed-rate test on an environment of the same size every time and compare to a baseline:</p>
+<p>That row, at 1,800, is <strong>the knee</strong>: the achieved rate stops following the offered rate, and p99 bends upward. Capacity is the last row that still met the SLO, minus some headroom. At 2,100 the throughput even falls, because timeouts and retries waste the work.</p>
+<p>What stopped it? Go over each resource (CPU, memory, DB pool, thread pool, disk, NIC) and check <strong>USE</strong>: Utilization, Saturation (a queue or a wait) and Errors. CPU at 71% says "fine". A DB pool wait of 180 ms says "this is it".</p>
+<p>Before you publish the number, do one <strong>sanity check with Little's law</strong>: in-flight = throughput × latency. If the server shows 900 concurrent requests while the tool reports 1,500 RPS at 55 ms (82 in flight), the tool is not measuring what the server experiences.</p>
+<p>A full run like this is too slow and noisy for every pull request. <strong>In CI</strong>, use a small fixed-rate test on an environment that has the same size every time, and compare it with a baseline:</p>
 <pre>${P.ci}</pre>
-<p><strong>In production</strong> (the only environment with real data, real caches and real neighbours), add guard rails: a <em>synthetic tenant</em> whose requests carry a header like <code>X-Synthetic</code> and are excluded from billing, analytics and emails; a hard rate cap at the gateway; a slow ramp; thresholds wired to the prod SLO with <code>abortOnFail</code>; a <strong>kill switch</strong> (a flag that drops all synthetic traffic at the edge in seconds); off-peak timing; and on-call told in advance.</p>
-<blockquote>💡 Real world: teams that load test in production usually run it against one cell or region drained of most real users first, so a mistake costs one cell, not the company.</blockquote>`,
-          `<p>קוראים ריצת step-up או breakpoint כטבלה של העומס המוצע מול מה שקרה, ליד המטריקות של המערכת עצמה:</p>
+<p>The important line is the last one. If the baseline updated itself, each small regression would become the new normal. (The k6 docs now recommend <code>handleSummary()</code> over <code>--summary-export</code>. The idea is the same.)</p>
+<p><strong>Production</strong> is the only environment with real data, real caches and real neighbours, so some teams test there too, behind guard rails:</p>
+<ul>
+<li>a <em>synthetic tenant</em>, whose requests carry a header like <code>X-Synthetic</code> and are excluded from billing, analytics and emails;</li>
+<li>a hard rate cap at the gateway, a slow ramp, and thresholds tied to the prod SLO with <code>abortOnFail</code>;</li>
+<li>a <strong>kill switch</strong>, a flag that drops all synthetic traffic at the edge in seconds;</li>
+<li>off-peak timing, with on-call told in advance.</li>
+</ul>
+<blockquote>💡 Real world: teams that load test in production usually run it first against one cell or region drained of most real users, so a mistake costs one cell, not the company.</blockquote>
+<p>Back to the sale. The report that said "passed" would have looked different after three questions: did the load keep coming when the server slowed down, did the data look like real customers, and was the generator itself healthy? Remember it as one sentence: a test that slows down with the system is a polite friend, not a customer. You can practice this failure in the on-call scenario <a href="#/oncall/load-test-lies-closed-model">the load test that lied</a>, then turn the knee into a plan with <a href="#/lesson/rel-capacity-planning">capacity planning</a>, and see why systems get stuck after overload in <a href="#/lesson/staff-overload-metastable">overload and metastable failures</a>.</p>`,
+          `<p>קוראים ריצת breakpoint כטבלה: העומס שהצעת מול מה שקרה, ליד המטריקות של המערכת עצמה. בטבלה הזו, מצא את השורה הראשונה שבה שתי העמודות השמאליות מפסיקות להתאים:</p>
 <pre>${P.knee}</pre>
-<ul>
-<li><strong>ה-knee</strong> הוא הנקודה שבה הקצב שהושג מפסיק לעקוב אחרי הקצב המוצע, וה-p99 מתעקם למעלה. ה-capacity היא השורה האחרונה שעמדה ב-SLO, פחות headroom.</li>
-<li><strong>USE על המערכת הנבדקת</strong>: לכל משאב (CPU, זיכרון, DB pool, thread pool, דיסק, NIC) בודקים Utilization, Saturation (תור או המתנה) ו-Errors. כאן CPU של 71% אומר "בסדר", אבל המתנה של 180 ms ל-DB pool אומרת "זה הוא".</li>
-<li><strong>בדיקת שפיות עם Little's law</strong>: בקשות באוויר = throughput כפול latency. אם השרת מראה 900 בקשות במקביל, והכלי מדווח על 1,500 RPS ב-55 ms (כלומר 82 באוויר), הכלי לא מודד את מה שהשרת חווה.</li>
-</ul>
-<p><strong>ב-CI</strong>, בדיקת עומס מלאה איטית ורועשת מדי. משתמשים בבדיקה קטנה בקצב קבוע, על סביבה באותו גודל בכל פעם, ומשווים ל-baseline:</p>
+<p>השורה הזו, ב-1,800, היא <strong>ה-knee</strong>: הקצב שהושג מפסיק לעקוב אחרי הקצב המוצע, וה-p99 מתעקם למעלה. ה-capacity היא השורה האחרונה שעוד עמדה ב-SLO, פחות headroom. ב-2,100 ה-throughput אפילו יורד, כי timeouts ו-retries מבזבזים את העבודה.</p>
+<p>מה עצר אותה? עבור על כל משאב (CPU, זיכרון, DB pool, thread pool, דיסק, NIC) ובדוק <strong>USE</strong>: Utilization, Saturation (תור או המתנה) ו-Errors. CPU של 71% אומר "בסדר". המתנה של 180 ms ל-DB pool אומרת "זה הוא".</p>
+<p>לפני שמפרסמים את המספר, עושים <strong>בדיקת שפיות אחת עם Little's law</strong>: מספר הבקשות באוויר הוא throughput כפול latency. אם השרת מראה 900 בקשות במקביל, והכלי מדווח על 1,500 RPS ב-55 ms (כלומר 82 באוויר), הכלי לא מודד את מה שהשרת חווה.</p>
+<p>ריצה מלאה כזו איטית ורועשת מדי לכל pull request. <strong>ב-CI</strong> משתמשים בבדיקה קטנה בקצב קבוע, על סביבה באותו גודל בכל פעם, ומשווים ל-baseline:</p>
 <pre>${P.ci}</pre>
-<p><strong>בפרודקשן</strong> (הסביבה היחידה עם data אמיתי, caches אמיתיים ושכנים אמיתיים) מוסיפים מעקות: <em>tenant סינתטי</em> שהבקשות שלו נושאות header כמו <code>X-Synthetic</code> ולא נכנסות לחיוב, ל-analytics ולמיילים; תקרת קצב קשיחה ב-gateway; ramp איטי; thresholds שמחוברים ל-SLO של פרודקשן עם <code>abortOnFail</code>; וגם <strong>kill switch</strong> (flag שמפיל את כל ה-traffic הסינתטי ב-edge תוך שניות); תזמון מחוץ לשעות השיא; ועדכון מראש ל-on-call.</p>
-<blockquote>💡 מהשטח: צוותים שבודקים עומס בפרודקשן מריצים את זה בדרך כלל קודם על cell או region אחד שרוקן מרוב המשתמשים האמיתיים, כך שטעות עולה cell אחד ולא את כל החברה.</blockquote>`
+<p>השורה החשובה היא האחרונה. אם ה-baseline היה מתעדכן לבד, כל רגרסיה קטנה הייתה הופכת לנורמה החדשה. (התיעוד של k6 ממליץ היום על <code>handleSummary()</code> במקום <code>--summary-export</code>. הרעיון זהה.)</p>
+<p><strong>פרודקשן</strong> היא הסביבה היחידה עם data אמיתי, caches אמיתיים ושכנים אמיתיים, ולכן יש צוותים שבודקים גם בה, מאחורי מעקות:</p>
+<ul>
+<li>יש <em>tenant סינתטי</em>, שהבקשות שלו נושאות header כמו <code>X-Synthetic</code> ולא נכנסות לחיוב, ל-analytics ולמיילים.</li>
+<li>יש תקרת קצב קשיחה ב-gateway, עלייה איטית, ו-thresholds שמחוברים ל-SLO של פרודקשן עם <code>abortOnFail</code>.</li>
+<li>יש <strong>kill switch</strong>, כלומר flag שמפיל את כל ה-traffic הסינתטי ב-edge תוך שניות.</li>
+<li>מריצים מחוץ לשעות השיא, ומעדכנים מראש את ה-on-call.</li>
+</ul>
+<blockquote>💡 מהשטח: צוותים שבודקים עומס בפרודקשן מריצים את זה בדרך כלל קודם על cell או region אחד שרוקן מרוב המשתמשים האמיתיים, כך שטעות עולה cell אחד ולא את כל החברה.</blockquote>
+<p>נחזור למבצע. הדוח שבו נכתב "עבר" היה נראה אחרת אחרי שלוש שאלות: האם העומס המשיך להגיע כשהשרת האט, האם ה-data נראה כמו לקוחות אמיתיים, והאם ה-generator עצמו היה בריא? המשפט לזכור: בדיקה שמאטה יחד עם המערכת היא חבר מנומס, לא לקוח. אפשר לתרגל את התקלה הזו בתרחיש ה-on-call על <a href="#/oncall/load-test-lies-closed-model">בדיקת העומס ששיקרה</a>. אחר כך הפוך את ה-knee לתוכנית בשיעור על <a href="#/lesson/rel-capacity-planning">תכנון קיבולת</a>, וראה למה מערכות נתקעות אחרי עומס יתר בשיעור על <a href="#/lesson/staff-overload-metastable">metastable failures</a>.</p>`
         )
       }
     ],
@@ -575,6 +615,12 @@ generator --(arrival rate, real IDs, cold+warm)--> LB --> app --> cache --> DB
       "Code against OpenFeature so the vendor is a swappable provider, evaluate locally with streaming so the flag service is never on the request path, give every flag a type, owner and expiry that CI enforces, keep rollouts sticky, make the code default the safe state, and treat a flag flip like a deploy: reviewed, audited and visible in the incident timeline.",
       "כותבים מול OpenFeature כדי שהספק יהיה provider שאפשר להחליף, עושים evaluation מקומי עם streaming כדי ששירות ה-flags לעולם לא יהיה במסלול של הבקשה, נותנים לכל flag סוג, בעלים ותאריך תפוגה ש-CI אוכף, שומרים על rollouts יציבים למשתמש, קובעים שה-default בקוד הוא המצב הבטוח, ומתייחסים להפיכת flag כמו ל-deploy: עם review, עם audit, וגלוי ב-timeline של ה-incident."
     ),
+    intro: {
+      en: `<p>It's Tuesday noon, and the new pricing engine is live for 10% of the customers behind a feature flag. Then the flag vendor has an outage. Pods that are already running keep working. Pods that start now can't reach the service, fall back to the value written in the code, and the same customer sees two different prices on two refreshes. Someone asks who owns this flag. Nobody knows, and there are 340 others like it.</p>
+<p>Adding a flag takes a minute. Running hundreds of them for years is an engineering job of its own. By the end you'll be able to put a standard API in front of any vendor, choose where flags are evaluated, clean up old flags automatically, decide what happens when the flag service is down, and treat a flag flip as the production change that it is. The concepts (release vs deploy, flag types, local evaluation) are in <a href="#/lesson/arch-feature-flags">feature flags and progressive delivery</a>.</p>`,
+      he: `<p>יום שלישי בצהריים, ומנוע התמחור החדש חי אצל 10% מהלקוחות מאחורי feature flag. ואז לספק ה-flags יש תקלה. Pods שכבר רצים ממשיכים לעבוד. Pods שעולים עכשיו לא מגיעים לשירות, חוזרים לערך שכתוב בקוד, ואותו לקוח רואה שני מחירים שונים בשני רענונים. מישהו שואל מי הבעלים של ה-flag הזה. אף אחד לא יודע, ויש עוד 340 כאלה.</p>
+<p>להוסיף flag לוקח דקה. להפעיל מאות מהם לאורך שנים זו כבר עבודה הנדסית בפני עצמה. בסוף השיעור תדע לשים API סטנדרטי לפני כל ספק, לבחור איפה ה-flags מחושבים, לנקות flags ישנים באוטומציה, להחליט מה קורה כששירות ה-flags למטה, ולהתייחס להפיכת flag כשינוי בפרודקשן, כי זה מה שהיא. הקונספטים (release מול deploy, סוגי flags, evaluation מקומי) נמצאים בשיעור על <a href="#/lesson/arch-feature-flags">feature flags ו-progressive delivery</a>.</p>`
+    },
     analogy: T(
       "Flags are the circuit breakers in a building's electrical panel. A standard socket shape (OpenFeature) means you can change the panel brand without rewiring every room. Each breaker needs a label with who installed it and when it can be removed, or in five years nobody dares touch the panel. When the power company is down, breakers must fail to a known position, not a random one. And flipping a breaker in a hospital is logged and approved, because it is as real as rewiring the wall.",
       "Flags הם המפסקים בלוח החשמל של בניין. צורת שקע סטנדרטית (OpenFeature) אומרת שאפשר להחליף את יצרן הלוח בלי לחווט מחדש כל חדר. כל מפסק צריך מדבקה עם מי התקין אותו ומתי אפשר להוריד אותו, אחרת בעוד חמש שנים אף אחד לא יעז לגעת בלוח. כשחברת החשמל נופלת, המפסקים חייבים ליפול למצב ידוע, לא למצב אקראי. ובבית חולים, הורדת מפסק נרשמת ודורשת אישור, כי היא אמיתית בדיוק כמו לחווט מחדש את הקיר."
@@ -583,51 +629,68 @@ generator --(arrival rate, real IDs, cold+warm)--> LB --> app --> cache --> DB
       {
         h: T("OpenFeature: one API, swappable providers", "OpenFeature: ממשק API אחד ו-providers שמתחלפים"),
         body: T(
-          `<p>The concepts (release vs deploy, flag types, local evaluation) are in the lesson on feature flags and progressive delivery. This one is about running them. <strong>OpenFeature</strong> is a vendor-neutral specification plus SDKs (Java, .NET, Go, JavaScript/Node, Python, PHP, Ruby, Kotlin, Swift and more). It joined the CNCF in June 2022 and has been an <strong>incubating</strong> project since November 2023. Your code calls the OpenFeature API; a <strong>provider</strong> plugs in LaunchDarkly, Unleash, Flagsmith, flagd, AWS AppConfig and others.</p>
+          `<p>Start with the code. If a thousand places in it call the SDK of one vendor, that vendor is now part of your architecture. <strong>OpenFeature</strong> puts a standard in between. It is a vendor-neutral specification plus SDKs (Java, .NET, Go, JavaScript/Node, Python, PHP, Ruby, Kotlin, Swift and more). It joined the CNCF in June 2022 and has been an <strong>incubating</strong> project since November 2023. Your code calls the OpenFeature API, and a <strong>provider</strong> behind it connects to LaunchDarkly, Unleash, Flagsmith, flagd, AWS AppConfig or others.</p>
+<p>In this Node.js example, count how many lines know which vendor is in use:</p>
 <pre>${F.node}</pre>
+<p>Only the import and the <code>setProviderAndWait</code> line. Everything below them would stay the same with another provider, and that is the point of the standard. The sample also shows the four ideas you'll meet in every OpenFeature SDK:</p>
 <ul>
-<li><strong>Evaluation context</strong>: <code>targetingKey</code> plus attributes. Context is merged from global (API) ← transaction ← client ← invocation, and the more specific level wins.</li>
-<li><strong>Hooks</strong> run at <code>before</code>, <code>after</code>, <code>error</code> and <code>finally</code>: add OpenTelemetry spans, metrics per flag and variant, audit logging, or validation, once, for every vendor.</li>
-<li><strong>Evaluation details</strong> return the value plus <code>variant</code>, <code>reason</code> and <code>errorCode</code> (<code>FLAG_NOT_FOUND</code>, <code>TYPE_MISMATCH</code>, <code>PROVIDER_NOT_READY</code>...). Alert on the error rate, not just on the value.</li>
+<li><strong>Evaluation context</strong>: a <code>targetingKey</code> plus attributes, which the rules look at. The context is merged from global (API) → transaction → client → invocation, and the more specific level wins.</li>
+<li><strong>Hooks</strong> run at <code>before</code>, <code>after</code>, <code>error</code> and <code>finally</code>. Write OpenTelemetry spans, metrics per flag and variant, audit logging or validation once, and they work for every vendor.</li>
+<li><strong>Evaluation details</strong> return the value plus <code>variant</code>, <code>reason</code> and <code>errorCode</code> (<code>FLAG_NOT_FOUND</code>, <code>TYPE_MISMATCH</code>, <code>PROVIDER_NOT_READY</code>...). An evaluation never throws, so alert on the error rate and not just on the value.</li>
 <li><strong>Events</strong> (<code>PROVIDER_READY</code>, <code>PROVIDER_ERROR</code>, <code>PROVIDER_STALE</code>, <code>PROVIDER_CONFIGURATION_CHANGED</code>) let the app react to the provider's health.</li>
-<li><strong>OFREP</strong>, the OpenFeature Remote Evaluation Protocol, is a standard HTTP API for remote evaluation, so a thin client can talk to any compliant flag service.</li>
 </ul>
-<blockquote>💡 Real world: the payoff shows up in migrations. Moving from a home-grown flag table to a vendor, or from one vendor to another, becomes a provider swap plus a flag export, instead of touching thousands of call sites.</blockquote>`,
-          `<p>הקונספטים (release מול deploy, סוגי flags, evaluation מקומי) נמצאים בשיעור על feature flags ו-progressive delivery. השיעור הזה עוסק בהפעלה שלהם. <strong>OpenFeature</strong> הוא מפרט ניטרלי לספקים, יחד עם SDKs (Java, .NET, Go, JavaScript/Node, Python, PHP, Ruby, Kotlin, Swift ועוד). הוא הצטרף ל-CNCF ביוני 2022, ומנובמבר 2023 הוא פרויקט בשלב <strong>incubating</strong>. הקוד שלך קורא ל-API של OpenFeature, ו-<strong>provider</strong> מחבר מאחוריו את LaunchDarkly, Unleash, Flagsmith, flagd, AWS AppConfig ואחרים.</p>
+<p>There is also a standard for the network side. <strong>OFREP</strong>, the OpenFeature Remote Evaluation Protocol, is an HTTP API for remote evaluation, so a thin client can talk to any flag service that supports it.</p>
+<blockquote>💡 Real world: the payoff shows up in migrations. Moving from a home-grown flag table to a vendor, or from one vendor to another, becomes a provider swap plus a flag export, instead of touching thousands of call sites.</blockquote>
+<p>The sample used a provider called flagd. It's the simplest one to look inside.</p>`,
+          `<p>נתחיל מהקוד. אם אלף מקומות בו קוראים ל-SDK של ספק אחד, הספק הזה הוא כבר חלק מהארכיטקטורה שלך. <strong>OpenFeature</strong> שם סטנדרט באמצע. הוא מפרט ניטרלי לספקים, יחד עם SDKs (Java, .NET, Go, JavaScript/Node, Python, PHP, Ruby, Kotlin, Swift ועוד). הוא הצטרף ל-CNCF ביוני 2022, ומנובמבר 2023 הוא פרויקט בשלב <strong>incubating</strong>. הקוד שלך קורא ל-API של OpenFeature, ו-<strong>provider</strong> מאחוריו מתחבר ל-LaunchDarkly, Unleash, Flagsmith, flagd, AWS AppConfig או לאחרים.</p>
+<p>בדוגמה הזו ב-Node.js, ספור כמה שורות יודעות מי הספק:</p>
 <pre>${F.node}</pre>
+<p>רק ה-import והשורה של <code>setProviderAndWait</code>. כל מה שמתחתיהן היה נשאר זהה עם provider אחר, וזו כל המטרה של הסטנדרט. הדוגמה מראה גם את ארבעת הרעיונות שתפגוש בכל SDK של OpenFeature:</p>
 <ul>
-<li><strong>Evaluation context</strong>: מזהה ב-<code>targetingKey</code> ועוד attributes. ה-context מתמזג מהרמה הגלובלית (API) ← transaction ← client ← invocation, והרמה הספציפית יותר מנצחת.</li>
-<li><strong>Hooks</strong> רצים בשלבים <code>before</code>, <code>after</code>, <code>error</code> ו-<code>finally</code>: מוסיפים spans של OpenTelemetry, מטריקות לכל flag ו-variant, audit logging או ולידציה, פעם אחת, לכל ספק.</li>
-<li><strong>Evaluation details</strong> מחזירים את הערך יחד עם <code>variant</code>, <code>reason</code> ו-<code>errorCode</code> (<code>FLAG_NOT_FOUND</code>, <code>TYPE_MISMATCH</code>, <code>PROVIDER_NOT_READY</code> ועוד). תתריע על קצב השגיאות, לא רק על הערך.</li>
+<li><strong>Evaluation context</strong>: מזהה ב-<code>targetingKey</code> ועוד attributes, שהחוקים מסתכלים עליהם. ה-context מתמזג מהרמה הגלובלית (API) ← transaction ← client ← invocation, והרמה הספציפית יותר מנצחת.</li>
+<li><strong>Hooks</strong> רצים בשלבים <code>before</code>, <code>after</code>, <code>error</code> ו-<code>finally</code>. כותבים פעם אחת spans של OpenTelemetry, מטריקות לכל flag ו-variant, audit logging או ולידציה, והם עובדים עם כל ספק.</li>
+<li><strong>Evaluation details</strong> מחזירים את הערך יחד עם <code>variant</code>, <code>reason</code> ו-<code>errorCode</code> (<code>FLAG_NOT_FOUND</code>, <code>TYPE_MISMATCH</code>, <code>PROVIDER_NOT_READY</code> ועוד). ה-evaluation אף פעם לא זורק exception, ולכן התרע על קצב השגיאות ולא רק על הערך.</li>
 <li><strong>Events</strong> (<code>PROVIDER_READY</code>, <code>PROVIDER_ERROR</code>, <code>PROVIDER_STALE</code>, <code>PROVIDER_CONFIGURATION_CHANGED</code>) מאפשרים לאפליקציה להגיב למצב הבריאות של ה-provider.</li>
-<li><strong>OFREP</strong>, ה-OpenFeature Remote Evaluation Protocol, הוא API סטנדרטי ב-HTTP ל-evaluation מרוחק, כך ש-client דק יכול לדבר עם כל שירות flags שתומך בו.</li>
 </ul>
-<blockquote>💡 מהשטח: התמורה מגיעה במיגרציות. מעבר מטבלת flags שכתבתם בעצמכם לספק, או מספק אחד לאחר, הופך להחלפת provider ויצוא של ה-flags, במקום לגעת באלפי נקודות קריאה.</blockquote>`
+<p>יש סטנדרט גם לצד של הרשת. <strong>OFREP</strong>, ה-OpenFeature Remote Evaluation Protocol, הוא API ב-HTTP ל-evaluation מרוחק, כך ש-client דק יכול לדבר עם כל שירות flags שתומך בו.</p>
+<blockquote>💡 מהשטח: התמורה מגיעה במיגרציות. מעבר מטבלת flags שכתבתם בעצמכם לספק, או מספק אחד לאחר, הופך להחלפת provider ולייצוא של ה-flags, במקום לגעת באלפי נקודות קריאה.</blockquote>
+<p>הדוגמה השתמשה ב-provider בשם flagd. הוא הכי פשוט להציץ לתוכו.</p>`
         )
       },
       {
         h: T("flagd: flags as a JSON file you can review", "flagd: ה-flags כקובץ JSON שאפשר לעשות לו review"),
         body: T(
-          `<p><strong>flagd</strong> is the OpenFeature project's own evaluation engine. Flags are JSON (from a file, a Kubernetes custom resource, HTTP or gRPC sync), targeting rules are JSON Logic plus custom operators (<code>fractional</code>, <code>sem_ver</code>, <code>starts_with</code>, <code>ends_with</code>), and shared rules live in <code>$evaluators</code>.</p>
+          `<p><strong>flagd</strong> is the OpenFeature project's own evaluation engine, and it has no UI and no database. The flags are JSON, from a file, a Kubernetes custom resource, or a sync over HTTP or gRPC. The targeting rules are JSON Logic plus a few custom operators (<code>fractional</code>, <code>sem_ver</code>, <code>starts_with</code>, <code>ends_with</code>), and shared rules live in <code>$evaluators</code>.</p>
+<p>Here are two flags: our pricing engine and a kill switch. Read the <code>targeting</code> block of the first one as an if-else, and try to say who gets "on":</p>
 <pre>${F.flagd}</pre>
-<p>Here staff always get the new engine, and 10% of <em>tenants</em> (not users) get it, bucketed by <code>flagKey + tenant</code>, so a whole company sees one behavior. The <code>metadata</code> block carries owner, type and expiry for the hygiene automation below.</p>
+<p>Staff always get the new engine. Everyone else goes to <code>fractional</code>, which gives it to 10% of the <em>tenants</em>, not of the users. The bucket is computed from <code>flagKey + tenant</code>, so a whole company sees one behavior. The <code>metadata</code> block carries the owner, type and expiry. If the team in the opening had it, they would know whom to call.</p>
+<p>Run it locally and ask it a question. The same flag is asked twice here, first over flagd's own API and then over OFREP. Look at <code>reason</code> and <code>variant</code> in the answer:</p>
 <pre>${F.flagdRun}</pre>
-<p>Three ways to run it: a <strong>daemon</strong> the SDK calls over gRPC/HTTP (one hop per evaluation, usually a sidecar or node-local); <strong>in-process</strong>, where the SDK streams the whole flag set from a sync source and evaluates in memory; or a plain file for tests. In Go, in-process looks like this:</p>
+<p>Tenant acme fell in the other 90%, so the variant is <code>off</code>, and the reason says that a rule decided it and not the default.</p>
+<p>In production there are three ways to run flagd. As a <strong>daemon</strong>, the SDK calls it over gRPC/HTTP, which is one hop per evaluation, usually to a sidecar or something on the same node. <strong>In-process</strong>, the SDK streams the whole flag set from a sync source and evaluates in memory. And for tests, a plain file is enough. In Go, in-process is one option on the provider:</p>
 <pre>${F.go}</pre>
-<blockquote>💡 Real world: because flagd flags are a file, they fit GitOps: a PR changes the rollout percentage, CI validates the JSON against the schema, and Argo CD or Flux ships the ConfigMap. Review and audit come for free from git.</blockquote>`,
-          `<p><strong>flagd</strong> הוא מנוע ה-evaluation של פרויקט OpenFeature עצמו. ה-flags הם JSON (מקובץ, מ-custom resource ב-Kubernetes, או מ-sync ב-HTTP או gRPC), חוקי ה-targeting הם JSON Logic עם אופרטורים נוספים (<code>fractional</code>, <code>sem_ver</code>, <code>starts_with</code>, <code>ends_with</code>), וחוקים משותפים יושבים ב-<code>$evaluators</code>.</p>
+<p>After the first sync, <code>BooleanValue</code> doesn't touch the network at all.</p>
+<blockquote>💡 Real world: because flagd flags are a file, they fit GitOps. A PR changes the rollout percentage, CI validates the JSON against the schema, and Argo CD or Flux ships the ConfigMap. Review and audit come for free from git.</blockquote>
+<p>A file in git is great for engineers. When product managers want to flip flags themselves, you start looking at products.</p>`,
+          `<p><strong>flagd</strong> הוא מנוע ה-evaluation של פרויקט OpenFeature עצמו, ואין לו UI ואין לו database. ה-flags הם JSON, מקובץ, מ-custom resource ב-Kubernetes, או מ-sync ב-HTTP או ב-gRPC. חוקי ה-targeting הם JSON Logic עם כמה אופרטורים נוספים (<code>fractional</code>, <code>sem_ver</code>, <code>starts_with</code>, <code>ends_with</code>), וחוקים משותפים יושבים ב-<code>$evaluators</code>.</p>
+<p>הנה שני flags: מנוע התמחור שלנו ו-kill switch. קרא את הבלוק <code>targeting</code> של הראשון כמו if-else, ונסה להגיד מי מקבל "on":</p>
 <pre>${F.flagd}</pre>
-<p>כאן עובדי החברה תמיד מקבלים את המנוע החדש, ו-10% מה-<em>tenants</em> (לא מהמשתמשים) מקבלים אותו, לפי bucketing של <code>flagKey + tenant</code>, כך שחברה שלמה רואה התנהגות אחת. בלוק ה-<code>metadata</code> מחזיק בעלים, סוג ותפוגה בשביל האוטומציה של הניקיון שבהמשך.</p>
+<p>עובדי החברה תמיד מקבלים את המנוע החדש. כל השאר מגיעים ל-<code>fractional</code>, שנותן אותו ל-10% מה-<em>tenants</em>, לא מהמשתמשים. ה-bucket מחושב מ-<code>flagKey + tenant</code>, ולכן חברה שלמה רואה התנהגות אחת. בלוק ה-<code>metadata</code> מחזיק בעלים, סוג ותפוגה. אם זה היה לצוות מהפתיחה, הוא היה יודע למי להתקשר.</p>
+<p>הרץ אותו מקומית ושאל אותו שאלה. אותו flag נשאל כאן פעמיים, קודם דרך ה-API של flagd ואחר כך דרך OFREP. הסתכל בתשובה על <code>reason</code> ועל <code>variant</code>:</p>
 <pre>${F.flagdRun}</pre>
-<p>יש שלוש דרכים להריץ אותו: <strong>daemon</strong> שה-SDK קורא לו ב-gRPC או HTTP (hop אחד לכל evaluation, בדרך כלל כ-sidecar או על ה-node); מצב <strong>in-process</strong>, שבו ה-SDK מקבל stream של כל ה-flags ממקור sync ומחשב בזיכרון; או קובץ פשוט לבדיקות. ב-Go, מצב in-process נראה כך:</p>
+<p>ה-tenant בשם acme נפל ב-90% האחרים, ולכן ה-variant הוא <code>off</code>, וה-reason אומר שחוק החליט על זה ולא ה-default.</p>
+<p>בפרודקשן יש שלוש דרכים להריץ את flagd. בתור <strong>daemon</strong>, ה-SDK קורא לו ב-gRPC או ב-HTTP, וזה hop אחד לכל evaluation, בדרך כלל ל-sidecar או למשהו על אותו node. במצב <strong>in-process</strong>, ה-SDK מקבל stream של כל ה-flags ממקור sync ומחשב בזיכרון. ולבדיקות מספיק קובץ פשוט. ב-Go, מצב in-process הוא אפשרות אחת על ה-provider:</p>
 <pre>${F.go}</pre>
-<blockquote>💡 מהשטח: כיוון שה-flags של flagd הם קובץ, הם מתאימים ל-GitOps. ה-PR משנה את אחוז ה-rollout, ה-CI בודק את ה-JSON מול ה-schema, ו-Argo CD או Flux מוציאים את ה-ConfigMap. ה-review וה-audit מגיעים בחינם מ-git.</blockquote>`
+<p>אחרי ה-sync הראשון, <code>BooleanValue</code> לא נוגע ברשת בכלל.</p>
+<blockquote>💡 מהשטח: כיוון שה-flags של flagd הם קובץ, הם מתאימים ל-GitOps. ה-PR משנה את אחוז ה-rollout, ה-CI בודק את ה-JSON מול ה-schema, ו-Argo CD או Flux מוציאים את ה-ConfigMap. ה-review וה-audit מגיעים בחינם מ-git.</blockquote>
+<p>קובץ ב-git מצוין למהנדסים. כשמנהלי מוצר רוצים להפוך flags בעצמם, מתחילים להסתכל על מוצרים.</p>`
         )
       },
       {
-        h: T("Vendors and open source compared", "השוואת ספקים וקוד פתוח"),
+        h: T("Choosing a product: where evaluation runs and what you pay for", "לבחור מוצר: איפה ה-evaluation רץ ועל מה משלמים"),
         body: T(
-          `<table>
+          `<p>Every product on the market can turn a flag on and off. They differ in two columns that are easy to miss in a demo: where the evaluation happens on your servers, and what the bill counts. Start with those two:</p>
+<table>
 <tr><th>Product</th><th>Hosting</th><th>Server-side evaluation</th><th>Pricing shape</th><th>Stands out for</th></tr>
 <tr><td>LaunchDarkly</td><td>SaaS (+ Relay Proxy you run)</td><td>local, streaming updates</td><td>by service connections and client-side MAU, tiers</td><td>breadth: guarded releases, approvals, experimentation, code references</td></tr>
 <tr><td>Unleash</td><td>open source self-host, or cloud</td><td>local, polling; Unleash Edge to scale</td><td>OSS free; paid tiers per seat</td><td>self-hosting, strategies, change requests (paid)</td></tr>
@@ -636,13 +699,22 @@ generator --(arrival rate, real IDs, cold+warm)--> LB --> app --> cache --> DB
 <tr><td>Flipt</td><td>open source, self-hosted</td><td>server or client-side evaluation</td><td>free; commercial offering around it</td><td>single binary, flags in Git</td></tr>
 <tr><td>ConfigCat</td><td>SaaS</td><td>local (SDK downloads config JSON from CDN, polling)</td><td>tiers by config downloads; seats not the meter</td><td>simple, predictable cost</td></tr>
 <tr><td>AWS AppConfig</td><td>AWS managed</td><td>AppConfig Agent / Lambda extension caches and polls</td><td>per configuration request and per configuration received</td><td>deployment strategies with CloudWatch alarm rollback</td></tr>
-<tr><td>Azure App Configuration</td><td>Azure managed</td><td>Microsoft.FeatureManagement libraries, cached with refresh</td><td>Free / Standard / Premium tiers</td><td>filters (percentage, time window, targeting), Key Vault refs</td></tr>
+<tr><td>Azure App Configuration</td><td>Azure managed</td><td>Microsoft.FeatureManagement libraries, cached with refresh</td><td>Free / Developer / Standard / Premium tiers</td><td>filters (percentage, time window, targeting), Key Vault refs</td></tr>
 <tr><td>GCP App Lifecycle Manager flags</td><td>Google Cloud managed (preview in 2026)</td><td>OpenFeature SDK with the flagd provider</td><td>check the current pricing page</td><td>OpenFeature-native, rolled out with ALM rollouts</td></tr>
 <tr><td>Firebase Remote Config</td><td>Google managed</td><td>client SDK fetch with cache; server templates via Admin SDK</td><td>no charge</td><td>mobile apps, conditions by app version and audience</td></tr>
 </table>
-<p>How to choose: (1) <strong>where evaluation runs</strong>: anything on the hot path must evaluate locally; a network call per check adds latency and a dependency; (2) <strong>who changes flags</strong>: product people need a UI with approvals, platform teams may prefer flags-as-code; (3) <strong>experimentation needs</strong>: real stats engines vs simple splits; (4) <strong>data residency and self-hosting</strong>; (5) <strong>pricing meter</strong>: MAU-priced client flags get expensive on large consumer apps.</p>
-<blockquote>⚠️ Production tip: plans, meters and limits change often. Verify current pricing pages before you commit, and keep OpenFeature in front of whatever you pick so the next change is a provider swap.</blockquote>`,
-          `<table>
+<p>To choose, go through five questions in this order:</p>
+<ol>
+<li><strong>Where does evaluation run?</strong> Anything on the hot path must evaluate locally. A network call per check adds latency and a dependency.</li>
+<li><strong>Who changes flags?</strong> Product people need a UI with approvals. Platform teams may prefer flags as code.</li>
+<li><strong>Do you run experiments?</strong> A real statistics engine is a different product from a simple split.</li>
+<li><strong>Are there data residency or self-hosting requirements?</strong></li>
+<li><strong>What does the price count?</strong> Client-side flags that are priced by monthly active users (MAU) get expensive on large consumer apps.</li>
+</ol>
+<blockquote>⚠️ Production tip: plans, meters and limits change often. Verify the current pricing pages before you commit, and keep OpenFeature in front of whatever you pick, so that the next change is a provider swap.</blockquote>
+<p>The product will store your flags. It won't stop them from piling up.</p>`,
+          `<p>כל מוצר בשוק יודע להדליק ולכבות flag. ההבדל הוא בשתי עמודות שקל לפספס בהדגמה: איפה ה-evaluation קורה אצלך בשרתים, ומה נספר בחשבונית. התחל משתיהן:</p>
+<table>
 <tr><th>מוצר</th><th>אירוח</th><th>Evaluation בצד השרת</th><th>מבנה תמחור</th><th>בולט ב-</th></tr>
 <tr><td>LaunchDarkly</td><td>SaaS (ועוד Relay Proxy שאתה מריץ)</td><td>מקומי, עדכונים ב-streaming</td><td>לפי service connections ו-MAU בצד הלקוח, בשכבות</td><td>רוחב: guarded releases, אישורים, experimentation, code references</td></tr>
 <tr><td>Unleash</td><td>קוד פתוח: לארח בעצמך או להשתמש ב-cloud</td><td>מקומי, עם polling. ל-scale משתמשים ב-Unleash Edge</td><td>OSS חינם; שכבות בתשלום לפי משתמש</td><td>self-hosting, אסטרטגיות, change requests (בתשלום)</td></tr>
@@ -651,18 +723,26 @@ generator --(arrival rate, real IDs, cold+warm)--> LB --> app --> cache --> DB
 <tr><td>Flipt</td><td>קוד פתוח, self-hosted</td><td>evaluation בשרת או בצד הלקוח</td><td>חינם; יש הצעה מסחרית סביבו</td><td>binary יחיד, flags ב-Git</td></tr>
 <tr><td>ConfigCat</td><td>SaaS</td><td>מקומי (ה-SDK מוריד JSON מ-CDN, ב-polling)</td><td>שכבות לפי הורדות config; לא לפי משתמשים</td><td>פשוט, עלות צפויה</td></tr>
 <tr><td>AWS AppConfig</td><td>מנוהל ב-AWS</td><td>AppConfig Agent או Lambda extension ששומרים cache ועושים polling</td><td>לפי בקשות config ולפי config שהתקבל</td><td>deployment strategies עם rollback לפי CloudWatch alarm</td></tr>
-<tr><td>Azure App Configuration</td><td>מנוהל ב-Azure</td><td>ספריות Microsoft.FeatureManagement, עם cache ו-refresh</td><td>שכבות Free / Standard / Premium</td><td>filters (אחוזים, חלון זמן, targeting), הפניות ל-Key Vault</td></tr>
+<tr><td>Azure App Configuration</td><td>מנוהל ב-Azure</td><td>ספריות Microsoft.FeatureManagement, עם cache ו-refresh</td><td>ארבע שכבות, מ-Free ועד Premium</td><td>filters (אחוזים, חלון זמן, targeting), הפניות ל-Key Vault</td></tr>
 <tr><td>GCP App Lifecycle Manager flags</td><td>מנוהל ב-Google Cloud (preview ב-2026)</td><td>OpenFeature SDK עם ה-provider של flagd</td><td>תבדוק את דף התמחור העדכני</td><td>מבוסס OpenFeature, יוצא לאוויר דרך rollouts של ALM</td></tr>
 <tr><td>Firebase Remote Config</td><td>מנוהל ב-Google</td><td>ה-SDK של הלקוח עושה fetch עם cache. לשרת יש server templates דרך Admin SDK</td><td>ללא חיוב</td><td>אפליקציות מובייל, תנאים לפי גרסת אפליקציה וקהל</td></tr>
 </table>
-<p>איך בוחרים: (1) <strong>איפה ה-evaluation רץ</strong>: כל מה שבמסלול החם חייב להיות מחושב מקומית, קריאת רשת לכל בדיקה מוסיפה latency ותלות; (2) <strong>מי משנה flags</strong>: אנשי מוצר צריכים UI עם אישורים, צוותי platform אולי יעדיפו flags כקוד; (3) <strong>צרכי experimentation</strong>: מנוע סטטיסטי אמיתי מול חלוקה פשוטה; (4) <strong>דרישות של data residency ו-self-hosting</strong>; (5) <strong>מה נמדד בתמחור</strong>: flags בצד הלקוח שמתומחרים לפי MAU נהיים יקרים באפליקציות צרכניות גדולות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תוכניות, מדדי חיוב ומגבלות משתנים הרבה. תבדוק את דפי התמחור העדכניים לפני שאתה מתחייב, ותשאיר את OpenFeature לפני מה שתבחר, כדי שהשינוי הבא יהיה החלפת provider.</blockquote>`
+<p>כדי לבחור, עבור על חמש שאלות לפי הסדר:</p>
+<ol>
+<li><strong>איפה ה-evaluation רץ?</strong> כל מה שבמסלול החם חייב להיות מחושב מקומית. קריאת רשת לכל בדיקה מוסיפה latency ותלות.</li>
+<li><strong>מי משנה flags?</strong> אנשי מוצר צריכים UI עם אישורים. צוותי platform אולי יעדיפו flags כקוד.</li>
+<li><strong>האם אתה מריץ experiments?</strong> מנוע סטטיסטי אמיתי הוא מוצר אחר מחלוקה פשוטה.</li>
+<li><strong>האם יש דרישות של data residency או self-hosting?</strong></li>
+<li><strong>מה נמדד בתמחור?</strong> כשה-flags בצד הלקוח מתומחרים לפי משתמשים פעילים בחודש (MAU), הם נהיים יקרים באפליקציות צרכניות גדולות.</li>
+</ol>
+<blockquote>⚠️ טיפ לפרודקשן: תוכניות, מדדי חיוב ומגבלות משתנים הרבה. בדוק את דפי התמחור העדכניים לפני שאתה מתחייב, והשאר את OpenFeature לפני מה שתבחר, כדי שהשינוי הבא יהיה החלפת provider.</blockquote>
+<p>המוצר ישמור את ה-flags שלך. הוא לא ימנע מהם להיערם.</p>`
         )
       },
       {
-        h: T("Lifetimes, owners and flag debt you can automate away", "אורך חיים, בעלים וחוב flags שאפשר לנקות באוטומציה"),
+        h: T("340 flags and no owner: lifetimes, and debt you can automate away", "340 flags ואין בעלים: אורך חיים, וחוב שאפשר לנקות באוטומציה"),
         body: T(
-          `<p>Every flag gets three fields at creation, or it is not created: <strong>type</strong> (release, ops/kill switch, experiment, permission), <strong>owner</strong> (a team, not a person who will leave), and <strong>expiry</strong>.</p>
+          `<p>The team with 340 unknown flags didn't make one bad decision. It just never asked for three fields. Every flag should get them at creation, or not be created: a <strong>type</strong> (release, ops/kill switch, experiment or permission), an <strong>owner</strong> (a team, not a person who will leave), and an <strong>expiry</strong>. The type matters most, because it says how long the flag is supposed to live:</p>
 <table>
 <tr><th>Type</th><th>Expected life</th><th>Cleanup trigger</th></tr>
 <tr><td>Release</td><td>2-6 weeks</td><td>at 100% for 14-30 days, or past expiry</td></tr>
@@ -670,14 +750,18 @@ generator --(arrival rate, real IDs, cold+warm)--> LB --> app --> cache --> DB
 <tr><td>Ops / kill switch</td><td>permanent by design</td><td>reviewed quarterly; must be tested (flip it in a game day)</td></tr>
 <tr><td>Permission</td><td>as long as the plan exists</td><td>migrate to entitlements once stable</td></tr>
 </table>
+<p>So a flag that lives for years isn't always debt. A kill switch should. A release flag that has been at 100% since spring shouldn't.</p>
+<p>With the fields in place, a machine can do the nagging. This CI step reads the metadata from the flagd file and fails when a release flag is past its date. The last command finds the code that still uses it:</p>
 <pre>${F.debt}</pre>
+<p>The script catches the flags that declared a date. To keep the whole collection healthy you need three habits:</p>
 <ul>
-<li><strong>Detect</strong>: flags at 100% (or 0%) for over 30 days, and flags with no evaluations in 7 days (most platforms report both).</li>
-<li><strong>Act</strong>: a bot opens a ticket or a PR to the owner. Tools like LaunchDarkly code references and Uber's open-source Piranha (automated stale-flag removal) find or rewrite call sites.</li>
-<li><strong>Test</strong>: you cannot test 2^n combinations. Test the current production values, plus each new flag flipped on its own; use pairwise only for flags that interact; never let one flag's rule depend on another flag. OpenFeature SDKs ship an in-memory provider for unit tests.</li>
+<li><strong>Detect</strong>: flags at 100% (or 0%) for over 30 days, and flags with no evaluations in 7 days. Most platforms report both.</li>
+<li><strong>Act</strong>: a bot opens a ticket or a PR to the owner. Tools like LaunchDarkly code references and Uber's open-source Piranha (automated stale-flag removal) find or rewrite the call sites.</li>
+<li><strong>Test</strong>: you can't test 2^n combinations. Test the current production values, plus each new flag flipped on its own. Use pairwise only for flags that interact, and never let one flag's rule depend on another flag. OpenFeature SDKs ship an in-memory provider for unit tests.</li>
 </ul>
-<blockquote>⚠️ Production tip: removing a flag is a code deploy first (delete the dead branch), and only then a deletion in the flag service. Delete in the service first and every running instance falls back to the code default, which may be the old path.</blockquote>`,
-          `<p>כל flag מקבל שלושה שדות ביצירה, אחרת הוא לא נוצר: <strong>סוג</strong> (אחד מארבעה: release, ops, experiment, permission), <strong>בעלים</strong> (צוות, לא אדם שיעזוב) ו<strong>תאריך תפוגה</strong>.</p>
+<blockquote>⚠️ Production tip: removing a flag is a code deploy first (delete the dead branch), and only then a deletion in the flag service. Delete in the service first, and every running instance falls back to the code default, which may be the old path.</blockquote>
+<p>That code default keeps coming back. It's time to look at it, together with the other thing users notice: a value that changes under them.</p>`,
+          `<p>הצוות עם 340 ה-flags הלא מוכרים לא קיבל החלטה גרועה אחת. הוא פשוט אף פעם לא דרש שלושה שדות. כל flag צריך לקבל אותם ביצירה, אחרת הוא לא נוצר: <strong>סוג</strong> (אחד מארבעה: release, ops, experiment, permission), <strong>בעלים</strong> (צוות, לא אדם שיעזוב) ו<strong>תאריך תפוגה</strong>. הסוג הכי חשוב, כי הוא אומר כמה זמן ה-flag אמור לחיות:</p>
 <table>
 <tr><th>סוג</th><th>אורך חיים צפוי</th><th>מה מפעיל ניקוי</th></tr>
 <tr><td>Release</td><td>2-6 שבועות</td><td>ב-100% במשך 14-30 יום, או אחרי התפוגה</td></tr>
@@ -685,61 +769,77 @@ generator --(arrival rate, real IDs, cold+warm)--> LB --> app --> cache --> DB
 <tr><td>Ops או kill switch</td><td>קבוע, בכוונה</td><td>review רבעוני; חייב להיבדק (להפוך אותו ב-game day)</td></tr>
 <tr><td>Permission</td><td>כל עוד התוכנית קיימת</td><td>להעביר ל-entitlements כשזה מתייצב</td></tr>
 </table>
+<p>כלומר, לא כל flag שחי שנים הוא חוב. ל-kill switch מותר. ל-release flag שעומד על 100% מאז האביב אסור.</p>
+<p>כשהשדות קיימים, מכונה יכולה לנדנד במקומך. שלב ה-CI הזה קורא את ה-metadata מהקובץ של flagd, ונכשל כש-release flag עבר את התאריך שלו. הפקודה האחרונה מוצאת את הקוד שעדיין משתמש בו:</p>
 <pre>${F.debt}</pre>
+<p>הסקריפט תופס את ה-flags שהצהירו על תאריך. כדי לשמור על כל האוסף בריא צריך שלושה הרגלים:</p>
 <ul>
-<li><strong>זיהוי</strong>: flags שעומדים על 100% (או 0%) יותר מ-30 יום, ו-flags שלא היה להם אף evaluation ב-7 ימים (רוב הפלטפורמות מדווחות על שניהם).</li>
+<li><strong>זיהוי</strong>: flags שעומדים על 100% (או 0%) יותר מ-30 יום, ו-flags שלא היה להם אף evaluation ב-7 ימים. רוב הפלטפורמות מדווחות על שניהם.</li>
 <li><strong>פעולה</strong>: בוט פותח ticket או PR לבעלים. כלים כמו code references של LaunchDarkly ו-Piranha של Uber (קוד פתוח להסרה אוטומטית של flags ישנים) מוצאים או משכתבים את נקודות הקריאה.</li>
-<li><strong>בדיקות</strong>: אי אפשר לבדוק 2^n צירופים. בודקים את הערכים הנוכחיים בפרודקשן, ועוד כל flag חדש כשהוא הפוך לבד. משתמשים ב-pairwise רק ל-flags שמשפיעים זה על זה, ואף פעם לא נותנים לחוק של flag אחד להיות תלוי ב-flag אחר. ה-SDKs של OpenFeature כוללים in-memory provider לבדיקות יחידה.</li>
+<li><strong>בדיקות</strong>: אי אפשר לבדוק <code>2^n</code> צירופים. בודקים את הערכים הנוכחיים בפרודקשן, ועוד כל flag חדש כשהוא הפוך לבד. משתמשים ב-pairwise רק ל-flags שמשפיעים זה על זה, ואף פעם לא נותנים לחוק של flag אחד להיות תלוי ב-flag אחר. ה-SDKs של OpenFeature כוללים in-memory provider לבדיקות יחידה.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: הסרת flag היא קודם כל deploy של קוד (מוחקים את הענף המת), ורק אחר כך מחיקה בשירות ה-flags. אם מוחקים קודם בשירות, כל instance שרץ חוזר ל-default שבקוד, שאולי הוא המסלול הישן.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: הסרת flag היא קודם כל deploy של קוד (מוחקים את הענף המת), ורק אחר כך מחיקה בשירות ה-flags. אם מוחקים קודם בשירות, כל instance שרץ חוזר ל-default שבקוד, שאולי הוא המסלול הישן.</blockquote>
+<p>ה-default שבקוד חוזר שוב ושוב. הגיע הזמן להסתכל עליו, יחד עם הדבר השני שמשתמשים שמים לב אליו: ערך שמשתנה להם מתחת לידיים.</p>`
         )
       },
       {
-        h: T("Sticky rollouts and defaults that fail safe", "יציבות ב-rollout ו-defaults שנופלים למקום בטוח"),
+        h: T("Users who jump between versions: sticky rollouts and safe defaults", "משתמשים שקופצים בין גרסאות: יציבות ב-rollout ו-defaults בטוחים"),
         body: T(
-          `<p>Hashing <code>flagKey + userId</code> (flagd uses murmur3) gives a stable bucket with no shared state. It stays stable only while the <em>rules</em> stay the same:</p>
+          `<p>A user should see the same variant on every request, and nobody wants a database of who got what. The trick is a hash. Hashing <code>flagKey + userId</code> (flagd uses murmur3) gives the user a stable bucket with no shared state. But it stays stable only while the <em>rules</em> stay the same. Watch what happens to buckets 50-69 when an experiment moves from 50/50 to 70/30:</p>
 <pre>${F.sticky}</pre>
-<p>Ramping a single percentage is monotonic and safe. Changing variant weights, the bucketing attribute, or the flag key reshuffles people. Experimentation platforms offer <strong>sticky bucketing</strong> (store the first assignment, read it before hashing) for exactly this reason.</p>
-<p>Then plan for the flag service being unavailable, because it will be:</p>
+<p>The hash didn't change and the people still moved, because the ranges did. Ramping a single percentage is safe, since going from 10 to 25 only adds people. Changing the variant weights, the bucketing attribute or the flag key reshuffles them. This is why experimentation platforms offer <strong>sticky bucketing</strong>: store the first assignment and read it before hashing.</p>
+<p>The second way to jump between versions is the one from the opening: the flag service is down. It will be, sooner or later, so go over the ways it can fail and look at what the SDK returns in each:</p>
 <pre>${F.failModes}</pre>
+<p>The third row is our Tuesday. A running Pod remembers the last rules, and a new Pod knows nothing, so it uses the code default. Three decisions prevent the damage:</p>
 <ul>
-<li><strong>Name flags so the default is safe</strong>: <code>new-pricing-engine</code> defaults to <code>false</code> (old path); a kill switch <code>kill-recommendations</code> defaults to <code>false</code> (feature live), so an outage never switches features off by surprise. Decide this per flag, deliberately.</li>
-<li><strong>Bound initialization</strong>: wait for the provider for 1-3 s at startup, then serve with defaults and log loudly, instead of blocking Pods from becoming ready.</li>
-<li><strong>Survive restarts</strong>: a relay proxy (LaunchDarkly Relay, Unleash Edge, flagd) or a bootstrap file keeps last-known flags available when the SaaS is down and Pods are rescheduling.</li>
-</ul>`,
-          `<p>Hash של <code>flagKey + userId</code> (ב-flagd זה murmur3) נותן bucket יציב בלי state משותף. הוא נשאר יציב רק כל עוד ה<em>חוקים</em> לא משתנים:</p>
+<li><strong>Name flags so that the default is safe</strong>: <code>new-pricing-engine</code> defaults to <code>false</code> (old path). The kill switch <code>kill-recommendations</code> also defaults to <code>false</code> (feature live), so an outage never switches features off by surprise. Decide this for each flag, deliberately.</li>
+<li><strong>Bound the initialization</strong>: wait for the provider for 1-3 s at startup, then serve with defaults and log loudly, instead of blocking Pods from becoming ready.</li>
+<li><strong>Survive restarts</strong>: a relay proxy (LaunchDarkly Relay, Unleash Edge, flagd) or a bootstrap file keeps the last-known flags available when the SaaS is down and Pods are rescheduling.</li>
+</ul>
+<p>We've covered a flag that changes by accident. What about one that a person changes on purpose, in production, at noon?</p>`,
+          `<p>משתמש צריך לראות את אותו variant בכל בקשה, ואף אחד לא רוצה database של מי קיבל מה. הטריק הוא hash. ה-hash של <code>flagKey + userId</code> (ב-flagd זה murmur3) נותן למשתמש bucket יציב בלי state משותף. אבל הוא נשאר יציב רק כל עוד ה<em>חוקים</em> לא משתנים. ראה מה קורה ל-buckets 50 עד 69 כש-experiment עובר מחלוקה של 50/50 ל-70/30:</p>
 <pre>${F.sticky}</pre>
-<p>העלאה של אחוז יחיד היא מונוטונית ובטוחה. שינוי של משקלי variants, של ה-attribute שלפיו עושים bucketing או של מפתח ה-flag מערבב אנשים מחדש. פלטפורמות experimentation מציעות <strong>sticky bucketing</strong> (שומרים את השיוך הראשון וקוראים אותו לפני ה-hash) בדיוק בגלל זה.</p>
-<p>אחר כך מתכננים למצב ששירות ה-flags לא זמין, כי זה יקרה:</p>
+<p>ה-hash לא השתנה והאנשים בכל זאת זזו, כי הטווחים השתנו. העלאה של אחוז יחיד בטוחה, כי מעבר מ-10 ל-25 רק מוסיף אנשים. שינוי של משקלי variants, של ה-attribute שלפיו עושים bucketing או של מפתח ה-flag מערבב אותם מחדש. לכן פלטפורמות experimentation מציעות <strong>sticky bucketing</strong>: שומרים את השיוך הראשון וקוראים אותו לפני ה-hash.</p>
+<p>הדרך השנייה לקפוץ בין גרסאות היא זו מהפתיחה: שירות ה-flags למטה. זה יקרה, במוקדם או במאוחר, אז עבור על הדרכים שבהן הוא יכול ליפול, וראה מה ה-SDK מחזיר בכל אחת:</p>
 <pre>${F.failModes}</pre>
+<p>השורה השלישית היא יום שלישי שלנו. Pod שכבר רץ זוכר את החוקים האחרונים, ו-Pod חדש לא יודע כלום, ולכן הוא משתמש ב-default שבקוד. שלוש החלטות מונעות את הנזק:</p>
 <ul>
-<li><strong>תן ל-flags שמות כך שה-default יהיה בטוח</strong>: ל-<code>new-pricing-engine</code> ה-default הוא <code>false</code> (המסלול הישן). ל-kill switch בשם <code>kill-recommendations</code> ה-default הוא <code>false</code> (הפיצ'ר פעיל), כך שתקלה אף פעם לא מכבה פיצ'רים בהפתעה. מחליטים על זה לכל flag, במודע.</li>
-<li><strong>תגביל את זמן האתחול</strong>: מחכים ל-provider שנייה עד שלוש בעלייה, ואז מגישים עם defaults ורושמים ללוג בקול רם, במקום לחסום את ה-Pods מלהיות ready.</li>
-<li><strong>לשרוד restarts</strong>: עם relay proxy (LaunchDarkly Relay, Unleash Edge, flagd) או קובץ bootstrap, ה-flags האחרונים הידועים נשארים זמינים כשה-SaaS למטה וה-Pods עוברים schedule מחדש.</li>
-</ul>`
+<li><strong>תן ל-flags שמות כך שה-default יהיה בטוח</strong>: ל-<code>new-pricing-engine</code> ה-default הוא <code>false</code> (המסלול הישן). גם ל-kill switch בשם <code>kill-recommendations</code> ה-default הוא <code>false</code> (הפיצ'ר פעיל), כך שתקלה אף פעם לא מכבה פיצ'רים בהפתעה. מחליטים על זה לכל flag, במודע.</li>
+<li><strong>הגבל את זמן האתחול</strong>: מחכים ל-provider שנייה עד שלוש בעלייה, ואז מגישים עם defaults ורושמים ללוג בקול רם, במקום לחסום את ה-Pods מלהיות ready.</li>
+<li><strong>שרוד restarts</strong>: עם relay proxy (LaunchDarkly Relay, Unleash Edge, flagd) או קובץ bootstrap, ה-flags האחרונים הידועים נשארים זמינים כשה-SaaS למטה וה-Pods עוברים schedule מחדש.</li>
+</ul>
+<p>עד כאן flag שמשתנה בטעות. מה לגבי flag שאדם משנה בכוונה, בפרודקשן, בצהרי היום?</p>`
         )
       },
       {
-        h: T("Flags are production changes: review, audit, and Knight Capital", "הפיכת flag היא שינוי בפרודקשן: בקרה, audit והלקח של Knight Capital"),
+        h: T("A flag flip is a production change: review, audit, and Knight Capital", "הפיכת flag היא שינוי בפרודקשן: בקרה, audit והלקח של Knight Capital"),
         body: T(
-          `<p>A flag flip can change more behavior than a deploy, in seconds, for every server at once. Treat it that way:</p>
+          `<p>A flag flip can change more behavior than a deploy, in seconds, on every server at once. It deserves the same treatment, and that comes down to four controls:</p>
 <ul>
-<li><strong>Approvals for production environments</strong>: LaunchDarkly approvals, Unleash change requests, or flags-as-code where the PR is the approval (flagd, Flipt, AppConfig through Terraform).</li>
-<li><strong>Audit log to your SIEM</strong>: who changed what, from which value, when. Most platforms stream it or expose an API.</li>
+<li><strong>Approvals for production environments</strong>: LaunchDarkly approvals, Unleash change requests, or flags as code where the PR is the approval (flagd, Flipt, AppConfig through Terraform).</li>
+<li><strong>An audit log to your SIEM</strong>: who changed what, from which value, and when. Most platforms stream it or expose an API.</li>
 <li><strong>Flag changes in the incident timeline</strong>: post every prod flag change to the deploy channel and as a dashboard annotation. "What changed?" must include flags.</li>
-<li><strong>Roll out the config change itself gradually</strong>: AWS AppConfig deployment strategies (for example linear 20% every 6 minutes) watch a CloudWatch alarm and roll back automatically.</li>
+<li><strong>A gradual rollout of the config change itself</strong>: AWS AppConfig deployment strategies (for example linear 20% every 6 minutes) watch a CloudWatch alarm and roll back automatically.</li>
 </ul>
-<p><strong>Knight Capital, 1 August 2012</strong>, per the SEC order (Release 34-70694): Knight's order router SMARS still contained "Power Peg" code, unused since 2003, whose share-counting logic had been moved in 2005 without retesting. New code for a retail liquidity program <strong>repurposed the flag that used to activate Power Peg</strong>. During the staged deploy a technician did not copy the new code to one of eight servers, and no second person reviewed it. On the morning of the launch, orders carrying the repurposed flag hit the eighth server and woke Power Peg, which kept sending child orders without counting fills. 97 automated emails saying "Power Peg disabled" had arrived before the open, but they were not treated as alerts. Responders then uninstalled the new code from the seven good servers, which made those servers run Power Peg too. In about 45 minutes, 212 parent orders produced over 4 million executions in 154 stocks; Knight lost over $460 million and was fined $12 million.</p>
-<blockquote>💡 Real world: map each failure to a control. Never reuse a flag name (new behavior = new flag). Delete dead code behind retired flags. Verify a deploy reached every host. Turn "impossible state" messages into real alerts. Have a kill switch for the <em>output</em> (stop sending orders), not just for the feature, and rehearse it.</blockquote>`,
-          `<p>הפיכת flag יכולה לשנות יותר התנהגות מ-deploy, תוך שניות, בכל השרתים בבת אחת. תתייחס לזה ככה:</p>
+<p>If this sounds like bureaucracy, read what happened at <strong>Knight Capital on 1 August 2012</strong>, according to the SEC order (Release 34-70694). Knight's order router, SMARS, still contained code called "Power Peg". It had been unused since 2003, and its share-counting logic had been moved in 2005 without retesting. New code for a retail liquidity program <strong>repurposed the flag that used to activate Power Peg</strong>.</p>
+<p>During the staged deploy a technician did not copy the new code to one of eight servers, and no second person reviewed it. On the morning of the launch, orders carrying the repurposed flag reached the eighth server and woke Power Peg, which kept sending child orders without counting fills. 97 automated emails saying "Power Peg disabled" had arrived before the open, but nobody treated them as alerts.</p>
+<p>Then the responders made it worse. They uninstalled the new code from the seven good servers, which made those servers run Power Peg too. In about 45 minutes, 212 parent orders produced over 4 million executions in 154 stocks. Knight lost over $460 million and was fined $12 million.</p>
+<blockquote>💡 Real world: map each failure to a control. Never reuse a flag name (new behavior = new flag). Delete dead code behind retired flags. Verify that a deploy reached every host. Turn "impossible state" messages into real alerts. Have a kill switch for the <em>output</em> (stop sending orders), not just for the feature, and rehearse it.</blockquote>
+<p>Back to the noon outage. With OpenFeature in front, a relay in the cluster, a default that means "old price", and an owner in the metadata, it would have been a line in the log and not two prices for one customer. Remember it like a breaker panel: a standard socket, a labelled breaker, a safe default, and a logged flip.</p>
+<p>The same care for every other kind of config is in <a href="#/lesson/rel-safe-config-changes">safe config changes</a>, and shifting traffic between versions, without a flag in the code, is in <a href="#/lesson/k8s-argo-rollouts">Argo Rollouts</a>.</p>`,
+          `<p>הפיכת flag יכולה לשנות יותר התנהגות מ-deploy, תוך שניות, בכל השרתים בבת אחת. מגיע לה אותו יחס, וזה מסתכם בארבע בקרות:</p>
 <ul>
 <li><strong>אישורים לסביבות פרודקשן</strong>: approvals ב-LaunchDarkly, change requests ב-Unleash, או flags כקוד שבהם ה-PR הוא האישור (flagd, Flipt, AppConfig דרך Terraform).</li>
 <li><strong>שליחת audit log ל-SIEM</strong>: מי שינה מה, מאיזה ערך ומתי. רוב הפלטפורמות עושות לזה stream או חושפות API.</li>
-<li><strong>שינויי flags ב-timeline של ה-incident</strong>: כל שינוי flag בפרודקשן נשלח לערוץ ה-deploys וכ-annotation ב-dashboards. השאלה "מה השתנה?" חייבת לכלול flags.</li>
-<li><strong>להוציא גם את שינוי ה-config בהדרגה</strong>: deployment strategies של AWS AppConfig (למשל linear של 20% כל 6 דקות) עוקבות אחרי CloudWatch alarm ועושות rollback אוטומטי.</li>
+<li><strong>שינויי flags ב-timeline של ה-incident</strong>: כל שינוי flag בפרודקשן נשלח לערוץ ה-deploys וגם כ-annotation ב-dashboards. השאלה "מה השתנה?" חייבת לכלול flags.</li>
+<li><strong>rollout הדרגתי של שינוי ה-config עצמו</strong>: deployment strategies של AWS AppConfig (למשל linear של 20% כל 6 דקות) עוקבות אחרי CloudWatch alarm ועושות rollback אוטומטי.</li>
 </ul>
-<p><strong>האירוע של Knight Capital ב-1 באוגוסט 2012</strong>, לפי צו ה-SEC מאוקטובר 2013: ב-order router של Knight, שנקרא SMARS, עדיין ישב קוד "Power Peg" שלא היה בשימוש מאז 2003, ולוגיקת ספירת המניות שלו הוזזה ב-2005 בלי בדיקה חוזרת. קוד חדש לתוכנית נזילות לקמעונאים <strong>עשה שימוש חוזר ב-flag שפעם הפעיל את Power Peg</strong>. בזמן ה-deploy המדורג, טכנאי לא העתיק את הקוד החדש לאחד משמונה השרתים, ואף אחד שני לא בדק. בבוקר ההשקה, פקודות עם ה-flag הממוחזר הגיעו לשרת השמיני והעירו את Power Peg, שהמשיך לשלוח פקודות בנות בלי לספור ביצועים. 97 מיילים אוטומטיים עם "Power Peg disabled" הגיעו לפני הפתיחה, אבל אף אחד לא התייחס אליהם כהתראות. אחר כך הצוות הסיר את הקוד החדש משבעת השרתים התקינים, ובכך גרם גם להם להריץ את Power Peg. בתוך כ-45 דקות, 212 פקודות אם יצרו יותר מ-4 מיליון ביצועים ב-154 מניות. בסוף, Knight הפסידה יותר מ-460 מיליון דולר וקיבלה קנס של 12 מיליון דולר.</p>
-<blockquote>💡 מהשטח: ממפים כל כשל לבקרה. אף פעם לא ממחזרים שם של flag (התנהגות חדשה = flag חדש). מוחקים קוד מת מאחורי flags שפרשו. מוודאים שה-deploy הגיע לכל host. הופכים הודעות של "מצב בלתי אפשרי" להתראות אמיתיות. מחזיקים kill switch ל<em>פלט</em> (להפסיק לשלוח פקודות), לא רק לפיצ'ר, ומתרגלים אותו.</blockquote>`
+<p>אם זה נשמע כמו בירוקרטיה, קרא מה קרה <strong>ב-Knight Capital ב-1 באוגוסט 2012</strong>, לפי צו ה-SEC מאוקטובר 2013. ב-order router של Knight, שנקרא SMARS, עדיין ישב קוד בשם "Power Peg". הוא לא היה בשימוש מאז 2003, ולוגיקת ספירת המניות שלו הוזזה ב-2005 בלי בדיקה חוזרת. קוד חדש לתוכנית נזילות לקמעונאים <strong>עשה שימוש חוזר ב-flag שפעם הפעיל את Power Peg</strong>.</p>
+<p>בזמן ה-deploy המדורג, טכנאי לא העתיק את הקוד החדש לאחד משמונה השרתים, ואף אדם שני לא בדק. בבוקר ההשקה, פקודות עם ה-flag הממוחזר הגיעו לשרת השמיני והעירו את Power Peg, שהמשיך לשלוח פקודות בנות בלי לספור ביצועים. 97 מיילים אוטומטיים עם "Power Peg disabled" הגיעו לפני הפתיחה, אבל אף אחד לא התייחס אליהם כהתראות.</p>
+<p>ואז הצוות החמיר את המצב. הוא הסיר את הקוד החדש משבעת השרתים התקינים, ובכך גרם גם להם להריץ את Power Peg. בתוך כ-45 דקות, 212 פקודות אם יצרו יותר מ-4 מיליון ביצועים ב-154 מניות. בסוף, Knight הפסידה יותר מ-460 מיליון דולר וקיבלה קנס של 12 מיליון דולר.</p>
+<blockquote>💡 מהשטח: ממפים כל כשל לבקרה. אף פעם לא ממחזרים שם של flag (התנהגות חדשה = flag חדש). מוחקים קוד מת מאחורי flags שפרשו. מוודאים שה-deploy הגיע לכל host. הופכים הודעות של "מצב בלתי אפשרי" להתראות אמיתיות. מחזיקים kill switch ל<em>פלט</em> (להפסיק לשלוח פקודות), לא רק לפיצ'ר, ומתרגלים אותו.</blockquote>
+<p>נחזור לתקלה של הצהריים. עם OpenFeature מלפנים, relay בתוך ה-cluster, default שמשמעותו "המחיר הישן" ובעלים ב-metadata, היא הייתה שורה בלוג ולא שני מחירים לאותו לקוח. זכור את זה כמו לוח חשמל: שקע סטנדרטי, מפסק עם מדבקה, default בטוח, והפיכה שנרשמת.</p>
+<p>אותה זהירות לכל סוג אחר של config נמצאת בשיעור על <a href="#/lesson/rel-safe-config-changes">שינויי config בטוחים</a>, והעברת תעבורה בין גרסאות, בלי flag בקוד, נמצאת בשיעור על <a href="#/lesson/k8s-argo-rollouts">Argo Rollouts</a>.</p>`
         )
       }
     ],
