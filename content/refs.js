@@ -2489,7 +2489,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     ],
 
     "aisec-threat-model": [
-      { t: "OWASP Top 10 for LLM Applications 2025", u: "https://genai.owasp.org/top-10-for-llm-applications-2026/" },
+      { t: "OWASP Top 10 for LLM Applications 2026", u: "https://genai.owasp.org/top-10-for-llm-applications-2026/" },
       { t: "MITRE ATLAS (Adversarial Threat Landscape for AI Systems)", u: "https://atlas.mitre.org/" },
       { t: "OWASP GenAI: Agentic AI - Threats and Mitigations", u: "https://genai.owasp.org/resource/agentic-ai-threats-and-mitigations/" }
     ],
