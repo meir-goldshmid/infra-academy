@@ -422,7 +422,7 @@ Our Site Name: TLV
 <ul>
 <li>ה-<strong>forest</strong> הוא גבול האבטחה. ה-domains שלו חולקים schema אחד ו-global catalog אחד, ויש ביניהם trust טרנזיטיבי, ולכן domain admin שנפרץ באחד מהם יכול בדרך כלל להגיע לכל ה-forest.</li>
 <li>ה-<strong>domain</strong> (<code>corp.example.com</code>) הוא מחיצה לניהול ול-replication, עם ברירות מחדל משלו למדיניות סיסמאות וקבוצת Domain Admins משלו.</li>
-<li>ה-<strong>OU</strong> (קיצור של Organizational Unit) הוא מכל להאצלת הרשאות admin ולקישור Group Policy. הוא לא security principal: אי אפשר לתת הרשאות <em>ל</em>-OU.</li>
+<li>ה-<strong>OU</strong> (קיצור של Organizational Unit) הוא מכל להאצלת הרשאות admin ולקישור Group Policy. הוא לא security principal: אי אפשר לתת הרשאות ל-OU עצמו.</li>
 </ul>
 <p>יש כמה פעולות שלא יכולות להיות multi-master, כי שני DCs היו נותנים תשובות סותרות. כל אחת שייכת ל-DC אחד שמחזיק <strong>תפקיד FSMO</strong>. את השורה השלישית תרגיש ראשונה:</p>
 <table>
