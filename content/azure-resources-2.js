@@ -25,40 +25,58 @@ INFRA.lessons.push({
     "Event Hubs is a managed, partitioned, append-only log that speaks Kafka: producers write with a partition key, every consumer group reads every partition at its own pace and saves its position as a checkpoint in Blob Storage. You buy capacity per namespace (TUs on Standard at 1 MB/s in and 2 MB/s out each, PUs on Premium, CUs on Dedicated), partitions cap your parallelism and can only be added on Premium and Dedicated, retention is 1 to 90 days, and Capture archives the stream to Blob or ADLS.",
     "Event Hubs הוא log מנוהל ומחולק ל-partitions שרק מוסיפים לו, והוא מדבר Kafka: ה-producers כותבים עם partition key, וכל consumer group קורא כל partition בקצב שלו ושומר את המיקום שלו כ-checkpoint ב-Blob Storage. קונים קיבולת לכל namespace: ב-Standard יחידות TU של 1 MB/s בכניסה ו-2 MB/s ביציאה כל אחת, ב-Premium יחידות PU וב-Dedicated יחידות CU. מספר ה-partitions קובע את המקביליות ואפשר להוסיף partitions רק ב-Premium וב-Dedicated, ה-retention הוא בין יום אחד ל-90 ימים, ו-Capture מארכב את הזרם ל-Blob או ל-ADLS."
   ),
+  intro: {
+    en: `<p>A fleet of devices sends temperature readings, and a small service writes them to a database. It works. Then the analytics team asks for the same readings, the alerts team wants them too, and on Thursday somebody finds a bug in the calculation and asks: "can we run the last three days again?" With a queue the answer is no, because a message that was read is gone.</p>
+<p>What all of them need is a recording that several readers can play, each at its own speed, and rewind. In Azure that's Event Hubs. In this lesson we'll create one, write to it and read from it in Python, survive a crash without losing events, and see which number you must get right on the first day, because it can't be changed later.</p>`,
+    he: `<p>צי של מכשירים שולח קריאות טמפרטורה, ושירות קטן כותב אותן לבסיס נתונים. זה עובד. ואז צוות האנליטיקה מבקש את אותן קריאות, גם צוות ההתראות רוצה אותן, וביום חמישי מישהו מוצא באג בחישוב ושואל: "אפשר להריץ שוב את שלושת הימים האחרונים?". עם תור התשובה היא לא, כי הודעה שנקראה כבר לא קיימת.</p>
+<p>מה שכולם צריכים הוא הקלטה שכמה קוראים יכולים לנגן, כל אחד בקצב שלו, וגם להריץ אחורה. ב-Azure זה Event Hubs. בשיעור הזה נקים אחד, נכתוב אליו ונקרא ממנו ב-Python, נשרוד קריסה בלי לאבד events, ונראה איזה מספר חייבים לבחור נכון ביום הראשון, כי אי אפשר לשנות אותו אחר כך.</p>`
+  },
   analogy: t(
     "Picture a recording room with 16 tape recorders running side by side. Every incoming call (event) is recorded on one tape, picked by the caller's ID, so the same caller always lands on the same tape, in order. Several teams (consumer groups) listen to all the tapes independently, and each team keeps its own bookmark on every tape (the checkpoint). Tapes are wiped after the retention period, and Capture is the intern who copies every tape to the archive every few minutes. You pay for the size of the room (TUs or PUs), not for the number of tapes.",
     "תחשוב על חדר הקלטות עם 16 רשמקולים שרצים במקביל. כל שיחה נכנסת (event) מוקלטת על קלטת אחת, שנבחרת לפי המזהה של המתקשר, כך שאותו מתקשר תמיד נוחת על אותה קלטת ולפי הסדר. כמה צוותים (consumer groups) מאזינים לכל הקלטות בנפרד, ולכל צוות יש סימנייה משלו על כל קלטת (ה-checkpoint). הקלטות נמחקות בסוף תקופת ה-retention, ו-Capture הוא המתמחה שמעתיק כל כמה דקות את כל הקלטות לארכיון. אתה משלם על גודל החדר (TUs או PUs), לא על מספר הקלטות."
   ),
   sections: [
     {
-      h: t("What it is and when to use it", "מה זה ומתי להשתמש בו"),
+      h: t("A recording, not a queue", "הקלטה, לא תור"),
       body: t(
-`<p>The family comparison (IoT Hub vs Event Hubs vs Event Grid vs Service Bus) is in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure's Messaging Family</a>. This lesson goes deep on Event Hubs only.</p>
-<p>Event Hubs is a big-data ingestion service built as a <strong>partitioned, append-only log</strong>. Readers never delete events; events simply age out at the end of the retention period. Every reader keeps its own position, so it can stop, restart, or rewind and read the same data again.</p>
+`<p>Event Hubs is a service for taking in large streams of data, built as a <strong>partitioned, append-only log</strong>. "Append-only" is the important word. Readers never delete events. The events simply age out at the end of the retention period, whether anybody read them or not.</p>
+<p>Because nothing is deleted on reading, every reader keeps its own position. It can stop, restart, or go back and read the same data again. That answers both requests from the opening: more teams are just more positions, and "the last three days again" is a position moved back.</p>
+<p>It fits these jobs well:</p>
 <ul>
-<li><strong>Use it for:</strong> telemetry and clickstreams, fan-in of application and audit logs, CDC streams, IoT data after IoT Hub, feeding Stream Analytics, Fabric, Databricks or Azure Data Explorer, and any workload where you'd run Kafka but don't want to operate brokers.</li>
-<li><strong>Don't use it for:</strong> work items that need a per-message ack, retry and dead-letter queue (that's Service Bus), "something happened" notifications pushed to a handler (Event Grid), talking back to devices (IoT Hub), or long-term storage (retention tops out at 90 days, so archive with Capture).</li>
+<li>telemetry and clickstreams, and IoT data after IoT Hub;</li>
+<li>collecting application and audit logs into one place, and CDC streams;</li>
+<li>feeding Stream Analytics, Fabric, Databricks or Azure Data Explorer;</li>
+<li>anything you'd run Kafka for, if you don't want to operate brokers.</li>
 </ul>
-<blockquote>💡 Pick Event Hubs when the value is in the stream and several readers need it at their own pace. Pick <a href="#/lesson/azure-service-bus">Service Bus</a> instead when each message is a job that one worker must finish exactly once.</blockquote>`,
-`<p>ההשוואה בין בני המשפחה (IoT Hub מול Event Hubs מול Event Grid מול Service Bus) נמצאת בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">משפחת ה-messaging של Azure</a>. השיעור הזה צולל רק ל-Event Hubs.</p>
-<p>Event Hubs הוא שירות קליטה של big data שבנוי כ-<strong>log מחולק ל-partitions שרק מוסיפים לו</strong>. קוראים אף פעם לא מוחקים events; ה-events פשוט פגים בסוף תקופת ה-retention. כל קורא שומר את המיקום שלו, אז הוא יכול לעצור, לעלות מחדש או לחזור אחורה ולקרוא שוב את אותו דאטה.</p>
+<p>And it's the wrong tool for these. Work items that need an ack, a retry and a dead-letter queue per message belong in Service Bus. "Something happened" notifications that are pushed to a handler are Event Grid. Talking back to devices is IoT Hub. Long-term storage isn't its job either: retention tops out at 90 days, so you archive with Capture.</p>
+<blockquote>💡 Pick Event Hubs when the value is in the stream and several readers need it at their own pace. Pick <a href="#/lesson/azure-service-bus">Service Bus</a> when each message is a job that one worker must finish. The full comparison of the family is in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure's Messaging Family</a>.</blockquote>
+<p>So where does the reader's position live, and what does "partitioned" mean?</p>`,
+`<p>Event Hubs הוא שירות לקליטה של זרמי דאטה גדולים, שבנוי כ-<strong>log מחולק ל-partitions שרק מוסיפים לו</strong>. "רק מוסיפים" הן המילים החשובות. קוראים אף פעם לא מוחקים events. ה-events פשוט פגים בסוף תקופת ה-retention, בין אם מישהו קרא אותם ובין אם לא.</p>
+<p>מכיוון ששום דבר לא נמחק בקריאה, כל קורא שומר את המיקום שלו. הוא יכול לעצור, לעלות מחדש, או לחזור אחורה ולקרוא שוב את אותו דאטה. זה עונה על שתי הבקשות מהפתיחה: עוד צוותים הם פשוט עוד מיקומים, ו"שוב את שלושת הימים האחרונים" הוא מיקום שזז אחורה.</p>
+<p>הוא מתאים היטב לעבודות האלה:</p>
 <ul>
-<li><strong>מתי כן:</strong> טלמטריה ו-clickstreams, איסוף של לוגים אפליקטיביים ולוגי audit למקום אחד, זרמי CDC, דאטה של IoT אחרי IoT Hub, הזנה של Stream Analytics, Fabric, Databricks או Azure Data Explorer, וכל עומס שבו היית מריץ Kafka אבל לא רוצה לתחזק brokers.</li>
-<li><strong>מתי לא:</strong> משימות שצריכות ack, retry ו-dead-letter queue לכל הודעה (בשביל זה יש Service Bus), התראות של "משהו קרה" שנדחפות ל-handler (זה Event Grid), דיבור חזרה למכשירים (IoT Hub), ואחסון לטווח ארוך (ה-retention נעצר ב-90 ימים, אז מארכבים עם Capture).</li>
+<li>טלמטריה ו-clickstreams, ודאטה של IoT אחרי IoT Hub.</li>
+<li>איסוף של לוגים אפליקטיביים ולוגי audit למקום אחד, וזרמי CDC.</li>
+<li>הזנה של Stream Analytics, Fabric, Databricks או Azure Data Explorer.</li>
+<li>כל דבר שבשבילו היית מריץ Kafka, אם אתה לא רוצה לתחזק brokers.</li>
 </ul>
-<blockquote>💡 בוחרים Event Hubs כשהערך נמצא בזרם וכמה קוראים צריכים אותו כל אחד בקצב שלו. בוחרים <a href="#/lesson/azure-service-bus">Service Bus</a> כשכל הודעה היא משימה ש-worker אחד צריך לסיים פעם אחת בדיוק.</blockquote>`
+<p>ולעבודות האלה הוא הכלי הלא נכון. משימות שצריכות ack, retry ו-dead-letter queue לכל הודעה שייכות ל-Service Bus. התראות של "משהו קרה" שנדחפות ל-handler הן Event Grid. דיבור חזרה למכשירים הוא IoT Hub. גם אחסון לטווח ארוך הוא לא התפקיד שלו: ה-retention נעצר ב-90 ימים, ולכן מארכבים עם Capture.</p>
+<blockquote>💡 בחר Event Hubs כשהערך נמצא בזרם וכמה קוראים צריכים אותו, כל אחד בקצב שלו. בחר <a href="#/lesson/azure-service-bus">Service Bus</a> כשכל הודעה היא משימה ש-worker אחד צריך לסיים. ההשוואה המלאה של המשפחה נמצאת בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">משפחת ה-messaging של Azure</a>.</blockquote>
+<p>אז איפה נשמר המיקום של הקורא, ומה זה "מחולק ל-partitions"?</p>`
       )
     },
     {
-      h: t("The core model: namespace, event hub, partitions, consumer groups, checkpoints", "מודל הליבה: namespace, event hub, partitions, consumer groups, checkpoints"),
+      h: t("Lanes, readers and bookmarks", "מסלולים, קוראים וסימניות"),
       body: t(
-`<ul>
-<li><strong>Namespace</strong> (<code>evh-contoso.servicebus.windows.net</code>): the unit you buy capacity for, the network and identity boundary, and the Kafka "cluster" endpoint.</li>
-<li><strong>Event hub</strong>: a Kafka topic. Holds N <strong>partitions</strong>, each an ordered sequence where every event gets an offset and a sequence number. The producer sets a <strong>partition key</strong>; a static hash maps it to a partition, so all events of <code>device-42</code> stay together and in order. No key means round-robin.</li>
-<li><strong>Consumer group</strong>: an independent view of the whole hub (a Kafka consumer group). Inside one group, each partition is owned by one reader at a time, so <em>partitions = max parallel readers per group</em>. Every app gets its own group.</li>
-<li><strong>Checkpoint</strong>: the reader's saved position. With the AMQP SDKs the <em>client</em> writes it to a Blob container (the service doesn't track it); Kafka clients commit offsets to Event Hubs itself.</li>
+`<p>Four terms describe the whole service. We'll go from the outside in.</p>
+<ul>
+<li>The <strong>namespace</strong> (<code>evh-contoso.servicebus.windows.net</code>) is what you buy capacity for. It's also the network and identity boundary, and to a Kafka client it looks like the "cluster".</li>
+<li>An <strong>event hub</strong> is a stream inside it, what Kafka calls a topic. It holds N <strong>partitions</strong>. Each partition is an ordered sequence, and every event in it gets an offset and a sequence number.</li>
+<li>A <strong>consumer group</strong> is an independent view of the whole hub, one per application. Analytics gets one and alerts gets another.</li>
+<li>A <strong>checkpoint</strong> is a reader's saved position, its bookmark. With the AMQP SDKs the <em>client</em> writes it to a Blob container, and the service doesn't track it. Kafka clients commit their offsets to Event Hubs itself.</li>
 </ul>
-<p>Limits that matter, as of 2026:</p>
+<p>Which partition does an event go to? The producer sets a <strong>partition key</strong>, and a static hash maps it to a partition. All the events of <code>device-42</code> therefore stay together and in order. Without a key, events are spread round-robin.</p>
+<p>And who reads which partition? Inside one consumer group, each partition belongs to one reader at a time. So <em>the number of partitions is the maximum number of parallel readers per group</em>. Keep that sentence in mind when you look at the limits, as of 2026. Compare especially the partition rows between Standard and Premium:</p>
 <table><tr><th></th><th>Basic</th><th>Standard</th><th>Premium</th><th>Dedicated</th></tr>
 <tr><td>Capacity unit</td><td>TU</td><td>TU</td><td>PU (isolated CPU/memory)</td><td>CU (single tenant)</td></tr>
 <tr><td>Per unit</td><td colspan="2">In: 1 MB/s or 1,000 events/s. Out: 2 MB/s or 4,096 events/s</td><td>No fixed limit (about 5-10 MB/s in per PU)</td><td>No fixed limit</td></tr>
@@ -71,14 +89,18 @@ INFRA.lessons.push({
 <tr><td>Kafka, Schema Registry</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Capture</td><td>No</td><td>Extra charge</td><td>Included</td><td>Included</td></tr>
 <tr><td>Private link, CMK</td><td>No, No</td><td>Yes, No</td><td>Yes, Yes</td><td>Yes, Yes</td></tr></table>
-<p><strong>Choosing the partition count:</strong> on Standard it's permanent, so size for peak. Microsoft's starting point is about 1 MB/s in and 2 MB/s out <em>per partition</em> on Standard. Take <code>max(ingress MB/s ÷ 1, egress MB/s ÷ 2, peak reader instances)</code> and round up. Partitions don't cost anything on Standard (you pay per TU), but more partitions mean more checkpoints and more rebalancing. On Premium you can add partitions later, but that changes the key-to-partition mapping, so per-key order breaks across the change.</p>`,
-`<ul>
-<li><strong>Namespace</strong> (<code>evh-contoso.servicebus.windows.net</code>): היחידה שעליה קונים קיבולת, גבול הרשת והזהות, וה-endpoint של "ה-cluster" מבחינת Kafka.</li>
-<li><strong>Event hub</strong>: המקביל ל-topic ב-Kafka. מחזיק N <strong>partitions</strong>, כל אחד רצף מסודר שבו כל event מקבל offset ו-sequence number. ה-producer קובע <strong>partition key</strong>, ו-hash קבוע ממפה אותו ל-partition, כך שכל ה-events של <code>device-42</code> נשארים יחד ולפי הסדר. בלי key החלוקה היא round-robin.</li>
-<li><strong>Consumer group</strong>: מבט עצמאי על כל ה-hub (כמו consumer group ב-Kafka). בתוך group אחד, כל partition שייך לקורא אחד בכל רגע, ולכן <em>מספר ה-partitions הוא מספר הקוראים המקבילים המקסימלי לכל group</em>. לכל אפליקציה group משלה.</li>
-<li><strong>Checkpoint</strong>: המיקום השמור של הקורא. עם ה-SDKs של AMQP ה-<em>client</em> כותב אותו ל-container ב-Blob (השירות לא עוקב אחריו), ו-clients של Kafka עושים commit ל-offsets ב-Event Hubs עצמו.</li>
+<p>There is the number from the opening. On Standard you can't add partitions later, so size for the peak. Microsoft's starting point there is about 1 MB/s in and 2 MB/s out <em>per partition</em>. Take <code>max(ingress MB/s ÷ 1, egress MB/s ÷ 2, peak reader instances)</code> and round up.</p>
+<p>Rounding up is cheap. Partitions cost nothing on Standard, where you pay per TU (throughput unit), though more of them mean more checkpoints and more rebalancing. On Premium you can add partitions later, but that changes which key goes to which partition, so the order per key breaks around the change.</p>
+<p>Say we expect up to a dozen readers one day, and choose 16. Let's build it.</p>`,
+`<p>ארבעה מושגים מתארים את כל השירות. נלך מבחוץ פנימה.</p>
+<ul>
+<li>ה-<strong>namespace</strong> (<code>evh-contoso.servicebus.windows.net</code>) הוא מה שקונים בשבילו קיבולת. הוא גם גבול הרשת והזהות, ומבחינת client של Kafka הוא נראה כמו "ה-cluster".</li>
+<li><strong>Event hub</strong> הוא זרם בתוכו, מה שב-Kafka נקרא topic. הוא מחזיק N <strong>partitions</strong>. כל partition הוא רצף מסודר, וכל event בו מקבל offset ו-sequence number.</li>
+<li><strong>Consumer group</strong> הוא מבט עצמאי על כל ה-hub, אחד לכל אפליקציה. האנליטיקה מקבלת אחד וההתראות מקבלות אחר.</li>
+<li><strong>Checkpoint</strong> הוא המיקום השמור של הקורא, הסימנייה שלו. עם ה-SDKs של AMQP ה-<em>client</em> כותב אותו ל-container ב-Blob, והשירות לא עוקב אחריו. clients של Kafka עושים commit ל-offsets שלהם ב-Event Hubs עצמו.</li>
 </ul>
-<p>המגבלות שחשובות, נכון ל-2026:</p>
+<p>לאיזה partition הולך event? ה-producer קובע <strong>partition key</strong>, ו-hash קבוע ממפה אותו ל-partition. לכן כל ה-events של <code>device-42</code> נשארים יחד ולפי הסדר. בלי key, ה-events מתפזרים ב-round-robin.</p>
+<p>ומי קורא איזה partition? בתוך consumer group אחד, כל partition שייך לקורא אחד בכל רגע. לכן <em>מספר ה-partitions הוא מספר הקוראים המקבילים המקסימלי לכל group</em>. זכור את המשפט הזה כשאתה מסתכל על המגבלות, נכון ל-2026. השווה במיוחד את השורות של ה-partitions בין Standard ל-Premium:</p>
 <table><tr><th></th><th>Basic</th><th>Standard</th><th>Premium</th><th>Dedicated</th></tr>
 <tr><td>יחידת קיבולת</td><td>TU</td><td>TU</td><td>PU (CPU וזיכרון מבודדים)</td><td>CU (single tenant)</td></tr>
 <tr><td>ליחידה</td><td colspan="2">כניסה: 1 MB/s או 1,000 events/s. יציאה: 2 MB/s או 4,096 events/s</td><td>בלי מגבלה קבועה (בערך 5-10 MB/s כניסה ל-PU)</td><td>בלי מגבלה קבועה</td></tr>
@@ -91,20 +113,23 @@ INFRA.lessons.push({
 <tr><td>Kafka ו-Schema Registry</td><td>לא</td><td>כן</td><td>כן</td><td>כן</td></tr>
 <tr><td>Capture</td><td>לא</td><td>בתשלום נוסף</td><td>כלול</td><td>כלול</td></tr>
 <tr><td>Private link ו-CMK</td><td>לא, לא</td><td>כן, לא</td><td>כן, כן</td><td>כן, כן</td></tr></table>
-<p><strong>בחירת מספר ה-partitions:</strong> ב-Standard זה קבוע לתמיד, אז מתכננים לשיא. נקודת ההתחלה של Microsoft היא בערך 1 MB/s כניסה ו-2 MB/s יציאה <em>לכל partition</em> ב-Standard. לוקחים את <code>max(ingress MB/s ÷ 1, egress MB/s ÷ 2, peak reader instances)</code> ומעגלים למעלה. ב-Standard ה-partitions לא עולים כסף (משלמים לפי TU), אבל יותר partitions זה יותר checkpoints ויותר rebalancing. ב-Premium אפשר להוסיף partitions בהמשך, אבל זה משנה את המיפוי של key ל-partition, ולכן הסדר לכל key נשבר סביב השינוי.</p>`
+<p>הנה המספר מהפתיחה. ב-Standard אי אפשר להוסיף partitions אחר כך, אז מתכננים לשיא. נקודת ההתחלה של Microsoft שם היא בערך 1 MB/s כניסה ו-2 MB/s יציאה <em>לכל partition</em>. קח את <code>max(ingress MB/s ÷ 1, egress MB/s ÷ 2, peak reader instances)</code> ועגל למעלה.</p>
+<p>לעגל למעלה זה זול. ב-Standard ה-partitions לא עולים כסף, כי משלמים לפי TU (יחידת throughput), אבל יותר partitions אומרים יותר checkpoints ויותר rebalancing. ב-Premium אפשר להוסיף partitions בהמשך, אבל זה משנה איזה key הולך לאיזה partition, ולכן הסדר לכל key נשבר סביב השינוי.</p>
+<p>נניח שיום אחד יהיו לנו עד תריסר קוראים, ונבחר 16. עכשיו נבנה את זה.</p>`
       )
     },
     {
-      h: t("Hands-on: create it, produce, consume with checkpoints, Kafka and Capture", "Hands-on: יצירה, כתיבה, קריאה עם checkpoints, Kafka ו-Capture"),
+      h: t("Write, read, crash, continue", "לכתוב, לקרוא, לקרוס ולהמשיך"),
       body: t(
-`<pre>az eventhubs namespace create -g rg-telemetry -n evh-contoso-telemetry -l westeurope \\
+`<p>Three commands create the namespace, the hub and a consumer group for analytics. Look for the permanent number, and for the retention in hours:</p>
+<pre>az eventhubs namespace create -g rg-telemetry -n evh-contoso-telemetry -l westeurope \\
   --sku Standard --capacity 2 --enable-auto-inflate true --maximum-throughput-units 10 \\
   --disable-local-auth true
 az eventhubs eventhub create -g rg-telemetry --namespace-name evh-contoso-telemetry \\
   -n telemetry --partition-count 16 --cleanup-policy Delete --retention-time-in-hours 72
 az eventhubs eventhub consumer-group create -g rg-telemetry \\
   --namespace-name evh-contoso-telemetry --eventhub-name telemetry -n analytics</pre>
-<p>The same thing in Bicep:</p>
+<p>The hub has 16 partitions and keeps events for 72 hours, exactly the three days somebody asked for. The namespace starts with 2 TUs and may grow by itself up to 10. SAS keys are off from the start. The same thing in Bicep:</p>
 <pre>resource ns 'Microsoft.EventHub/namespaces@2024-01-01' = {
   name: 'evh-contoso-telemetry'
   location: location
@@ -128,7 +153,7 @@ resource cg 'Microsoft.EventHub/namespaces/eventhubs/consumergroups@2024-01-01' 
   parent: hub
   name: 'analytics'
 }</pre>
-<p>Produce with a partition key, consume with a Blob checkpoint store (Python, <code>azure-eventhub</code> + <code>azure-eventhub-checkpointstoreblob-aio</code>):</p>
+<p>Now the code. The first half is the producer and the second is the consumer (packages <code>azure-eventhub</code> and <code>azure-eventhub-checkpointstoreblob-aio</code>). Find two things: where the partition key is set, and what happens before <code>update_checkpoint</code>:</p>
 <pre>from azure.eventhub import EventHubProducerClient, EventData
 from azure.identity import DefaultAzureCredential
 
@@ -159,22 +184,23 @@ async def on_event(ctx, event):
 
 async with client:
     await client.receive(on_event=on_event, starting_position="-1")</pre>
-<ul>
-<li><strong>Load balancing:</strong> the processor (<code>EventProcessorClient</code> in .NET/Java, the consumer client with a checkpoint store in Python/JS) writes ownership records into the same container and spreads partitions across running instances. Start a fourth instance and it takes partitions from the others; with more instances than partitions the extras sit idle.</li>
-<li><strong>Delivery is at-least-once:</strong> after a crash a new owner resumes from the last checkpoint and re-reads everything after it. Checkpoint after processing, never before, and make the handler idempotent.</li>
-<li><strong>Ordering</strong> exists only inside a partition. Don't send to a fixed partition ID: if that partition is unavailable, sends fail, while key-based sends keep working.</li>
-<li><strong>Kafka endpoint:</strong> point any Kafka 1.0+ client at <code>evh-contoso-telemetry.servicebus.windows.net:9093</code> with <code>security.protocol=SASL_SSL</code>. Use <code>sasl.mechanism=OAUTHBEARER</code> with an Entra token callback; the <code>PLAIN</code> + <code>$ConnectionString</code> form only works when SAS is enabled. An event hub is a topic; no brokers or ZooKeeper to run.</li>
-<li><strong>Schema Registry</strong> (Standard and up) stores Avro or JSON schemas in schema groups inside the namespace, so producers send a schema ID instead of the schema.</li>
-<li><strong>Capture</strong> writes each partition to Blob or ADLS Gen2 as Avro files on a time-or-size window (whichever fills first), at <code>{Namespace}/{EventHub}/{PartitionId}/{Year}/{Month}/{Day}/{Hour}/{Minute}/{Second}</code>. It reads from internal storage, so it doesn't eat your egress. For Parquet, use the Stream Analytics no-code editor. It only captures events that arrive after you turn it on, and it writes empty files when idle unless you disable that.</li>
-</ul>`,
-`<pre>az eventhubs namespace create -g rg-telemetry -n evh-contoso-telemetry -l westeurope \\
+<p>The producer sends with <code>partition_key="device-42"</code>, so this device keeps its order. The consumer handles each event, and only then, once every 100 events, saves its position. The last two lines run inside an async function in your program.</p>
+<p>Now crash it. A new owner takes the partition, starts from the last checkpoint, and reads everything after it again, up to 99 events that were already handled. This is <strong>at-least-once delivery</strong>. It's why the checkpoint comes after the processing and never before it, and why the handler must be idempotent, meaning that handling the same event twice does no harm.</p>
+<p>Who decides that the new owner takes over? The processor does (<code>EventProcessorClient</code> in .NET/Java, the consumer client with a checkpoint store in Python/JS). It writes ownership records into the same Blob container and spreads the partitions over the running instances. Start a fourth instance and it takes partitions from the others. With more instances than partitions, the extra ones sit idle.</p>
+<p>One warning about order. It exists only inside a partition, so it's tempting to send to a fixed partition ID. Don't: if that partition is unavailable your sends fail, while sends by key keep working.</p>
+<p>If you already have <strong>Kafka</strong> clients, you may not need this SDK at all. Point any Kafka 1.0+ client at <code>evh-contoso-telemetry.servicebus.windows.net:9093</code> with <code>security.protocol=SASL_SSL</code> and <code>sasl.mechanism=OAUTHBEARER</code>, with a callback that gets an Entra token. (The form with <code>PLAIN</code> + <code>$ConnectionString</code> works only when SAS is enabled.) An event hub is a topic, and there are no brokers or ZooKeeper to run.</p>
+<p>Two more features are worth knowing. <strong>Schema Registry</strong> (Standard and up) stores Avro or JSON schemas in the namespace, so producers send a schema ID instead of the whole schema.</p>
+<p><strong>Capture</strong> is the archive. It writes each partition to Blob or ADLS Gen2 as Avro files, whenever a time or size window fills up, under <code>{Namespace}/{EventHub}/{PartitionId}/{Year}/{Month}/{Day}/{Hour}/{Minute}/{Second}</code>. It reads from internal storage, so it doesn't use your egress. It sees only events that arrive after you turn it on, and when there's no traffic it writes empty files unless you disable that. For Parquet, use the no-code editor of Stream Analytics.</p>
+<p>The stream works. Next, who is allowed to write to it?</p>`,
+`<p>שלוש פקודות יוצרות את ה-namespace, את ה-hub ואת ה-consumer group של האנליטיקה. חפש את המספר הקבוע, ואת ה-retention בשעות:</p>
+<pre>az eventhubs namespace create -g rg-telemetry -n evh-contoso-telemetry -l westeurope \\
   --sku Standard --capacity 2 --enable-auto-inflate true --maximum-throughput-units 10 \\
   --disable-local-auth true
 az eventhubs eventhub create -g rg-telemetry --namespace-name evh-contoso-telemetry \\
   -n telemetry --partition-count 16 --cleanup-policy Delete --retention-time-in-hours 72
 az eventhubs eventhub consumer-group create -g rg-telemetry \\
   --namespace-name evh-contoso-telemetry --eventhub-name telemetry -n analytics</pre>
-<p>אותו דבר ב-Bicep:</p>
+<p>ל-hub יש 16 partitions והוא שומר events למשך 72 שעות, בדיוק שלושת הימים שמישהו ביקש. ה-namespace מתחיל עם 2 TUs ויכול לגדול לבד עד 10. מפתחות SAS כבויים מההתחלה. אותו דבר ב-Bicep:</p>
 <pre>resource ns 'Microsoft.EventHub/namespaces@2024-01-01' = {
   name: 'evh-contoso-telemetry'
   location: location
@@ -198,7 +224,7 @@ resource cg 'Microsoft.EventHub/namespaces/eventhubs/consumergroups@2024-01-01' 
   parent: hub
   name: 'analytics'
 }</pre>
-<p>כותבים עם partition key וקוראים עם checkpoint store ב-Blob (Python, עם <code>azure-eventhub</code> ו-<code>azure-eventhub-checkpointstoreblob-aio</code>):</p>
+<p>עכשיו הקוד. החצי הראשון הוא ה-producer והשני הוא הצרכן (החבילות הן <code>azure-eventhub</code> ו-<code>azure-eventhub-checkpointstoreblob-aio</code>). מצא שני דברים: איפה נקבע ה-partition key, ומה קורה לפני <code>update_checkpoint</code>:</p>
 <pre>from azure.eventhub import EventHubProducerClient, EventData
 from azure.identity import DefaultAzureCredential
 
@@ -229,87 +255,101 @@ async def on_event(ctx, event):
 
 async with client:
     await client.receive(on_event=on_event, starting_position="-1")</pre>
-<ul>
-<li><strong>חלוקת עומס:</strong> ה-processor (<code>EventProcessorClient</code> ב-.NET וב-Java, וה-consumer client עם checkpoint store ב-Python וב-JS) כותב רשומות בעלות לאותו container ומפזר את ה-partitions בין ה-instances שרצים. מעלים instance רביעי והוא לוקח partitions מהאחרים. כשיש יותר instances מ-partitions, העודפים יושבים בטל.</li>
-<li><strong>המסירה היא at-least-once:</strong> אחרי קריסה, הבעלים החדש ממשיך מה-checkpoint האחרון וקורא שוב את כל מה שאחריו. עושים checkpoint אחרי העיבוד ולא לפניו, ובונים handler שהוא idempotent.</li>
-<li><strong>סדר</strong> קיים רק בתוך partition. אל תשלח ל-partition ID קבוע: אם ה-partition הזה לא זמין, השליחות נכשלות, ושליחה לפי key ממשיכה לעבוד.</li>
-<li><strong>Endpoint של Kafka:</strong> מכוונים כל client של Kafka 1.0 ומעלה ל-<code>evh-contoso-telemetry.servicebus.windows.net:9093</code> עם <code>security.protocol=SASL_SSL</code>. משתמשים ב-<code>sasl.mechanism=OAUTHBEARER</code> עם callback שמביא token של Entra. הצורה של <code>PLAIN</code> עם <code>$ConnectionString</code> עובדת רק כש-SAS פעיל. כל event hub הוא topic, ואין brokers או ZooKeeper להריץ.</li>
-<li><strong>Schema Registry</strong> (מ-Standard ומעלה) שומר סכמות Avro או JSON ב-schema groups בתוך ה-namespace, כך שה-producers שולחים מזהה סכמה במקום את הסכמה עצמה.</li>
-<li><strong>Capture</strong> כותב כל partition ל-Blob או ל-ADLS Gen2 כקבצי Avro לפי חלון של זמן או גודל (מה שמתמלא קודם), בנתיב <code>{Namespace}/{EventHub}/{PartitionId}/{Year}/{Month}/{Day}/{Hour}/{Minute}/{Second}</code>. הוא קורא מהאחסון הפנימי, אז הוא לא אוכל לך egress. בשביל Parquet משתמשים ב-no-code editor של Stream Analytics. הוא תופס רק events שמגיעים אחרי שהפעלת אותו, וכותב קבצים ריקים כשאין תנועה, אלא אם כיבית את זה.</li>
-</ul>`
+<p>ה-producer שולח עם <code>partition_key="device-42"</code>, ולכן המכשיר הזה שומר על הסדר. הצרכן מטפל בכל event, ורק אחר כך, פעם ב-100 events, שומר את המיקום שלו. שתי השורות האחרונות רצות בתוך פונקציית async בתוכנית שלך.</p>
+<p>עכשיו תפיל אותו. בעלים חדש לוקח את ה-partition, מתחיל מה-checkpoint האחרון, וקורא שוב את כל מה שאחריו, עד 99 events שכבר טופלו. זו <strong>מסירת at-least-once</strong>. בגללה ה-checkpoint בא אחרי העיבוד ואף פעם לא לפניו, ובגללה ה-handler חייב להיות idempotent, כלומר שטיפול כפול באותו event לא מזיק.</p>
+<p>מי מחליט שהבעלים החדש נכנס? ה-processor (<code>EventProcessorClient</code> ב-.NET וב-Java, וה-consumer client עם checkpoint store ב-Python וב-JS). הוא כותב רשומות בעלות לאותו container ב-Blob, ומפזר את ה-partitions בין ה-instances שרצים. הפעל instance רביעי והוא ייקח partitions מהאחרים. כשיש יותר instances מ-partitions, העודפים יושבים בטל.</p>
+<p>אזהרה אחת על סדר. הוא קיים רק בתוך partition, ולכן מפתה לשלוח ל-partition ID קבוע. אל תעשה את זה: אם ה-partition הזה לא זמין השליחות נכשלות, ושליחה לפי key ממשיכה לעבוד.</p>
+<p>אם כבר יש לך clients של <strong>Kafka</strong>, אולי אתה לא צריך את ה-SDK הזה בכלל. כוון כל client של Kafka 1.0 ומעלה ל-<code>evh-contoso-telemetry.servicebus.windows.net:9093</code> עם <code>security.protocol=SASL_SSL</code> ועם <code>sasl.mechanism=OAUTHBEARER</code>, ועם callback שמביא token של Entra. (הצורה של <code>PLAIN</code> עם <code>$ConnectionString</code> עובדת רק כש-SAS פעיל.) כל event hub הוא topic, ואין brokers או ZooKeeper להריץ.</p>
+<p>כדאי להכיר עוד שתי יכולות. ה-<strong>Schema Registry</strong> (מ-Standard ומעלה) שומר סכמות Avro או JSON בתוך ה-namespace, כך שה-producers שולחים מזהה סכמה במקום את הסכמה כולה.</p>
+<p><strong>Capture</strong> הוא הארכיון. הוא כותב כל partition ל-Blob או ל-ADLS Gen2 כקבצי Avro, בכל פעם שחלון של זמן או גודל מתמלא, בנתיב <code>{Namespace}/{EventHub}/{PartitionId}/{Year}/{Month}/{Day}/{Hour}/{Minute}/{Second}</code>. הוא קורא מהאחסון הפנימי, אז הוא לא אוכל לך egress. הוא רואה רק events שמגיעים אחרי שהפעלת אותו, וכשאין תנועה הוא כותב קבצים ריקים, אלא אם כיבית את זה. בשביל Parquet השתמש ב-no-code editor של Stream Analytics.</p>
+<p>הזרם עובד. עכשיו, למי מותר לכתוב אליו?</p>`
       )
     },
     {
-      h: t("Security and networking", "אבטחה ורשת"),
+      h: t("Who may write, who may read", "מי רשאי לכתוב, מי רשאי לקרוא"),
       body: t(
-`<ul>
-<li><strong>Identity first:</strong> give apps a managed identity and data-plane roles: <code>Azure Event Hubs Data Sender</code> for producers, <code>Azure Event Hubs Data Receiver</code> for consumers, scoped to the single event hub, not the namespace. Then set <code>disableLocalAuth: true</code> so SAS keys and connection strings stop working. The consumer's identity also needs <code>Storage Blob Data Contributor</code> on the checkpoint container.</li>
-<li><strong>If you must use SAS:</strong> create a Send-only policy on the event hub. The namespace's <code>RootManageSharedAccessKey</code> can manage everything, and it's the key that leaks into app settings and Git.</li>
-<li><strong>Network:</strong> private endpoints on Standard and above (not Basic), with the private DNS zone <code>privatelink.servicebus.windows.net</code>, then <code>publicNetworkAccess: Disabled</code>. Ports: AMQP 5671, AMQP over WebSockets and HTTPS 443, Kafka 9093. Behind a strict firewall, AMQP over WebSockets on 443 is often the only thing that gets out.</li>
-<li><strong>Encryption:</strong> always on at rest with Microsoft-managed keys; customer-managed keys only on Premium and Dedicated. Enforce TLS 1.2 with <code>minimumTlsVersion</code>.</li>
-<li><strong>Capture identity:</strong> with a managed identity, Capture can write to a storage account in another subscription. It needs data-plane write on the container (Storage Blob Data Owner is the documented role).</li>
-</ul>
-<blockquote>⚠️ Classic misconfigurations: a connection string with the root key in a Function app setting; a Basic namespace in production (no private link, 1 consumer group); two different apps sharing the <code>$Default</code> consumer group and stealing partitions from each other; a geo-DR secondary with no RBAC assignments (they aren't replicated).</blockquote>`,
-`<ul>
-<li><strong>קודם כל זהות:</strong> נותנים לאפליקציות managed identity ותפקידי data-plane: <code>Azure Event Hubs Data Sender</code> ל-producers ו-<code>Azure Event Hubs Data Receiver</code> לצרכנים, בהיקף של ה-event hub הבודד ולא של כל ה-namespace. אחר כך מגדירים <code>disableLocalAuth: true</code>, ומפתחות SAS ו-connection strings מפסיקים לעבוד. הזהות של הצרכן צריכה גם <code>Storage Blob Data Contributor</code> על ה-container של ה-checkpoints.</li>
-<li><strong>אם חייבים SAS:</strong> יוצרים policy של Send בלבד על ה-event hub. ה-<code>RootManageSharedAccessKey</code> של ה-namespace יכול לנהל הכל, וזה בדיוק המפתח שדולף ל-app settings ול-Git.</li>
-<li><strong>רשת:</strong> private endpoints זמינים מ-Standard ומעלה (לא ב-Basic), עם private DNS zone בשם <code>privatelink.servicebus.windows.net</code>, ואחר כך <code>publicNetworkAccess: Disabled</code>. הפורטים: AMQP על 5671, AMQP over WebSockets ו-HTTPS על 443, ו-Kafka על 9093. מאחורי firewall קשוח, AMQP over WebSockets על 443 הוא לפעמים הדבר היחיד שיוצא החוצה.</li>
-<li><strong>הצפנה:</strong> תמיד דלוקה at rest עם מפתחות של Microsoft. מפתחות של הלקוח (CMK) רק ב-Premium וב-Dedicated. אוכפים TLS 1.2 עם <code>minimumTlsVersion</code>.</li>
-<li><strong>הזהות של Capture:</strong> עם managed identity, Capture יכול לכתוב ל-storage account ב-subscription אחר. הוא צריך הרשאת כתיבה ב-data-plane על ה-container (התפקיד המתועד הוא Storage Blob Data Owner).</li>
-</ul>
-<blockquote>⚠️ טעויות הגדרה קלאסיות: connection string עם מפתח ה-root ב-app setting של Function; namespace ב-Basic ב-production (בלי private link ועם consumer group אחד); שתי אפליקציות שונות שחולקות את ה-consumer group בשם <code>$Default</code> וגונבות partitions אחת מהשנייה; secondary של geo-DR בלי RBAC (הוא לא משוכפל).</blockquote>`
+`<p>Give each app a managed identity and the narrowest data-plane role: <code>Azure Event Hubs Data Sender</code> for producers, <code>Azure Event Hubs Data Receiver</code> for consumers. Scope the role to the single event hub, not to the namespace. The consumer needs one more role that people forget, <code>Storage Blob Data Contributor</code> on the checkpoint container, because it writes its own bookmarks there.</p>
+<p>Once everybody has an identity, set <code>disableLocalAuth: true</code>, and SAS keys and connection strings stop working. If some old producer must use SAS, create a Send-only policy on the event hub. Never hand out <code>RootManageSharedAccessKey</code>, the namespace's own key. It can manage everything, and it's the one that leaks into app settings and Git.</p>
+<p>For the <strong>network</strong>, private endpoints are available from Standard and above. Use the private DNS zone <code>privatelink.servicebus.windows.net</code>, and then set <code>publicNetworkAccess: Disabled</code>. The ports to open are 5671 for AMQP, 9093 for Kafka, and 443 for HTTPS and for AMQP over WebSockets. Behind a strict firewall, that last one is often the only thing that gets out.</p>
+<p><strong>Encryption</strong> at rest is always on with Microsoft-managed keys, and customer-managed keys need Premium or Dedicated. Enforce TLS 1.2 with <code>minimumTlsVersion</code>. Capture can use a managed identity too, and then it can write even to a storage account in another subscription. It needs data-plane write on the container; the documented role is Storage Blob Data Owner.</p>
+<blockquote>⚠️ Classic misconfigurations: a connection string with the root key in a Function app setting. A Basic namespace in production, with no private link and 1 consumer group. Two different apps sharing the <code>$Default</code> consumer group and stealing partitions from each other. A geo-DR secondary with no RBAC assignments, because they aren't replicated.</blockquote>
+<p>That last one hints at the next subject: what happens when traffic grows, or when a whole region goes away.</p>`,
+`<p>תן לכל אפליקציה managed identity ואת תפקיד ה-data-plane הצר ביותר: <code>Azure Event Hubs Data Sender</code> ל-producers, ו-<code>Azure Event Hubs Data Receiver</code> לצרכנים. הגבל את התפקיד ל-event hub הבודד, לא לכל ה-namespace. הצרכן צריך עוד תפקיד אחד ששוכחים, <code>Storage Blob Data Contributor</code> על ה-container של ה-checkpoints, כי לשם הוא כותב את הסימניות שלו.</p>
+<p>אחרי שלכולם יש זהות, הגדר <code>disableLocalAuth: true</code>, ומפתחות SAS ו-connection strings מפסיקים לעבוד. אם יש producer ישן שחייב SAS, צור policy של Send בלבד על ה-event hub. אף פעם אל תחלק את <code>RootManageSharedAccessKey</code>, המפתח של ה-namespace עצמו. הוא יכול לנהל הכול, והוא זה שדולף ל-app settings ול-Git.</p>
+<p>בצד ה<strong>רשת</strong>, private endpoints זמינים מ-Standard ומעלה. השתמש ב-private DNS zone בשם <code>privatelink.servicebus.windows.net</code>, ואז הגדר <code>publicNetworkAccess: Disabled</code>. הפורטים לפתיחה הם 5671 ל-AMQP, אחר כך 9093 ל-Kafka, וגם 443 ל-HTTPS ול-AMQP over WebSockets. מאחורי firewall קשוח, האחרון הוא לא פעם הדבר היחיד שיוצא החוצה.</p>
+<p><strong>הצפנה</strong> at rest תמיד פעילה עם מפתחות של Microsoft, ומפתחות של הלקוח (CMK) דורשים Premium או Dedicated. אכוף TLS 1.2 עם <code>minimumTlsVersion</code>. גם Capture יכול להשתמש ב-managed identity, ואז הוא יכול לכתוב אפילו ל-storage account ב-subscription אחר. הוא צריך הרשאת כתיבה ב-data-plane על ה-container, והתפקיד המתועד הוא Storage Blob Data Owner.</p>
+<blockquote>⚠️ טעויות הגדרה קלאסיות: connection string עם מפתח ה-root ב-app setting של Function. namespace ב-Basic ב-production, בלי private link ועם consumer group אחד. שתי אפליקציות שונות שחולקות את ה-consumer group בשם <code>$Default</code> וגונבות partitions אחת מהשנייה. secondary של geo-DR בלי הקצאות RBAC, כי הן לא משוכפלות.</blockquote>
+<p>הטעות האחרונה רומזת על הנושא הבא: מה קורה כשהתנועה גדלה, או כש-region שלם נעלם.</p>`
       )
     },
     {
-      h: t("Scale, reliability and cost", "סקייל, אמינות ועלות"),
+      h: t("When traffic grows, and when a region disappears", "כשהתנועה גדלה, וכש-region נעלם"),
       body: t(
-`<p><strong>Throttling:</strong> go over your TUs on ingress and sends fail with <code>ServerBusy</code> (an <code>EventHubsException</code> with reason <code>ServiceBusy</code>). Egress doesn't throw; readers just can't go faster. The <code>ThrottledRequests</code> metric tells you. Fixes: more TUs, auto-inflate (it scales up, but never back down, so lower it yourself), batching, or Premium. A single hot partition key can't go faster than one partition, however many TUs you buy. Other ceilings: 5 non-epoch readers per partition per consumer group, 5,000 concurrent receive requests per hub, 5,000 connections per Standard namespace.</p>
-<p><strong>High availability and DR:</strong></p>
+`<p>The two directions fail differently. Go over your TUs on the way <em>in</em>, and sends fail with <code>ServerBusy</code> (an <code>EventHubsException</code> with reason <code>ServiceBusy</code>). On the way <em>out</em> there is no exception; the readers just can't go faster. The <code>ThrottledRequests</code> metric shows you when it happens.</p>
+<p>You can add TUs, batch your sends, or move to Premium. You can also turn on auto-inflate, but it only scales up and never back down, so lower it yourself. None of these helps with a hot partition key: a single key can't go faster than one partition, however many TUs you buy.</p>
+<p>A few other ceilings appear in bigger systems: 5 non-epoch readers per partition per consumer group, 5,000 concurrent receive requests per hub, and 5,000 connections per Standard namespace.</p>
+<p>Now the bigger failure. Three features protect you, and their names are easy to confuse. The row to compare is the second, what is actually replicated:</p>
 <table><tr><th></th><th>Availability zones</th><th>Geo-disaster recovery</th><th>Geo-replication</th></tr>
 <tr><td>Tiers</td><td>All</td><td>Standard, Premium, Dedicated</td><td>Premium, Dedicated</td></tr>
 <tr><td>Replicates</td><td>Data across zones in the region</td><td>Metadata only (hubs, consumer groups), via an alias</td><td>Metadata, events and consumer offsets</td></tr>
 <tr><td>Failover</td><td>Automatic</td><td>Manual, one-way; the pairing breaks</td><td>Manual promotion; sync (RPO 0) or async (max lag you set)</td></tr>
 <tr><td>After failover</td><td>Nothing to do</td><td>Empty hubs: start from latest or a timestamp</td><td>Keep reading; the AMQP checkpoint store must be reachable too</td></tr></table>
-<p><strong>Cost levers:</strong> Standard bills TU-hours, ingress per million events, and Capture per TU. Premium bills PU-hours with ingress and Capture included; Dedicated bills CU-hours. Partition count is free. The classic surprise bills:</p>
+<p>The middle column is the one that surprises people. Geo-disaster recovery copies the <em>names</em> of your hubs but not a single event. If the data itself must survive the loss of a region, you need geo-replication, and that means Premium or Dedicated.</p>
+<p>What you pay for depends on the tier. Standard bills TU-hours, ingress per million events, and Capture per TU. Premium bills PU-hours, with ingress and Capture included. Dedicated bills CU-hours. The number of partitions is free. These are the bills that surprise:</p>
 <ul>
 <li>Auto-inflate jumped to 20 TUs during a backfill and stayed there for a month.</li>
-<li>Geo-replication on Premium means the same PUs again in the secondary region, plus per-GB replication.</li>
-<li>Checkpointing after every event: millions of Blob writes a day, and the Storage bill beats the Event Hubs bill.</li>
+<li>Geo-replication on Premium means the same PUs again in the secondary region, plus a charge per replicated GB.</li>
+<li>A checkpoint after every event means millions of Blob writes a day, and the Storage bill beats the Event Hubs bill.</li>
 </ul>
-<p><strong>Alert on:</strong> <code>ThrottledRequests</code> &gt; 0; consumer lag per partition (last enqueued sequence number minus the checkpoint, from the SDK or Kafka lag tools, because there's no native AMQP lag metric); <code>IncomingMessages</code> vs <code>OutgoingMessages</code> drifting apart; <code>ServerErrors</code> and <code>UserErrors</code>; <code>CaptureBacklog</code>. Scale consumers on lag with <a href="#/lesson/k8s-keda">KEDA</a>'s Event Hubs scaler.</p>`,
-`<p><strong>Throttling:</strong> עוברים את ה-TUs בכניסה והשליחות נכשלות עם <code>ServerBusy</code> (<code>EventHubsException</code> עם reason בשם <code>ServiceBusy</code>). ביציאה אין exception; הקוראים פשוט לא מצליחים לרוץ מהר יותר. המדד <code>ThrottledRequests</code> מספר לך. הפתרונות: עוד TUs, auto-inflate (הוא מעלה ואף פעם לא מוריד, אז תוריד בעצמך), batching, או Premium. partition key חם אחד לא ירוץ מהר יותר מ-partition אחד, לא משנה כמה TUs תקנה. תקרות נוספות: 5 קוראים שאינם epoch לכל partition בכל consumer group, 5,000 בקשות receive במקביל לכל hub, ו-5,000 חיבורים ל-namespace ב-Standard.</p>
-<p><strong>זמינות גבוהה ו-DR:</strong></p>
+<p>The most important alert is <strong>consumer lag</strong> per partition: the last enqueued sequence number minus the checkpoint. AMQP has no native lag metric, so take it from the SDK or from Kafka lag tools. Alert also on <code>ThrottledRequests</code> &gt; 0, on <code>IncomingMessages</code> and <code>OutgoingMessages</code> drifting apart, on <code>ServerErrors</code> and <code>UserErrors</code>, and on <code>CaptureBacklog</code>. To add consumers automatically by lag, use the Event Hubs scaler of <a href="#/lesson/k8s-keda">KEDA</a>.</p>
+<p>If you know Kinesis or Kafka, most of this lesson had another name in your head. Let's match them.</p>`,
+`<p>שני הכיוונים נכשלים אחרת. עוברים את ה-TUs בדרך <em>פנימה</em>, והשליחות נכשלות עם <code>ServerBusy</code> (<code>EventHubsException</code> עם reason בשם <code>ServiceBusy</code>). בדרך <em>החוצה</em> אין exception; הקוראים פשוט לא מצליחים לרוץ מהר יותר. המטריקה <code>ThrottledRequests</code> מראה לך מתי זה קורה.</p>
+<p>אפשר להוסיף TUs, לשלוח ב-batches, או לעבור ל-Premium. אפשר גם להפעיל auto-inflate, אבל הוא רק מעלה ואף פעם לא מוריד, אז הורד בעצמך. אף אחד מאלה לא עוזר עם partition key חם: key אחד לא ירוץ מהר יותר מ-partition אחד, לא משנה כמה TUs תקנה.</p>
+<p>במערכות גדולות מופיעות עוד כמה תקרות: 5 קוראים שאינם epoch לכל partition בכל consumer group, 5,000 בקשות receive במקביל לכל hub, ו-5,000 חיבורים ל-namespace ב-Standard.</p>
+<p>ועכשיו הכשל הגדול יותר. שלוש יכולות מגינות עליך, וקל לבלבל בין השמות שלהן. השורה להשוואה היא השנייה, מה באמת משוכפל:</p>
 <table><tr><th></th><th>Availability zones</th><th>Geo-disaster recovery</th><th>Geo-replication</th></tr>
 <tr><td>שכבות</td><td>כולן</td><td>Standard, Premium, Dedicated</td><td>Premium, Dedicated</td></tr>
 <tr><td>מה משוכפל</td><td>הדאטה בין zones באותו region</td><td>רק metadata (hubs ו-consumer groups), דרך alias</td><td>metadata, events ו-offsets של הצרכנים</td></tr>
 <tr><td>Failover</td><td>אוטומטי</td><td>ידני וחד-כיווני, וה-pairing נשבר</td><td>promotion ידני; סינכרוני (RPO 0) או אסינכרוני (עם lag מקסימלי שאתה קובע)</td></tr>
 <tr><td>אחרי ה-failover</td><td>אין מה לעשות</td><td>hubs ריקים: מתחילים מהסוף או מנקודת זמן</td><td>ממשיכים לקרוא; גם ה-checkpoint store של AMQP צריך להיות זמין</td></tr></table>
-<p><strong>מנופי עלות:</strong> ב-Standard משלמים על שעות TU, על events בכניסה לפי מיליון, ועל Capture לפי TU. ב-Premium משלמים על שעות PU, והכניסה ו-Capture כלולים. ב-Dedicated משלמים על שעות CU. מספר ה-partitions בחינם. החשבונות המפתיעים הקלאסיים:</p>
+<p>העמודה האמצעית היא זו שמפתיעה אנשים. Geo-disaster recovery מעתיק את <em>השמות</em> של ה-hubs שלך, ולא אף event. אם הדאטה עצמו חייב לשרוד אובדן של region, אתה צריך geo-replication, וזה אומר Premium או Dedicated.</p>
+<p>על מה משלמים תלוי בשכבה. ב-Standard משלמים על שעות TU, על events בכניסה לפי מיליון, ועל Capture לפי TU. ב-Premium משלמים על שעות PU, והכניסה ו-Capture כלולים. ב-Dedicated משלמים על שעות CU. מספר ה-partitions בחינם. אלה החשבונות שמפתיעים:</p>
 <ul>
 <li>Auto-inflate קפץ ל-20 TUs בזמן backfill ונשאר שם חודש שלם.</li>
 <li>Geo-replication ב-Premium אומר את אותם PUs שוב ב-region המשני, ועוד חיוב לכל GB משוכפל.</li>
-<li>Checkpoint אחרי כל event: מיליוני כתיבות ל-Blob ביום, וחשבון ה-Storage עוקף את חשבון ה-Event Hubs.</li>
+<li>Checkpoint אחרי כל event אומר מיליוני כתיבות ל-Blob ביום, וחשבון ה-Storage עוקף את חשבון ה-Event Hubs.</li>
 </ul>
-<p><strong>התראות על:</strong> <code>ThrottledRequests</code> גדול מ-0; consumer lag לכל partition (ה-sequence number האחרון שנכנס פחות ה-checkpoint, מה-SDK או מכלי lag של Kafka, כי אין מדד lag מובנה ל-AMQP); פער שנפתח בין <code>IncomingMessages</code> ל-<code>OutgoingMessages</code>; <code>ServerErrors</code> ו-<code>UserErrors</code>; <code>CaptureBacklog</code>. את הצרכנים מגדילים לפי lag עם ה-scaler של Event Hubs ב-<a href="#/lesson/k8s-keda">KEDA</a>.</p>`
+<p>ההתראה החשובה ביותר היא על <strong>consumer lag</strong> לכל partition: ה-sequence number האחרון שנכנס, פחות ה-checkpoint. ל-AMQP אין מדד lag מובנה, אז קח אותו מה-SDK או מכלי lag של Kafka. הגדר התראות גם על <code>ThrottledRequests</code> גדול מ-0, על פער שנפתח בין <code>IncomingMessages</code> ל-<code>OutgoingMessages</code>, על <code>ServerErrors</code> ו-<code>UserErrors</code>, ועל <code>CaptureBacklog</code>. כדי להוסיף צרכנים אוטומטית לפי lag, השתמש ב-scaler של Event Hubs ב-<a href="#/lesson/k8s-keda">KEDA</a>.</p>
+<p>אם אתה מכיר Kinesis או Kafka, לרוב השיעור הזה היה בראש שלך שם אחר. נתאים ביניהם.</p>`
       )
     },
     {
-      h: t("Equivalents in other clouds", "המקבילים בעננים האחרים"),
+      h: t("What it's called elsewhere, and what changes when you move", "איך קוראים לזה במקומות אחרים, ומה משתנה כשעוברים"),
       body: t(
-`<table><tr><th>Cloud</th><th>Service</th><th>Key difference from Event Hubs</th></tr>
+`<p>The nearest relatives are Kinesis in AWS and Pub/Sub in GCP. The last column says what you'll miss, or gain:</p>
+<table><tr><th>Cloud</th><th>Service</th><th>Key difference from Event Hubs</th></tr>
 <tr><td>AWS</td><td>Kinesis Data Streams</td><td>Shards instead of partitions, and you can split or merge shards later. KCL keeps leases and checkpoints in a DynamoDB table instead of Blob.</td></tr>
 <tr><td>AWS</td><td>Amazon MSK</td><td>Real Apache Kafka brokers in your VPC: full Kafka feature set, but you size brokers and storage.</td></tr>
 <tr><td>GCP</td><td>Pub/Sub</td><td>No partitions to manage and per-message acks; ordering keys for per-key order; replay with seek to a timestamp or snapshot.</td></tr>
 <tr><td>GCP</td><td>Managed Service for Apache Kafka</td><td>Managed Kafka clusters; closer to MSK than to Event Hubs.</td></tr>
 <tr><td>Anywhere</td><td>Self-hosted Kafka, Confluent Cloud</td><td>Compaction, transactions and Kafka Streams with no compatibility gaps, at the price of running it or paying a vendor.</td></tr></table>
-<p><strong>Migrating from Kafka:</strong> change the bootstrap server and auth, create the event hubs with the partition counts you need (on Standard they're fixed), and check the Kafka feature-support page for configs that behave differently. <strong>From Kinesis:</strong> a shard maps to a partition, the KCL lease table maps to the Blob checkpoint store, and resharding becomes "choose enough partitions up front". The Kafka mechanics themselves (lag, rebalancing, consumer groups) are in <a href="#/lesson/staff-kafka-deep">Kafka Deep Dive</a>.</p>`,
-`<table><tr><th>ענן</th><th>שירות</th><th>ההבדל המרכזי מ-Event Hubs</th></tr>
+<p>Moving <strong>from Kafka</strong> is mostly configuration. Change the bootstrap server and the authentication, and create the event hubs with the partition counts you need (on Standard they're fixed). Then check the Kafka feature-support page for settings that behave differently.</p>
+<p>Moving <strong>from Kinesis</strong> changes the code too. A shard maps to a partition, and the KCL lease table maps to the Blob checkpoint store. Resharding has no equivalent on Standard; it becomes "choose enough partitions up front".</p>
+<p>And the three teams from the opening? Each has its own consumer group on the same hub and doesn't notice the others. When Thursday's bug is fixed, the calculation goes back 72 hours and runs again, and because its handler is idempotent, nothing is counted twice.</p>
+<blockquote>💡 What to remember: the namespace buys the speed, the partitions set the number of lanes, each application is a consumer group, and the checkpoint comes after the work. On Standard, choose the partitions for the peak, because you choose once.</blockquote>
+<p>For how lag, rebalancing and consumer groups work inside, continue with <a href="#/lesson/staff-kafka-deep">Kafka Deep Dive</a>. If your events are really notifications that should wake somebody up, go to <a href="#/lesson/azure-event-grid">Azure Event Grid</a>.</p>`,
+`<p>הקרובים ביותר הם Kinesis ב-AWS ו-Pub/Sub ב-GCP. העמודה האחרונה אומרת מה יחסר לך, או מה תרוויח:</p>
+<table><tr><th>ענן</th><th>שירות</th><th>ההבדל המרכזי מ-Event Hubs</th></tr>
 <tr><td>AWS</td><td>Kinesis Data Streams</td><td>Shards במקום partitions, ואפשר לפצל או לאחד shards בהמשך. ה-KCL שומר leases ו-checkpoints בטבלת DynamoDB ולא ב-Blob.</td></tr>
 <tr><td>AWS</td><td>Amazon MSK</td><td>brokers אמיתיים של Apache Kafka בתוך ה-VPC שלך: כל הפיצ'רים של Kafka, אבל אתה קובע את גודל ה-brokers והאחסון.</td></tr>
 <tr><td>GCP</td><td>Pub/Sub</td><td>אין partitions לנהל, ויש ack לכל הודעה; ordering keys לסדר לפי key; replay עם seek לנקודת זמן או ל-snapshot.</td></tr>
 <tr><td>GCP</td><td>Managed Service for Apache Kafka</td><td>clusters מנוהלים של Kafka, יותר קרוב ל-MSK מאשר ל-Event Hubs.</td></tr>
 <tr><td>בכל מקום</td><td>Kafka בניהול עצמי, Confluent Cloud</td><td>compaction, טרנזקציות ו-Kafka Streams בלי פערי תאימות, במחיר של להריץ את זה בעצמך או לשלם לספק.</td></tr></table>
-<p><strong>מעבר מ-Kafka:</strong> מחליפים את ה-bootstrap server ואת האימות, יוצרים event hubs עם מספר ה-partitions שצריך (ב-Standard הוא קבוע), ובודקים בעמוד התאימות של Kafka אילו הגדרות מתנהגות אחרת. <strong>מעבר מ-Kinesis:</strong> כל shard הופך ל-partition, טבלת ה-leases של KCL הופכת ל-checkpoint store ב-Blob, ו-resharding הופך ל"תבחר מספיק partitions מראש". המכניקה של Kafka עצמה (lag, rebalancing, consumer groups) מוסברת בשיעור <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>.</p>`
+<p>מעבר <strong>מ-Kafka</strong> הוא בעיקר קונפיגורציה. החלף את ה-bootstrap server ואת האימות, וצור event hubs עם מספר ה-partitions שאתה צריך (ב-Standard הוא קבוע). אחר כך בדוק בעמוד התאימות של Kafka אילו הגדרות מתנהגות אחרת.</p>
+<p>מעבר <strong>מ-Kinesis</strong> משנה גם את הקוד. כל shard הופך ל-partition, וטבלת ה-leases של KCL הופכת ל-checkpoint store ב-Blob. ל-resharding אין מקבילה ב-Standard, והוא הופך ל"תבחר מספיק partitions מראש".</p>
+<p>ומה עם שלושת הצוותים מהפתיחה? לכל אחד יש consumer group משלו על אותו hub, והוא לא מרגיש את האחרים. כשהבאג של יום חמישי מתוקן, החישוב חוזר 72 שעות אחורה ורץ שוב, ומכיוון שה-handler שלו idempotent, שום דבר לא נספר פעמיים.</p>
+<blockquote>💡 מה לזכור: ה-namespace קונה את המהירות, ה-partitions קובעים את מספר המסלולים, כל אפליקציה היא consumer group, וה-checkpoint בא אחרי העבודה. ב-Standard בחר את מספר ה-partitions לפי השיא, כי בוחרים פעם אחת.</blockquote>
+<p>כדי להבין איך lag, rebalancing ו-consumer groups עובדים מבפנים, המשך אל <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>. אם ה-events שלך הם בעצם הודעות שצריכות להעיר מישהו, עבור אל <a href="#/lesson/azure-event-grid">Azure Event Grid</a>.</p>`
       )
     }
   ],
@@ -417,44 +457,59 @@ INFRA.lessons.push({
     "Event Grid is a serverless pub/sub router for small discrete events. The Basic tier pushes events from system topics (Azure services), custom topics, domains and partner topics to webhooks, Functions, queues and Event Hubs, with filtering, at-least-once delivery, retries for up to 24 hours and optional dead-lettering to Blob. The Standard tier (namespaces) adds an MQTT broker and pull delivery with queue-like acks. Events are up to 1 MB, billed in 64 KB chunks, may arrive twice or out of order, so handlers must be idempotent.",
     "Event Grid הוא נתב pub/sub שהוא serverless, בשביל events קטנים ובודדים. שכבת Basic דוחפת events מ-system topics (שירותי Azure), custom topics, domains ו-partner topics אל webhooks, Functions, תורים ו-Event Hubs, עם סינון, מסירה at-least-once, ניסיונות חוזרים עד 24 שעות ו-dead-lettering אופציונלי ל-Blob. שכבת Standard (namespaces) מוסיפה MQTT broker ו-pull delivery עם ack כמו בתור. כל event עד 1 MB, החיוב לפי יחידות של 64 KB, ו-events יכולים להגיע פעמיים או לא לפי הסדר, אז ה-handlers חייבים להיות idempotent."
   ),
+  intro: {
+    en: `<p>Users upload photos, and each photo needs a thumbnail. The first version of the code is a timer: every minute it lists the storage container and looks for files it hasn't seen. It works with a hundred photos. With a million, the listing takes longer than the minute between runs, and users stare at an empty square.</p>
+<p>The storage service knew about each file at the moment it arrived. It would be much simpler if it told us. That's what Event Grid does: it carries short notices, "this just happened", from whoever knows to whoever cares. In this lesson we'll replace the timer with an event, and then deal with the questions that come with it: what if nobody answers, what if a notice arrives twice, and where do the lost ones go?</p>`,
+    he: `<p>משתמשים מעלים תמונות, וכל תמונה צריכה thumbnail. הגרסה הראשונה של הקוד היא טיימר: כל דקה הוא עובר על רשימת הקבצים ב-container ומחפש כאלה שעוד לא ראה. זה עובד עם מאה תמונות. עם מיליון, המעבר על הרשימה לוקח יותר מהדקה שבין הריצות, והמשתמשים בוהים בריבוע ריק.</p>
+<p>שירות האחסון ידע על כל קובץ ברגע שהוא הגיע. היה הרבה יותר פשוט אם הוא היה אומר לנו. זה מה ש-Event Grid עושה: הוא מעביר הודעות קצרות, "זה קרה עכשיו", ממי שיודע למי שזה מעניין אותו. בשיעור הזה נחליף את הטיימר ב-event, ואז נטפל בשאלות שמגיעות יחד איתו: מה אם אף אחד לא עונה, מה אם הודעה מגיעה פעמיים, ולאן הולכות אלה שאבדו?</p>`
+  },
   analogy: t(
     "Event Grid is a building's mailroom for notices, not parcels. Departments (sources) drop short notes like 'invoice 42 was created'. The mailroom has a list of who wants which kind of note, filtered by type and by the first words of the subject, and walks each copy to the recipient's desk. If nobody answers, it tries again: after 10 seconds, 30 seconds, a minute, then hours apart, for up to a day. Notes it can never deliver go into a 'returned' box (the dead-letter container) if you gave it one, otherwise into the bin. It never keeps a copy, so if you want history, keep it yourself.",
     "Event Grid הוא חדר הדואר של בניין, בשביל הודעות ולא בשביל חבילות. מחלקות (מקורות) משאירות פתקים קצרים כמו \"נוצרה חשבונית 42\". לחדר הדואר יש רשימה של מי רוצה איזה סוג פתק, מסוננת לפי סוג ולפי המילים הראשונות של הנושא, והוא מביא כל עותק לשולחן של הנמען. אם אף אחד לא עונה, הוא מנסה שוב: אחרי 10 שניות, 30 שניות, דקה, ואחר כך במרווחים של שעות, עד יממה. פתקים שאי אפשר למסור הולכים לקופסת \"הוחזר לשולח\" (ה-dead-letter container) אם נתת לו כזאת, ואחרת לפח. הוא אף פעם לא שומר עותק, אז אם אתה רוצה היסטוריה, תשמור אותה בעצמך."
   ),
   sections: [
     {
-      h: t("What it is and when to use it", "מה זה ומתי להשתמש בו"),
+      h: t("A router that forgets", "נתב ששוכח"),
       body: t(
-`<p>Where Event Grid sits next to Event Hubs, Service Bus and IoT Hub is covered in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure's Messaging Family</a>. Here we go deep on Event Grid itself.</p>
-<p>Event Grid is a <strong>router, not a store</strong>. A publisher announces a fact ("blob created", "resource deleted", "order placed"), Event Grid matches it against event subscriptions and delivers a copy to each matching handler. Event Grid has two tiers, and the difference matters:</p>
+`<p>Event Grid is a <strong>router, not a store</strong>. A publisher announces a fact: "blob created", "resource deleted", "order placed". Event Grid compares it with the list of event subscriptions and delivers a copy to each handler that matches. After that, it keeps nothing.</p>
+<p>It comes in two tiers, and they are almost two products. The <strong>Basic tier</strong> pushes events to you. It has four kinds of sources:</p>
 <ul>
-<li><strong>Basic tier (push):</strong> <em>system topics</em> (events Azure services emit: Storage, Resource groups, Key Vault, Container Registry, IoT Hub...), <em>custom topics</em> (your app's events), <em>domains</em> (up to 100,000 topics behind one endpoint, one per tenant or customer), and <em>partner topics</em> (events from SaaS partners). Delivery is push only.</li>
-<li><strong>Standard tier (namespaces):</strong> <em>namespace topics</em> for your own events with <strong>pull delivery</strong> (receive, then acknowledge, release or reject, like a queue) or push to webhooks and Event Hubs, plus an <strong>MQTT broker</strong> (MQTT 3.1.1 and 5.0, also over WebSockets). Namespaces can't host system or partner topics.</li>
+<li><em>System topics</em>: events that Azure services emit, such as Storage, Resource groups, Key Vault, Container Registry and IoT Hub. This is what our thumbnails need.</li>
+<li><em>Custom topics</em>: your own app's events.</li>
+<li><em>Domains</em>: up to 100,000 topics behind one endpoint, usually one per tenant or customer.</li>
+<li><em>Partner topics</em>: events from SaaS partners.</li>
 </ul>
-<p><strong>Use it for:</strong> reacting to Azure resource changes, blob-upload pipelines, fanning out business events to several services, SaaS webhooks into Azure, lightweight device pub/sub over MQTT. <strong>Don't use it for:</strong> high-volume streams you need to replay (that's <a href="#/lesson/azure-event-hubs">Event Hubs</a>), commands that need ordered, exactly-once processing (that's <a href="#/lesson/azure-service-bus">Service Bus</a>), or anything that needs order: Event Grid doesn't guarantee it.</p>
-<blockquote>💡 Pick Event Grid when you want "tell whoever cares that X happened" with zero infrastructure. Pick Service Bus instead when the message is a job and losing order or getting it twice is expensive.</blockquote>`,
-`<p>איפה Event Grid עומד ליד Event Hubs, Service Bus ו-IoT Hub מוסבר בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">משפחת ה-messaging של Azure</a>. כאן צוללים ל-Event Grid עצמו.</p>
-<p>Event Grid הוא <strong>נתב, לא מאגר</strong>. מפרסם מכריז על עובדה ("נוצר blob", "משאב נמחק", "בוצעה הזמנה"), ו-Event Grid מתאים אותה ל-event subscriptions ומוסר עותק לכל handler שמתאים. ל-Event Grid יש שתי שכבות, וההבדל ביניהן חשוב:</p>
+<p>The <strong>Standard tier</strong> works with <em>namespaces</em>. A namespace topic carries your own events, and it can push them (to webhooks and Event Hubs) or let consumers use <strong>pull delivery</strong>: receive an event, then acknowledge, release or reject it, like with a queue. A namespace also contains an <strong>MQTT broker</strong> for devices (MQTT 3.1.1 and 5.0, also over WebSockets). It can't host system or partner topics.</p>
+<p>So Event Grid fits reactions to changes in Azure resources, pipelines that start from an upload, business events that several services want, SaaS webhooks into Azure, and light pub/sub for devices. It doesn't fit streams of high volume that you need to replay (that's <a href="#/lesson/azure-event-hubs">Event Hubs</a>) or commands that must be processed in order and exactly once (that's <a href="#/lesson/azure-service-bus">Service Bus</a>). In general, if you need order, look elsewhere: Event Grid doesn't guarantee it.</p>
+<blockquote>💡 Pick Event Grid when you want "tell whoever cares that X happened" with zero infrastructure. Pick Service Bus when the message is a job, and losing the order or getting it twice is expensive. All four services are compared in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure's Messaging Family</a>.</blockquote>
+<p>A busy storage account emits a lot of events. How do we get only the photos?</p>`,
+`<p>Event Grid הוא <strong>נתב, לא מאגר</strong>. מפרסם מכריז על עובדה: "נוצר blob", "משאב נמחק", "בוצעה הזמנה". Event Grid משווה אותה לרשימת ה-event subscriptions, ומוסר עותק לכל handler שמתאים. אחרי זה הוא לא שומר כלום.</p>
+<p>יש לו שתי שכבות, והן כמעט שני מוצרים. <strong>שכבת Basic</strong> דוחפת אליך events. יש בה ארבעה סוגי מקורות:</p>
 <ul>
-<li><strong>שכבת Basic (push):</strong> <em>system topics</em> (אירועים ששירותי Azure מפרסמים: Storage, Resource groups, Key Vault, Container Registry, IoT Hub ועוד), <em>custom topics</em> (האירועים של האפליקציה שלך), <em>domains</em> (עד 100,000 topics מאחורי endpoint אחד, אחד לכל tenant או לקוח), ו-<em>partner topics</em> (אירועים משותפי SaaS). המסירה היא push בלבד.</li>
-<li><strong>שכבת Standard (namespaces):</strong> <em>namespace topics</em> לאירועים שלך, עם <strong>pull delivery</strong> (מקבלים ואז עושים acknowledge, release או reject, כמו בתור) או push ל-webhooks ול-Event Hubs, ועוד <strong>MQTT broker</strong> (MQTT 3.1.1 ו-5.0, גם מעל WebSockets). Namespaces לא יכולים להחזיק system topics או partner topics.</li>
+<li><em>System topics</em>: אירועים ששירותי Azure מפרסמים, למשל Storage, Resource groups, Key Vault, Container Registry ו-IoT Hub. זה מה שה-thumbnails שלנו צריכים.</li>
+<li><em>Custom topics</em>: האירועים של האפליקציה שלך.</li>
+<li><em>Domains</em>: עד 100,000 topics מאחורי endpoint אחד, בדרך כלל אחד לכל tenant או לקוח.</li>
+<li><em>Partner topics</em>: אירועים משותפי SaaS.</li>
 </ul>
-<p><strong>מתי כן:</strong> תגובה לשינויים במשאבי Azure, pipelines של העלאת blobs, פיזור אירועים עסקיים לכמה שירותים, webhooks של SaaS לתוך Azure, ו-pub/sub קליל למכשירים מעל MQTT. <strong>מתי לא:</strong> זרמים בנפח גבוה שצריך לקרוא שוב (בשביל זה יש <a href="#/lesson/azure-event-hubs">Event Hubs</a>), פקודות שצריכות עיבוד מסודר ופעם אחת בדיוק (בשביל זה יש <a href="#/lesson/azure-service-bus">Service Bus</a>), וכל דבר שצריך סדר: Event Grid לא מבטיח אותו.</p>
-<blockquote>💡 בוחרים Event Grid כשרוצים "תגיד לכל מי שזה מעניין ש-X קרה" בלי שום תשתית. בוחרים Service Bus כשההודעה היא משימה, ואיבוד הסדר או קבלה כפולה עולים ביוקר.</blockquote>`
+<p><strong>שכבת Standard</strong> עובדת עם <em>namespaces</em>. ה-topic של namespace מעביר אירועים שלך, והוא יכול לדחוף אותם (ל-webhooks ול-Event Hubs) או לאפשר לצרכנים <strong>pull delivery</strong>: מקבלים event, ואז עושים acknowledge, release או reject, כמו בתור. ב-namespace יש גם <strong>MQTT broker</strong> למכשירים (MQTT 3.1.1 ו-5.0, גם מעל WebSockets). הוא לא יכול להחזיק system topics או partner topics.</p>
+<p>אז Event Grid מתאים לתגובה על שינויים במשאבי Azure, ל-pipelines שמתחילים מהעלאה, לאירועים עסקיים שכמה שירותים רוצים, ל-webhooks של SaaS לתוך Azure, ול-pub/sub קליל למכשירים. הוא לא מתאים לזרמים בנפח גבוה שצריך לקרוא שוב (בשביל זה יש <a href="#/lesson/azure-event-hubs">Event Hubs</a>), וגם לא לפקודות שצריך לעבד לפי הסדר ופעם אחת בדיוק (בשביל זה יש <a href="#/lesson/azure-service-bus">Service Bus</a>). באופן כללי, אם אתה צריך סדר, חפש במקום אחר: Event Grid לא מבטיח אותו.</p>
+<blockquote>💡 בחר Event Grid כשאתה רוצה "תגיד לכל מי שזה מעניין ש-X קרה" בלי שום תשתית. בחר Service Bus כשההודעה היא משימה, ואיבוד הסדר או קבלה כפולה עולים ביוקר. ההשוואה בין כל ארבעת השירותים נמצאת בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">משפחת ה-messaging של Azure</a>.</blockquote>
+<p>storage account עמוס מפרסם הרבה events. איך מקבלים רק את התמונות?</p>`
       )
     },
     {
-      h: t("The core model: topics, subscriptions, schemas, filters and limits", "מודל הליבה: topics, subscriptions, סכמות, filters ומגבלות"),
+      h: t("Subscribing to exactly what you need", "להירשם בדיוק למה שצריך"),
       body: t(
-`<p>A <strong>topic</strong> is where events are published; an <strong>event subscription</strong> on it says which events go where (handler, filter, retry policy, dead-letter destination, schema). Each subscription gets its own copy.</p>
-<p><strong>Schemas:</strong> the Event Grid schema (<code>id</code>, <code>topic</code>, <code>subject</code>, <code>eventType</code>, <code>eventTime</code>, <code>data</code>) or <strong>CloudEvents 1.0</strong> (<code>id</code>, <code>source</code>, <code>subject</code>, <code>type</code>, <code>time</code>, <code>data</code>). A custom topic has an input schema, and each subscription can choose its delivery schema. Namespace topics are CloudEvents only. Prefer CloudEvents for new work: it's portable to other brokers and clouds.</p>
-<p><strong>Filtering</strong>, all on the subscription:</p>
+`<p>A <strong>topic</strong> is where events are published. An <strong>event subscription</strong> on it says which events go where: the handler, the filter, the retry policy, the dead-letter destination and the schema. Each subscription gets its own copy, so one more consumer never disturbs the others.</p>
+<p>The <strong>schema</strong> is the envelope around the event. There are two. The older one is the Event Grid schema (<code>id</code>, <code>topic</code>, <code>subject</code>, <code>eventType</code>, <code>eventTime</code>, <code>data</code>), and the other is the open standard <strong>CloudEvents 1.0</strong> (<code>id</code>, <code>source</code>, <code>subject</code>, <code>type</code>, <code>time</code>, <code>data</code>). A custom topic has an input schema, and each subscription can choose the one it receives. Namespace topics accept CloudEvents only. For new work prefer CloudEvents, because other brokers and clouds understand it.</p>
+<p>The <strong>filter</strong> answers our question, and it sits on the subscription. You can filter by three things:</p>
 <ul>
-<li><strong>Event types:</strong> <code>includedEventTypes: ["Microsoft.Storage.BlobCreated"]</code>.</li>
-<li><strong>Subject:</strong> <code>subjectBeginsWith</code> and <code>subjectEndsWith</code>, e.g. <code>/blobServices/default/containers/uploads/</code> and <code>.jpg</code>. Design your own subjects as paths (<code>/tenants/42/orders/1001</code>) so subscribers can filter by prefix.</li>
-<li><strong>Advanced filters</strong> on any field, including <code>data.*</code>: <code>NumberIn</code>, <code>NumberGreaterThan</code>, <code>NumberInRange</code>, <code>BoolEquals</code>, <code>StringIn</code>, <code>StringBeginsWith</code>, <code>StringContains</code>, their <code>Not</code> versions, <code>IsNullOrUndefined</code> and <code>IsNotNull</code>. Several values in one filter are OR; several filters are AND. String comparisons ignore case.</li>
+<li><strong>Event type</strong>, for example <code>includedEventTypes: ["Microsoft.Storage.BlobCreated"]</code>.</li>
+<li><strong>Subject</strong>, with <code>subjectBeginsWith</code> and <code>subjectEndsWith</code>. For us that's <code>/blobServices/default/containers/uploads/</code> and <code>.jpg</code>. Design your own subjects as paths too (<code>/tenants/42/orders/1001</code>), so that subscribers can filter by prefix.</li>
+<li><strong>Any other field</strong>, including <code>data.*</code>, with advanced filters: <code>NumberIn</code>, <code>NumberGreaterThan</code>, <code>NumberInRange</code>, <code>BoolEquals</code>, <code>StringIn</code>, <code>StringBeginsWith</code>, <code>StringContains</code>, their <code>Not</code> versions, <code>IsNullOrUndefined</code> and <code>IsNotNull</code>.</li>
 </ul>
-<p>Limits, as of 2026:</p>
+<p>When you combine them, several values in one filter mean OR, and several filters mean AND. String comparisons ignore case.</p>
+<p>Before you design around it, check the limits, as of 2026. Look at the event size and at the retention:</p>
 <table><tr><th>Limit</th><th>Basic (custom, system, partner topics, domains)</th><th>Standard (namespace topics)</th></tr>
 <tr><td>Max event size</td><td>1 MB, counted in 64 KB chunks for limits and billing</td><td>1 MB</td></tr>
 <tr><td>Publish rate</td><td>5,000 events or 5 MB per second per topic or domain</td><td>1,000 events or 1 MB per second per TU</td></tr>
@@ -462,16 +517,19 @@ INFRA.lessons.push({
 <tr><td>Subscriptions per topic</td><td>500</td><td>500</td></tr>
 <tr><td>Quotas per Azure subscription and region</td><td>100 custom topics, 100 domains (100,000 topics each)</td><td>50 namespaces, up to 40 TUs each</td></tr>
 <tr><td>Advanced filters</td><td>25 filters and 25 values per subscription, 512 characters per string</td><td>Same idea</td></tr>
-<tr><td>Private endpoints</td><td>64 per topic, for publishing</td><td>Pull delivery works over private link</td></tr></table>`,
-`<p><strong>Topic</strong> הוא המקום שאליו מפרסמים events. <strong>Event subscription</strong> עליו קובע אילו events הולכים לאן (handler, filter, מדיניות retry, יעד dead-letter וסכמה). כל subscription מקבל עותק משלו.</p>
-<p><strong>סכמות:</strong> הסכמה של Event Grid (<code>id</code>, <code>topic</code>, <code>subject</code>, <code>eventType</code>, <code>eventTime</code>, <code>data</code>) או <strong>CloudEvents 1.0</strong> (<code>id</code>, <code>source</code>, <code>subject</code>, <code>type</code>, <code>time</code>, <code>data</code>). ל-custom topic יש סכמת קלט, וכל subscription יכול לבחור את סכמת המסירה שלו. Namespace topics תומכים רק ב-CloudEvents. בעבודה חדשה עדיף CloudEvents: הוא נייד ל-brokers ולעננים אחרים.</p>
-<p><strong>סינון</strong>, הכל ברמת ה-subscription:</p>
+<tr><td>Private endpoints</td><td>64 per topic, for publishing</td><td>Pull delivery works over private link</td></tr></table>
+<p>Two rows shape most designs. An event is a notice and not a parcel, so send the address of the photo and not the photo. And in Basic the retention is one day, only while Event Grid is still trying to deliver. If you want history, you store it yourself.</p>
+<p>We know the source, the filter and the limits. Let's connect them.</p>`,
+`<p><strong>Topic</strong> הוא המקום שאליו מפרסמים events. <strong>Event subscription</strong> עליו קובע אילו events הולכים לאן: ה-handler, הפילטר, מדיניות ה-retry, יעד ה-dead-letter והסכמה. כל subscription מקבל עותק משלו, כך שעוד צרכן אף פעם לא מפריע לאחרים.</p>
+<p>ה<strong>סכמה</strong> היא המעטפה שסביב ה-event. יש שתיים. הוותיקה היא הסכמה של Event Grid (<code>id</code>, <code>topic</code>, <code>subject</code>, <code>eventType</code>, <code>eventTime</code>, <code>data</code>), והשנייה היא התקן הפתוח <strong>CloudEvents 1.0</strong> (<code>id</code>, <code>source</code>, <code>subject</code>, <code>type</code>, <code>time</code>, <code>data</code>). ל-custom topic יש סכמת קלט, וכל subscription יכול לבחור איזו סכמה הוא מקבל. ה-topics של namespace מקבלים רק CloudEvents. בעבודה חדשה העדף CloudEvents, כי גם brokers ועננים אחרים מבינים אותו.</p>
+<p>ה<strong>פילטר</strong> עונה על השאלה שלנו, והוא יושב על ה-subscription. אפשר לסנן לפי שלושה דברים:</p>
 <ul>
-<li><strong>סוגי אירועים:</strong> <code>includedEventTypes: ["Microsoft.Storage.BlobCreated"]</code>.</li>
-<li><strong>Subject:</strong> <code>subjectBeginsWith</code> ו-<code>subjectEndsWith</code>, למשל <code>/blobServices/default/containers/uploads/</code> ו-<code>.jpg</code>. תבנה את ה-subjects שלך כנתיבים (<code>/tenants/42/orders/1001</code>), כדי שמנויים יוכלו לסנן לפי prefix.</li>
-<li><strong>Advanced filters</strong> על כל שדה, כולל <code>data.*</code>: <code>NumberIn</code>, <code>NumberGreaterThan</code>, <code>NumberInRange</code>, <code>BoolEquals</code>, <code>StringIn</code>, <code>StringBeginsWith</code>, <code>StringContains</code>, הגרסאות שלהם עם <code>Not</code>, ו-<code>IsNullOrUndefined</code> ו-<code>IsNotNull</code>. כמה ערכים בפילטר אחד הם OR, וכמה פילטרים הם AND. השוואות מחרוזות לא רגישות לאותיות גדולות וקטנות.</li>
+<li><strong>סוג האירוע</strong>, למשל <code>includedEventTypes: ["Microsoft.Storage.BlobCreated"]</code>.</li>
+<li><strong>Subject</strong>, עם <code>subjectBeginsWith</code> ו-<code>subjectEndsWith</code>. אצלנו אלה <code>/blobServices/default/containers/uploads/</code> ו-<code>.jpg</code>. בנה גם את ה-subjects שלך כנתיבים (<code>/tenants/42/orders/1001</code>), כדי שמנויים יוכלו לסנן לפי prefix.</li>
+<li><strong>כל שדה אחר</strong>, כולל <code>data.*</code>, עם advanced filters: <code>NumberIn</code>, <code>NumberGreaterThan</code>, <code>NumberInRange</code>, <code>BoolEquals</code>, <code>StringIn</code>, <code>StringBeginsWith</code>, <code>StringContains</code>, הגרסאות שלהם עם <code>Not</code>, וגם <code>IsNullOrUndefined</code> ו-<code>IsNotNull</code>.</li>
 </ul>
-<p>המגבלות, נכון ל-2026:</p>
+<p>כשמשלבים אותם, כמה ערכים בפילטר אחד הם OR, וכמה פילטרים הם AND. השוואות של מחרוזות לא רגישות לאותיות גדולות וקטנות.</p>
+<p>לפני שמתכננים סביב זה, בדוק את המגבלות, נכון ל-2026. הסתכל על גודל ה-event ועל ה-retention:</p>
 <table><tr><th>מגבלה</th><th>Basic (custom, system, partner topics ו-domains)</th><th>Standard (namespace topics)</th></tr>
 <tr><td>גודל event מקסימלי</td><td>1 MB, נספר ביחידות של 64 KB למגבלות ולחיוב</td><td>1 MB</td></tr>
 <tr><td>קצב פרסום</td><td>5,000 events או 5 MB בשנייה לכל topic או domain</td><td>1,000 events או 1 MB בשנייה לכל TU</td></tr>
@@ -479,13 +537,15 @@ INFRA.lessons.push({
 <tr><td>Subscriptions ל-topic</td><td>500</td><td>500</td></tr>
 <tr><td>מכסות לכל Azure subscription ו-region</td><td>100 custom topics ו-100 domains (עם 100,000 topics כל אחד)</td><td>50 namespaces, עד 40 TUs כל אחד</td></tr>
 <tr><td>Advanced filters</td><td>25 פילטרים ו-25 ערכים לכל subscription, ו-512 תווים למחרוזת</td><td>אותו רעיון</td></tr>
-<tr><td>Private endpoints</td><td>64 לכל topic, לפרסום</td><td>Pull delivery עובד מעל private link</td></tr></table>`
+<tr><td>Private endpoints</td><td>64 לכל topic, לפרסום</td><td>Pull delivery עובד מעל private link</td></tr></table>
+<p>שתי שורות מעצבות את רוב התכנונים. event הוא הודעה ולא חבילה, אז שלח את הכתובת של התמונה ולא את התמונה. וב-Basic ה-retention הוא יום אחד, ורק כל עוד Event Grid עדיין מנסה למסור. אם אתה רוצה היסטוריה, שמור אותה בעצמך.</p>
+<p>המקור, הפילטר והמגבלות ידועים. עכשיו נחבר ביניהם.</p>`
       )
     },
     {
-      h: t("Hands-on: the classic BlobCreated pipeline, a custom topic and a webhook handler", "Hands-on: ה-pipeline הקלאסי של BlobCreated, custom topic ו-webhook handler"),
+      h: t("Replacing the timer: from upload to thumbnail", "מחליפים את הטיימר: מהעלאה ל-thumbnail"),
       body: t(
-`<p>The most common Event Grid setup in production: an image lands in <code>uploads/</code> and a worker makes a thumbnail. Route the event to a Storage queue (durable, and workers pull at their own pace) rather than straight to a webhook.</p>
+`<p>This is the most common Event Grid setup in production: an image lands in <code>uploads/</code>, and a worker makes a thumbnail. We could push the event straight to the worker's webhook. A Storage queue in the middle is better, because it's durable and the workers pull at their own pace. Look for the filter, and for the last line:</p>
 <pre>az eventgrid system-topic create -g rg-media -n st-uploads-events -l westeurope \\
   --topic-type Microsoft.Storage.StorageAccounts --source $ST_ID
 az eventgrid system-topic event-subscription create -g rg-media \\
@@ -495,7 +555,8 @@ az eventgrid system-topic event-subscription create -g rg-media \\
   --subject-begins-with /blobServices/default/containers/uploads/ --subject-ends-with .jpg \\
   --max-delivery-attempts 10 --event-ttl 1440 \\
   --deadletter-endpoint $ST_ID/blobServices/default/containers/eg-deadletter</pre>
-<p>In Bicep, with the system topic's managed identity doing both the delivery and the dead-lettering (no keys):</p>
+<p>The first command turns the storage account into a source of events. The second subscribes to <code>BlobCreated</code> events of <code>.jpg</code> files under <code>uploads/</code> and sends them to the queue <code>thumbnail-jobs</code>. If 10 attempts within a day fail, the event goes to the container <code>eg-deadletter</code> instead of disappearing.</p>
+<p>In Bicep, the topic's managed identity does both the delivery and the dead-lettering, so there are no keys. There is also one more filter here, at the end of the <code>filter</code> block:</p>
 <pre>resource sysTopic 'Microsoft.EventGrid/systemTopics@2022-06-15' = {
   name: 'st-uploads-events'
   location: location
@@ -525,7 +586,8 @@ resource sub 'Microsoft.EventGrid/systemTopics/eventSubscriptions@2022-06-15' = 
   }
 }
 // plus role assignments for the topic identity: Storage Queue Data Message Sender, Storage Blob Data Contributor</pre>
-<p>The <code>data.api</code> filter keeps only finished uploads (<code>PutBlob</code>, <code>PutBlockList</code>) and drops the noise from copies and ADLS flushes. Publish your own events to a custom topic with CloudEvents (Python, <code>azure-eventgrid</code>):</p>
+<p>That <code>data.api</code> filter keeps only finished uploads (<code>PutBlob</code>, <code>PutBlockList</code>) and drops the noise from copies and ADLS flushes. The comment on the last line matters too: without the two role assignments, the topic has an identity that isn't allowed to do anything.</p>
+<p>What about events of your own? Publish them to a custom topic, with CloudEvents. In Python (<code>azure-eventgrid</code>) it takes one object:</p>
 <pre>from azure.eventgrid import EventGridPublisherClient
 from azure.core.messaging import CloudEvent
 from azure.identity import DefaultAzureCredential
@@ -534,11 +596,13 @@ client = EventGridPublisherClient("https://evgt-orders.westeurope-1.eventgrid.az
                                   DefaultAzureCredential())          # role: EventGrid Data Sender
 client.send(CloudEvent(source="/contoso/orders", type="Contoso.Orders.OrderPlaced",
                        subject="/tenants/42/orders/1001", data={"orderId": "1001", "total": 129.9}))</pre>
-<p><strong>The webhook validation handshake.</strong> Before Event Grid delivers to a webhook, the endpoint must prove it wants the traffic (Functions with the Event Grid trigger and Logic Apps do this for you):</p>
+<p>Notice that <code>subject</code> is a path. Tomorrow someone can subscribe to all the orders of tenant 42 without any change in your code.</p>
+<p>Not every consumer has a queue. If the handler is a webhook, it must first prove that it wants the traffic; otherwise anybody could aim Event Grid at a URL that isn't theirs. This is the <strong>validation handshake</strong>. Functions with the Event Grid trigger and Logic Apps do it for you. In your own endpoint it depends on the schema:</p>
 <ul>
-<li><strong>Event Grid schema:</strong> Event Grid POSTs a <code>Microsoft.EventGrid.SubscriptionValidationEvent</code> (header <code>aeg-event-type: SubscriptionValidation</code>). Return HTTP 200 with <code>{"validationResponse": "&lt;validationCode&gt;"}</code> within 30 seconds (202 doesn't count). Or GET the <code>validationUrl</code> within 10 minutes (it uses port 553).</li>
-<li><strong>CloudEvents schema:</strong> Event Grid sends an HTTP <code>OPTIONS</code> with <code>WebHook-Request-Origin</code>; answer with <code>WebHook-Allowed-Origin</code> set to that value (or <code>*</code>).</li>
+<li><strong>Event Grid schema:</strong> you get a POST with <code>Microsoft.EventGrid.SubscriptionValidationEvent</code> (header <code>aeg-event-type: SubscriptionValidation</code>). Return HTTP 200 with <code>{"validationResponse": "&lt;validationCode&gt;"}</code> within 30 seconds; 202 doesn't count. The alternative is to GET the <code>validationUrl</code> within 10 minutes (it uses port 553).</li>
+<li><strong>CloudEvents schema:</strong> you get an HTTP <code>OPTIONS</code> with <code>WebHook-Request-Origin</code>. Answer with <code>WebHook-Allowed-Origin</code> set to that value (or <code>*</code>).</li>
 </ul>
+<p>Here are both, in Flask. After the handshake, look at what the second handler does with a real event:</p>
 <pre># CloudEvents delivery: answer the OPTIONS abuse-protection handshake
 @app.route("/events", methods=["OPTIONS"])
 def handshake():
@@ -554,8 +618,10 @@ def events():
         if already_processed(e["id"]):              # at-least-once: dedupe on event id
             continue
         enqueue_work(e)                               # answer fast; do heavy work elsewhere
-    return "", 200</pre>`,
-`<p>ה-setup הנפוץ ביותר של Event Grid ב-production: תמונה נוחתת ב-<code>uploads/</code> ו-worker מכין thumbnail. מנתבים את ה-event לתור של Storage (עמיד, וה-workers מושכים בקצב שלהם) ולא ישר ל-webhook.</p>
+    return "", 200</pre>
+<p>It checks if it has already seen this <code>id</code>, puts the work in a queue, and answers at once. Those two habits aren't decoration. We'll soon see what happens without them.</p>
+<p>First, though: we've just opened an endpoint. Who else can send to it?</p>`,
+`<p>זה ה-setup הנפוץ ביותר של Event Grid ב-production: תמונה נוחתת ב-<code>uploads/</code>, ו-worker מכין thumbnail. אפשר לדחוף את ה-event ישר ל-webhook של ה-worker. תור של Storage באמצע עדיף, כי הוא עמיד וה-workers מושכים ממנו בקצב שלהם. חפש את הפילטר, ואת השורה האחרונה:</p>
 <pre>az eventgrid system-topic create -g rg-media -n st-uploads-events -l westeurope \\
   --topic-type Microsoft.Storage.StorageAccounts --source $ST_ID
 az eventgrid system-topic event-subscription create -g rg-media \\
@@ -565,7 +631,8 @@ az eventgrid system-topic event-subscription create -g rg-media \\
   --subject-begins-with /blobServices/default/containers/uploads/ --subject-ends-with .jpg \\
   --max-delivery-attempts 10 --event-ttl 1440 \\
   --deadletter-endpoint $ST_ID/blobServices/default/containers/eg-deadletter</pre>
-<p>ב-Bicep, כשה-managed identity של ה-system topic עושה גם את המסירה וגם את ה-dead-lettering (בלי מפתחות):</p>
+<p>הפקודה הראשונה הופכת את ה-storage account למקור של events. השנייה נרשמת לאירועי <code>BlobCreated</code> של קובצי <code>.jpg</code> תחת <code>uploads/</code>, ושולחת אותם לתור <code>thumbnail-jobs</code>. אם 10 ניסיונות במשך יום נכשלים, ה-event הולך ל-container בשם <code>eg-deadletter</code> במקום להיעלם.</p>
+<p>ב-Bicep, ה-managed identity של ה-topic עושה גם את המסירה וגם את ה-dead-lettering, ולכן אין מפתחות. יש כאן גם פילטר נוסף, בסוף הבלוק של <code>filter</code>:</p>
 <pre>resource sysTopic 'Microsoft.EventGrid/systemTopics@2022-06-15' = {
   name: 'st-uploads-events'
   location: location
@@ -595,7 +662,8 @@ resource sub 'Microsoft.EventGrid/systemTopics/eventSubscriptions@2022-06-15' = 
   }
 }
 // plus role assignments for the topic identity: Storage Queue Data Message Sender, Storage Blob Data Contributor</pre>
-<p>הפילטר על <code>data.api</code> משאיר רק העלאות שהסתיימו (<code>PutBlob</code> ו-<code>PutBlockList</code>) וזורק את הרעש של העתקות ושל flush ב-ADLS. את האירועים שלך מפרסמים ל-custom topic עם CloudEvents (Python, עם <code>azure-eventgrid</code>):</p>
+<p>הפילטר הזה על <code>data.api</code> משאיר רק העלאות שהסתיימו (<code>PutBlob</code> ו-<code>PutBlockList</code>), וזורק את הרעש של העתקות ושל flush ב-ADLS. גם ההערה בשורה האחרונה חשובה: בלי שתי הקצאות התפקיד, ל-topic יש זהות שלא מותר לה לעשות כלום.</p>
+<p>ומה עם events משלך? פרסם אותם ל-custom topic, עם CloudEvents. ב-Python (עם <code>azure-eventgrid</code>) זה אובייקט אחד:</p>
 <pre>from azure.eventgrid import EventGridPublisherClient
 from azure.core.messaging import CloudEvent
 from azure.identity import DefaultAzureCredential
@@ -604,11 +672,13 @@ client = EventGridPublisherClient("https://evgt-orders.westeurope-1.eventgrid.az
                                   DefaultAzureCredential())          # role: EventGrid Data Sender
 client.send(CloudEvent(source="/contoso/orders", type="Contoso.Orders.OrderPlaced",
                        subject="/tenants/42/orders/1001", data={"orderId": "1001", "total": 129.9}))</pre>
-<p><strong>לחיצת היד של אימות ה-webhook.</strong> לפני ש-Event Grid מוסר ל-webhook, ה-endpoint צריך להוכיח שהוא רוצה את התנועה (Functions עם Event Grid trigger ו-Logic Apps עושים את זה בשבילך):</p>
+<p>שים לב שה-<code>subject</code> הוא נתיב. מחר מישהו יכול להירשם לכל ההזמנות של tenant 42 בלי שום שינוי בקוד שלך.</p>
+<p>לא לכל צרכן יש תור. אם ה-handler הוא webhook, הוא חייב קודם להוכיח שהוא רוצה את התנועה, אחרת כל אחד יכול לכוון את Event Grid ל-URL שלא שייך לו. זו <strong>לחיצת היד של האימות</strong>. Functions עם Event Grid trigger ו-Logic Apps עושים אותה בשבילך. ב-endpoint שלך זה תלוי בסכמה:</p>
 <ul>
-<li><strong>בסכמה של Event Grid:</strong> Event Grid שולח POST עם <code>Microsoft.EventGrid.SubscriptionValidationEvent</code> (ועם header בשם <code>aeg-event-type: SubscriptionValidation</code>). מחזירים HTTP 200 עם <code>{"validationResponse": "&lt;validationCode&gt;"}</code> בתוך 30 שניות (202 לא נחשב). או ששולחים GET ל-<code>validationUrl</code> בתוך 10 דקות (הוא משתמש בפורט 553).</li>
-<li><strong>בסכמת CloudEvents:</strong> Event Grid שולח בקשת HTTP מסוג <code>OPTIONS</code> עם <code>WebHook-Request-Origin</code>, ועונים עם <code>WebHook-Allowed-Origin</code> שמכיל את אותו ערך (או <code>*</code>).</li>
+<li><strong>בסכמה של Event Grid:</strong> אתה מקבל POST עם <code>Microsoft.EventGrid.SubscriptionValidationEvent</code> (ועם header בשם <code>aeg-event-type: SubscriptionValidation</code>). החזר HTTP 200 עם <code>{"validationResponse": "&lt;validationCode&gt;"}</code> בתוך 30 שניות; 202 לא נחשב. החלופה היא לשלוח GET ל-<code>validationUrl</code> בתוך 10 דקות (הוא משתמש בפורט 553).</li>
+<li><strong>בסכמת CloudEvents:</strong> אתה מקבל בקשת HTTP מסוג <code>OPTIONS</code> עם <code>WebHook-Request-Origin</code>. ענה עם <code>WebHook-Allowed-Origin</code> שמכיל את אותו ערך (או <code>*</code>).</li>
 </ul>
+<p>הנה שתיהן, ב-Flask. אחרי לחיצת היד, הסתכל מה ה-handler השני עושה עם event אמיתי:</p>
 <pre># CloudEvents delivery: answer the OPTIONS abuse-protection handshake
 @app.route("/events", methods=["OPTIONS"])
 def handshake():
@@ -624,64 +694,80 @@ def events():
         if already_processed(e["id"]):              # at-least-once: dedupe on event id
             continue
         enqueue_work(e)                               # answer fast; do heavy work elsewhere
-    return "", 200</pre>`
+    return "", 200</pre>
+<p>הוא בודק אם כבר ראה את ה-<code>id</code> הזה, שם את העבודה בתור, ועונה מיד. שני ההרגלים האלה הם לא קישוט. עוד מעט נראה מה קורה בלעדיהם.</p>
+<p>אבל קודם: הרגע פתחנו endpoint. מי עוד יכול לשלוח אליו?</p>`
       )
     },
     {
-      h: t("Security and networking", "אבטחה ורשת"),
+      h: t("Trust in both directions", "אמון בשני הכיוונים"),
       body: t(
-`<ul>
-<li><strong>Publishing:</strong> use Entra ID with the <code>EventGrid Data Sender</code> role on the topic, then set <code>disableLocalAuth: true</code> so topic access keys and SAS tokens stop working. A topic key in a front-end or a mobile app lets anyone publish fake events.</li>
-<li><strong>Delivering to Azure services:</strong> give the topic a managed identity, grant it the data role on the destination (Service Bus Data Sender, Event Hubs Data Sender, Storage Queue Data Message Sender), and use <code>deliveryWithResourceIdentity</code>. With "allow trusted Microsoft services" on the destination, this works even when it has a firewall.</li>
-<li><strong>Delivering to webhooks:</strong> push comes from Event Grid's public IPs, so a webhook must be reachable from the internet. Protect it with Entra authentication (Event Grid gets a token for your app registration), check the <code>aeg-subscription-name</code> header, and validate the handshake only for subscriptions you created. If the consumer must stay private, use pull delivery on a namespace over private link, or push to a queue it reads privately.</li>
-<li><strong>Ingress network:</strong> private endpoints for custom topics and domains (up to 64 per topic), public network access disabled, IP firewall rules (128 per topic).</li>
-<li><strong>MQTT broker:</strong> clients authenticate with X.509 certificates, Entra ID, OAuth 2.0 JWTs or a custom webhook. Topic spaces and permission bindings decide who may publish or subscribe where.</li>
-</ul>
-<blockquote>⚠️ Classic misconfigurations: no dead-letter destination, so failed events silently vanish after 24 hours; a subject filter without the trailing slash (<code>/containers/uploads</code> also matches <code>uploads-archive</code>); a Function that writes its output into the same container that triggers it, creating an infinite event loop.</blockquote>`,
-`<ul>
-<li><strong>פרסום:</strong> משתמשים ב-Entra ID עם התפקיד <code>EventGrid Data Sender</code> על ה-topic, ואחר כך מגדירים <code>disableLocalAuth: true</code> כדי שמפתחות ה-topic ו-SAS tokens יפסיקו לעבוד. מפתח של topic ב-frontend או באפליקציית מובייל מאפשר לכל אחד לפרסם events מזויפים.</li>
-<li><strong>מסירה לשירותי Azure:</strong> נותנים ל-topic זהות managed identity, מקצים לה את תפקיד הדאטה על היעד (Service Bus Data Sender, Event Hubs Data Sender, Storage Queue Data Message Sender), ומשתמשים ב-<code>deliveryWithResourceIdentity</code>. כשביעד מסומן "allow trusted Microsoft services", זה עובד גם כשיש עליו firewall.</li>
-<li><strong>מסירה ל-webhooks:</strong> ה-push מגיע מכתובות IP ציבוריות של Event Grid, ולכן webhook חייב להיות נגיש מהאינטרנט. מגינים עליו עם אימות Entra (Event Grid מקבל token בשביל ה-app registration שלך), בודקים את ה-header בשם <code>aeg-subscription-name</code>, ומאשרים את לחיצת היד רק ל-subscriptions שאתה יצרת. אם הצרכן חייב להישאר פרטי, משתמשים ב-pull delivery על namespace מעל private link, או דוחפים לתור שהוא קורא ממנו באופן פרטי.</li>
-<li><strong>רשת בכניסה:</strong> private endpoints ל-custom topics ול-domains (עד 64 לכל topic), גישה ציבורית כבויה, וחוקי IP firewall (128 לכל topic).</li>
-<li><strong>MQTT broker:</strong> ה-clients מזדהים עם תעודות X.509, עם Entra ID, עם OAuth 2.0 JWT או עם webhook מותאם. Topic spaces ו-permission bindings קובעים מי מפרסם ומי נרשם לאן.</li>
-</ul>
-<blockquote>⚠️ טעויות הגדרה קלאסיות: אין יעד dead-letter, ולכן events שנכשלו נעלמים בשקט אחרי 24 שעות; פילטר subject בלי slash בסוף (<code>/containers/uploads</code> תופס גם את <code>uploads-archive</code>); Function שכותבת את הפלט שלה לאותו container שמפעיל אותה, וכך נוצרת לולאת events אינסופית.</blockquote>`
+`<p>There are two connections to protect: from the publisher to the topic, and from the topic to the handler.</p>
+<p>To <strong>publish</strong>, use Entra ID with the <code>EventGrid Data Sender</code> role on the topic, and then set <code>disableLocalAuth: true</code> so that topic access keys and SAS tokens stop working. A topic key inside a front-end or a mobile app lets anyone publish fake events. On the network side, custom topics and domains support private endpoints (up to 64 per topic), and you can disable public access or set IP firewall rules (128 per topic).</p>
+<p>To <strong>deliver to Azure services</strong>, give the topic a managed identity. Grant it the data role on the destination (Service Bus Data Sender, Event Hubs Data Sender, Storage Queue Data Message Sender) and use <code>deliveryWithResourceIdentity</code>, as in our Bicep. If the destination has a firewall, this still works, as long as "allow trusted Microsoft services" is on.</p>
+<p>To <strong>deliver to a webhook</strong> is harder, because push comes from Event Grid's public IPs, so the webhook must be reachable from the internet. The handshake proves only that the endpoint agreed, not who is calling. So protect it with Entra authentication (Event Grid gets a token for your app registration), check the <code>aeg-subscription-name</code> header, and approve handshakes only for subscriptions that you created.</p>
+<p>And if the consumer must stay private? Then push isn't for it. Use pull delivery on a namespace over private link, or push to a queue that the consumer reads privately.</p>
+<p>The <strong>MQTT broker</strong> has its own rules. Clients authenticate with X.509 certificates, Entra ID, OAuth 2.0 JWTs or a custom webhook, and topic spaces with permission bindings decide who may publish or subscribe where.</p>
+<blockquote>⚠️ Classic misconfigurations: no dead-letter destination, so failed events silently vanish after 24 hours. A subject filter without the trailing slash, so <code>/containers/uploads</code> also matches <code>uploads-archive</code>. A Function that writes its output into the same container that triggers it, creating an infinite event loop.</blockquote>
+<p>The third one is waiting for our thumbnails, so write them to a different container. The first one deserves a closer look.</p>`,
+`<p>יש שני חיבורים להגן עליהם: מהמפרסם ל-topic, ומה-topic ל-handler.</p>
+<p>כדי <strong>לפרסם</strong>, השתמש ב-Entra ID עם התפקיד <code>EventGrid Data Sender</code> על ה-topic, ואז הגדר <code>disableLocalAuth: true</code> כדי שמפתחות ה-topic ו-SAS tokens יפסיקו לעבוד. מפתח של topic בתוך frontend או אפליקציית מובייל מאפשר לכל אחד לפרסם events מזויפים. בצד הרשת, custom topics ו-domains תומכים ב-private endpoints (עד 64 לכל topic), ואפשר לכבות את הגישה הציבורית או להגדיר חוקי IP firewall (עד 128 לכל topic).</p>
+<p>כדי <strong>למסור לשירותי Azure</strong>, תן ל-topic זהות מסוג managed identity. הקצה לה את תפקיד הדאטה על היעד (Service Bus Data Sender, Event Hubs Data Sender, Storage Queue Data Message Sender), והשתמש ב-<code>deliveryWithResourceIdentity</code>, כמו ב-Bicep שלנו. אם יש ליעד firewall זה עדיין עובד, כל עוד מסומן בו "allow trusted Microsoft services".</p>
+<p><strong>למסור ל-webhook</strong> קשה יותר, כי ה-push מגיע מכתובות IP ציבוריות של Event Grid, ולכן ה-webhook חייב להיות נגיש מהאינטרנט. לחיצת היד מוכיחה רק שה-endpoint הסכים, ולא מי קורא לו. לכן הגן עליו עם אימות Entra (Event Grid מקבל token בשביל ה-app registration שלך), בדוק את ה-header בשם <code>aeg-subscription-name</code>, ואשר לחיצות יד רק ל-subscriptions שאתה יצרת.</p>
+<p>ואם הצרכן חייב להישאר פרטי? אז push הוא לא בשבילו. השתמש ב-pull delivery על namespace מעל private link, או דחוף לתור שהצרכן קורא ממנו באופן פרטי.</p>
+<p>ל-<strong>MQTT broker</strong> יש חוקים משלו. ה-clients מזדהים עם תעודות X.509, עם Entra ID, עם OAuth 2.0 JWT או עם webhook מותאם, ו-topic spaces יחד עם permission bindings קובעים מי רשאי לפרסם או להירשם לאן.</p>
+<blockquote>⚠️ טעויות הגדרה קלאסיות: אין יעד dead-letter, ולכן events שנכשלו נעלמים בשקט אחרי 24 שעות. פילטר subject בלי slash בסוף, ואז <code>/containers/uploads</code> תופס גם את <code>uploads-archive</code>. Function שכותבת את הפלט שלה לאותו container שמפעיל אותה, וכך נוצרת לולאת events אינסופית.</blockquote>
+<p>הטעות השלישית מחכה ל-thumbnails שלנו, אז כתוב אותם ל-container אחר. הראשונה מצדיקה מבט קרוב יותר.</p>`
       )
     },
     {
-      h: t("Delivery, retries, reliability and cost", "מסירה, retries, אמינות ועלות"),
+      h: t("What if nobody answers?", "מה אם אף אחד לא עונה?"),
       body: t(
-`<p><strong>Push delivery semantics (Basic tier):</strong> at-least-once, <em>no ordering guarantee</em>, one event per request by default (optional batching up to 5,000 events or 1,024 KB, all-or-nothing). Only HTTP 200-204 counts as success. Event Grid waits 30 seconds for a response, then retries on a schedule of 10 s, 30 s, 1 min, 5 min, 10 min, 30 min, 1 h, 3 h, 6 h, then every 12 h, with jitter, until the retry policy runs out: by default <strong>30 attempts or 1,440 minutes (24 h)</strong>, whichever comes first. 400 and 413 (plus 401 and 403 for webhooks) aren't retried. An endpoint that keeps failing gets "delayed delivery": Event Grid holds back retries <em>and</em> new events for it, sometimes for hours.</p>
-<p><strong>Dead-lettering</strong> is off by default. When you configure a Blob container, undeliverable events land there with <code>deadLetterReason</code> and <code>lastDeliveryOutcome</code>, about 5 minutes after the last attempt. If the container itself is unreachable for 4 hours, the event is dropped. Subscribe to <code>BlobCreated</code> on the dead-letter container to get alerted and replay.</p>
-<p><strong>Pull delivery (namespaces):</strong> a receive call waits up to 60 seconds for events and returns lock tokens. Then you <code>acknowledge</code> (done), <code>release</code> (retry later, optionally with a delay), <code>reject</code> (to dead-letter) or renew the lock. It's queue semantics with a 7-day retention.</p>
-<p><strong>Idempotent handlers are mandatory:</strong> duplicates happen on retries, on timeouts after you already processed, and after failovers. Deduplicate on the event <code>id</code> (or on a business key) in a store with a TTL, and keep side effects idempotent. See <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>
-<p><strong>HA:</strong> resources are zone-redundant automatically in regions with zones. Custom topics, domains and system topics also get Microsoft-managed <em>metadata</em> geo-DR to the paired region. It's best-effort, Microsoft decides when to fail over (expect an hour or more), and events in flight aren't replicated. Namespaces have no geo-DR: for real multi-region, run topics in two regions and fail over on the client side.</p>
-<p><strong>Cost:</strong> Basic bills per operation, where every 64 KB chunk counts (a 130 KB event = 3). Publishes and delivery attempts both count, so a broken endpoint plus 30 retries multiplies the bill. Standard bills per throughput unit. <strong>Alert on:</strong> <code>DeadLetteredCount</code>, <code>DroppedEventCount</code>, <code>DeliveryAttemptFailCount</code>, <code>PublishFailCount</code>, <code>MatchedEventCount</code> falling to 0 (a broken filter), and <code>DestinationProcessingDurationInMs</code>.</p>`,
-`<p><strong>הסמנטיקה של push (שכבת Basic):</strong> at-least-once, <em>בלי הבטחת סדר</em>, ו-event אחד בכל בקשה כברירת מחדל (batching אופציונלי עד 5,000 events או 1,024 KB, הכל או כלום). רק HTTP 200 עד 204 נחשב הצלחה. Event Grid מחכה 30 שניות לתשובה, ואז מנסה שוב לפי לוח הזמנים: 10 שניות, 30 שניות, דקה, 5 דקות, 10 דקות, 30 דקות, שעה, 3 שעות, 6 שעות, ואז כל 12 שעות, עם jitter, עד שמדיניות ה-retry נגמרת: כברירת מחדל <strong>30 ניסיונות או 1,440 דקות (24 שעות)</strong>, מה שמגיע קודם. על 400 ו-413 (ועל 401 ו-403 ב-webhooks) אין ניסיון חוזר. endpoint שממשיך להיכשל מקבל "delayed delivery": Event Grid מעכב בשבילו גם retries <em>וגם</em> events חדשים, לפעמים לשעות.</p>
-<p><strong>Dead-lettering</strong> כבוי כברירת מחדל. כשמגדירים container של Blob, events שאי אפשר למסור נוחתים שם עם <code>deadLetterReason</code> ו-<code>lastDeliveryOutcome</code>, בערך 5 דקות אחרי הניסיון האחרון. אם ה-container עצמו לא נגיש במשך 4 שעות, ה-event נזרק. תירשם ל-<code>BlobCreated</code> על ה-container של ה-dead-letter כדי לקבל התראה ולעשות replay.</p>
-<p><strong>Pull delivery (namespaces):</strong> קריאת receive מחכה עד 60 שניות ל-events ומחזירה lock tokens. אחר כך עושים <code>acknowledge</code> (סיימתי), <code>release</code> (נסה שוב אחר כך, אפשר עם השהיה), <code>reject</code> (ל-dead-letter), או מחדשים את הנעילה. זו סמנטיקה של תור עם retention של 7 ימים.</p>
-<p><strong>Handlers שהם idempotent זו חובה:</strong> כפילויות קורות בניסיונות חוזרים, ב-timeouts אחרי שכבר עיבדת, ואחרי failovers. עושים dedupe לפי ה-<code>id</code> של ה-event (או לפי מפתח עסקי) במאגר עם TTL, ושומרים על תופעות לוואי שהן idempotent. ראה <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>
-<p><strong>HA:</strong> המשאבים הם zone-redundant באופן אוטומטי ב-regions שיש בהם zones. ל-custom topics, ל-domains ול-system topics יש גם geo-DR של <em>metadata</em> ל-region המזווג, בניהול Microsoft. זה best-effort, Microsoft מחליטה מתי לעשות failover (תצפה לשעה ויותר), ו-events שבדרך לא משוכפלים. ל-namespaces אין geo-DR: בשביל multi-region אמיתי מריצים topics בשני regions ועושים failover בצד ה-client.</p>
-<p><strong>עלות:</strong> ב-Basic משלמים לפי operation, וכל יחידה של 64 KB נספרת (event של 130 KB שווה 3). גם פרסומים וגם ניסיונות מסירה נספרים, אז endpoint שבור עם 30 retries מכפיל את החשבון. ב-Standard משלמים לפי throughput unit. <strong>התראות על:</strong> <code>DeadLetteredCount</code>, <code>DroppedEventCount</code>, <code>DeliveryAttemptFailCount</code>, <code>PublishFailCount</code>, ירידה של <code>MatchedEventCount</code> ל-0 (פילטר שבור), ו-<code>DestinationProcessingDurationInMs</code>.</p>`
+`<p>Push delivery in the Basic tier is at-least-once, with <em>no ordering guarantee</em>. By default each request carries one event. (Batching is optional, up to 5,000 events or 1,024 KB, and a batch succeeds or fails as a whole.) Only HTTP 200-204 counts as success, and Event Grid waits 30 seconds for it.</p>
+<p>If the answer doesn't come, it tries again after 10 s, 30 s, 1 min, 5 min, 10 min, 30 min, 1 h, 3 h, 6 h, and then every 12 h, with jitter. It stops at <strong>30 attempts or 1,440 minutes (24 h)</strong>, whichever comes first, unless you set other values. Some errors aren't retried at all, because trying again won't help: 400 and 413, plus 401 and 403 for webhooks. An endpoint that keeps failing gets "delayed delivery", where Event Grid holds back the retries <em>and</em> new events for it, sometimes for hours.</p>
+<p>What happens after the last attempt is up to you. <strong>Dead-lettering is off by default</strong>, and then the event is simply gone. With a Blob container configured, it lands there about 5 minutes after the last attempt, with <code>deadLetterReason</code> and <code>lastDeliveryOutcome</code>. (If the container itself is unreachable for 4 hours, the event is dropped.) Subscribe to <code>BlobCreated</code> on that container, and you get an alert and a chance to replay.</p>
+<p>Now you can see why the handler checked the <code>id</code>. Say your code made the thumbnail but answered after 31 seconds. Event Grid saw a failure and sends the event again. Duplicates also come after failovers. So <strong>handlers must be idempotent</strong>: deduplicate on the event <code>id</code> or on a business key, in a store with a TTL, and make side effects safe to repeat. See <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>
+<p><strong>Pull delivery</strong> in namespaces feels more like a queue. A receive call waits up to 60 seconds for events and returns lock tokens. Then you <code>acknowledge</code> (done), <code>release</code> (retry later, optionally with a delay), <code>reject</code> (to dead-letter), or renew the lock. Events wait for up to 7 days.</p>
+<p>What if the whole region has a problem? Resources are zone-redundant automatically in regions with zones. Custom topics, domains and system topics also get geo-DR to the paired region, but only of <em>metadata</em>, and events in flight aren't replicated. It's best-effort and Microsoft decides when to fail over, so expect an hour or more. Namespaces have no geo-DR. For real multi-region, run topics in two regions and fail over on the client side.</p>
+<p>Finally, the <strong>cost</strong>. Basic bills per operation, and every 64 KB chunk counts, so an event of 130 KB is 3 operations. Publishes and delivery attempts both count, which means that a broken endpoint with 30 retries multiplies the bill. Standard bills per throughput unit.</p>
+<p>Alert on <code>DeadLetteredCount</code>, <code>DroppedEventCount</code>, <code>DeliveryAttemptFailCount</code>, <code>PublishFailCount</code> and <code>DestinationProcessingDurationInMs</code>. Add one that looks strange, <code>MatchedEventCount</code> falling to 0. It means that events arrive and nobody matches them, usually because somebody broke a filter.</p>
+<p>Other clouds have routers too, and one of them does remember.</p>`,
+`<p>מסירת push בשכבת Basic היא at-least-once, <em>בלי הבטחת סדר</em>. כברירת מחדל כל בקשה נושאת event אחד. (batching הוא אופציונלי, עד 5,000 events או 1,024 KB, וכל ה-batch מצליח או נכשל ביחד.) רק HTTP 200 עד 204 נחשב הצלחה, ו-Event Grid מחכה לו 30 שניות.</p>
+<p>אם התשובה לא מגיעה, הוא מנסה שוב אחרי 10 שניות, 30 שניות, דקה, 5 דקות, 10 דקות, 30 דקות, שעה, 3 שעות, 6 שעות, ואז כל 12 שעות, עם jitter. הוא עוצר אחרי <strong>30 ניסיונות או 1,440 דקות (24 שעות)</strong>, מה שמגיע קודם, אלא אם הגדרת ערכים אחרים. על חלק מהשגיאות הוא לא מנסה שוב בכלל, כי זה לא יעזור: 400 ו-413, וב-webhooks גם 401 ו-403. endpoint שממשיך להיכשל מקבל "delayed delivery", שבו Event Grid מעכב בשבילו גם את ה-retries <em>וגם</em> events חדשים, לפעמים לשעות.</p>
+<p>מה קורה אחרי הניסיון האחרון תלוי בך. <strong>Dead-lettering כבוי כברירת מחדל</strong>, ואז ה-event פשוט נעלם. אם הגדרת container של Blob, הוא נוחת שם בערך 5 דקות אחרי הניסיון האחרון, עם <code>deadLetterReason</code> ו-<code>lastDeliveryOutcome</code>. (אם ה-container עצמו לא נגיש במשך 4 שעות, ה-event נזרק.) הירשם ל-<code>BlobCreated</code> על ה-container הזה, ותקבל התראה והזדמנות לעשות replay.</p>
+<p>עכשיו ברור למה ה-handler בדק את ה-<code>id</code>. נניח שהקוד שלך הכין את ה-thumbnail אבל ענה אחרי 31 שניות. Event Grid ראה כישלון, ושולח את ה-event שוב. כפילויות מגיעות גם אחרי failovers. לכן <strong>handlers חייבים להיות idempotent</strong>: עשה dedupe לפי ה-<code>id</code> של ה-event או לפי מפתח עסקי, במאגר עם TTL, וודא שבטוח לחזור על תופעות הלוואי. ראה <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>
+<p><strong>Pull delivery</strong> ב-namespaces מרגיש יותר כמו תור. קריאת receive מחכה עד 60 שניות ל-events ומחזירה lock tokens. אחר כך עושים <code>acknowledge</code> (סיימתי), <code>release</code> (נסה שוב אחר כך, אפשר עם השהיה), <code>reject</code> (ל-dead-letter), או מחדשים את הנעילה. ה-events מחכים עד 7 ימים.</p>
+<p>ומה אם יש בעיה ב-region כולו? המשאבים הם zone-redundant אוטומטית ב-regions שיש בהם zones. ל-custom topics, ל-domains ול-system topics יש גם geo-DR ל-region המזווג, אבל רק של <em>metadata</em>, ו-events שבדרך לא משוכפלים. זה best-effort ו-Microsoft מחליטה מתי לעשות failover, אז צפה לשעה ויותר. ל-namespaces אין geo-DR. בשביל multi-region אמיתי, הרץ topics בשני regions ועשה failover בצד ה-client.</p>
+<p>ולבסוף <strong>העלות</strong>. ב-Basic משלמים לפי operation, וכל יחידה של 64 KB נספרת, כך ש-event של 130 KB הוא 3 operations. גם פרסומים וגם ניסיונות מסירה נספרים, ולכן endpoint שבור עם 30 retries מכפיל את החשבון. ב-Standard משלמים לפי throughput unit.</p>
+<p>הגדר התראות על <code>DeadLetteredCount</code>, על <code>DroppedEventCount</code>, על <code>DeliveryAttemptFailCount</code>, על <code>PublishFailCount</code> ועל <code>DestinationProcessingDurationInMs</code>. הוסף אחת שנראית מוזרה, ירידה של <code>MatchedEventCount</code> ל-0. היא אומרת ש-events מגיעים ואף subscription לא מתאים להם, בדרך כלל כי מישהו שבר פילטר.</p>
+<p>גם בעננים האחרים יש נתבים, ואחד מהם דווקא זוכר.</p>`
       )
     },
     {
-      h: t("Equivalents in other clouds", "המקבילים בעננים האחרים"),
+      h: t("The same idea in AWS and GCP", "אותו רעיון ב-AWS וב-GCP"),
       body: t(
-`<table><tr><th>Cloud</th><th>Service</th><th>Key difference from Event Grid</th></tr>
+`<p>The closest relative is EventBridge, in the first row. Notice the words in bold, because they are the biggest difference:</p>
+<table><tr><th>Cloud</th><th>Service</th><th>Key difference from Event Grid</th></tr>
 <tr><td>AWS</td><td>EventBridge</td><td>Event buses with rules that match JSON patterns; has <strong>archive and replay</strong>, a schema registry, API destinations and Pipes. Event Grid Basic keeps nothing after delivery.</td></tr>
 <tr><td>AWS</td><td>SNS</td><td>Simple push fan-out with filter policies; usually paired with SQS for durability, like Event Grid to a Storage queue.</td></tr>
 <tr><td>AWS</td><td>IoT Core</td><td>The MQTT broker equivalent, with device shadows that the Event Grid MQTT broker doesn't have.</td></tr>
 <tr><td>GCP</td><td>Eventarc</td><td>CloudEvents-native routing of Google service and Audit Log events to Cloud Run, Functions and Workflows, carried over Pub/Sub.</td></tr>
 <tr><td>GCP</td><td>Pub/Sub push subscriptions</td><td>Push to HTTPS endpoints with retained messages and replay; closer to Event Grid namespaces with retention.</td></tr></table>
-<p><strong>Migrating from EventBridge:</strong> rules become event subscriptions with filters, but there's no archive or replay, so add Capture-style storage yourself (route a copy to Event Hubs or Blob). <strong>From SNS + SQS:</strong> map it to Event Grid pushing into a Storage or Service Bus queue. The cross-cloud overview is in <a href="#/lesson/cloud-event-services">Cloud Eventing Services</a>.</p>`,
-`<table><tr><th>ענן</th><th>שירות</th><th>ההבדל המרכזי מ-Event Grid</th></tr>
+<p>If you move <strong>from EventBridge</strong>, rules become event subscriptions with filters. There is no archive and no replay, so route a copy to Event Hubs or Blob if you relied on them. The common pair of <strong>SNS + SQS</strong> becomes Event Grid pushing into a Storage or Service Bus queue, which is exactly what we built. The overview of all the clouds is in <a href="#/lesson/cloud-event-services">Cloud Eventing Services</a>.</p>
+<p>And our photos? The timer is gone. Storage announces each upload, a filter picks the <code>.jpg</code> files, the event waits in a queue until a worker is free, and the thumbnail goes to another container. The number of photos in the container no longer matters, because nobody lists it.</p>
+<blockquote>💡 What to remember: Event Grid routes and forgets. Filter on the subscription, always configure a dead-letter container, answer within 30 seconds, and assume that every event may arrive twice and out of order.</blockquote>
+<p>If your messages are jobs that must not be lost or done twice, continue with <a href="#/lesson/azure-service-bus">Azure Service Bus</a>. To see a whole pipeline of this kind from end to end, read <a href="#/lesson/flow-event-pipeline">the event pipeline flow</a>.</p>`,
+`<p>הקרוב ביותר הוא EventBridge, בשורה הראשונה. שים לב למילים המודגשות, כי הן ההבדל הגדול ביותר:</p>
+<table><tr><th>ענן</th><th>שירות</th><th>ההבדל המרכזי מ-Event Grid</th></tr>
 <tr><td>AWS</td><td>EventBridge</td><td>Event buses עם rules שמתאימים תבניות JSON. יש לו <strong>archive ו-replay</strong>, schema registry, API destinations ו-Pipes. Event Grid Basic לא שומר כלום אחרי המסירה.</td></tr>
 <tr><td>AWS</td><td>SNS</td><td>פיזור push פשוט עם filter policies. בדרך כלל מצמידים לו SQS בשביל עמידות, כמו Event Grid לתור של Storage.</td></tr>
 <tr><td>AWS</td><td>IoT Core</td><td>המקביל ל-MQTT broker, עם device shadows שאין ב-MQTT broker של Event Grid.</td></tr>
 <tr><td>GCP</td><td>Eventarc</td><td>ניתוב שבנוי על CloudEvents, של אירועי שירותי Google ו-Audit Logs אל Cloud Run, Functions ו-Workflows, מעל Pub/Sub.</td></tr>
 <tr><td>GCP</td><td>Pub/Sub push subscriptions</td><td>Push ל-endpoints של HTTPS עם הודעות שנשמרות ואפשרות replay. קרוב יותר ל-namespaces של Event Grid עם retention.</td></tr></table>
-<p><strong>מעבר מ-EventBridge:</strong> ה-rules הופכים ל-event subscriptions עם filters, אבל אין archive או replay, אז מוסיפים אחסון בעצמך (מנתבים עותק ל-Event Hubs או ל-Blob). <strong>מעבר מ-SNS ו-SQS:</strong> ממפים ל-Event Grid שדוחף לתור של Storage או של Service Bus. הסקירה בין העננים נמצאת בשיעור <a href="#/lesson/cloud-event-services">שירותי Eventing בענן</a>.</p>`
+<p>אם אתה עובר <strong>מ-EventBridge</strong>, ה-rules הופכים ל-event subscriptions עם פילטרים. אין archive ואין replay, אז אם הסתמכת עליהם, נתב עותק ל-Event Hubs או ל-Blob. הצמד הנפוץ <strong>SNS עם SQS</strong> הופך ל-Event Grid שדוחף לתור של Storage או של Service Bus, וזה בדיוק מה שבנינו. הסקירה של כל העננים נמצאת בשיעור <a href="#/lesson/cloud-event-services">שירותי Eventing בענן</a>.</p>
+<p>ומה עם התמונות שלנו? הטיימר איננו. Storage מכריז על כל העלאה, פילטר בוחר את קובצי ה-<code>.jpg</code>, ה-event מחכה בתור עד ש-worker מתפנה, וה-thumbnail הולך ל-container אחר. מספר התמונות ב-container כבר לא משנה, כי אף אחד לא עובר על הרשימה.</p>
+<blockquote>💡 מה לזכור: Event Grid מנתב ושוכח. סנן ב-subscription, הגדר תמיד container ל-dead-letter, ענה בתוך 30 שניות, והנח שכל event יכול להגיע פעמיים ולא לפי הסדר.</blockquote>
+<p>אם ההודעות שלך הן משימות שאסור לאבד או לבצע פעמיים, המשך אל <a href="#/lesson/azure-service-bus">Azure Service Bus</a>. כדי לראות pipeline שלם כזה מקצה לקצה, קרא את <a href="#/lesson/flow-event-pipeline">ה-flow של event pipeline</a>.</p>`
       )
     }
   ],
@@ -790,46 +876,58 @@ INFRA.lessons.push({
     "Service Bus is Azure's enterprise message broker: queues for competing consumers, topics with filtered subscriptions for pub/sub. Receivers peek-lock a message (lock 1 minute by default, 5 at most, renewable), then complete, abandon, defer or dead-letter it; after MaxDeliveryCount (default 10) it moves to the DLQ. Sessions give FIFO per key, duplicate detection drops repeated MessageIds within a window, and you also get scheduled messages, transactions and auto-forwarding. Standard is shared and pay-per-operation with 256 KB messages; Premium gives isolated messaging units, up to 100 MB messages, private endpoints and geo-replication.",
     "Service Bus הוא ה-message broker הארגוני של Azure: queues בשביל צרכנים מתחרים, ו-topics עם subscriptions מסוננים בשביל pub/sub. הצרכן עושה peek-lock להודעה (נעילה של דקה כברירת מחדל, עד 5 דקות, עם אפשרות לחדש), ואז complete, abandon, defer או dead-letter. אחרי MaxDeliveryCount (ברירת מחדל 10) היא עוברת ל-DLQ. Sessions נותנים FIFO לכל key, ו-duplicate detection זורק MessageId שחוזר בתוך חלון זמן. יש גם הודעות מתוזמנות, טרנזקציות ו-auto-forwarding. Standard משותף, משלמים לפי operation וההודעות עד 256 KB. Premium נותן messaging units מבודדים, הודעות עד 100 MB, private endpoints ו-geo-replication."
   ),
+  intro: {
+    en: `<p>A customer calls: she bought one pair of shoes and paid for two. You look at the logs. The orders service called the payments service over HTTP, the answer was slow, the call timed out, and the code did what good code does: it tried again. Both calls had worked. The week before, payments was down for ten minutes, and the orders of those ten minutes weren't charged at all.</p>
+<p>Both bugs have one cause: a job that costs money was sent as a phone call, and somebody had to be on the line. It should have been a registered letter. In this lesson we'll put a broker, Azure Service Bus, between the two services. We'll see how a message is signed for, what happens when the worker crashes in the middle, how the second copy is dropped, and where messages go when nobody can handle them.</p>`,
+    he: `<p>לקוחה מתקשרת: היא קנתה זוג נעליים אחד ושילמה על שניים. אתה מסתכל בלוגים. שירות ההזמנות קרא לשירות התשלומים ב-HTTP, התשובה הייתה איטית, הקריאה הגיעה ל-timeout, והקוד עשה מה שקוד טוב עושה: ניסה שוב. שתי הקריאות הצליחו. שבוע קודם שירות התשלומים היה למטה עשר דקות, וההזמנות של עשר הדקות האלה לא חויבו בכלל.</p>
+<p>לשני הבאגים סיבה אחת: משימה שעולה כסף נשלחה כמו שיחת טלפון, ומישהו היה חייב להיות על הקו. היא הייתה צריכה להיות מכתב רשום. בשיעור הזה נשים broker, Azure Service Bus, בין שני השירותים. נראה איך חותמים על הודעה, מה קורה כשה-worker קורס באמצע, איך העותק השני נזרק, ולאן הולכות הודעות שאף אחד לא מצליח לטפל בהן.</p>`
+  },
   analogy: t(
     "Service Bus is a registered-mail office. Each parcel (message) is signed out to exactly one courier, who has a minute to deliver it or come back and extend. If the courier vanishes, the parcel returns to the shelf and someone else takes it, and after ten failed rounds it goes to the 'undeliverable' room (the dead-letter queue) instead of looping forever. Parcels for the same customer can be bundled under one customer number (a session) so one courier delivers them in order. The office stamps every tracking number, so a parcel sent twice by mistake is quietly shredded (duplicate detection). You can hand in a parcel today marked 'deliver Monday 9:00' (scheduled).",
     "Service Bus הוא סניף דואר רשום. כל חבילה (הודעה) נמסרת בחתימה לשליח אחד בדיוק, ויש לו דקה למסור אותה או לחזור ולבקש הארכה. אם השליח נעלם, החבילה חוזרת למדף ומישהו אחר לוקח אותה, ואחרי עשרה סבבים כושלים היא הולכת לחדר \"לא ניתן למסירה\" (ה-dead-letter queue) במקום להסתובב לנצח. חבילות של אותו לקוח אפשר לאגד תחת מספר לקוח אחד (session), כדי ששליח אחד ימסור אותן לפי הסדר. הסניף מחתים כל מספר מעקב, כך שחבילה שנשלחה פעמיים בטעות נגרסת בשקט (duplicate detection). ואפשר למסור היום חבילה עם הוראה \"למסור ביום שני ב-9:00\" (scheduled)."
   ),
   sections: [
     {
-      h: t("What it is and when to use it", "מה זה ומתי להשתמש בו"),
+      h: t("Registered mail for work", "דואר רשום בשביל עבודה"),
       body: t(
-`<p>The family-level comparison is in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure's Messaging Family</a>; queue theory in general is in <a href="#/lesson/arch-queues">Queues</a> and <a href="#/lesson/pr-queue-kinds">Kinds of Queues</a>. This lesson is Service Bus only.</p>
-<p>Service Bus is a <strong>broker for work and business messages</strong>: each message is a job or a command ("charge order 1001", "provision tenant 42") that must be handled once, carefully, with retries, poison handling and often ordering.</p>
+`<p>Service Bus is a <strong>broker for work and business messages</strong>. Each message is a job or a command, such as "charge order 1001" or "provision tenant 42". It must be handled once and carefully, with retries, a way to deal with poison messages (those that fail every time), and often in order.</p>
+<p>There are two ways to hand out the work:</p>
 <ul>
-<li><strong>Queue:</strong> one message goes to one of many competing receivers. Use it for work distribution and load leveling.</li>
-<li><strong>Topic + subscriptions:</strong> each subscription is its own queue that gets a copy of every message matching its filter. Use it for "order placed" going to billing, shipping and fraud, each with its own pace, retries and DLQ.</li>
+<li>With a <strong>queue</strong>, each message goes to one of many competing receivers. This spreads work between workers and absorbs peaks. "Charge the order" belongs here.</li>
+<li>With a <strong>topic and subscriptions</strong>, each subscription is a queue of its own, and it gets a copy of every message that matches its filter. "Order placed" can go to billing, shipping and fraud, each with its own pace, retries and dead-letter queue.</li>
 </ul>
-<p><strong>Pick something else when:</strong></p>
+<p>Both already solve the second bug. If payments is down for ten minutes, the messages wait for it.</p>
+<p>Not every message needs this much care. A stream of high volume that several readers replay belongs in <a href="#/lesson/azure-event-hubs">Event Hubs</a>. A light "X happened" notice from an Azure service is <a href="#/lesson/azure-event-grid">Event Grid</a>, which can also push straight into a Service Bus queue. For a simple background queue with no ordering, sessions, topics or transactions, Storage Queues are nearly free (64 KB messages, part of a Storage account).</p>
+<blockquote>💡 Pick Service Bus when losing, duplicating or reordering a message costs real money. Pick Event Hubs when you need throughput and replay more than care for each message. The family is compared in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">Azure's Messaging Family</a>, and the general theory is in <a href="#/lesson/arch-queues">Queues</a> and <a href="#/lesson/pr-queue-kinds">Kinds of Queues</a>.</blockquote>
+<p>Now, what exactly happens between the moment a worker takes a message and the moment it's gone?</p>`,
+`<p>Service Bus הוא <strong>broker לעבודה ולהודעות עסקיות</strong>. כל הודעה היא משימה או פקודה, למשל "תחייב את הזמנה 1001" או "תקים את tenant 42". צריך לטפל בה פעם אחת ובזהירות, עם retries, עם דרך להתמודד עם poison messages (הודעות שנכשלות בכל פעם), ולעתים קרובות גם לפי הסדר.</p>
+<p>יש שתי דרכים לחלק את העבודה:</p>
 <ul>
-<li>It's a high-volume stream that several readers replay: <a href="#/lesson/azure-event-hubs">Event Hubs</a>.</li>
-<li>It's a lightweight "X happened" notification from an Azure service: <a href="#/lesson/azure-event-grid">Event Grid</a> (it can push straight into a Service Bus queue).</li>
-<li>It's a simple background job queue with no ordering, sessions, topics or transactions, and you want it nearly free: Storage Queues (64 KB messages, part of a Storage account).</li>
+<li>ב-<strong>queue</strong>, כל הודעה הולכת לאחד מתוך הרבה צרכנים מתחרים. כך העבודה מתחלקת בין workers ושיאי עומס נספגים. "תחייב את ההזמנה" שייך לכאן.</li>
+<li>ב-<strong>topic עם subscriptions</strong>, כל subscription הוא תור משלו, ומקבל עותק של כל הודעה שעוברת את הפילטר שלו. "בוצעה הזמנה" יכול ללכת לחיוב, למשלוחים ולמניעת הונאות, כל אחד בקצב שלו, עם retries ועם dead-letter queue משלו.</li>
 </ul>
-<blockquote>💡 Pick Service Bus when losing, duplicating or reordering a message costs real money. Pick Event Hubs instead when you need throughput and replay more than per-message care.</blockquote>`,
-`<p>ההשוואה ברמת המשפחה נמצאת בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">משפחת ה-messaging של Azure</a>, והתאוריה הכללית של תורים בשיעורים <a href="#/lesson/arch-queues">Queues</a> ו-<a href="#/lesson/pr-queue-kinds">סוגי תורים</a>. השיעור הזה עוסק רק ב-Service Bus.</p>
-<p>Service Bus הוא <strong>broker לעבודה ולהודעות עסקיות</strong>: כל הודעה היא משימה או פקודה ("תחייב את הזמנה 1001", "תקים את tenant 42") שצריך לטפל בה פעם אחת ובזהירות, עם retries, טיפול ב-poison messages ולעתים קרובות גם סדר.</p>
-<ul>
-<li><strong>Queue:</strong> כל הודעה הולכת לאחד מתוך הרבה צרכנים מתחרים. משתמשים בו לחלוקת עבודה ולהחלקת עומסים.</li>
-<li><strong>Topic עם subscriptions:</strong> כל subscription הוא תור משלו שמקבל עותק של כל הודעה שעוברת את הפילטר שלו. משתמשים בו כשאירוע "בוצעה הזמנה" הולך לחיוב, למשלוחים ולמניעת הונאות, כל אחד בקצב שלו, עם retries ו-DLQ משלו.</li>
-</ul>
-<p><strong>בוחרים משהו אחר כש:</strong></p>
-<ul>
-<li>זה זרם בנפח גבוה שכמה קוראים קוראים שוב: <a href="#/lesson/azure-event-hubs">Event Hubs</a>.</li>
-<li>זו התראה קלה של "X קרה" משירות Azure: <a href="#/lesson/azure-event-grid">Event Grid</a> (הוא יכול לדחוף ישר לתור של Service Bus).</li>
-<li>זה תור פשוט של jobs ברקע, בלי סדר, sessions, topics או טרנזקציות, ואתה רוצה אותו כמעט בחינם: Storage Queues (הודעות עד 64 KB, חלק מ-Storage account).</li>
-</ul>
-<blockquote>💡 בוחרים Service Bus כשאיבוד, שכפול או שינוי סדר של הודעה עולים כסף אמיתי. בוחרים Event Hubs כשצריך throughput ו-replay יותר מאשר טיפול זהיר בכל הודעה.</blockquote>`
+<p>שתי הדרכים כבר פותרות את הבאג השני. אם שירות התשלומים למטה עשר דקות, ההודעות מחכות לו.</p>
+<p>לא כל הודעה צריכה טיפול זהיר כזה. זרם בנפח גבוה שכמה קוראים קוראים שוב שייך ל-<a href="#/lesson/azure-event-hubs">Event Hubs</a>. הודעה קלה של "X קרה" משירות Azure היא <a href="#/lesson/azure-event-grid">Event Grid</a>, שיכול גם לדחוף ישר לתור של Service Bus. ולתור פשוט של עבודות ברקע, בלי סדר, sessions, topics או טרנזקציות, Storage Queues הם כמעט בחינם (הודעות עד 64 KB, חלק מ-Storage account).</p>
+<blockquote>💡 בחר Service Bus כשאיבוד, שכפול או שינוי סדר של הודעה עולים כסף אמיתי. בחר Event Hubs כשאתה צריך throughput ו-replay יותר מאשר טיפול זהיר בכל הודעה. ההשוואה בין בני המשפחה נמצאת בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">משפחת ה-messaging של Azure</a>, והתאוריה הכללית בשיעורים <a href="#/lesson/arch-queues">Queues</a> ו-<a href="#/lesson/pr-queue-kinds">סוגי תורים</a>.</blockquote>
+<p>אז מה בדיוק קורה בין הרגע ש-worker לוקח הודעה לרגע שהיא נעלמת?</p>`
       )
     },
     {
-      h: t("The core model: tiers, locks, settlement, DLQ, sessions and duplicates", "מודל הליבה: שכבות, נעילות, settlement, DLQ, sessions וכפילויות"),
+      h: t("The life of one message: lock, settle, or come back", "החיים של הודעה אחת: לנעול, לסגור, או לחזור"),
       body: t(
-`<table><tr><th>As of 2026</th><th>Basic</th><th>Standard</th><th>Premium</th></tr>
+`<p>There are two ways to receive. In <em>receive-and-delete</em> the message is removed as soon as it's sent to you, so if you crash it's lost. That's fine only for data of low value. In <em>peek-lock</em> the message stays in the broker, hidden under a lock while you work, and you say how it ended. This is called settling, and there are four answers:</p>
+<ul>
+<li><code>complete</code>: done, delete it.</li>
+<li><code>abandon</code>: release the lock now, so it can be tried again.</li>
+<li><code>defer</code>: set it aside; I'll fetch it later by its sequence number.</li>
+<li><code>dead-letter</code>: I give up, and here is the reason.</li>
+</ul>
+<p>And if the worker crashes and says nothing? The <strong>lock duration</strong> answers that. It's 1 minute by default and 5 minutes at most. When it expires, the message reappears for another worker and its <code>DeliveryCount</code> goes up. If your work takes longer, renew the lock; the SDKs have an auto lock renewer that does it in the background. (A lock lost to a dropped connection doesn't raise the count.)</p>
+<p>A message that fails every time can't go around forever. After <strong>MaxDeliveryCount</strong> (default 10) it moves to the <strong>dead-letter queue</strong> (DLQ) of the entity, <code>orders/$deadletterqueue</code>, with the reason <code>MaxDeliveryCountExceeded</code>. Expired messages go there too (<code>TTLExpiredException</code>), if you enable dead-lettering on expiration. The DLQ has no TTL and no cleanup of its own, so somebody has to drain it.</p>
+<p>Two more features are the reason many teams choose Service Bus. The first is <strong>sessions</strong>, for order. Set a <code>SessionId</code>, such as a customer or an order ID, on a session-enabled queue or subscription. One receiver at a time holds the lock of a session and gets its messages in FIFO order, while other receivers work on other sessions. So you have order for each customer and parallel work across customers. Each session can also keep a small state blob, for the progress of a workflow.</p>
+<p>The second is <strong>duplicate detection</strong>, and it's what our customer needed. Service Bus remembers every <code>MessageId</code> for a window of time (10 minutes by default, from 20 seconds to 7 days) and silently drops repeats, so a sender can safely retry after a timeout. It works only if the retry carries the <em>same</em> ID. Use a business ID (<code>order-1001-charge</code>), not a new random GUID on every attempt.</p>
+<p>Which of all this you get depends on the tier. Go over the first four rows, and then look at private endpoints:</p>
+<table><tr><th>As of 2026</th><th>Basic</th><th>Standard</th><th>Premium</th></tr>
 <tr><td>Entities</td><td>Queues only</td><td>Queues and topics</td><td>Queues and topics</td></tr>
 <tr><td>Sessions, transactions, duplicate detection, auto-forward</td><td>No</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Capacity</td><td>Shared</td><td>Shared, credit-based throttling around 1,000 ops/s</td><td>1, 2, 4, 8 or 16 messaging units (isolated CPU and memory)</td></tr>
@@ -838,15 +936,21 @@ INFRA.lessons.push({
 <tr><td>Private endpoints, CMK, JMS 2.0</td><td>No</td><td>No</td><td>Yes</td></tr>
 <tr><td>Geo-DR and geo-replication</td><td>No</td><td>No</td><td>Yes</td></tr>
 <tr><td>Billing</td><td colspan="2">Per operation (+ base charge on Standard)</td><td>Per MU-hour</td></tr></table>
-<p><strong>Receive modes:</strong> <em>receive-and-delete</em> removes the message as soon as it's sent to you, so a crash loses it (only for low-value data). <em>Peek-lock</em> hides the message under a lock while you work. Then you settle it:</p>
+<p>Basic has neither topics nor sessions, so for business messages the choice is between Standard and Premium. If you need private networking or recovery in another region, only Premium has them.</p>
+<p>We'll take Premium, a queue with sessions and duplicate detection, and see it in code.</p>`,
+`<p>יש שתי דרכים לקבל הודעה. ב-<em>receive-and-delete</em> היא נמחקת ברגע שהיא נשלחת אליך, ולכן אם אתה קורס היא אבודה. זה בסדר רק לדאטה בעל ערך נמוך. ב-<em>peek-lock</em> ההודעה נשארת ב-broker, מוסתרת תחת נעילה בזמן שאתה עובד, ואתה אומר איך זה נגמר. לזה קוראים settlement, ויש ארבע תשובות:</p>
 <ul>
-<li><code>complete</code>: done, delete it. <code>abandon</code>: release the lock now for another try. <code>defer</code>: set it aside and fetch it later by sequence number. <code>dead-letter</code>: give up, with a reason.</li>
-<li><strong>Lock duration</strong> is 1 minute by default and 5 minutes at most. For longer work, renew the lock (the SDKs' auto lock renewer does it in the background). If the lock expires, the message reappears and its <code>DeliveryCount</code> goes up. A lock lost to a dropped connection doesn't raise the count.</li>
-<li><strong>MaxDeliveryCount</strong> (default 10): past it, the message moves to the entity's <strong>dead-letter queue</strong> (<code>orders/$deadletterqueue</code>) with reason <code>MaxDeliveryCountExceeded</code>. Expired messages go there too (<code>TTLExpiredException</code>) if you enable dead-lettering on expiration. The DLQ has no TTL and no auto-cleanup: someone has to drain it.</li>
-<li><strong>Sessions:</strong> set <code>SessionId</code> (a customer or order ID) on a session-enabled queue or subscription. One receiver at a time holds a session lock and gets that session's messages in FIFO order. You get ordering per key and parallelism across keys, plus session state (a small blob per session for workflow progress).</li>
-<li><strong>Duplicate detection:</strong> Service Bus remembers every <code>MessageId</code> for a window (default 10 minutes, from 20 seconds to 7 days) and silently drops repeats, so a sender can safely retry after a timeout. Use a business ID (<code>order-1001-charge</code>), not a random GUID per retry.</li>
-</ul>`,
-`<table><tr><th>נכון ל-2026</th><th>Basic</th><th>Standard</th><th>Premium</th></tr>
+<li><code>complete</code>: סיימתי, תמחק.</li>
+<li><code>abandon</code>: תשחרר את הנעילה עכשיו, כדי שאפשר יהיה לנסות שוב.</li>
+<li><code>defer</code>: תשים בצד, ואשלוף אותה אחר כך לפי ה-sequence number שלה.</li>
+<li><code>dead-letter</code>: אני מוותר, וזאת הסיבה.</li>
+</ul>
+<p>ואם ה-worker קורס ולא אומר כלום? על זה עונה <strong>משך הנעילה</strong>. הוא דקה כברירת מחדל ו-5 דקות לכל היותר. כשהנעילה פגה, ההודעה מופיעה שוב בשביל worker אחר, וה-<code>DeliveryCount</code> שלה עולה. אם העבודה שלך לוקחת יותר, חדש את הנעילה; ב-SDKs יש auto lock renewer שעושה את זה ברקע. (נעילה שאבדה בגלל חיבור שנפל לא מעלה את המונה.)</p>
+<p>הודעה שנכשלת בכל פעם לא יכולה להסתובב לנצח. אחרי <strong>MaxDeliveryCount</strong> (ברירת מחדל 10) היא עוברת ל-<strong>dead-letter queue</strong> (DLQ) של הישות, <code>orders/$deadletterqueue</code>, עם הסיבה <code>MaxDeliveryCountExceeded</code>. גם הודעות שפג תוקפן מגיעות לשם (<code>TTLExpiredException</code>), אם הפעלת dead-lettering on expiration. ל-DLQ אין TTL ואין ניקוי משלו, ולכן מישהו צריך לרוקן אותו.</p>
+<p>עוד שתי יכולות הן הסיבה שהרבה צוותים בוחרים ב-Service Bus. הראשונה היא <strong>sessions</strong>, בשביל סדר. הגדר <code>SessionId</code>, למשל מזהה לקוח או הזמנה, על queue או subscription שתומכים ב-sessions. רק צרכן אחד בכל רגע מחזיק את הנעילה של session ומקבל את ההודעות שלו לפי FIFO, בזמן שצרכנים אחרים עובדים על sessions אחרים. כך יש סדר לכל לקוח, ועבודה מקבילה בין לקוחות. כל session יכול גם לשמור blob קטן של מצב, בשביל התקדמות של workflow.</p>
+<p>השנייה היא <strong>duplicate detection</strong>, וזה מה שהלקוחה שלנו הייתה צריכה. Service Bus זוכר כל <code>MessageId</code> לאורך חלון זמן (10 דקות כברירת מחדל, מ-20 שניות ועד 7 ימים) וזורק חזרות בשקט, כך ששולח יכול לנסות שוב בבטחה אחרי timeout. זה עובד רק אם הניסיון החוזר נושא את <em>אותו</em> מזהה. השתמש במזהה עסקי (<code>order-1001-charge</code>), ולא ב-GUID אקראי חדש בכל ניסיון.</p>
+<p>מה מכל זה תקבל תלוי בשכבה. עבור על ארבע השורות הראשונות, ואז הסתכל על private endpoints:</p>
+<table><tr><th>נכון ל-2026</th><th>Basic</th><th>Standard</th><th>Premium</th></tr>
 <tr><td>ישויות</td><td>רק queues</td><td>Queues ו-topics</td><td>Queues ו-topics</td></tr>
 <tr><td>Sessions, טרנזקציות, duplicate detection, auto-forward</td><td>לא</td><td>כן</td><td>כן</td></tr>
 <tr><td>קיבולת</td><td>משותפת</td><td>משותפת, throttling מבוסס credits בסביבות 1,000 ops/s</td><td>1, 2, 4, 8 או 16 messaging units (CPU וזיכרון מבודדים)</td></tr>
@@ -855,20 +959,15 @@ INFRA.lessons.push({
 <tr><td>Private endpoints, CMK, JMS 2.0</td><td>לא</td><td>לא</td><td>כן</td></tr>
 <tr><td>Geo-DR ו-geo-replication</td><td>לא</td><td>לא</td><td>כן</td></tr>
 <tr><td>חיוב</td><td colspan="2">לפי operation (ועוד תשלום בסיס ב-Standard)</td><td>לפי שעת MU</td></tr></table>
-<p><strong>מצבי קבלה:</strong> ב-<em>receive-and-delete</em> ההודעה נמחקת ברגע שהיא נשלחת אליך, כך שקריסה מאבדת אותה (רק לדאטה בעל ערך נמוך). ב-<em>peek-lock</em> ההודעה מוסתרת תחת נעילה בזמן שאתה עובד, ואז עושים לה settlement:</p>
-<ul>
-<li><code>complete</code>: סיימתי, תמחק. <code>abandon</code>: תשחרר את הנעילה עכשיו לניסיון נוסף. <code>defer</code>: תשים בצד, ואשלוף אותה אחר כך לפי sequence number. <code>dead-letter</code>: מוותרים, עם סיבה.</li>
-<li><strong>משך הנעילה</strong> הוא דקה כברירת מחדל ו-5 דקות לכל היותר. לעבודה ארוכה יותר מחדשים את הנעילה (ה-auto lock renewer של ה-SDKs עושה את זה ברקע). אם הנעילה פגה, ההודעה חוזרת וה-<code>DeliveryCount</code> שלה עולה. נעילה שאבדה בגלל חיבור שנפל לא מעלה את המונה.</li>
-<li><strong>MaxDeliveryCount</strong> (ברירת מחדל 10): אחרי שעוברים אותו, ההודעה עוברת ל-<strong>dead-letter queue</strong> של הישות (<code>orders/$deadletterqueue</code>) עם הסיבה <code>MaxDeliveryCountExceeded</code>. גם הודעות שפג תוקפן מגיעות לשם (<code>TTLExpiredException</code>) אם הפעלת dead-lettering on expiration. ל-DLQ אין TTL ואין ניקוי אוטומטי: מישהו צריך לרוקן אותו.</li>
-<li><strong>Sessions:</strong> מגדירים <code>SessionId</code> (מזהה לקוח או הזמנה) על queue או subscription שתומכים ב-sessions. רק צרכן אחד בכל רגע מחזיק נעילה על session ומקבל את ההודעות שלו לפי FIFO. מקבלים סדר לכל key ומקביליות בין keys, ועוד session state (blob קטן לכל session בשביל התקדמות של workflow).</li>
-<li><strong>Duplicate detection:</strong> ה-Service Bus זוכר כל <code>MessageId</code> לאורך חלון זמן (ברירת מחדל 10 דקות, מ-20 שניות ועד 7 ימים) וזורק חזרות בשקט, כך ששולח יכול לנסות שוב בבטחה אחרי timeout. משתמשים במזהה עסקי (<code>order-1001-charge</code>), לא ב-GUID אקראי שמתחלף בכל ניסיון.</li>
-</ul>`
+<p>ב-Basic אין topics ואין sessions, ולכן להודעות עסקיות הבחירה היא בין Standard ל-Premium. אם אתה צריך רשת פרטית או התאוששות ב-region אחר, רק ב-Premium יש אותן.</p>
+<p>ניקח Premium, ותור עם sessions ועם duplicate detection, ונראה את זה בקוד.</p>`
       )
     },
     {
-      h: t("Hands-on: queues, topics with filters, and the workflow features", "Hands-on: queues, topics עם filters, והפיצ'רים של ה-workflow"),
+      h: t("Charging an order, once", "לחייב הזמנה, פעם אחת"),
       body: t(
-`<pre>az servicebus namespace create -g rg-orders -n sb-contoso-orders -l westeurope --sku Premium --capacity 1
+`<p>The first commands create the queue <code>orders</code>. The rest create a topic with a subscription for the fraud team, which wants only large orders from the EU. Read the flags of the queue, since each one is a feature from the previous section, and then look at the very last command:</p>
+<pre>az servicebus namespace create -g rg-orders -n sb-contoso-orders -l westeurope --sku Premium --capacity 1
 az servicebus queue create -g rg-orders --namespace-name sb-contoso-orders -n orders \\
   --lock-duration PT1M --max-delivery-count 5 --enable-session true \\
   --enable-duplicate-detection true --duplicate-detection-history-time-window PT10M \\
@@ -881,7 +980,8 @@ az servicebus topic subscription rule create -g rg-orders --namespace-name sb-co
   --filter-sql-expression "region = 'EU' AND amount &gt; 1000"
 az servicebus topic subscription rule delete -g rg-orders --namespace-name sb-contoso-orders \\
   --topic-name order-events --subscription-name eu-fraud-review -n '$Default'</pre>
-<p>That last line matters: every new subscription gets a <code>$Default</code> rule that matches everything, so until you delete it your filter adds nothing. In Bicep:</p>
+<p>Why do we delete a rule at the end? Every new subscription gets a rule called <code>$Default</code> that matches everything. Rules are combined with OR, so until you delete it, your filter adds nothing and the fraud team gets every order.</p>
+<p>The same queue in Bicep. It also closes the public endpoint and turns off the keys, which we'll explain in the next section:</p>
 <pre>resource sb 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = {
   name: 'sb-contoso-orders'
   location: location
@@ -901,7 +1001,7 @@ resource orders 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {
     defaultMessageTimeToLive: 'P14D'
   }
 }</pre>
-<p>Send and receive with sessions, auto lock renewal and explicit settlement (Python, <code>azure-servicebus</code>):</p>
+<p>And here is the payment itself, sending and receiving, in Python (<code>azure-servicebus</code>). On the sending side look at the two IDs. On the receiving side, look at how each kind of failure ends:</p>
 <pre>from azure.servicebus import ServiceBusClient, ServiceBusMessage, AutoLockRenewer, NEXT_AVAILABLE_SESSION
 from azure.identity import DefaultAzureCredential
 
@@ -921,14 +1021,19 @@ with client:
                 receiver.abandon_message(msg)                # DeliveryCount += 1, retried
             except BadPayload as e:
                 receiver.dead_letter_message(msg, reason="BadPayload", error_description=str(e))</pre>
+<p>If the sender times out and sends again, the second message carries the same <code>message_id</code> and is dropped. If the worker succeeds, it completes. A temporary error abandons the message, so it will be tried again. A broken message goes straight to the DLQ with a reason, because trying it again won't help. The lock is renewed in the background for up to 10 minutes.</p>
+<p>Notice the comment on <code>charge(msg)</code>. The worker may charge and then crash before <code>complete_message</code>, and then the message comes back. Duplicate detection can't help there, because nobody sent it twice. That's why the handler itself must be idempotent.</p>
+<p>Once this works, a few more features save you code:</p>
 <ul>
-<li><strong>Scheduled messages:</strong> <code>sender.schedule_messages(msg, run_at)</code> returns sequence numbers you can cancel with <code>cancel_scheduled_messages</code>. Good for reminders and delayed retries.</li>
-<li><strong>Deferral:</strong> <code>receiver.defer_message(msg)</code> for a message that arrived before its prerequisite; store the sequence number and fetch it later with <code>receive_deferred_messages</code>. Deferred messages don't expire into the DLQ, so don't lose the number.</li>
-<li><strong>Transactions:</strong> complete an incoming message and send its outgoing messages atomically (up to 100 messages per transaction). Use send-via in .NET or Java; the Python SDK doesn't support transactions.</li>
-<li><strong>Auto-forwarding:</strong> <code>--forward-to</code> chains a queue or subscription into another entity in the same namespace, up to 4 hops. Each forward is billed as an operation, and a session-enabled entity can't be a source.</li>
-<li><strong>Filters:</strong> SQL filters (up to 1,024 characters, 2,000 per topic) are flexible; correlation filters (exact match on <code>Subject</code>, <code>CorrelationId</code> or properties, 100,000 per topic) are much cheaper to evaluate. Rules can also run an action that sets properties.</li>
-</ul>`,
-`<pre>az servicebus namespace create -g rg-orders -n sb-contoso-orders -l westeurope --sku Premium --capacity 1
+<li><strong>Scheduled messages.</strong> <code>sender.schedule_messages(msg, run_at)</code> returns sequence numbers, which you can cancel with <code>cancel_scheduled_messages</code>. Good for reminders and delayed retries.</li>
+<li><strong>Deferral.</strong> <code>receiver.defer_message(msg)</code> is for a message that arrived before its prerequisite. Store the sequence number and fetch the message later with <code>receive_deferred_messages</code>. Deferred messages don't expire into the DLQ, so don't lose the number.</li>
+<li><strong>Transactions.</strong> Complete an incoming message and send its outgoing messages atomically, up to 100 messages per transaction. Use send-via in .NET or Java; the Python SDK doesn't support transactions.</li>
+<li><strong>Auto-forwarding.</strong> <code>--forward-to</code> chains a queue or a subscription into another entity in the same namespace, up to 4 hops. Each forward is billed as an operation, and an entity with sessions can't be the source.</li>
+<li><strong>Two kinds of filters.</strong> SQL filters are flexible (up to 1,024 characters, 2,000 per topic). Correlation filters match exact values of <code>Subject</code>, <code>CorrelationId</code> or properties (100,000 per topic) and are much cheaper to evaluate. A rule can also run an action that sets properties.</li>
+</ul>
+<p>The queue now carries requests to charge people. Who should be able to put one in?</p>`,
+`<p>הפקודות הראשונות יוצרות את התור <code>orders</code>. השאר יוצרות topic עם subscription לצוות מניעת ההונאות, שרוצה רק הזמנות גדולות מ-EU. קרא את ה-flags של התור, כי כל אחד מהם הוא יכולת מהחלק הקודם, ואז הסתכל על הפקודה האחרונה:</p>
+<pre>az servicebus namespace create -g rg-orders -n sb-contoso-orders -l westeurope --sku Premium --capacity 1
 az servicebus queue create -g rg-orders --namespace-name sb-contoso-orders -n orders \\
   --lock-duration PT1M --max-delivery-count 5 --enable-session true \\
   --enable-duplicate-detection true --duplicate-detection-history-time-window PT10M \\
@@ -941,7 +1046,8 @@ az servicebus topic subscription rule create -g rg-orders --namespace-name sb-co
   --filter-sql-expression "region = 'EU' AND amount &gt; 1000"
 az servicebus topic subscription rule delete -g rg-orders --namespace-name sb-contoso-orders \\
   --topic-name order-events --subscription-name eu-fraud-review -n '$Default'</pre>
-<p>השורה האחרונה חשובה: כל subscription חדש מקבל rule בשם <code>$Default</code> שמתאים לכל הודעה, ולכן עד שלא מוחקים אותו, הפילטר שלך לא מוסיף כלום. ב-Bicep:</p>
+<p>למה מוחקים rule בסוף? כל subscription חדש מקבל rule בשם <code>$Default</code> שמתאים לכל הודעה. בין rules יש יחס של OR, ולכן עד שלא מוחקים אותו הפילטר שלך לא מוסיף כלום, וצוות ההונאות מקבל כל הזמנה.</p>
+<p>אותו תור ב-Bicep. כאן גם ה-endpoint הציבורי סגור והמפתחות כבויים, ואת זה נסביר בחלק הבא:</p>
 <pre>resource sb 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = {
   name: 'sb-contoso-orders'
   location: location
@@ -961,7 +1067,7 @@ resource orders 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {
     defaultMessageTimeToLive: 'P14D'
   }
 }</pre>
-<p>שליחה וקבלה עם sessions, חידוש נעילה אוטומטי ו-settlement מפורש (Python, עם <code>azure-servicebus</code>):</p>
+<p>והנה התשלום עצמו, שליחה וקבלה, ב-Python (עם <code>azure-servicebus</code>). בצד השולח הסתכל על שני המזהים. בצד המקבל, הסתכל איך נגמר כל סוג של כישלון:</p>
 <pre>from azure.servicebus import ServiceBusClient, ServiceBusMessage, AutoLockRenewer, NEXT_AVAILABLE_SESSION
 from azure.identity import DefaultAzureCredential
 
@@ -981,78 +1087,96 @@ with client:
                 receiver.abandon_message(msg)                # DeliveryCount += 1, retried
             except BadPayload as e:
                 receiver.dead_letter_message(msg, reason="BadPayload", error_description=str(e))</pre>
+<p>אם השולח מגיע ל-timeout ושולח שוב, ההודעה השנייה נושאת את אותו <code>message_id</code> ונזרקת. אם ה-worker הצליח, הוא עושה complete. שגיאה זמנית עושה abandon להודעה, כדי שינסו אותה שוב. הודעה שבורה הולכת ישר ל-DLQ עם סיבה, כי ניסיון נוסף לא יעזור. הנעילה מתחדשת ברקע, עד 10 דקות.</p>
+<p>שים לב להערה ליד <code>charge(msg)</code>. ה-worker יכול לחייב ואז לקרוס לפני <code>complete_message</code>, ואז ההודעה חוזרת. duplicate detection לא יכול לעזור כאן, כי אף אחד לא שלח אותה פעמיים. לכן ה-handler עצמו חייב להיות idempotent.</p>
+<p>אחרי שזה עובד, יש עוד כמה יכולות שחוסכות לך קוד:</p>
 <ul>
-<li><strong>הודעות מתוזמנות:</strong> <code>sender.schedule_messages(msg, run_at)</code> מחזיר sequence numbers שאפשר לבטל עם <code>cancel_scheduled_messages</code>. מתאים לתזכורות ול-retries מושהים.</li>
-<li><strong>Deferral:</strong> <code>receiver.defer_message(msg)</code> בשביל הודעה שהגיעה לפני התנאי המקדים שלה. שומרים את ה-sequence number ושולפים אותה אחר כך עם <code>receive_deferred_messages</code>. הודעות ב-defer לא פגות ל-DLQ, אז אל תאבד את המספר.</li>
-<li><strong>טרנזקציות:</strong> עושים complete להודעה נכנסת ושולחים את ההודעות היוצאות שלה באופן אטומי (עד 100 הודעות לטרנזקציה). משתמשים ב-send-via ב-.NET או ב-Java; ה-SDK של Python לא תומך בטרנזקציות.</li>
-<li><strong>Auto-forwarding:</strong> <code>--forward-to</code> משרשר queue או subscription לישות אחרת באותו namespace, עד 4 קפיצות. כל העברה מחויבת כ-operation, וישות עם sessions לא יכולה להיות מקור.</li>
-<li><strong>Filters:</strong> פילטרים של SQL (עד 1,024 תווים, ו-2,000 לכל topic) גמישים. Correlation filters (התאמה מדויקת על <code>Subject</code>, על <code>CorrelationId</code> או על properties, ועד 100,000 לכל topic) זולים הרבה יותר להערכה. Rule יכול גם להריץ action שמגדיר properties.</li>
-</ul>`
+<li><strong>הודעות מתוזמנות.</strong> <code>sender.schedule_messages(msg, run_at)</code> מחזיר sequence numbers, שאפשר לבטל עם <code>cancel_scheduled_messages</code>. מתאים לתזכורות ול-retries מושהים.</li>
+<li><strong>Deferral.</strong> <code>receiver.defer_message(msg)</code> הוא בשביל הודעה שהגיעה לפני התנאי המקדים שלה. שמור את ה-sequence number ושלוף את ההודעה אחר כך עם <code>receive_deferred_messages</code>. הודעות ב-defer לא פגות ל-DLQ, אז אל תאבד את המספר.</li>
+<li><strong>טרנזקציות.</strong> עושים complete להודעה נכנסת ושולחים את ההודעות היוצאות שלה באופן אטומי, עד 100 הודעות לטרנזקציה. השתמש ב-send-via ב-.NET או ב-Java; ה-SDK של Python לא תומך בטרנזקציות.</li>
+<li><strong>Auto-forwarding.</strong> <code>--forward-to</code> משרשר queue או subscription לישות אחרת באותו namespace, עד 4 קפיצות. כל העברה מחויבת כ-operation, וישות עם sessions לא יכולה להיות המקור.</li>
+<li><strong>שני סוגי פילטרים.</strong> פילטרים של SQL גמישים (עד 1,024 תווים, ועד 2,000 לכל topic). correlation filters בודקים התאמה מדויקת של <code>Subject</code>, של <code>CorrelationId</code> או של properties (עד 100,000 לכל topic), וזולים הרבה יותר להערכה. rule יכול גם להריץ action שמגדיר properties.</li>
+</ul>
+<p>התור נושא עכשיו בקשות לחייב אנשים. מי אמור להיות מסוגל להכניס אליו אחת כזאת?</p>`
       )
     },
     {
-      h: t("Security and networking", "אבטחה ורשת"),
+      h: t("Who can send, who can read, and who can redirect", "מי יכול לשלוח, מי יכול לקרוא, ומי יכול להפנות"),
       body: t(
-`<ul>
-<li><strong>Identity:</strong> managed identity plus <code>Azure Service Bus Data Sender</code> or <code>Azure Service Bus Data Receiver</code>, scoped to a single queue or topic. Then <code>disableLocalAuth: true</code> retires SAS keys. Keep <code>Azure Service Bus Data Owner</code> and management rights for pipelines, not apps.</li>
-<li><strong>A subtle one:</strong> anyone who can <em>manage</em> a queue or subscription can set auto-forward on it and redirect its messages to an entity they can read, even without receive rights on the source. Treat entity management permissions as read access to the data.</li>
-<li><strong>Network:</strong> private endpoints, service endpoints and the portal IP firewall are Premium-only. On Standard you're on the public endpoint (IP rules are possible only through ARM, CLI or REST). Use the private DNS zone <code>privatelink.servicebus.windows.net</code> and set public network access to disabled. Ports: AMQP 5671, AMQP over WebSockets 443.</li>
-<li><strong>Encryption:</strong> always at rest with Microsoft keys; customer-managed keys on Premium. Enforce <code>minimumTlsVersion: '1.2'</code>.</li>
-<li><strong>DR side effects:</strong> geo-DR doesn't replicate RBAC assignments, network rules, private endpoints, CMK settings or <code>disableLocalAuth</code>. Your secondary might be wide open, or nobody can reach it. Rebuild those with IaC in both regions.</li>
-</ul>
-<blockquote>⚠️ Classic misconfigurations: the namespace <code>RootManageSharedAccessKey</code> connection string in every microservice; Standard tier picked for a workload that later needs private endpoints (moving to Premium is a migration); dead-letter queues nobody monitors, quietly holding thousands of failed orders.</blockquote>`,
-`<ul>
-<li><strong>זהות:</strong> managed identity עם <code>Azure Service Bus Data Sender</code> או <code>Azure Service Bus Data Receiver</code>, בהיקף של queue או topic בודד. אחר כך <code>disableLocalAuth: true</code> מוציא את מפתחות ה-SAS לפנסיה. את <code>Azure Service Bus Data Owner</code> ואת הרשאות הניהול משאירים ל-pipelines, לא לאפליקציות.</li>
-<li><strong>עניין עדין:</strong> מי שיכול <em>לנהל</em> queue או subscription יכול להגדיר עליו auto-forward ולהפנות את ההודעות שלו לישות שהוא יכול לקרוא ממנה, גם בלי הרשאת קבלה על המקור. תתייחס להרשאות ניהול של ישויות כאל גישת קריאה לדאטה.</li>
-<li><strong>רשת:</strong> private endpoints, service endpoints וה-IP firewall בפורטל זמינים רק ב-Premium. ב-Standard אתה על ה-endpoint הציבורי (חוקי IP אפשריים רק דרך ARM, CLI או REST). משתמשים ב-private DNS zone בשם <code>privatelink.servicebus.windows.net</code> ומכבים את הגישה הציבורית. הפורטים: AMQP על 5671, ו-AMQP over WebSockets על 443.</li>
-<li><strong>הצפנה:</strong> תמיד at rest עם מפתחות של Microsoft, ו-CMK ב-Premium. אוכפים <code>minimumTlsVersion: '1.2'</code>.</li>
-<li><strong>תופעות לוואי של DR:</strong> geo-DR לא משכפל הקצאות RBAC, חוקי רשת, private endpoints, הגדרות CMK או <code>disableLocalAuth</code>. ה-secondary שלך יכול להיות פתוח לגמרי, או שאף אחד לא יגיע אליו. בונים את כל אלה עם IaC בשני ה-regions.</li>
-</ul>
-<blockquote>⚠️ טעויות הגדרה קלאסיות: ה-connection string של <code>RootManageSharedAccessKey</code> ברמת ה-namespace בכל microservice; בחירה ב-Standard לעומס שאחר כך צריך private endpoints (המעבר ל-Premium הוא מיגרציה); dead-letter queues שאף אחד לא מנטר, ושומרים בשקט אלפי הזמנות שנכשלו.</blockquote>`
+`<p>Each app gets a managed identity with <code>Azure Service Bus Data Sender</code> or <code>Azure Service Bus Data Receiver</code>, scoped to a single queue or topic. Orders may only send, and payments may only receive. Then <code>disableLocalAuth: true</code> retires the SAS keys. Keep <code>Azure Service Bus Data Owner</code> and management rights for pipelines, not for apps.</p>
+<p>There's a subtle reason for that last rule. Anyone who can <em>manage</em> a queue or a subscription can set auto-forward on it, and redirect its messages to an entity they're allowed to read, even without receive rights on the source. Treat the permission to manage an entity as permission to read its data.</p>
+<p>On the <strong>network</strong> side the tier decides. Private endpoints, service endpoints and the IP firewall in the portal are Premium-only. On Standard you're on the public endpoint, and IP rules are possible only through ARM, CLI or REST. In Premium, use the private DNS zone <code>privatelink.servicebus.windows.net</code> and disable public network access. The ports are 5671 for AMQP and 443 for AMQP over WebSockets.</p>
+<p><strong>Encryption</strong> at rest is always on with Microsoft keys, and customer-managed keys are available on Premium. Enforce <code>minimumTlsVersion: '1.2'</code>.</p>
+<p>One trap waits for the day of a disaster. Geo-DR doesn't replicate RBAC assignments, network rules, private endpoints, CMK settings or <code>disableLocalAuth</code>. Your secondary might be wide open, or nobody might be able to reach it. Build those settings with IaC in both regions, ahead of time.</p>
+<blockquote>⚠️ Classic misconfigurations: the namespace <code>RootManageSharedAccessKey</code> connection string in every microservice. Standard tier for a workload that later needs private endpoints, when moving to Premium is a migration. Dead-letter queues that nobody monitors, quietly holding thousands of failed orders.</blockquote>
+<p>What does that geo-DR actually copy, and how much traffic can one namespace take?</p>`,
+`<p>כל אפליקציה מקבלת managed identity עם <code>Azure Service Bus Data Sender</code> או עם <code>Azure Service Bus Data Receiver</code>, בהיקף של queue או topic בודד. שירות ההזמנות רשאי רק לשלוח, ושירות התשלומים רשאי רק לקבל. אחר כך <code>disableLocalAuth: true</code> מוציא את מפתחות ה-SAS לפנסיה. את <code>Azure Service Bus Data Owner</code> ואת הרשאות הניהול השאר ל-pipelines, לא לאפליקציות.</p>
+<p>לכלל האחרון יש סיבה עדינה. מי שיכול <em>לנהל</em> queue או subscription יכול להגדיר עליו auto-forward, ולהפנות את ההודעות שלו לישות שמותר לו לקרוא ממנה, גם בלי הרשאת קבלה על המקור. התייחס להרשאה לנהל ישות כאל הרשאה לקרוא את הדאטה שלה.</p>
+<p>בצד ה<strong>רשת</strong> השכבה קובעת. private endpoints, service endpoints וה-IP firewall בפורטל זמינים רק ב-Premium. ב-Standard אתה על ה-endpoint הציבורי, וחוקי IP אפשריים רק דרך ARM, CLI או REST. ב-Premium השתמש ב-private DNS zone בשם <code>privatelink.servicebus.windows.net</code> וכבה את הגישה הציבורית. הפורטים הם 5671 ל-AMQP, ו-443 ל-AMQP over WebSockets.</p>
+<p><strong>הצפנה</strong> at rest תמיד פעילה עם מפתחות של Microsoft, ו-CMK זמין ב-Premium. אכוף <code>minimumTlsVersion: '1.2'</code>.</p>
+<p>מלכודת אחת מחכה ליום של אסון. geo-DR לא משכפל הקצאות RBAC, חוקי רשת, private endpoints, הגדרות CMK או <code>disableLocalAuth</code>. ה-secondary שלך יכול להיות פתוח לגמרי, או שאף אחד לא יצליח להגיע אליו. בנה את ההגדרות האלה עם IaC בשני ה-regions, מראש.</p>
+<blockquote>⚠️ טעויות הגדרה קלאסיות: ה-connection string של <code>RootManageSharedAccessKey</code> ברמת ה-namespace בכל microservice. בחירה ב-Standard לעומס שאחר כך צריך private endpoints, כשהמעבר ל-Premium הוא מיגרציה. dead-letter queues שאף אחד לא מנטר, ושומרים בשקט אלפי הזמנות שנכשלו.</blockquote>
+<p>מה geo-DR כזה בעצם מעתיק, וכמה תנועה namespace אחד מסוגל לספוג?</p>`
       )
     },
     {
-      h: t("Scale, reliability and cost", "סקייל, אמינות ועלות"),
+      h: t("Growing, surviving, and paying for it", "לגדול, לשרוד, ולשלם על זה"),
       body: t(
-`<p><strong>Scaling:</strong> Standard throttles with a credit system (about 1,000 operations per second, with management operations and filter evaluations costing more), visible as <code>ThrottledRequests</code>. Premium has no fixed ops limit; it's bounded by MUs. Microsoft's guidance: add MUs above 75% CPU or 60% memory, remove below 25% CPU. MUs can autoscale, and billing takes the highest MU count in each hour. Premium partitioning (1, 2 or 4 partitions) is set at namespace creation and MUs must be a multiple of it. Consumer-side: scale receivers on queue length with <a href="#/lesson/k8s-keda">KEDA</a>, and use prefetch for small fast messages.</p>
-<p><strong>HA and DR (Premium):</strong></p>
+`<p>Standard is shared with other customers, so it protects itself with a system of credits, about 1,000 operations per second. Management operations and filter evaluations cost more credits. When you run out, you see it in <code>ThrottledRequests</code>.</p>
+<p>Premium has no fixed limit of operations; its ceiling is the number of messaging units (MUs). Microsoft's guidance is to add MUs above 75% CPU or 60% memory, and to remove them below 25% CPU. They can autoscale, and each hour is billed by its highest MU count. If you use Premium partitioning (1, 2 or 4 partitions), you set it when you create the namespace, and the number of MUs must be a multiple of it.</p>
+<p>On the consumers' side, scale the receivers by queue length with <a href="#/lesson/k8s-keda">KEDA</a>, and use prefetch for small, fast messages.</p>
+<p>Availability zones are built in where the region has them. For the loss of a whole region, Premium offers two features with similar names. The first row holds the difference that matters:</p>
 <table><tr><th></th><th>Geo-Disaster Recovery</th><th>Geo-Replication</th></tr>
 <tr><td>Replicates</td><td>Metadata only (queues, topics, subscriptions, rules)</td><td>Metadata, messages, and every state change (locks, completes, deferrals)</td></tr>
 <tr><td>How clients connect</td><td>An alias FQDN that points at the active namespace</td><td>The same namespace hostname, which follows the primary</td></tr>
 <tr><td>Failover</td><td>One-way; the pairing breaks, and in-flight messages stay in the old primary</td><td>Planned (catches up first) or forced (possible loss or duplicates); sync (RPO 0) or async with a max lag</td></tr>
 <tr><td>Limits</td><td>Pairs need matching partitioning</td><td>One secondary region; large messages not supported yet; can't combine with geo-DR</td></tr></table>
-<p>Availability zones are built in where the region has them. Neither DR option replicates RBAC or network config.</p>
-<p><strong>Cost:</strong> Standard charges a base fee plus operations: every send, receive, complete, and also every empty poll, so use long-polling receives (<code>max_wait_time</code>) instead of tight loops. Topics bill each copy, and auto-forwarding bills each hop (a message to a topic with 20 forwarding subscriptions = 21 operations). Premium is MU-hours; geo-replication runs the same MUs in the secondary and adds per-GB transfer. The surprise bill on Standard is usually a fleet of idle consumers polling empty queues all month.</p>
-<p><strong>Alert on:</strong> <code>DeadletteredMessages</code> &gt; 0 (per entity); <code>ActiveMessages</code> growing for N minutes (consumers can't keep up), together with the age of the oldest message from your app; <code>ThrottledRequests</code>; <code>ServerErrors</code>; <code>NamespaceCpuUsage</code> and <code>NamespaceMemoryUsage</code> on Premium; <code>Size</code> against the entity's max size (a full queue rejects sends). With geo-replication, also <code>ReplicationLagDuration</code>.</p>`,
-`<p><strong>סקייל:</strong> ב-Standard יש throttling לפי מערכת credits (בערך 1,000 operations בשנייה, כשפעולות ניהול והערכת פילטרים עולות יותר), והוא נראה במדד <code>ThrottledRequests</code>. ב-Premium אין מגבלת ops קבועה, והתקרה היא ה-MUs. ההנחיה של Microsoft: מוסיפים MUs מעל 75% CPU או 60% זיכרון, ומורידים מתחת ל-25% CPU. ה-MUs יכולים לגדול אוטומטית, והחיוב לוקח את מספר ה-MUs הגבוה בכל שעה. ה-partitioning של Premium (1, 2 או 4 partitions) נקבע ביצירת ה-namespace, ומספר ה-MUs חייב להיות כפולה שלו. בצד הצרכנים: מגדילים צרכנים לפי אורך התור עם <a href="#/lesson/k8s-keda">KEDA</a>, ומשתמשים ב-prefetch להודעות קטנות ומהירות.</p>
-<p><strong>HA ו-DR (ב-Premium):</strong></p>
+<p>With geo-DR the queues exist on the other side, but they're empty, and the orders that were waiting stay in the old primary. With geo-replication the messages move with you. Neither of them replicates RBAC or the network configuration.</p>
+<p>As for the <strong>bill</strong>, Standard charges a base fee plus operations. Every send, receive and complete is an operation, and so is every empty poll. So wait inside the receive call (<code>max_wait_time</code>) instead of looping tightly. The usual surprise on Standard is a fleet of idle consumers that poll empty queues all month.</p>
+<p>Topics bill each copy, and auto-forwarding bills each hop, so a message to a topic with 20 forwarding subscriptions is 21 operations. Premium bills MU-hours. Geo-replication runs the same MUs in the secondary as well, and adds a charge per GB transferred.</p>
+<p>The first alert to create is <code>DeadletteredMessages</code> &gt; 0, per entity, because each of those may be an order that nobody charged. The second is <code>ActiveMessages</code> growing for N minutes: the consumers can't keep up. Add the age of the oldest message, which your app has to report. Then come <code>ThrottledRequests</code> and <code>ServerErrors</code>, <code>NamespaceCpuUsage</code> and <code>NamespaceMemoryUsage</code> on Premium, and <code>Size</code> against the maximum of the entity, because a full queue rejects sends. With geo-replication, watch <code>ReplicationLagDuration</code> too.</p>
+<p>If you've used SQS or RabbitMQ, you already know most of these ideas by other names. Some of the numbers are different, and that's where migrations fail.</p>`,
+`<p>Standard משותף עם לקוחות אחרים, ולכן הוא מגן על עצמו עם מערכת credits, בערך 1,000 operations בשנייה. פעולות ניהול והערכה של פילטרים עולות יותר credits. כשהם נגמרים, רואים את זה במטריקה <code>ThrottledRequests</code>.</p>
+<p>ל-Premium אין מגבלה קבועה של operations, והתקרה שלו היא מספר ה-messaging units (ובקיצור MUs). ההנחיה של Microsoft היא להוסיף MUs מעל 75% CPU או 60% זיכרון, ולהוריד מתחת ל-25% CPU. הם יכולים לגדול אוטומטית, וכל שעה מחויבת לפי מספר ה-MUs הגבוה ביותר בה. אם אתה משתמש ב-partitioning של Premium (1, 2 או 4 partitions), קובעים אותו ביצירת ה-namespace, ומספר ה-MUs חייב להיות כפולה שלו.</p>
+<p>בצד הצרכנים, הגדל את מספרם לפי אורך התור עם <a href="#/lesson/k8s-keda">KEDA</a>, והשתמש ב-prefetch להודעות קטנות ומהירות.</p>
+<p>Availability zones מובנים כשיש אותם ב-region. לאובדן של region שלם, Premium מציע שתי יכולות עם שמות דומים. בשורה הראשונה נמצא ההבדל החשוב:</p>
 <table><tr><th></th><th>Geo-Disaster Recovery</th><th>Geo-Replication</th></tr>
 <tr><td>מה משוכפל</td><td>רק metadata (queues, topics, subscriptions, rules)</td><td>metadata, הודעות וכל שינוי מצב (נעילות, complete, deferral)</td></tr>
 <tr><td>איך ה-clients מתחברים</td><td>FQDN של alias שמצביע על ה-namespace הפעיל</td><td>אותו hostname של ה-namespace, שעוקב אחרי ה-primary</td></tr>
 <tr><td>Failover</td><td>חד-כיווני; ה-pairing נשבר, והודעות שבדרך נשארות ב-primary הישן</td><td>מתוכנן (משלים פערים קודם) או כפוי (אפשר איבוד או כפילויות); סינכרוני (RPO 0) או אסינכרוני עם lag מקסימלי</td></tr>
 <tr><td>מגבלות</td><td>הזוג צריך partitioning תואם</td><td>region משני אחד; הודעות גדולות עוד לא נתמכות; אי אפשר לשלב עם geo-DR</td></tr></table>
-<p>Availability zones מובנים כשיש אותם ב-region. אף אחת משתי אפשרויות ה-DR לא משכפלת RBAC או הגדרות רשת.</p>
-<p><strong>עלות:</strong> ב-Standard משלמים תשלום בסיס ועוד operations: כל send, receive, complete, וגם כל poll ריק, אז משתמשים ב-receive עם long-polling (<code>max_wait_time</code>) ולא בלולאות צפופות. Topics מחייבים כל עותק, ו-auto-forwarding מחייב כל קפיצה (הודעה ל-topic עם 20 subscriptions שמעבירים הלאה שווה 21 operations). ב-Premium משלמים שעות MU, ו-geo-replication מריץ את אותם MUs גם ב-secondary ומוסיף חיוב לכל GB שעובר. החשבון המפתיע ב-Standard הוא בדרך כלל צי של צרכנים בטלים שעושים poll לתורים ריקים כל החודש.</p>
-<p><strong>התראות על:</strong> <code>DeadletteredMessages</code> גדול מ-0 (לכל ישות); <code>ActiveMessages</code> שגדל במשך N דקות (הצרכנים לא עומדים בקצב), יחד עם הגיל של ההודעה הכי ישנה מהאפליקציה שלך; <code>ThrottledRequests</code>; <code>ServerErrors</code>; <code>NamespaceCpuUsage</code> ו-<code>NamespaceMemoryUsage</code> ב-Premium; <code>Size</code> מול הגודל המקסימלי של הישות (תור מלא דוחה שליחות). עם geo-replication, גם <code>ReplicationLagDuration</code>.</p>`
+<p>עם geo-DR התורים קיימים בצד השני, אבל הם ריקים, וההזמנות שחיכו נשארות ב-primary הישן. עם geo-replication ההודעות עוברות איתך. אף אחת מהשתיים לא משכפלת RBAC או הגדרות רשת.</p>
+<p>לגבי <strong>החשבון</strong>, ב-Standard משלמים תשלום בסיס ועוד operations. כל send, כל receive וכל complete הם operation, וגם כל poll ריק. לכן חכה בתוך קריאת ה-receive (<code>max_wait_time</code>) במקום לרוץ בלולאה צפופה. ההפתעה הרגילה ב-Standard היא צי של צרכנים בטלים שעושים poll לתורים ריקים כל החודש.</p>
+<p>Topics מחייבים על כל עותק, ו-auto-forwarding מחייב על כל קפיצה, כך שהודעה ל-topic עם 20 subscriptions שמעבירים הלאה היא 21 operations. ב-Premium משלמים שעות MU. geo-replication מריץ את אותם MUs גם ב-secondary, ומוסיף חיוב לכל GB שעובר.</p>
+<p>ההתראה הראשונה שכדאי ליצור היא על <code>DeadletteredMessages</code> גדול מ-0, לכל ישות, כי כל הודעה כזאת יכולה להיות הזמנה שאף אחד לא חייב. השנייה היא על <code>ActiveMessages</code> שגדל במשך N דקות: הצרכנים לא עומדים בקצב. הוסף את הגיל של ההודעה הכי ישנה, שהאפליקציה שלך צריכה לדווח עליו. אחר כך <code>ThrottledRequests</code> ו-<code>ServerErrors</code>, ב-Premium גם <code>NamespaceCpuUsage</code> ו-<code>NamespaceMemoryUsage</code>, ו-<code>Size</code> מול המקסימום של הישות, כי תור מלא דוחה שליחות. עם geo-replication, עקוב גם אחרי <code>ReplicationLagDuration</code>.</p>
+<p>אם השתמשת ב-SQS או ב-RabbitMQ, אתה כבר מכיר את רוב הרעיונות האלה בשמות אחרים. חלק מהמספרים שונים, ושם נכשלות מיגרציות.</p>`
       )
     },
     {
-      h: t("Equivalents in other clouds", "המקבילים בעננים האחרים"),
+      h: t("Coming from SQS, Pub/Sub or RabbitMQ", "אם אתה מגיע מ-SQS, מ-Pub/Sub או מ-RabbitMQ"),
       body: t(
-`<table><tr><th>Cloud</th><th>Service</th><th>Maps to</th><th>Key difference</th></tr>
+`<p>Read the "≈" signs as "the same idea, check the numbers". The first row has the most traps:</p>
+<table><tr><th>Cloud</th><th>Service</th><th>Maps to</th><th>Key difference</th></tr>
 <tr><td>AWS</td><td>SQS (Standard and FIFO)</td><td>Queues</td><td>Visibility timeout ≈ lock (up to 12 hours, no 5-minute cap); redrive policy <code>maxReceiveCount</code> ≈ MaxDeliveryCount; FIFO <code>MessageGroupId</code> ≈ SessionId; FIFO dedup uses a fixed 5-minute window.</td></tr>
 <tr><td>AWS</td><td>SNS + SQS</td><td>Topics + subscriptions</td><td>SNS filter policies ≈ correlation/SQL filters, but each "subscription" is a separate SQS queue you own.</td></tr>
 <tr><td>AWS</td><td>Amazon MQ</td><td>Premium with JMS</td><td>Managed ActiveMQ or RabbitMQ brokers for lift-and-shift of JMS or AMQP 0-9-1 apps.</td></tr>
 <tr><td>GCP</td><td>Pub/Sub</td><td>Topics + subscriptions</td><td>Ack deadline ≈ lock, ordering keys ≈ sessions, dead-letter topics, optional exactly-once delivery; no transactions or scheduled messages.</td></tr>
 <tr><td>GCP</td><td>Cloud Tasks</td><td>Scheduled messages</td><td>Delayed, rate-limited HTTP task dispatch; nearer to "scheduled message to a worker".</td></tr></table>
-<p><strong>Migrating from RabbitMQ:</strong> exchanges and bindings become topics and subscription rules, but RabbitMQ speaks AMQP 0-9-1 and Service Bus speaks AMQP 1.0, so client code changes. <strong>From SQS:</strong> watch the 5-minute lock cap (renew instead of setting a 2-hour visibility timeout) and switch FIFO groups to sessions. The exactly-once theory behind duplicate detection and idempotent consumers is in <a href="#/lesson/staff-exactly-once">Exactly-Once</a>.</p>`,
-`<table><tr><th>ענן</th><th>שירות</th><th>ממופה ל-</th><th>ההבדל המרכזי</th></tr>
+<p>Moving <strong>from SQS</strong>, watch the lock cap of 5 minutes. If you had a visibility timeout of 2 hours, you now renew the lock instead. FIFO groups become sessions. Moving <strong>from RabbitMQ</strong>, exchanges and bindings become topics and subscription rules. RabbitMQ speaks AMQP 0-9-1 and Service Bus speaks AMQP 1.0, so the client code changes too.</p>
+<p>Now back to the customer with two charges. The order is a message with the ID <code>order-1001-charge</code>. A retry with the same ID is dropped by the broker, a crash in the middle brings the message back to a handler that checks if it already charged, and ten minutes without payments are just ten minutes of waiting. If all of that fails, the order sits in the DLQ, and an alert tells you about it before she calls.</p>
+<blockquote>💡 What to remember: lock it, settle it, or it comes back. The same key needs a session, the same ID is dropped, and after too many attempts the message waits in the DLQ for a human.</blockquote>
+<p>The theory behind duplicate detection and idempotent consumers is in <a href="#/lesson/staff-exactly-once">Exactly-Once</a>. For writing a handler that can safely run twice, see <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>`,
+`<p>כשכתוב "מקביל ל", קרא את זה בתור "אותו רעיון, בדוק את המספרים". בשורה הראשונה יש הכי הרבה מלכודות:</p>
+<table><tr><th>ענן</th><th>שירות</th><th>ממופה ל-</th><th>ההבדל המרכזי</th></tr>
 <tr><td>AWS</td><td>SQS (Standard ו-FIFO)</td><td>Queues</td><td>Visibility timeout מקביל לנעילה (עד 12 שעות, בלי תקרה של 5 דקות); redrive policy עם <code>maxReceiveCount</code> מקביל ל-MaxDeliveryCount; ה-<code>MessageGroupId</code> של FIFO מקביל ל-SessionId; ה-dedup של FIFO עובד עם חלון קבוע של 5 דקות.</td></tr>
 <tr><td>AWS</td><td>SNS ו-SQS</td><td>Topics ו-subscriptions</td><td>Filter policies של SNS מקבילים לפילטרים של correlation או SQL, אבל כל "subscription" הוא תור SQS נפרד שאתה מנהל.</td></tr>
 <tr><td>AWS</td><td>Amazon MQ</td><td>Premium עם JMS</td><td>brokers מנוהלים של ActiveMQ או RabbitMQ, להעברה כמו שהן של אפליקציות JMS או AMQP 0-9-1.</td></tr>
 <tr><td>GCP</td><td>Pub/Sub</td><td>Topics ו-subscriptions</td><td>Ack deadline מקביל לנעילה, ordering keys מקבילים ל-sessions, יש dead-letter topics ו-exactly-once delivery אופציונלי; אין טרנזקציות ואין הודעות מתוזמנות.</td></tr>
 <tr><td>GCP</td><td>Cloud Tasks</td><td>הודעות מתוזמנות</td><td>שיגור משימות HTTP מושהה ומוגבל קצב; קרוב יותר ל"הודעה מתוזמנת ל-worker".</td></tr></table>
-<p><strong>מעבר מ-RabbitMQ:</strong> exchanges ו-bindings הופכים ל-topics ול-rules של subscriptions, אבל RabbitMQ מדבר AMQP 0-9-1 ו-Service Bus מדבר AMQP 1.0, אז קוד ה-client משתנה. <strong>מעבר מ-SQS:</strong> שים לב לתקרת הנעילה של 5 דקות (מחדשים נעילה במקום להגדיר visibility timeout של שעתיים) ותעביר את קבוצות ה-FIFO ל-sessions. התאוריה של exactly-once שמאחורי duplicate detection וצרכנים idempotent נמצאת בשיעור <a href="#/lesson/staff-exactly-once">Exactly-Once</a>.</p>`
+<p>במעבר <strong>מ-SQS</strong>, שים לב לתקרת הנעילה של 5 דקות. אם היה לך visibility timeout של שעתיים, עכשיו אתה מחדש את הנעילה במקום. קבוצות ה-FIFO הופכות ל-sessions. במעבר <strong>מ-RabbitMQ</strong>, ה-exchanges וה-bindings הופכים ל-topics ול-rules של subscriptions. RabbitMQ מדבר AMQP 0-9-1 ו-Service Bus מדבר AMQP 1.0, ולכן גם קוד ה-client משתנה.</p>
+<p>נחזור ללקוחה עם שני החיובים. ההזמנה היא הודעה עם המזהה <code>order-1001-charge</code>. ניסיון חוזר עם אותו מזהה נזרק ב-broker, קריסה באמצע מחזירה את ההודעה ל-handler שבודק אם הוא כבר חייב, ועשר דקות בלי שירות התשלומים הן פשוט עשר דקות של המתנה. אם כל זה נכשל, ההזמנה יושבת ב-DLQ, והתראה מספרת לך על זה לפני שהלקוחה מתקשרת.</p>
+<blockquote>💡 מה לזכור: נועלים, סוגרים, או שההודעה חוזרת. אותו key צריך session, אותו מזהה נזרק, ואחרי יותר מדי ניסיונות ההודעה מחכה ב-DLQ לבן אדם.</blockquote>
+<p>התאוריה שמאחורי duplicate detection וצרכנים idempotent נמצאת בשיעור <a href="#/lesson/staff-exactly-once">Exactly-Once</a>. כדי לכתוב handler שבטוח להריץ פעמיים, קרא את <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>`
       )
     }
   ],

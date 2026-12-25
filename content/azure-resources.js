@@ -19,70 +19,81 @@ window.INFRA.lessons.push({
     en: "A Storage Account is one DNS name, one redundancy setting and one security boundary that holds Blob, Files, Queues and Tables. Pick StorageV2 with ZRS or GZRS, turn off shared keys and public access, use Entra ID roles and user delegation SAS, and let lifecycle rules move cold data down the tiers.",
     he: "Storage Account הוא שם DNS אחד, הגדרת redundancy אחת וגבול אבטחה אחד שמחזיק Blob, Files, Queues ו-Tables. בוחרים StorageV2 עם ZRS או GZRS, מכבים shared keys וגישה ציבורית, עובדים עם תפקידי Entra ID ועם user delegation SAS, ונותנים ל-lifecycle rules להוריד דאטה קר במורד ה-tiers."
   },
+  intro: {
+    en: `<p>Your first task on a new project sounds like five minutes of work: "create a Storage Account for the invoices". You open the portal, type a name, and then the questions start. Which kind? LRS or ZRS? Hot or cool? A colleague offers a shortcut: leave the defaults and copy the connection string into the app, "that's how we did the last one".</p>
+<p>That shortcut works today, and it leaves you with a root password in a config file and an address that is open to the internet. In this lesson we'll go through the questions one by one, create the account properly with the CLI, Bicep and Python, and see what it can do under load and what it costs. By the end you'll be able to explain every flag you typed.</p>`,
+    he: `<p>המשימה הראשונה שלך בפרויקט חדש נשמעת כמו חמש דקות עבודה: "תקים Storage Account לחשבוניות". אתה פותח את הפורטל, מקליד שם, ואז מתחילות השאלות. איזה סוג? LRS או ZRS? Hot או cool? קולגה מציע קיצור דרך: תשאיר את ברירות המחדל ותעתיק את ה-connection string לאפליקציה, "ככה עשינו את הקודם".</p>
+<p>הקיצור הזה עובד היום, ומשאיר אותך עם סיסמת root בקובץ קונפיגורציה ועם כתובת שפתוחה לאינטרנט. בשיעור הזה נעבור על השאלות אחת אחת, נקים את ה-account כמו שצריך עם ה-CLI, עם Bicep ועם Python, ונראה איך הוא מתנהג תחת עומס וכמה הוא עולה. בסוף תוכל להסביר כל flag שהקלדת.</p>`
+  },
   analogy: {
     en: "A Storage Account is a self-storage building. The building has one street address (the account name, unique in the whole city), one alarm system and one fence (network rules and auth), and one insurance policy (redundancy: a copy in the same building, in three buildings across town, or also in another city). Inside there are different kinds of rooms: big warehouse halls for boxes (Blob), shared offices with a filing cabinet you can mount like a drive (Files), a mail slot (Queues) and a card index (Tables). Moving boxes to the basement (cool, cold, archive) is cheaper rent, but you pay every time you bring one up, and the basement has a minimum lease.",
     he: "Storage Account הוא בניין של מחסנים להשכרה. לבניין יש כתובת אחת (שם ה-account, ייחודי בכל העיר), מערכת אזעקה וגדר אחת (חוקי רשת והזדהות), ופוליסת ביטוח אחת (redundancy: עותק באותו בניין, בשלושה בניינים ברחבי העיר, או גם בעיר אחרת). בפנים יש סוגים שונים של חדרים: אולמות ענקיים לקרטונים (Blob), משרדים משותפים עם ארון תיקים שאפשר לחבר כמו כונן (Files), תיבת דואר (Queues) וכרטסת (Tables). להעביר קרטונים למרתף (cool, cold, archive) זה שכירות זולה יותר, אבל משלמים בכל פעם שמעלים קרטון למעלה, ולמרתף יש תקופת שכירות מינימלית."
   },
   sections: [
     {
-      h: { en: "What it is and when to use it", he: "מה זה ומתי משתמשים בזה" },
+      h: { en: "One account, many services: what you are really creating", he: "account אחד, הרבה שירותים: מה אתה בעצם מקים" },
       body: {
-        en: `<p>A <strong>Storage Account</strong> is not a disk and not a bucket. It is a <em>container of services</em> that share one name, one redundancy setting, one network boundary and one set of keys. Everything you create inside inherits those settings, so the first design decision is <strong>how many accounts</strong>: split by environment, by data sensitivity and by redundancy need, not by microservice.</p>
+        en: `<p>A <strong>Storage Account</strong> is not a disk and not a bucket. It is a <em>container of services</em> that share one name, one redundancy setting, one network boundary and one set of keys. Everything you create inside it inherits those settings.</p>
+<p>So the first design decision comes before any flag: <strong>how many accounts</strong> do you need? Split by environment, by data sensitivity and by redundancy need, not by microservice. The invoices deserve an account of their own if they are more sensitive than the rest, or if they must survive something that the rest doesn't have to.</p>
+<p>Next comes the kind. There are four, and the first row is the answer in most cases:</p>
 <table><tr><th>Account kind</th><th>What it holds</th><th>Use it for</th></tr>
 <tr><td><strong>Standard general-purpose v2</strong> (<code>StorageV2</code>)</td><td>Blob, Files, Queues, Tables, Data Lake Gen2</td><td>The default for almost everything. HDD-backed, all redundancy options, all access tiers.</td></tr>
 <tr><td><strong>Premium block blobs</strong> (<code>BlockBlobStorage</code>)</td><td>Block and append blobs only</td><td>Low-latency, high-transaction blob workloads (IoT ingest, analytics scratch, AI training reads). LRS or ZRS only, no tiers.</td></tr>
 <tr><td><strong>Premium (SSD) file shares</strong> (<code>FileStorage</code>)</td><td>Azure Files only</td><td>SMB/NFS shares for databases, lift-and-shift apps, AKS volumes that need IOPS.</td></tr>
 <tr><td><strong>Premium page blobs</strong></td><td>Page blobs</td><td>Unmanaged VM disks (legacy). Use Managed Disks instead.</td></tr></table>
-<p><strong>The services inside:</strong></p>
+<p>The premium kinds each hold one type of data and buy you speed. Unless you already know that you need that speed, take <code>StorageV2</code>. These are the services you get inside it:</p>
 <ul>
-<li><strong>Blob</strong>: object storage (block blobs for files, append blobs for logs, page blobs for disks). Endpoint <code>https://&lt;account&gt;.blob.core.windows.net</code>.</li>
-<li><strong>Data Lake Storage Gen2</strong>: Blob with the <strong>hierarchical namespace</strong> (HNS) turned on. Directories become real objects, so renaming a folder is one atomic operation instead of copying millions of blobs, and you get POSIX-style ACLs. Endpoint <code>.dfs.core.windows.net</code>. Turn it on for Spark, Databricks, Synapse or Fabric data lakes; leave it off for plain app storage, because a few Blob features behave differently with HNS.</li>
-<li><strong>Files</strong>: managed SMB and NFS shares you can mount from VMs, AKS or on-prem.</li>
-<li><strong>Queues</strong>: simple, cheap queues (64 KB messages, no ordering, no DLQ). See <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">the Azure messaging lesson</a> for when Service Bus is the better pick.</li>
-<li><strong>Tables</strong>: a key-value store keyed by <code>PartitionKey</code> + <code>RowKey</code>. Cheap, but no secondary indexes; <a href="#/lesson/azure-cosmos-db">Cosmos DB for Table</a> is the upgrade path.</li>
+<li><strong>Blob</strong> is object storage: block blobs for files, append blobs for logs, page blobs for disks. The endpoint is <code>https://&lt;account&gt;.blob.core.windows.net</code>. Our invoices will live here.</li>
+<li><strong>Data Lake Storage Gen2</strong> is Blob with the <strong>hierarchical namespace</strong> (HNS) turned on, at the endpoint <code>.dfs.core.windows.net</code>. Directories become real objects, so renaming a folder is one atomic operation instead of copying millions of blobs, and you get POSIX-style ACLs. Turn it on for data lakes of Spark, Databricks, Synapse or Fabric. Leave it off for plain app storage, because a few Blob features behave differently with HNS.</li>
+<li><strong>Files</strong> gives you managed SMB and NFS shares that you can mount from VMs, from AKS or from on-prem.</li>
+<li><strong>Queues</strong> are simple and cheap: 64 KB messages, no ordering, no dead-letter queue (DLQ). <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">The Azure messaging lesson</a> explains when Service Bus is the better pick.</li>
+<li><strong>Tables</strong> is a key-value store keyed by <code>PartitionKey</code> + <code>RowKey</code>. It's cheap but has no secondary indexes; <a href="#/lesson/azure-cosmos-db">Cosmos DB for Table</a> is the upgrade path.</li>
 </ul>
-<p><strong>Naming rules:</strong> the account name is <strong>3-24 characters, lowercase letters and numbers only, globally unique</strong>, because it becomes a public DNS name. Container names are 3-63 characters (lowercase letters, numbers, hyphens); blob names can be up to 1,024 characters and the <code>/</code> in them is just a character unless HNS is on.</p>
-<p><strong>Pick something else when:</strong> you need a VM disk (Managed Disks), very high-performance enterprise NFS (Azure NetApp Files), a real message broker (Service Bus) or a queryable NoSQL database (Cosmos DB). The cross-cloud basics of object, block and file storage are in <a href="#/lesson/cloud-storage">Cloud Storage</a>.</p>`,
-        he: `<p><strong>Storage Account</strong> הוא לא דיסק ולא bucket. הוא <em>מכולה של שירותים</em> שחולקים שם אחד, הגדרת redundancy אחת, גבול רשת אחד וסט אחד של מפתחות. כל מה שיוצרים בתוכו יורש את ההגדרות האלה, ולכן החלטת התכנון הראשונה היא <strong>כמה accounts</strong>: מפצלים לפי סביבה, לפי רגישות הדאטה ולפי דרישת ה-redundancy, ולא לפי microservice.</p>
+<p>The name has strict rules because it becomes a public DNS name: <strong>3-24 characters, lowercase letters and numbers only, globally unique</strong>. Container names are more relaxed, 3-63 characters of lowercase letters, numbers and hyphens. Blob names can be up to 1,024 characters, and the <code>/</code> in them is just another character unless HNS is on. In other words, <code>2026/12/inv-1001.pdf</code> looks like a folder path but is one long name.</p>
+<p>Sometimes the right answer is another service: Managed Disks for a VM disk, Azure NetApp Files for very high-performance enterprise NFS, Service Bus for a real message broker, Cosmos DB for a NoSQL database you can query. If object, block and file storage are still a blur, start with <a href="#/lesson/cloud-storage">Cloud Storage</a>.</p>
+<p>We have a kind and a name. The next question on the form is how many copies of the data to keep, and where.</p>`,
+        he: `<p><strong>Storage Account</strong> הוא לא דיסק ולא bucket. הוא <em>מכולה של שירותים</em> שחולקים שם אחד, הגדרת redundancy אחת, גבול רשת אחד וסט אחד של מפתחות. כל מה שיוצרים בתוכו יורש את ההגדרות האלה.</p>
+<p>לכן החלטת התכנון הראשונה באה עוד לפני ה-flags: <strong>כמה accounts</strong> צריך? מפצלים לפי סביבה, לפי רגישות הדאטה ולפי דרישת ה-redundancy, ולא לפי microservice. לחשבוניות מגיע account משלהן אם הן רגישות יותר מהשאר, או אם הן חייבות לשרוד משהו שהשאר לא חייבים.</p>
+<p>אחר כך בוחרים סוג. יש ארבעה, והשורה הראשונה היא התשובה ברוב המקרים:</p>
 <table><tr><th>סוג account</th><th>מה הוא מחזיק</th><th>למה משתמשים בו</th></tr>
 <tr><td><strong>Standard general-purpose v2</strong> (<code>StorageV2</code>)</td><td>Blob, Files, Queues, Tables, Data Lake Gen2</td><td>ברירת המחדל כמעט לכל דבר. מבוסס HDD, כל אפשרויות ה-redundancy וכל ה-access tiers.</td></tr>
 <tr><td><strong>Premium block blobs</strong> (<code>BlockBlobStorage</code>)</td><td>רק block blobs ו-append blobs</td><td>עומסי blob עם latency נמוך והרבה טרנזקציות (קליטת IoT, scratch לאנליטיקה, קריאות של אימון AI). רק LRS או ZRS, בלי tiers.</td></tr>
 <tr><td><strong>Premium (SSD) file shares</strong> (<code>FileStorage</code>)</td><td>רק Azure Files</td><td>שיתופי SMB או NFS לבסיסי נתונים, לאפליקציות שעוברות כמו שהן, ול-volumes ב-AKS שצריכים IOPS.</td></tr>
 <tr><td><strong>Premium page blobs</strong></td><td>Page blobs</td><td>דיסקים לא מנוהלים של VM (legacy). היום משתמשים ב-Managed Disks.</td></tr></table>
-<p><strong>השירותים שבפנים:</strong></p>
+<p>כל אחד מסוגי ה-premium מחזיק סוג אחד של דאטה וקונה לך מהירות. אם אתה לא יודע מראש שאתה צריך אותה, קח <code>StorageV2</code>. אלה השירותים שתקבל בתוכו:</p>
 <ul>
-<li><strong>Blob</strong>: אחסון אובייקטים (block blobs לקבצים, append blobs ללוגים, page blobs לדיסקים). ה-endpoint הוא <code>https://&lt;account&gt;.blob.core.windows.net</code>.</li>
-<li><strong>Data Lake Storage Gen2</strong>: זה Blob עם <strong>hierarchical namespace</strong> (HNS) פעיל. תיקיות הופכות לאובייקטים אמיתיים, כך ששינוי שם של תיקייה הוא פעולה אטומית אחת במקום להעתיק מיליוני blobs, ומקבלים ACLs בסגנון POSIX. ה-endpoint הוא <code>.dfs.core.windows.net</code>. מפעילים אותו ל-data lake של Spark, Databricks, Synapse או Fabric, ומשאירים כבוי לאחסון רגיל של אפליקציה, כי כמה יכולות של Blob מתנהגות אחרת עם HNS.</li>
-<li><strong>Files</strong>: שיתופי SMB ו-NFS מנוהלים שאפשר לעשות להם mount מ-VMs, מ-AKS או מה-on-prem.</li>
-<li><strong>Queues</strong>: תורים פשוטים וזולים (הודעות של 64 KB, בלי סדר ובלי DLQ). מתי Service Bus עדיף מוסבר <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">בשיעור על ה-messaging של Azure</a>.</li>
-<li><strong>Tables</strong>: מאגר key-value שהמפתח שלו הוא <code>PartitionKey</code> + <code>RowKey</code>. זול, אבל בלי secondary indexes. מסלול השדרוג הוא <a href="#/lesson/azure-cosmos-db">Cosmos DB for Table</a>.</li>
+<li><strong>Blob</strong> הוא אחסון אובייקטים: block blobs לקבצים, append blobs ללוגים, page blobs לדיסקים. ה-endpoint הוא <code>https://&lt;account&gt;.blob.core.windows.net</code>. כאן יגורו החשבוניות שלנו.</li>
+<li><strong>Data Lake Storage Gen2</strong> הוא Blob עם <strong>hierarchical namespace</strong> (HNS) פעיל, בכתובת <code>.dfs.core.windows.net</code>. תיקיות הופכות לאובייקטים אמיתיים, כך ששינוי שם של תיקייה הוא פעולה אטומית אחת במקום להעתיק מיליוני blobs, ומקבלים ACLs בסגנון POSIX. מפעילים אותו ל-data lake של Spark, Databricks, Synapse או Fabric. לאחסון רגיל של אפליקציה משאירים אותו כבוי, כי כמה יכולות של Blob מתנהגות אחרת עם HNS.</li>
+<li><strong>Files</strong> נותן שיתופי SMB ו-NFS מנוהלים, שאפשר לעשות להם mount מ-VMs, מ-AKS או מה-on-prem.</li>
+<li><strong>Queues</strong> הם תורים פשוטים וזולים: הודעות של 64 KB, בלי סדר ובלי dead-letter queue (DLQ). מתי Service Bus עדיף מוסבר <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">בשיעור על ה-messaging של Azure</a>.</li>
+<li><strong>Tables</strong> הוא מאגר key-value שהמפתח שלו הוא <code>PartitionKey</code> + <code>RowKey</code>. הוא זול, אבל בלי secondary indexes. מסלול השדרוג הוא <a href="#/lesson/azure-cosmos-db">Cosmos DB for Table</a>.</li>
 </ul>
-<p><strong>חוקי שמות:</strong> שם ה-account הוא <strong>3 עד 24 תווים, רק אותיות קטנות ומספרים, וייחודי בכל העולם</strong>, כי הוא הופך לשם DNS ציבורי. שמות containers הם 3 עד 63 תווים (אותיות קטנות, מספרים ומקפים). שם של blob יכול להגיע ל-1,024 תווים, וה-<code>/</code> שבו הוא סתם תו, אלא אם HNS פעיל.</p>
-<p><strong>בוחרים משהו אחר כש:</strong> צריך דיסק ל-VM (Managed Disks), NFS ארגוני עם ביצועים גבוהים מאוד (Azure NetApp Files), message broker אמיתי (Service Bus), או בסיס נתונים NoSQL עם שאילתות (Cosmos DB). הבסיס של object, block ו-file בכל העננים נמצא בשיעור <a href="#/lesson/cloud-storage">Cloud Storage</a>.</p>`
+<p>לשם יש חוקים נוקשים, כי הוא הופך לשם DNS ציבורי: <strong>3 עד 24 תווים, רק אותיות קטנות ומספרים, וייחודי בכל העולם</strong>. שמות של containers גמישים יותר: 3 עד 63 תווים של אותיות קטנות, מספרים ומקפים. שם של blob יכול להגיע ל-1,024 תווים, וה-<code>/</code> שבו הוא סתם תו, אלא אם HNS פעיל. כלומר <code>2026/12/inv-1001.pdf</code> נראה כמו נתיב של תיקיות, אבל הוא שם אחד ארוך.</p>
+<p>לפעמים התשובה הנכונה היא שירות אחר: Managed Disks לדיסק של VM, Azure NetApp Files ל-NFS ארגוני עם ביצועים גבוהים מאוד, Service Bus כשצריך message broker אמיתי, ו-Cosmos DB לבסיס נתונים NoSQL עם שאילתות. אם ההבדל בין object, block ו-file עוד לא ברור לך, התחל מהשיעור <a href="#/lesson/cloud-storage">Cloud Storage</a>.</p>
+<p>יש לנו סוג ויש שם. השאלה הבאה בטופס היא כמה עותקים של הדאטה לשמור, ואיפה.</p>`
       }
     },
     {
-      h: { en: "The core model: redundancy, tiers and the limits that matter", he: "המודל: redundancy, tiers והמגבלות שחשובות" },
+      h: { en: "How many copies, how warm, and how far it stretches", he: "כמה עותקים, כמה חם, ועד כמה זה נמתח" },
       body: {
-        en: `<p><strong>Redundancy</strong> is set per account and applies to every service in it:</p>
+        en: `<p>That setting is called <strong>redundancy</strong>. You choose it per account, and it applies to every service inside. Read the last column first and ask what you want to survive:</p>
 <table><tr><th>Option</th><th>Copies</th><th>Durability (per year)</th><th>Survives</th></tr>
 <tr><td>LRS</td><td>3 in one datacenter</td><td>11 nines</td><td>Disk, server, rack failure</td></tr>
 <tr><td>ZRS</td><td>Synchronously across 3+ availability zones</td><td>12 nines</td><td>A whole zone going down, with no failover needed</td></tr>
 <tr><td>GRS / RA-GRS</td><td>LRS in primary + async LRS copy in the paired region</td><td>16 nines</td><td>Region loss, after a failover</td></tr>
 <tr><td>GZRS / RA-GZRS</td><td>ZRS in primary + async LRS copy in the paired region</td><td>16 nines</td><td>Zone loss with no action, region loss after a failover</td></tr></table>
-<ul>
-<li><strong>RA-</strong> means you can <em>read</em> from the secondary at any time through <code>&lt;account&gt;-secondary.blob.core.windows.net</code>. Without RA, the secondary is invisible until a failover.</li>
-<li><strong>Geo-replication is asynchronous.</strong> A regional disaster can lose the last minutes of writes. Geo priority replication gives block blobs an RPO of 15 minutes or less (as of 2026).</li>
-<li><strong>Failover</strong> is customer-managed: a <em>planned</em> failover (primary healthy, no data loss, good for DR drills) or an <em>unplanned</em> one (primary down, accept the RPO). The DNS name moves to the secondary; your app keeps the same URL. Check the redundancy afterwards and re-enable geo-replication.</li>
-</ul>
-<p><strong>Access tiers</strong> (block blobs only) trade storage price for access price:</p>
+<p>For most production data the jump that matters is from LRS to ZRS: a zone can disappear and nobody has to do anything. The two options with a G add a copy in another region, and that copy has a few rules of its own.</p>
+<p><strong>Geo-replication is asynchronous</strong>, so a regional disaster can lose the last minutes of writes. Geo priority replication gives block blobs an RPO (the amount of data you may lose, measured in time) of 15 minutes or less, as of 2026. The second copy is also invisible until a failover, unless you picked an option with <strong>RA-</strong>. Then you can <em>read</em> from it at any time through <code>&lt;account&gt;-secondary.blob.core.windows.net</code>.</p>
+<p>You start the <strong>failover</strong> yourself. A <em>planned</em> one, while the primary is healthy, loses no data and is good for DR drills. An <em>unplanned</em> one, when the primary is down, means accepting the RPO. Either way the DNS name moves to the secondary and your app keeps the same URL. Afterwards, check the redundancy and re-enable geo-replication.</p>
+<p>The next setting is about money. <strong>Access tiers</strong>, for block blobs only, trade a lower storage price for a higher access price. The column to notice is the minimum number of days:</p>
 <table><tr><th>Tier</th><th>Minimum days (early-deletion charge)</th><th>First byte</th><th>Notes</th></tr>
 <tr><td>Hot</td><td>none</td><td>ms</td><td>Default for new GPv2 accounts</td></tr>
 <tr><td>Cool</td><td>30</td><td>ms</td><td>Per-GB read charge</td></tr>
 <tr><td>Cold</td><td>90</td><td>ms</td><td>Cheaper storage, pricier reads</td></tr>
 <tr><td>Archive</td><td>180</td><td>hours (rehydration up to 15 h)</td><td>Offline; only on LRS, GRS, RA-GRS accounts</td></tr></table>
-<p><strong>Lifecycle management</strong> policies move blobs down the tiers (or delete them) by days since creation, last modification or last access, filtered by prefix or blob index tag. A newer <em>smart tier</em> can move data between hot, cool and cold automatically. Lifecycle rules can't rehydrate from archive. The general theory and the S3 side are in <a href="#/lesson/cloud-storage-lifecycle">Object Storage at Scale</a>.</p>
-<p><strong>Limits (standard accounts, as of 2026):</strong></p>
+<p>Archive is different from the others: the data is offline, and you wait hours to get it back. It also doesn't exist on ZRS or GZRS accounts, so data that you plan to archive belongs in a separate account.</p>
+<p>Nobody moves blobs between tiers by hand. A <strong>lifecycle management</strong> policy moves them down (or deletes them) by days since creation, last modification or last access, filtered by prefix or by blob index tag. It can't bring anything back from archive. A newer <em>smart tier</em> moves data between hot, cool and cold automatically. The general theory and the S3 side are in <a href="#/lesson/cloud-storage-lifecycle">Object Storage at Scale</a>.</p>
+<p>Finally, how much can one account take? For standard accounts, as of 2026, the total is rarely the problem. Look at the second and third rows, where the limit is per prefix and per blob:</p>
 <table><tr><th>What</th><th>Limit</th></tr>
 <tr><td>Account capacity, total ingress, egress, request rate</td><td>No architectural limit; talk to Microsoft above 100 PiB, 1 Tbps or 1 million transactions/s</td></tr>
 <tr><td>Writes per partitioned name prefix</td><td>Up to 3,500 requests/s</td></tr>
@@ -90,26 +101,27 @@ window.INFRA.lessons.push({
 <tr><td>Max block blob</td><td>About 190.7 TiB (50,000 blocks of 4,000 MiB)</td></tr>
 <tr><td>Accounts per region per subscription</td><td>250 by default, up to 1,000 by self-service quota request</td></tr>
 <tr><td>Private endpoints / IP rules / VNet rules per account</td><td>200 / 400 / 400</td></tr></table>
-<p>Over a partition's limit you get <code>503 Server Busy</code> or <code>500 Operation Timeout</code>: back off exponentially and spread names. Older docs (and the account overview page, as of late 2026) still list default per-account caps of 5 PiB and 20,000-40,000 requests/s depending on region; the newer scalability-targets page describes per-prefix and per-blob targets instead. If you plan near those numbers, check the current quota page and talk to support.</p>`,
-        he: `<p><strong>Redundancy</strong> נקבע ברמת ה-account וחל על כל השירותים שבו:</p>
+<p>When you go over a partition's limit you get <code>503 Server Busy</code> or <code>500 Operation Timeout</code>. The answer is to back off exponentially and to spread the names, and we'll see how further on.</p>
+<blockquote>⚠️ The docs disagree with each other here. Older pages (and the account overview page, as of late 2026) still list default per-account caps of 5 PiB and 20,000-40,000 requests/s depending on region, while the newer scalability-targets page describes targets per prefix and per blob. If you plan near those numbers, check the current quota page and talk to support.</blockquote>
+<p>For the invoices we now have an answer: <code>StorageV2</code>, ZRS, hot. Let's create it.</p>`,
+        he: `<p>ההגדרה הזאת נקראת <strong>redundancy</strong>. בוחרים אותה ברמת ה-account, והיא חלה על כל השירותים שבו. קרא קודם את העמודה האחרונה, ושאל את עצמך מה אתה רוצה לשרוד:</p>
 <table><tr><th>אפשרות</th><th>עותקים</th><th>Durability (לשנה)</th><th>שורד</th></tr>
 <tr><td>LRS</td><td>3 עותקים ב-datacenter אחד</td><td>11 תשיעיות</td><td>תקלה בדיסק, בשרת או ב-rack</td></tr>
 <tr><td>ZRS</td><td>סינכרוני על פני 3 availability zones או יותר</td><td>12 תשיעיות</td><td>נפילה של zone שלם, בלי צורך ב-failover</td></tr>
 <tr><td>GRS / RA-GRS</td><td>LRS ב-primary ועותק LRS אסינכרוני ב-region המשויך</td><td>16 תשיעיות</td><td>אובדן region, אחרי failover</td></tr>
 <tr><td>GZRS / RA-GZRS</td><td>ZRS ב-primary ועותק LRS אסינכרוני ב-region המשויך</td><td>16 תשיעיות</td><td>אובדן zone בלי לעשות כלום, ואובדן region אחרי failover</td></tr></table>
-<ul>
-<li><strong>RA-</strong> אומר שאפשר <em>לקרוא</em> מה-secondary בכל רגע, דרך <code>&lt;account&gt;-secondary.blob.core.windows.net</code>. בלי RA, ה-secondary בלתי נראה עד שעושים failover.</li>
-<li><strong>ה-geo-replication אסינכרוני.</strong> אסון אזורי יכול לאבד את הדקות האחרונות של כתיבות. Geo priority replication נותן ל-block blobs נקודת RPO של 15 דקות לכל היותר (נכון ל-2026).</li>
-<li><strong>Failover</strong> מנוהל על ידך: failover <em>מתוכנן</em> (ה-primary תקין, בלי אובדן דאטה, מתאים לתרגילי DR) או <em>לא מתוכנן</em> (ה-primary נפל ואתה מקבל את ה-RPO). שם ה-DNS עובר ל-secondary, והאפליקציה ממשיכה עם אותו URL. אחרי זה בודקים את ה-redundancy ומפעילים מחדש geo-replication.</li>
-</ul>
-<p><strong>Access tiers</strong> (רק ל-block blobs) מחליפים מחיר אחסון במחיר גישה:</p>
+<p>לרוב הדאטה ב-production הקפיצה החשובה היא מ-LRS ל-ZRS: zone שלם יכול להיעלם, ואף אחד לא צריך לעשות כלום. שתי האפשרויות עם האות G מוסיפות עותק ב-region אחר, ולעותק הזה יש כמה חוקים משלו.</p>
+<p><strong>ה-geo-replication אסינכרוני</strong>, ולכן אסון אזורי יכול לאבד את הדקות האחרונות של כתיבות. Geo priority replication נותן ל-block blobs נקודת RPO (כמה דאטה מותר לאבד, במונחי זמן) של 15 דקות לכל היותר, נכון ל-2026. העותק השני גם בלתי נראה עד שעושים failover, אלא אם בחרת אפשרות עם <strong>RA-</strong> בשם. אז אפשר <em>לקרוא</em> ממנו בכל רגע, דרך <code>&lt;account&gt;-secondary.blob.core.windows.net</code>.</p>
+<p>את ה-<strong>failover</strong> אתה מפעיל בעצמך. failover <em>מתוכנן</em>, כשה-primary תקין, לא מאבד דאטה ומתאים לתרגילי DR. failover <em>לא מתוכנן</em>, כשה-primary נפל, אומר שאתה מקבל את ה-RPO. בשני המקרים שם ה-DNS עובר ל-secondary, והאפליקציה ממשיכה עם אותו URL. אחרי זה בודקים את ה-redundancy ומפעילים מחדש את ה-geo-replication.</p>
+<p>ההגדרה הבאה היא עניין של כסף. <strong>Access tiers</strong>, שקיימים רק ל-block blobs, נותנים אחסון זול יותר תמורת גישה יקרה יותר. שים לב לעמודה של מספר הימים המינימלי:</p>
 <table><tr><th>Tier</th><th>ימים מינימליים (חיוב על מחיקה מוקדמת)</th><th>בייט ראשון</th><th>הערות</th></tr>
 <tr><td>Hot</td><td>אין</td><td>ms</td><td>ברירת המחדל ב-account חדש של GPv2</td></tr>
 <tr><td>Cool</td><td>30</td><td>ms</td><td>חיוב לכל GB שנקרא</td></tr>
 <tr><td>Cold</td><td>90</td><td>ms</td><td>אחסון זול יותר, קריאות יקרות יותר</td></tr>
 <tr><td>Archive</td><td>180</td><td>שעות (rehydration עד 15 שעות)</td><td>Offline. רק ב-accounts של LRS, GRS או RA-GRS</td></tr></table>
-<p>מדיניות <strong>lifecycle management</strong> מורידה blobs במורד ה-tiers (או מוחקת אותם) לפי ימים מאז היצירה, השינוי האחרון או הגישה האחרונה, עם סינון לפי prefix או לפי blob index tag. ה-<em>smart tier</em> החדש יותר יודע להזיז דאטה בין hot, cool ו-cold לבד. חוקי lifecycle לא יודעים להחזיר דאטה מ-archive. התאוריה הכללית והצד של S3 נמצאים בשיעור <a href="#/lesson/cloud-storage-lifecycle">Object Storage בקנה מידה גדול</a>.</p>
-<p><strong>מגבלות (accounts מסוג standard, נכון ל-2026):</strong></p>
+<p>Archive שונה מהאחרים: הדאטה offline, ומחכים שעות כדי לקבל אותו בחזרה. הוא גם לא קיים ב-accounts של ZRS או GZRS, ולכן דאטה שמתכננים להעביר לארכיון שייך ל-account נפרד.</p>
+<p>אף אחד לא מעביר blobs בין tiers ביד. מדיניות <strong>lifecycle management</strong> מורידה אותם (או מוחקת) לפי ימים מאז היצירה, השינוי האחרון או הגישה האחרונה, עם סינון לפי prefix או לפי blob index tag. להחזיר דאטה מ-archive היא לא יודעת. ה-<em>smart tier</em> החדש יותר מזיז דאטה בין hot, cool ו-cold לבד. התאוריה הכללית והצד של S3 נמצאים בשיעור <a href="#/lesson/cloud-storage-lifecycle">Object Storage בקנה מידה גדול</a>.</p>
+<p>ולבסוף, כמה account אחד מסוגל לספוג? ב-accounts מסוג standard, נכון ל-2026, הסך הכולל הוא כמעט אף פעם לא הבעיה. הסתכל על השורה השנייה והשלישית, שבהן המגבלה היא לכל prefix ולכל blob:</p>
 <table><tr><th>מה</th><th>מגבלה</th></tr>
 <tr><td>קיבולת, ingress ו-egress כוללים, קצב בקשות</td><td>אין מגבלה ארכיטקטונית. מעל 100 PiB, 1 Tbps או מיליון טרנזקציות בשנייה מדברים עם Microsoft</td></tr>
 <tr><td>כתיבות לכל prefix של שמות</td><td>עד 3,500 בקשות בשנייה</td></tr>
@@ -117,13 +129,15 @@ window.INFRA.lessons.push({
 <tr><td>Block blob מקסימלי</td><td>בערך 190.7 TiB (50,000 בלוקים של 4,000 MiB)</td></tr>
 <tr><td>Accounts לכל region בכל subscription</td><td>250 כברירת מחדל, עד 1,000 בבקשת quota עצמית</td></tr>
 <tr><td>Private endpoints, חוקי IP וחוקי VNet לכל account</td><td>200, 400 ו-400</td></tr></table>
-<p>מי שעובר את המגבלה של partition מקבל <code>503 Server Busy</code> או <code>500 Operation Timeout</code>: עושים backoff אקספוננציאלי ומפזרים את השמות. מסמכים ישנים (וגם דף ה-overview של ה-account, נכון לסוף 2026) עדיין מציגים תקרות ברירת מחדל ל-account של 5 PiB ושל 20,000 עד 40,000 בקשות בשנייה, תלוי ב-region. דף ה-scalability targets החדש יותר מתאר במקום זה יעדים לכל prefix ולכל blob. אם מתכננים להתקרב למספרים האלה, בודקים את דף ה-quota העדכני ומדברים עם התמיכה.</p>`
+<p>מי שעובר את המגבלה של partition מקבל <code>503 Server Busy</code> או <code>500 Operation Timeout</code>. התשובה היא backoff אקספוננציאלי ופיזור של השמות, ובהמשך נראה איך.</p>
+<blockquote>⚠️ המסמכים כאן סותרים זה את זה. דפים ישנים (וגם דף ה-overview של ה-account, נכון לסוף 2026) עדיין מציגים תקרות ברירת מחדל ל-account של 5 PiB ושל 20,000 עד 40,000 בקשות בשנייה, תלוי ב-region. דף ה-scalability targets החדש יותר מתאר יעדים לכל prefix ולכל blob. אם אתה מתכנן להתקרב למספרים האלה, בדוק את דף ה-quota העדכני ודבר עם התמיכה.</blockquote>
+<p>לחשבוניות כבר יש לנו תשובה: <code>StorageV2</code>, עם ZRS, ב-hot. עכשיו נקים אותו.</p>`
       }
     },
     {
-      h: { en: "Hands-on: create and use it", he: "Hands-on: יוצרים ומשתמשים" },
+      h: { en: "Create it hardened, then use it without a key", he: "מקימים אותו מוקשח, ומשתמשים בו בלי מפתח" },
       body: {
-        en: `<p>Create a hardened account with the CLI: zone-redundant, no shared keys, no anonymous blobs, TLS 1.2+, deny by default.</p>
+        en: `<p>The first command creates the account zone-redundant, with no shared keys, no anonymous blobs, TLS 1.2+ and a firewall that denies by default. The second one is the step people forget, a role that lets <em>you</em> touch the data:</p>
 <pre>az storage account create -g rg-data -n stcontosoprod01 -l westeurope \\
   --kind StorageV2 --sku Standard_ZRS --access-tier Hot \\
   --allow-shared-key-access false --allow-blob-public-access false \\
@@ -136,7 +150,9 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
   --scope "$(az storage account show -g rg-data -n stcontosoprod01 --query id -o tsv)"
 
 az storage container create --account-name stcontosoprod01 -n invoices --auth-mode login</pre>
-<p>The same account in <strong>Bicep</strong>, with blob soft delete and versioning:</p>
+<p>Being <code>Owner</code> of the account lets you manage it, not read what's inside. That's why the role assignment comes before the container. Notice also <code>--auth-mode login</code>: the CLI uses your own Entra ID identity, because there is no usable key.</p>
+<p>One consequence to expect: with <code>--public-network-access Disabled</code>, the last command works only from inside the network, through a private endpoint. From your laptop it will be refused, and that is what we asked for. The next section shows how to open that private way in.</p>
+<p>In a real project this belongs in code. Here is the same account in <strong>Bicep</strong>. Look for two differences, the SKU and the second resource:</p>
 <pre>resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'stcontosoprod01'
   location: resourceGroup().location
@@ -161,7 +177,8 @@ resource blobSvc 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
     containerDeleteRetentionPolicy: { enabled: true, days: 14 }
   }
 }</pre>
-<p><strong>Python</strong>: upload with a managed identity (no keys anywhere), then hand a browser a 15-minute read-only link signed by Entra ID, not by the account key:</p>
+<p>This version uses <code>Standard_GZRS</code>, which adds the copy in another region. The <code>blobServices</code> resource turns on versioning and keeps deleted blobs and containers for 14 days, so a wrong delete can be undone.</p>
+<p>Now the application, in <strong>Python</strong>. It uploads an invoice with a managed identity, and then gives a browser a link that can only read this one file, for 15 minutes:</p>
 <pre>from datetime import datetime, timedelta, timezone
 from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions
@@ -175,8 +192,10 @@ udk = svc.get_user_delegation_key(now, now + timedelta(hours=1))   # max 7 days
 sas = generate_blob_sas("stcontosoprod01", "invoices", "2026/12/inv-1001.pdf",
                         user_delegation_key=udk, permission=BlobSasPermissions(read=True),
                         expiry=now + timedelta(minutes=15))
-print(f"{url}/invoices/2026/12/inv-1001.pdf?{sas}")</pre>`,
-        he: `<p>יוצרים account מוקשח עם ה-CLI: zone-redundant, בלי shared keys, בלי blobs אנונימיים, TLS 1.2 ומעלה, וחסימה כברירת מחדל.</p>
+print(f"{url}/invoices/2026/12/inv-1001.pdf?{sas}")</pre>
+<p>Search the program for a password: there isn't one. <code>DefaultAzureCredential</code> finds the identity of the machine it runs on. The link is a <strong>SAS</strong> (shared access signature), a URL that carries its own permission, and here it's signed with a key that Entra ID issued for one hour, not with the account key.</p>
+<p>So there are several ways to prove who you are. Which of them should you allow?</p>`,
+        he: `<p>הפקודה הראשונה יוצרת את ה-account כשהוא zone-redundant, בלי shared keys, בלי blobs אנונימיים, עם TLS 1.2 ומעלה ועם firewall שחוסם כברירת מחדל. השנייה היא הצעד ששוכחים, תפקיד שמאפשר <em>לך</em> לגעת בדאטה:</p>
 <pre>az storage account create -g rg-data -n stcontosoprod01 -l westeurope \\
   --kind StorageV2 --sku Standard_ZRS --access-tier Hot \\
   --allow-shared-key-access false --allow-blob-public-access false \\
@@ -189,7 +208,9 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
   --scope "$(az storage account show -g rg-data -n stcontosoprod01 --query id -o tsv)"
 
 az storage container create --account-name stcontosoprod01 -n invoices --auth-mode login</pre>
-<p>אותו account ב-<strong>Bicep</strong>, עם soft delete ל-blobs ועם versioning:</p>
+<p>מי שהוא <code>Owner</code> של ה-account יכול לנהל אותו, אבל לא לקרוא את מה שבפנים. לכן הקצאת התפקיד באה לפני ה-container. שים לב גם ל-<code>--auth-mode login</code>: ה-CLI משתמש בזהות Entra ID שלך, כי אין מפתח שאפשר להשתמש בו.</p>
+<p>יש לזה תוצאה שכדאי לצפות לה: עם <code>--public-network-access Disabled</code>, הפקודה האחרונה עובדת רק מתוך הרשת, דרך private endpoint. מהלפטופ שלך היא תסורב, וזה בדיוק מה שביקשנו. בחלק הבא נראה איך פותחים את הדרך הפרטית פנימה.</p>
+<p>בפרויקט אמיתי זה שייך לקוד. הנה אותו account ב-<strong>Bicep</strong>. חפש שני הבדלים, ה-SKU וה-resource השני:</p>
 <pre>resource sa 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'stcontosoprod01'
   location: resourceGroup().location
@@ -214,7 +235,8 @@ resource blobSvc 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
     containerDeleteRetentionPolicy: { enabled: true, days: 14 }
   }
 }</pre>
-<p><strong>Python</strong>: מעלים קובץ עם managed identity (בלי מפתחות בשום מקום), ואז נותנים לדפדפן קישור לקריאה בלבד ל-15 דקות, שנחתם על ידי Entra ID ולא על ידי המפתח של ה-account:</p>
+<p>הגרסה הזאת משתמשת ב-<code>Standard_GZRS</code>, שמוסיף עותק ב-region אחר. ה-resource בשם <code>blobServices</code> מפעיל versioning, ושומר blobs ו-containers שנמחקו למשך 14 ימים, כך שאפשר לבטל מחיקה בטעות.</p>
+<p>עכשיו האפליקציה, ב-<strong>Python</strong>. היא מעלה חשבונית עם managed identity, ואז נותנת לדפדפן קישור שמאפשר רק לקרוא את הקובץ הזה, למשך 15 דקות:</p>
 <pre>from datetime import datetime, timedelta, timezone
 from azure.identity import DefaultAzureCredential
 from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions
@@ -228,73 +250,102 @@ udk = svc.get_user_delegation_key(now, now + timedelta(hours=1))   # max 7 days
 sas = generate_blob_sas("stcontosoprod01", "invoices", "2026/12/inv-1001.pdf",
                         user_delegation_key=udk, permission=BlobSasPermissions(read=True),
                         expiry=now + timedelta(minutes=15))
-print(f"{url}/invoices/2026/12/inv-1001.pdf?{sas}")</pre>`
+print(f"{url}/invoices/2026/12/inv-1001.pdf?{sas}")</pre>
+<p>חפש סיסמה בתוכנית: אין שם אחת. <code>DefaultAzureCredential</code> מוצא את הזהות של המכונה שהוא רץ עליה. הקישור הוא <strong>SAS</strong> (shared access signature), כלומר URL שנושא איתו את ההרשאה, וכאן הוא נחתם במפתח ש-Entra ID הנפיק לשעה אחת, ולא במפתח של ה-account.</p>
+<p>אז יש כמה דרכים להוכיח מי אתה. לאילו מהן כדאי להרשות?</p>`
       }
     },
     {
-      h: { en: "Security and networking", he: "אבטחה ורשת" },
+      h: { en: "Closing the doors: identity, network and undo", he: "לסגור את הדלתות: זהות, רשת ודרך חזרה" },
       body: {
-        en: `<p><strong>Three ways to authenticate, best first:</strong></p>
+        en: `<p>There are three ways to authenticate. Here they are from best to worst:</p>
 <ul>
-<li><strong>Entra ID + RBAC</strong>: managed identities and users get <em>data-plane</em> roles such as <code>Storage Blob Data Reader</code>, <code>Storage Blob Data Contributor</code>, <code>Storage Queue Data Message Sender</code>. Every call is tied to an identity and shows up in logs. Note that <code>Owner</code> or <code>Contributor</code> on the account is control plane: it does not let you read blobs, but it <em>does</em> let you call <code>listKeys</code>, which is why keys are dangerous.</li>
-<li><strong>SAS tokens</strong>: a signed URL with permissions and an expiry. A <strong>user delegation SAS</strong> is signed with a key obtained via Entra ID (valid up to 7 days, needs the <code>generateUserDelegationKey</code> action) and can be revoked by revoking the delegation keys. <em>Service</em> and <em>account</em> SAS are signed with the account key: you can't revoke one without rotating the key, which breaks every other SAS too.</li>
-<li><strong>Account keys (Shared Key)</strong>: two full-power root passwords per account. Set <code>allowSharedKeyAccess=false</code> so neither the keys nor key-signed SAS work. Test first: some tools and older SDK paths still assume keys (for example parts of Azure Files over SMB and some third-party backup tools).</li>
+<li><strong>Entra ID + RBAC.</strong> Managed identities and users get <em>data-plane</em> roles such as <code>Storage Blob Data Reader</code>, <code>Storage Blob Data Contributor</code> or <code>Storage Queue Data Message Sender</code>. Every call is tied to an identity and shows up in the logs.</li>
+<li><strong>SAS tokens.</strong> A signed URL with permissions and an expiry. A <strong>user delegation SAS</strong>, like the one in our program, is signed with a key obtained via Entra ID (valid up to 7 days, needs the <code>generateUserDelegationKey</code> action), and you cancel it by revoking the delegation keys. <em>Service</em> and <em>account</em> SAS are signed with the account key: you can't revoke one without rotating the key, which breaks every other SAS too.</li>
+<li><strong>Account keys (Shared Key).</strong> Two full-power root passwords per account. This is what sits inside the connection string your colleague offered.</li>
 </ul>
-<p><strong>Network:</strong></p>
+<p>There is a trap between the first and the last. <code>Owner</code> and <code>Contributor</code> are control-plane roles and don't let you read blobs, but they <em>do</em> let you call <code>listKeys</code>, and with a key you can read everything. The way out is <code>allowSharedKeyAccess=false</code>: neither the keys nor key-signed SAS work any more. Test before you do that on an old account, because some tools and older SDK paths still assume keys (parts of Azure Files over SMB, for example, and some third-party backup tools).</p>
+<p>The second door is the network, and by default the account firewall is open to the internet. Set <code>defaultAction: Deny</code>, and then allow only what you need: VNets, IP ranges, <em>resource instance rules</em> (a specific Synapse or Data Factory instance), or the "trusted Azure services" exception.</p>
+<p><strong>Private endpoints</strong> go further and give the account a private IP inside your VNet. You need <em>one per sub-resource</em>: <code>blob</code>, <code>dfs</code>, <code>file</code>, <code>queue</code>, <code>table</code>, <code>web</code>. Each also needs its private DNS zone (<code>privatelink.blob.core.windows.net</code> and so on). Without the zone, clients still resolve the public IP and get 403. When it works, set <code>publicNetworkAccess: Disabled</code>. The general pattern is in <a href="#/lesson/iso-5-private-access">private access to cloud services</a>.</p>
+<p>One more switch belongs here: <code>allowBlobPublicAccess=false</code> blocks anonymous containers for the whole account, whatever someone sets on a container later.</p>
+<p><strong>Encryption</strong> needs no decision from you in most cases. It's always on (AES-256), with keys that Microsoft manages. If you need customer-managed keys (CMK), point the account at a key in <a href="#/lesson/azure-key-vault">Key Vault</a> through a managed identity; the vault must have soft delete and purge protection. If compliance asks for double encryption, add <em>infrastructure encryption</em>.</p>
+<p>The last risk is someone who does have permission: a wrong script, or ransomware running with a valid identity. Extra copies don't help, because <strong>redundancy copies your mistakes to every replica</strong>. These are the features that undo them:</p>
 <ul>
-<li>The account firewall starts open to the internet. Set <code>defaultAction: Deny</code>, then allow VNets, IP ranges, <em>resource instance rules</em> (a specific Synapse or Data Factory instance) or the "trusted Azure services" exception.</li>
-<li><strong>Private endpoints</strong> give the account a private IP in your VNet, <em>one per sub-resource</em>: <code>blob</code>, <code>dfs</code>, <code>file</code>, <code>queue</code>, <code>table</code>, <code>web</code>. Each needs its private DNS zone (<code>privatelink.blob.core.windows.net</code> and so on), or clients still resolve the public IP and get 403. Then set <code>publicNetworkAccess: Disabled</code>. The general pattern is in <a href="#/lesson/iso-5-private-access">private access to cloud services</a>.</li>
-<li><code>allowBlobPublicAccess=false</code> blocks anonymous containers at the account level, whatever someone sets on a container later.</li>
+<li><strong>Soft delete</strong> keeps deleted blobs and containers for 1-365 days.</li>
+<li><strong>Versioning</strong> keeps the old version on every overwrite.</li>
+<li><strong>Point-in-time restore</strong> takes block blobs back to an earlier moment.</li>
+<li><strong>Immutability</strong> policies forbid changes at container or version level, by time (WORM retention) or by legal hold.</li>
+<li>A <code>CanNotDelete</code> resource lock protects the account itself.</li>
 </ul>
-<p><strong>Encryption:</strong> always on (AES-256) with Microsoft-managed keys. For customer-managed keys (CMK) point the account at a key in <a href="#/lesson/azure-key-vault">Key Vault</a> through a managed identity; the vault must have soft delete and purge protection. Add <em>infrastructure encryption</em> for double encryption if compliance asks.</p>
-<p><strong>Protect against deletes and ransomware:</strong> blob and container <strong>soft delete</strong> (1-365 days), <strong>versioning</strong> (every overwrite keeps the old version), <strong>point-in-time restore</strong> for block blobs, <strong>immutability</strong> policies (time-based WORM retention or legal hold, at container or version level) and a <code>CanNotDelete</code> resource lock on the account itself. Remember: redundancy copies your mistakes to every replica; only these features undo them.</p>`,
-        he: `<p><strong>שלוש דרכים להזדהות, מהטובה ביותר:</strong></p>
+<p>The account is now safe. Will it still be fast, and cheap, when the traffic arrives?</p>`,
+        he: `<p>יש שלוש דרכים להזדהות. הנה הן, מהטובה לגרועה:</p>
 <ul>
-<li><strong>Entra ID + RBAC</strong>: managed identities ומשתמשים מקבלים תפקידי <em>data-plane</em> כמו <code>Storage Blob Data Reader</code>, <code>Storage Blob Data Contributor</code>, <code>Storage Queue Data Message Sender</code>. כל קריאה קשורה לזהות ומופיעה בלוגים. שים לב: <code>Owner</code> או <code>Contributor</code> על ה-account הם control plane. הם לא מאפשרים לקרוא blobs, אבל <em>כן</em> מאפשרים לקרוא ל-<code>listKeys</code>, ובגלל זה מפתחות מסוכנים.</li>
-<li><strong>SAS tokens</strong>: URL חתום עם הרשאות ותאריך תפוגה. <strong>User delegation SAS</strong> נחתם במפתח שמתקבל דרך Entra ID (תקף עד 7 ימים, דורש את הפעולה <code>generateUserDelegationKey</code>), ואפשר לבטל אותו על ידי ביטול ה-delegation keys. SAS מסוג <em>service</em> או <em>account</em> נחתם במפתח של ה-account: אי אפשר לבטל אחד כזה בלי לסובב את המפתח, וזה שובר גם את כל שאר ה-SAS.</li>
-<li><strong>מפתחות account (Shared Key)</strong>: שתי סיסמאות root עם כוח מלא לכל account. מגדירים <code>allowSharedKeyAccess=false</code>, ואז לא המפתחות ולא SAS שנחתם בהם עובדים. בודקים קודם: יש כלים ונתיבים ישנים ב-SDK שעדיין מניחים מפתחות (למשל חלקים מ-Azure Files ב-SMB וכמה כלי גיבוי של צד שלישי).</li>
+<li><strong>Entra ID + RBAC.</strong> managed identities ומשתמשים מקבלים תפקידי <em>data-plane</em> כמו <code>Storage Blob Data Reader</code>, <code>Storage Blob Data Contributor</code> או <code>Storage Queue Data Message Sender</code>. כל קריאה קשורה לזהות ומופיעה בלוגים.</li>
+<li><strong>SAS tokens.</strong> זה URL חתום עם הרשאות ותאריך תפוגה. <strong>User delegation SAS</strong>, כמו זה שבתוכנית שלנו, נחתם במפתח שמתקבל דרך Entra ID (תקף עד 7 ימים, דורש את הפעולה <code>generateUserDelegationKey</code>), ומבטלים אותו על ידי ביטול ה-delegation keys. SAS מסוג <em>service</em> או <em>account</em> נחתם במפתח של ה-account: אי אפשר לבטל אחד כזה בלי לסובב את המפתח, וזה שובר גם את כל שאר ה-SAS.</li>
+<li><strong>מפתחות account (Shared Key).</strong> שתי סיסמאות root עם כוח מלא לכל account. זה מה שיושב בתוך ה-connection string שהקולגה הציע לך.</li>
 </ul>
-<p><strong>רשת:</strong></p>
+<p>בין הדרך הראשונה לאחרונה מסתתרת מלכודת. <code>Owner</code> ו-<code>Contributor</code> הם תפקידי control plane ולא מאפשרים לקרוא blobs, אבל הם <em>כן</em> מאפשרים לקרוא ל-<code>listKeys</code>, ועם מפתח אפשר לקרוא הכול. הפתרון הוא <code>allowSharedKeyAccess=false</code>: לא המפתחות ולא SAS שנחתם בהם עובדים יותר. ב-account ישן בדוק לפני שאתה עושה את זה, כי יש כלים ונתיבים ישנים ב-SDK שעדיין מניחים מפתחות (למשל חלקים מ-Azure Files ב-SMB, וכמה כלי גיבוי של צד שלישי).</p>
+<p>הדלת השנייה היא הרשת, וכברירת מחדל ה-firewall של ה-account פתוח לאינטרנט. הגדר <code>defaultAction: Deny</code>, ואז התר רק את מה שצריך: VNets, טווחי IP, <em>resource instance rules</em> (instance מסוים של Synapse או Data Factory), או את החריגה של "שירותי Azure מהימנים".</p>
+<p><strong>Private endpoints</strong> הולכים צעד נוסף ונותנים ל-account כתובת IP פרטית בתוך ה-VNet שלך. צריך <em>אחד לכל sub-resource</em>: <code>blob</code>, <code>dfs</code>, <code>file</code>, <code>queue</code>, <code>table</code>, <code>web</code>. כל אחד צריך גם private DNS zone משלו (<code>privatelink.blob.core.windows.net</code> וכן הלאה). בלי ה-zone, ה-clients עדיין מקבלים את ה-IP הציבורי ונכשלים ב-403. כשזה עובד, הגדר <code>publicNetworkAccess: Disabled</code>. התבנית הכללית מוסברת בשיעור <a href="#/lesson/iso-5-private-access">גישה פרטית לשירותי ענן</a>.</p>
+<p>עוד מתג אחד שייך לכאן: <code>allowBlobPublicAccess=false</code> חוסם containers אנונימיים בכל ה-account, לא משנה מה מישהו יגדיר על container בהמשך.</p>
+<p><strong>הצפנה</strong> לא דורשת ממך החלטה ברוב המקרים. היא תמיד פעילה (AES-256), עם מפתחות ש-Microsoft מנהלת. אם צריך customer-managed keys (CMK), מפנים את ה-account למפתח ב-<a href="#/lesson/azure-key-vault">Key Vault</a> דרך managed identity, וה-vault חייב soft delete ו-purge protection. אם ה-compliance דורש הצפנה כפולה, מוסיפים <em>infrastructure encryption</em>.</p>
+<p>הסיכון האחרון הוא מי שדווקא יש לו הרשאה: סקריפט שגוי, או ransomware שרץ עם זהות תקפה. עוד עותקים לא עוזרים כאן, כי <strong>redundancy מעתיק את הטעויות שלך לכל העותקים</strong>. אלה היכולות שמבטלות אותן:</p>
 <ul>
-<li>ה-firewall של ה-account מתחיל פתוח לאינטרנט. מגדירים <code>defaultAction: Deny</code>, ואז מתירים VNets, טווחי IP, <em>resource instance rules</em> (instance מסוים של Synapse או Data Factory) או את החריגה של "שירותי Azure מהימנים".</li>
-<li><strong>Private endpoints</strong> נותנים ל-account כתובת IP פרטית ב-VNet שלך, <em>אחד לכל sub-resource</em>: <code>blob</code>, <code>dfs</code>, <code>file</code>, <code>queue</code>, <code>table</code>, <code>web</code>. כל אחד צריך private DNS zone משלו (<code>privatelink.blob.core.windows.net</code> וכן הלאה), אחרת ה-clients עדיין מקבלים את ה-IP הציבורי ונכשלים ב-403. אחרי זה מגדירים <code>publicNetworkAccess: Disabled</code>. התבנית הכללית מוסברת בשיעור <a href="#/lesson/iso-5-private-access">גישה פרטית לשירותי ענן</a>.</li>
-<li><code>allowBlobPublicAccess=false</code> חוסם containers אנונימיים ברמת ה-account, לא משנה מה מישהו יגדיר על container בהמשך.</li>
+<li><strong>Soft delete</strong> שומר blobs ו-containers שנמחקו, למשך 1 עד 365 ימים.</li>
+<li><strong>Versioning</strong> שומר את הגרסה הקודמת בכל דריסה.</li>
+<li><strong>Point-in-time restore</strong> מחזיר block blobs לרגע מוקדם יותר.</li>
+<li>מדיניות <strong>immutability</strong> אוסרת שינויים ברמת container או גרסה, לפי זמן (שמירה מסוג WORM) או לפי legal hold.</li>
+<li>resource lock מסוג <code>CanNotDelete</code> מגן על ה-account עצמו.</li>
 </ul>
-<p><strong>הצפנה:</strong> תמיד פעילה (AES-256) עם מפתחות שמנוהלים על ידי Microsoft. ל-customer-managed keys (CMK) מפנים את ה-account למפתח ב-<a href="#/lesson/azure-key-vault">Key Vault</a> דרך managed identity, וה-vault חייב soft delete ו-purge protection. אם ה-compliance דורש, מוסיפים <em>infrastructure encryption</em> להצפנה כפולה.</p>
-<p><strong>הגנה ממחיקות ומ-ransomware:</strong> <strong>soft delete</strong> ל-blobs ול-containers (1 עד 365 ימים), <strong>versioning</strong> (כל דריסה שומרת את הגרסה הקודמת), <strong>point-in-time restore</strong> ל-block blobs, מדיניות <strong>immutability</strong> (שמירה מסוג WORM לפי זמן או legal hold, ברמת container או גרסה), ו-resource lock מסוג <code>CanNotDelete</code> על ה-account עצמו. זכור: redundancy מעתיק את הטעויות שלך לכל העותקים. רק היכולות האלה מבטלות אותן.</p>`
+<p>ה-account עכשיו בטוח. האם הוא יישאר גם מהיר וזול כשהתעבורה תגיע?</p>`
       }
     },
     {
-      h: { en: "Scale, reliability and cost", he: "Scale, אמינות ועלות" },
+      h: { en: "Under load, and on the bill", he: "תחת עומס, ובחשבון" },
       body: {
-        en: `<p><strong>How it scales:</strong> blobs are spread over index partitions by <em>name</em>. Names that share a prefix (<code>logs/2026-12-13T10:00...</code>) can land in the same partition, so a burst of writes under one prefix hits that prefix's limit while the account is idle. Spread hot writes across prefixes (a short hash in front, or per-tenant prefixes), and use large blocks (over 256 KiB) for high-throughput uploads.</p>
-<p><strong>Reliability recipe:</strong> ZRS for anything production in a zonal region; GZRS (or RA-GZRS if you want to read during an outage) when a regional disaster must not lose the data; run a <em>planned</em> failover as a drill, measure how long DNS takes to move, and make sure your app retries during it.</p>
-<p><strong>What you pay for:</strong> capacity per GB per month (by tier and redundancy), operations per 10,000 (writes cost more than reads, and cooler tiers cost more per operation), data retrieval per GB from cool, cold and archive, early-deletion charges, geo-replication transfer per GB, and egress out of the region.</p>
-<p><strong>The classic surprise bills:</strong></p>
+        en: `<p>Speed depends on something you may not expect: the names. Blobs are spread over index partitions by <em>name</em>. Names that share a prefix (<code>logs/2026-12-13T10:00...</code>) can land in the same partition, so a burst of writes under one prefix hits that prefix's limit while the account as a whole is idle. Spread hot writes across prefixes, with a short hash in front or a prefix per tenant. For high-throughput uploads use large blocks, over 256 KiB.</p>
+<p>For reliability the recipe is short. Use ZRS for anything in production in a region that has zones. Use GZRS when a regional disaster must not lose the data, or RA-GZRS if you also want to read during an outage. Then run a <em>planned</em> failover as a drill: measure how long the DNS takes to move, and make sure your app retries in the meantime.</p>
+<p>The bill has more lines than people expect. You pay for:</p>
+<ul>
+<li>capacity, per GB per month, by tier and redundancy;</li>
+<li>operations, per 10,000: writes cost more than reads, and cooler tiers cost more per operation;</li>
+<li>retrieval per GB from cool, cold and archive, and early-deletion charges;</li>
+<li>geo-replication transfer per GB, and egress out of the region.</li>
+</ul>
+<p>Most surprise bills come from one of these four stories:</p>
 <ul>
 <li><strong>Versioning or soft delete on data that is overwritten all day.</strong> Every overwrite keeps a full copy. Add a lifecycle rule that deletes old versions after N days.</li>
-<li><strong>Lifecycle to archive on billions of tiny blobs.</strong> Moving costs one write operation per blob, and archive has 180 days minimum. Pack small files (tar, Parquet) first.</li>
+<li><strong>Lifecycle to archive on billions of tiny blobs.</strong> Moving costs one write operation per blob, and archive has a minimum of 180 days. Pack small files first (tar, Parquet).</li>
 <li><strong>Reading cool or cold data often.</strong> The per-GB read charge can cost more than leaving it hot.</li>
 <li><strong>Diagnostic logs or backups written to hot storage forever,</strong> with no expiry rule.</li>
 </ul>
-<p><strong>Alert on:</strong> <code>Availability</code> below target; <code>Transactions</code> split by <code>ResponseType</code> (watch <code>ServerBusyError</code> and <code>AuthorizationError</code>); <code>SuccessE2ELatency</code> vs <code>SuccessServerLatency</code> (a big gap means the client or network is slow, not storage); <code>UsedCapacity</code> growth; <code>Egress</code> spikes.</p>`,
-        he: `<p><strong>איך זה גדל:</strong> blobs מפוזרים בין index partitions לפי <em>השם</em>. שמות עם prefix משותף (<code>logs/2026-12-13T10:00...</code>) יכולים לנחות באותו partition, ואז פרץ של כתיבות תחת prefix אחד נתקע במגבלה של ה-prefix בזמן שה-account כמעט לא עובד. מפזרים כתיבות חמות על כמה prefixes (hash קצר בתחילת השם, או prefix לכל tenant), ומעלים בבלוקים גדולים (מעל 256 KiB) כשצריך throughput גבוה.</p>
-<p><strong>מתכון לאמינות:</strong> ZRS לכל דבר ב-production ב-region שיש בו zones. GZRS (או RA-GZRS אם רוצים לקרוא בזמן תקלה) כשאסון אזורי אסור שיאבד את הדאטה. מריצים failover <em>מתוכנן</em> כתרגיל, מודדים כמה זמן לוקח ל-DNS לזוז, ומוודאים שהאפליקציה עושה retry בזמן הזה.</p>
-<p><strong>על מה משלמים:</strong> קיבולת לכל GB בחודש (לפי tier ו-redundancy), פעולות לכל 10,000 (כתיבות יקרות מקריאות, וב-tiers קרים כל פעולה יקרה יותר), שליפת דאטה לכל GB מ-cool, cold ו-archive, חיובי מחיקה מוקדמת, העברה של geo-replication לכל GB, ו-egress מחוץ ל-region.</p>
-<p><strong>החשבונות המפתיעים הקלאסיים:</strong></p>
+<p>To see trouble before users or finance do, alert on a small set of metrics. <code>Availability</code> below target is the obvious one. Split <code>Transactions</code> by <code>ResponseType</code>: <code>ServerBusyError</code> means throttling, and <code>AuthorizationError</code> means that somebody has the wrong identity. Compare <code>SuccessE2ELatency</code> with <code>SuccessServerLatency</code>; a big gap means that the client or the network is slow, not the storage. For the money, watch the growth of <code>UsedCapacity</code> and spikes in <code>Egress</code>.</p>
+<p>If you come from another cloud, much of this sounds familiar. The names are different, though, and one structural difference trips people up.</p>`,
+        he: `<p>המהירות תלויה במשהו שאולי לא ציפית לו: השמות. blobs מפוזרים בין index partitions לפי <em>השם</em>. שמות עם prefix משותף (<code>logs/2026-12-13T10:00...</code>) יכולים לנחות באותו partition, ואז פרץ של כתיבות תחת prefix אחד נתקע במגבלה של ה-prefix בזמן שה-account כולו כמעט לא עובד. פזר כתיבות חמות על כמה prefixes, עם hash קצר בתחילת השם או prefix לכל tenant. כשצריך throughput גבוה, העלה בבלוקים גדולים, מעל 256 KiB.</p>
+<p>לאמינות המתכון קצר. השתמש ב-ZRS לכל דבר ב-production, ב-region שיש בו zones. השתמש ב-GZRS כשאסור שאסון אזורי יאבד את הדאטה, או ב-RA-GZRS אם אתה רוצה גם לקרוא בזמן תקלה. אחר כך הרץ failover <em>מתוכנן</em> כתרגיל: מדוד כמה זמן לוקח ל-DNS לזוז, וודא שהאפליקציה עושה retry בינתיים.</p>
+<p>בחשבון יש יותר שורות ממה שאנשים מצפים. משלמים על:</p>
 <ul>
-<li><strong>Versioning או soft delete על דאטה שנדרס כל היום.</strong> כל דריסה שומרת עותק מלא. מוסיפים חוק lifecycle שמוחק גרסאות ישנות אחרי N ימים.</li>
-<li><strong>Lifecycle ל-archive על מיליארדי blobs קטנטנים.</strong> כל העברה עולה פעולת כתיבה אחת ל-blob, ול-archive יש מינימום של 180 ימים. קודם אורזים קבצים קטנים (tar, Parquet).</li>
+<li>קיבולת, לכל GB בחודש, לפי tier ו-redundancy.</li>
+<li>פעולות, לכל 10,000: כתיבות יקרות מקריאות, וב-tiers קרים כל פעולה יקרה יותר.</li>
+<li>שליפה לכל GB מ-cool, cold ו-archive, וגם חיובים על מחיקה מוקדמת.</li>
+<li>העברה של geo-replication לכל GB, ו-egress מחוץ ל-region.</li>
+</ul>
+<p>רוב החשבונות המפתיעים מגיעים מאחד מארבעת הסיפורים האלה:</p>
+<ul>
+<li><strong>Versioning או soft delete על דאטה שנדרס כל היום.</strong> כל דריסה שומרת עותק מלא. הוסף חוק lifecycle שמוחק גרסאות ישנות אחרי N ימים.</li>
+<li><strong>Lifecycle ל-archive על מיליארדי blobs קטנטנים.</strong> כל העברה עולה פעולת כתיבה אחת ל-blob, ול-archive יש מינימום של 180 ימים. קודם ארוז את הקבצים הקטנים (tar, Parquet).</li>
 <li><strong>קריאה תכופה של דאטה ב-cool או ב-cold.</strong> החיוב לכל GB שנקרא יכול לעלות יותר מאשר להשאיר אותו ב-hot.</li>
 <li><strong>לוגים של diagnostics או גיבויים שנכתבים ל-hot לנצח,</strong> בלי חוק תפוגה.</li>
 </ul>
-<p><strong>מתריעים על:</strong> <code>Availability</code> מתחת ליעד. <code>Transactions</code> מפוצל לפי <code>ResponseType</code> (שמים עין על <code>ServerBusyError</code> ועל <code>AuthorizationError</code>). <code>SuccessE2ELatency</code> מול <code>SuccessServerLatency</code> (פער גדול אומר שה-client או הרשת איטיים, לא ה-storage). גידול ב-<code>UsedCapacity</code>. קפיצות ב-<code>Egress</code>.</p>`
+<p>כדי לראות צרות לפני המשתמשים ולפני מחלקת הכספים, הגדר התראות על כמה מטריקות. הברורה מאליה היא <code>Availability</code> מתחת ליעד. את <code>Transactions</code> פצל לפי <code>ResponseType</code>: הערך <code>ServerBusyError</code> אומר throttling, והערך <code>AuthorizationError</code> אומר שמישהו מגיע עם הזהות הלא נכונה. השווה בין <code>SuccessE2ELatency</code> ל-<code>SuccessServerLatency</code>. פער גדול אומר שה-client או הרשת איטיים, ולא ה-storage. בשביל הכסף, עקוב אחרי הגידול ב-<code>UsedCapacity</code> ואחרי קפיצות ב-<code>Egress</code>.</p>
+<p>אם אתה מגיע מענן אחר, הרבה מזה נשמע מוכר. השמות שונים, ויש הבדל אחד במבנה שמבלבל אנשים.</p>`
       }
     },
     {
-      h: { en: "Equivalents in other clouds", he: "המקבילות בעננים האחרים" },
+      h: { en: "If you come from AWS or GCP", he: "אם אתה מגיע מ-AWS או מ-GCP" },
       body: {
-        en: `<table><tr><th>Azure Storage Account piece</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
+        en: `<p>The difference is in the first row. In S3 the bucket is the top level; here there is a level above it. The rest of the table is mostly a dictionary:</p>
+<table><tr><th>Azure Storage Account piece</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>Blob container</td><td>S3 bucket</td><td>Cloud Storage bucket</td><td>In AWS and GCP the bucket is the top-level unit with its own settings; in Azure, redundancy, network and keys live one level up, on the account.</td></tr>
 <tr><td>Access tiers + lifecycle</td><td>S3 storage classes + lifecycle, Intelligent-Tiering</td><td>Storage classes + Autoclass</td><td>Same idea and similar minimum durations; Azure archive needs rehydration like Glacier Flexible.</td></tr>
 <tr><td>LRS / ZRS / GZRS</td><td>S3 is multi-AZ by default; Cross-Region Replication is opt-in per bucket</td><td>Regional, dual-region, multi-region buckets</td><td>Azure makes you choose; S3 Standard is already zone-redundant.</td></tr>
@@ -303,8 +354,13 @@ print(f"{url}/invoices/2026/12/inv-1001.pdf?{sas}")</pre>`
 <tr><td>Queues</td><td>SQS</td><td>Pub/Sub, Cloud Tasks</td><td>SQS has DLQs and FIFO; Storage Queues don't.</td></tr>
 <tr><td>Tables</td><td>DynamoDB</td><td>Firestore, Bigtable</td><td>DynamoDB has secondary indexes; Tables don't.</td></tr>
 <tr><td>User delegation SAS</td><td>S3 presigned URL</td><td>Signed URL</td><td>All three: short-lived, signed links; prefer identity-signed ones.</td></tr></table>
-<p><strong>Migrating from S3:</strong> AzCopy can copy straight from an S3 bucket URL to a container (server-side, no local download). Map bucket policies to RBAC role assignments plus the account firewall, and presigned URLs to user delegation SAS. The S3 side of the same concepts is in <a href="#/lesson/s3-deep">S3 in Depth</a>.</p>`,
-        he: `<table><tr><th>החלק ב-Azure Storage Account</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
+<p>So "make the bucket multi-AZ" isn't a request you can fulfil on a container in Azure. You decide it when you create the account, which is why we spent so long on that form.</p>
+<p>When the data itself has to move from S3, AzCopy can copy straight from an S3 bucket URL to a container. The copy runs on the server side, with no local download. Then translate the access rules: bucket policies become RBAC role assignments plus the account firewall, and presigned URLs become user delegation SAS. The S3 side of the same concepts is in <a href="#/lesson/s3-deep">S3 in Depth</a>.</p>
+<p>Back to the invoices. You can now fill in the form with reasons: <code>StorageV2</code> because it holds everything, ZRS because a zone may fail, hot with a lifecycle rule because old invoices are rarely read. And you can answer your colleague: no connection string, because the app has an identity of its own.</p>
+<blockquote>💡 What to remember: the account decides the name, the copies, the network and the keys for everything inside it. Get those four right at creation, and turn the keys off.</blockquote>
+<p>A good next step is <a href="#/lesson/azure-key-vault">Azure Key Vault</a>, for the secrets that an identity can't replace.</p>`,
+        he: `<p>ההבדל נמצא בשורה הראשונה. ב-S3 ה-bucket הוא הרמה העליונה, וכאן יש רמה מעליו. שאר הטבלה היא בעיקר מילון:</p>
+<table><tr><th>החלק ב-Azure Storage Account</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Blob container</td><td>S3 bucket</td><td>Cloud Storage bucket</td><td>ב-AWS וב-GCP ה-bucket הוא היחידה העליונה עם ההגדרות שלו. ב-Azure, ה-redundancy, הרשת והמפתחות יושבים רמה אחת למעלה, על ה-account.</td></tr>
 <tr><td>Access tiers ו-lifecycle</td><td>S3 storage classes ו-lifecycle, Intelligent-Tiering</td><td>Storage classes ו-Autoclass</td><td>אותו רעיון ותקופות מינימום דומות. ה-archive של Azure דורש rehydration, כמו Glacier Flexible.</td></tr>
 <tr><td>LRS, ZRS, GZRS</td><td>S3 הוא multi-AZ כברירת מחדל, ו-Cross-Region Replication מופעל לכל bucket</td><td>Buckets מסוג regional, dual-region או multi-region</td><td>ב-Azure חייבים לבחור. S3 Standard כבר zone-redundant.</td></tr>
@@ -313,7 +369,11 @@ print(f"{url}/invoices/2026/12/inv-1001.pdf?{sas}")</pre>`
 <tr><td>Queues</td><td>SQS</td><td>Pub/Sub, Cloud Tasks</td><td>ב-SQS יש DLQ ו-FIFO. ב-Storage Queues אין.</td></tr>
 <tr><td>Tables</td><td>DynamoDB</td><td>Firestore, Bigtable</td><td>ב-DynamoDB יש secondary indexes. ב-Tables אין.</td></tr>
 <tr><td>User delegation SAS</td><td>S3 presigned URL</td><td>Signed URL</td><td>בשלושתם: קישור חתום וקצר חיים. עדיף כזה שנחתם על ידי זהות.</td></tr></table>
-<p><strong>מיגרציה מ-S3:</strong> AzCopy יודע להעתיק ישירות מ-URL של bucket ב-S3 ל-container (בצד השרת, בלי להוריד מקומית). ממפים bucket policies ל-role assignments של RBAC ול-firewall של ה-account, ו-presigned URLs ל-user delegation SAS. הצד של S3 באותם מושגים נמצא בשיעור <a href="#/lesson/s3-deep">S3 לעומק</a>.</p>`
+<p>לכן "תהפוך את ה-bucket ל-multi-AZ" היא לא בקשה שאפשר למלא על container ב-Azure. מחליטים על זה כשיוצרים את ה-account, וזאת הסיבה שהתעכבנו כל כך על הטופס ההוא.</p>
+<p>כשצריך להעביר את הדאטה עצמו מ-S3, הכלי AzCopy יודע להעתיק ישירות מ-URL של bucket ל-container. ההעתקה רצה בצד השרת, בלי להוריד כלום למחשב שלך. אחר כך מתרגמים את חוקי הגישה: bucket policies הופכים ל-role assignments של RBAC ול-firewall של ה-account, ו-presigned URLs הופכים ל-user delegation SAS. הצד של S3 באותם מושגים נמצא בשיעור <a href="#/lesson/s3-deep">S3 לעומק</a>.</p>
+<p>נחזור לחשבוניות. עכשיו אתה יכול למלא את הטופס עם נימוקים: <code>StorageV2</code> כי הוא מחזיק הכול, ZRS כי zone יכול ליפול, ו-hot עם חוק lifecycle כי חשבוניות ישנות כמעט לא נקראות. ויש לך גם תשובה לקולגה: בלי connection string, כי לאפליקציה יש זהות משלה.</p>
+<blockquote>💡 מה לזכור: ה-account קובע את השם, את העותקים, את הרשת ואת המפתחות לכל מה שבתוכו. קבע את ארבעתם נכון ביצירה, וכבה את המפתחות.</blockquote>
+<p>ההמשך הטבעי הוא <a href="#/lesson/azure-key-vault">Azure Key Vault</a>, בשביל הסודות שזהות לא יכולה להחליף.</p>`
       }
     }
   ],
@@ -418,46 +478,59 @@ window.INFRA.lessons.push({
     en: "Key Vault stores three things: secrets you read, keys you use but never see, and certificates it renews for you. Use the RBAC permission model, one vault per app per environment, turn on purge protection, reach it over a private endpoint, cache what you read, and let Event Grid near-expiry events drive rotation.",
     he: "Key Vault שומר שלושה דברים: secrets שקוראים, keys שמשתמשים בהם אבל אף פעם לא רואים, ו-certificates שהוא מחדש בשבילך. עובדים עם מודל ההרשאות של RBAC, vault אחד לכל אפליקציה בכל סביבה, מפעילים purge protection, ניגשים דרך private endpoint, שומרים ב-cache את מה שקוראים, ונותנים לאירועי near-expiry של Event Grid להניע את ה-rotation."
   },
+  intro: {
+    en: `<p>A scan of your repository finds the password of the orders database in an old config file. "Just change it", someone says. So you start looking for who uses it: an App Service, two Functions, a Pod in AKS, maybe a script on somebody's laptop. Every one of them holds its own copy, and nobody dares to touch it before the weekend.</p>
+<p>The problem isn't the password but the copies. In this lesson we'll move it to one place, Azure Key Vault, let each app read it with its own identity, and then replace it without downtime. By the end you'll know how to set up a vault that is hard to misuse, and which of its settings you can never change back.</p>`,
+    he: `<p>סריקה של ה-repository שלך מוצאת את הסיסמה של בסיס הנתונים של ההזמנות בקובץ קונפיגורציה ישן. "פשוט תחליף אותה", מישהו אומר. אז אתה מתחיל לחפש מי משתמש בה: App Service אחד, שתי Functions, Pod ב-AKS, ואולי סקריפט על הלפטופ של מישהו. כל אחד מהם מחזיק עותק משלו, ואף אחד לא מעז לגעת בזה לפני סוף השבוע.</p>
+<p>הבעיה היא לא הסיסמה אלא העותקים. בשיעור הזה נעביר אותה למקום אחד, Azure Key Vault, ניתן לכל אפליקציה לקרוא אותה עם הזהות שלה, ואז נחליף אותה בלי downtime. בסוף תדע להקים vault שקשה להשתמש בו לא נכון, ואילו מההגדרות שלו אי אפשר להחזיר לאחור.</p>`
+  },
   analogy: {
     en: "Key Vault is a bank. Secrets are items in a safe-deposit box: you show ID, take the item out and walk away with it. Keys are the bank's signing stamp: you hand over a document, the clerk stamps it behind the counter and hands it back, but the stamp never leaves the vault. Certificates are a passport service: the bank tracks the expiry date and orders the renewal for you. Soft delete is the bank refusing to shred an emptied box for 90 days, and purge protection means not even the bank manager can override that.",
     he: "Key Vault הוא בנק. Secrets הם חפצים בכספת אישית: אתה מזדהה, מוציא את החפץ ויוצא איתו. Keys הם חותמת החתימה של הבנק: אתה מוסר מסמך, הפקיד מטביע עליו חותמת מאחורי הדלפק ומחזיר לך אותו, אבל החותמת אף פעם לא יוצאת מהכספת. Certificates הם שירות דרכונים: הבנק עוקב אחרי תאריך התפוגה ומזמין בשבילך חידוש. Soft delete הוא הבנק שמסרב לגרוס כספת שהתרוקנה במשך 90 ימים, ו-purge protection אומר שאפילו מנהל הסניף לא יכול לעקוף את זה."
   },
   sections: [
     {
-      h: { en: "What it is and when to use it", he: "מה זה ומתי משתמשים בזה" },
+      h: { en: "Three things a vault can hold", he: "שלושה דברים ש-vault יודע להחזיק" },
       body: {
-        en: `<p>Key Vault is Azure's managed store for three kinds of objects, each with versions, enable/disable flags, activation and expiry dates, and tags:</p>
+        en: `<p>Key Vault is Azure's managed store for sensitive objects. It holds three kinds, and the difference between them is what your app gets back when it asks:</p>
 <ul>
-<li><strong>Secrets</strong>: any string up to 25 KB (connection strings, API tokens, passwords). Your app <em>reads the value</em>. Key Vault doesn't know or care what it is.</li>
-<li><strong>Keys</strong>: RSA, EC or (on HSM) AES keys. Your app <em>never sees the private key</em>; it sends data and asks Key Vault to <code>sign</code>, <code>verify</code>, <code>wrapKey</code>, <code>unwrapKey</code>, <code>encrypt</code> or <code>decrypt</code>. This is what other Azure services use for customer-managed keys (envelope encryption: Key Vault wraps the data key, the service encrypts the data).</li>
-<li><strong>Certificates</strong>: X.509 certificates with their lifecycle. Behind each certificate Key Vault creates a key and a secret (the PFX/PEM with the private key). It can renew automatically with integrated CAs (DigiCert, GlobalSign) or self-signed, and App Service, Application Gateway and Front Door can pull the current version.</li>
+<li><strong>Secrets</strong>: any string up to 25 KB, such as connection strings, API tokens and passwords. Your app <em>reads the value</em>, and Key Vault doesn't know or care what it is. Our database password is one of these.</li>
+<li><strong>Keys</strong>: RSA, EC or (on HSM) AES keys. Your app <em>never sees the private key</em>. It sends data and asks Key Vault to <code>sign</code>, <code>verify</code>, <code>wrapKey</code>, <code>unwrapKey</code>, <code>encrypt</code> or <code>decrypt</code>.</li>
+<li><strong>Certificates</strong>: X.509 certificates with their whole lifecycle. Behind each one Key Vault creates a key and a secret (the PFX/PEM with the private key). It can renew automatically, self-signed or with integrated CAs (DigiCert, GlobalSign), and App Service, Application Gateway and Front Door can pull the current version.</li>
 </ul>
-<p><strong>Design rule:</strong> one vault per application, per environment, per region. Vaults are cheap; the vault is the access and throttling boundary, so a shared "company vault" means everyone can read everything and everyone shares one rate limit.</p>
-<p><strong>Pick something else when:</strong> the value is plain configuration or a feature flag (Azure App Configuration, which can reference Key Vault for the secret parts); you need a full secrets engine with dynamic database credentials (HashiCorp Vault, see <a href="#/lesson/cloud-secrets-management">Secrets Management</a>); or you need tens of thousands of crypto operations per second on dedicated hardware (Managed HSM, or encrypt locally with a data key that Key Vault wraps).</p>`,
-        he: `<p>Key Vault הוא המאגר המנוהל של Azure לשלושה סוגי אובייקטים, לכל אחד גרסאות, דגל enable או disable, תאריכי הפעלה ותפוגה, ו-tags:</p>
+<p>Every object has versions, an enable/disable flag, activation and expiry dates, and tags. The versions and the expiry date will matter a lot when we get to replacing the password.</p>
+<p>Keys are also what other Azure services use when you bring your own encryption key (a customer-managed key, CMK). They do it with <strong>envelope encryption</strong>: the service encrypts the data with a data key, and Key Vault only wraps that data key. The data itself never travels to the vault.</p>
+<p>How many vaults do you need? The rule is <strong>one per application, per environment, per region</strong>. Vaults are cheap, and the vault is the boundary for both access and throttling. In a shared "company vault" everyone can read everything, and everyone shares one rate limit.</p>
+<p>Not everything belongs here. Plain configuration and feature flags fit Azure App Configuration, which can reference Key Vault for the secret parts. Dynamic database credentials need a full secrets engine such as HashiCorp Vault (see <a href="#/lesson/cloud-secrets-management">Secrets Management</a>). Tens of thousands of crypto operations per second call for Managed HSM, dedicated hardware, or for encrypting locally with a data key that Key Vault wraps.</p>
+<p>Before you create the vault you have a few choices to make, and some of them are permanent.</p>`,
+        he: `<p>Key Vault הוא המאגר המנוהל של Azure לאובייקטים רגישים. הוא מחזיק שלושה סוגים, וההבדל ביניהם הוא מה האפליקציה מקבלת בחזרה כשהיא מבקשת:</p>
 <ul>
-<li><strong>Secrets</strong>: כל מחרוזת עד 25 KB (connection strings, טוקנים של API, סיסמאות). האפליקציה <em>קוראת את הערך</em>. ל-Key Vault לא משנה מה זה.</li>
-<li><strong>Keys</strong>: מפתחות RSA, EC או (ב-HSM) AES. האפליקציה <em>אף פעם לא רואה את המפתח הפרטי</em>. היא שולחת דאטה ומבקשת מ-Key Vault לבצע <code>sign</code>, <code>verify</code>, <code>wrapKey</code>, <code>unwrapKey</code>, <code>encrypt</code> או <code>decrypt</code>. בזה משתמשים שירותי Azure אחרים ל-customer-managed keys (envelope encryption: ה-Key Vault עוטף את מפתח הדאטה, והשירות מצפין את הדאטה).</li>
-<li><strong>Certificates</strong>: תעודות X.509 עם כל מחזור החיים שלהן. מאחורי כל תעודה ה-Key Vault יוצר key ו-secret (קובץ PFX או PEM עם המפתח הפרטי). הוא יודע לחדש אוטומטית מול CAs משולבים (DigiCert, GlobalSign) או self-signed, ו-App Service, Application Gateway ו-Front Door יודעים למשוך את הגרסה הנוכחית.</li>
+<li><strong>Secrets</strong>: כל מחרוזת עד 25 KB, למשל connection strings, טוקנים של API וסיסמאות. האפליקציה <em>קוראת את הערך</em>, ול-Key Vault לא משנה מה זה. הסיסמה של בסיס הנתונים שלנו שייכת לכאן.</li>
+<li><strong>Keys</strong>: מפתחות RSA, EC או (ב-HSM) AES. האפליקציה <em>אף פעם לא רואה את המפתח הפרטי</em>. היא שולחת דאטה ומבקשת מ-Key Vault לבצע <code>sign</code>, <code>verify</code>, <code>wrapKey</code>, <code>unwrapKey</code>, <code>encrypt</code> או <code>decrypt</code>.</li>
+<li><strong>Certificates</strong>: תעודות X.509 עם כל מחזור החיים שלהן. מאחורי כל תעודה ה-Key Vault יוצר key ו-secret (קובץ PFX או PEM עם המפתח הפרטי). הוא יודע לחדש אוטומטית, כ-self-signed או מול CAs משולבים (DigiCert, GlobalSign), ו-App Service, Application Gateway ו-Front Door יודעים למשוך את הגרסה הנוכחית.</li>
 </ul>
-<p><strong>חוק תכנון:</strong> vault אחד לכל אפליקציה, בכל סביבה, בכל region. Vaults זולים. ה-vault הוא גבול ההרשאות וגבול ה-throttling, ולכן "vault של כל החברה" אומר שכולם יכולים לקרוא הכל, וכולם חולקים את אותה מגבלת קצב.</p>
-<p><strong>בוחרים משהו אחר כש:</strong> הערך הוא קונפיגורציה רגילה או feature flag (Azure App Configuration, שיודע להפנות ל-Key Vault בשביל החלקים הסודיים), צריך מנוע secrets מלא עם credentials דינמיים לבסיסי נתונים (HashiCorp Vault, ראה <a href="#/lesson/cloud-secrets-management">ניהול Secrets</a>), או צריך עשרות אלפי פעולות קריפטו בשנייה על חומרה ייעודית (Managed HSM, או הצפנה מקומית עם מפתח דאטה שה-Key Vault עוטף).</p>`
+<p>לכל אובייקט יש גרסאות, דגל enable או disable, תאריכי הפעלה ותפוגה, ו-tags. הגרסאות ותאריך התפוגה יהיו חשובים מאוד כשנגיע להחלפת הסיסמה.</p>
+<p>ב-keys משתמשים גם שירותי Azure אחרים, כשאתה מביא מפתח הצפנה משלך (customer-managed key, ובקיצור CMK). הם עושים את זה עם <strong>envelope encryption</strong>: השירות מצפין את הדאטה עם מפתח דאטה, וה-Key Vault רק עוטף את מפתח הדאטה הזה. הדאטה עצמו אף פעם לא נוסע ל-vault.</p>
+<p>כמה vaults צריך? החוק הוא <strong>vault אחד לכל אפליקציה, בכל סביבה, בכל region</strong>. Vaults זולים, וה-vault הוא גם גבול ההרשאות וגם גבול ה-throttling. ב-"vault של כל החברה" כולם יכולים לקרוא הכול, וכולם חולקים את אותה מגבלת קצב.</p>
+<p>לא הכול שייך לכאן. קונפיגורציה רגילה ו-feature flags מתאימים ל-Azure App Configuration, שיודע להפנות ל-Key Vault בשביל החלקים הסודיים. credentials דינמיים לבסיסי נתונים דורשים מנוע secrets מלא כמו HashiCorp Vault (ראה <a href="#/lesson/cloud-secrets-management">ניהול Secrets</a>). ועשרות אלפי פעולות קריפטו בשנייה מצריכות Managed HSM, שהוא חומרה ייעודית, או הצפנה מקומית עם מפתח דאטה שה-Key Vault עוטף.</p>
+<p>לפני שמקימים את ה-vault יש כמה החלטות, וחלקן לתמיד.</p>`
       }
     },
     {
-      h: { en: "The core model: tiers, permission models, soft delete and limits", he: "המודל: tiers, מודלים של הרשאות, soft delete ומגבלות" },
+      h: { en: "The choices you make once: tier, permissions and deletion", he: "ההחלטות שעושים פעם אחת: tier, הרשאות ומחיקה" },
       body: {
-        en: `<table><tr><th>Offering</th><th>Key protection</th><th>Tenancy</th><th>Use it for</th></tr>
+        en: `<p>The first choice is how the keys are protected. If you only store secrets, as in our case, the first row is enough:</p>
+<table><tr><th>Offering</th><th>Key protection</th><th>Tenancy</th><th>Use it for</th></tr>
 <tr><td><strong>Standard</strong> vault</td><td>Software-protected keys</td><td>Multi-tenant</td><td>Secrets and certificates; keys where FIPS hardware isn't required</td></tr>
 <tr><td><strong>Premium</strong> vault</td><td>Software or HSM-protected keys (<code>-HSM</code> key types)</td><td>Multi-tenant HSMs</td><td>CMK for regulated workloads; same API, HSM keys billed per key per month</td></tr>
 <tr><td><strong>Managed HSM</strong></td><td>HSM only, FIPS 140 Level 3 validated</td><td>Single-tenant pool, your own security domain</td><td>Full key custody, high crypto throughput; keys only (no secrets or certificates)</td></tr></table>
-<p><strong>Permission models.</strong> A vault uses either <strong>Azure RBAC</strong> or legacy <strong>access policies</strong>:</p>
-<ul>
-<li><strong>RBAC</strong> (recommended, and the default for new vaults starting with API version 2026-02-01): roles like <code>Key Vault Secrets User</code> (read secret values), <code>Key Vault Secrets Officer</code>, <code>Key Vault Crypto User</code>, <code>Key Vault Certificates Officer</code>, assigned at vault or even single-secret scope, with PIM and deny assignments. Only <code>Owner</code> or <code>User Access Administrator</code> can grant access.</li>
-<li><strong>Access policies</strong>: per-vault lists of get/list/set permissions. The hole: anyone with <code>Contributor</code> or <code>Key Vault Contributor</code> (any role with <code>vaults/write</code>) can add an access policy for themselves and read every secret. Migrate.</li>
-</ul>
-<p><strong>Soft delete and purge protection.</strong> Soft delete is on for every vault and can't be turned off. A deleted vault, secret, key or certificate stays recoverable for the retention period: <strong>7-90 days, 90 by default, set at creation and never changeable</strong>. During that window the name is taken: you can't create a vault with the same name, and you can't create a secret with the name of a soft-deleted one in the same vault. That is why redeploying an IaC stack that "deletes and recreates" the vault fails with a conflict. <strong>Purge protection</strong> (off by default, irreversible once on) means nobody, not even an Owner, can purge before the retention ends. Services that use your key for CMK require it, because a purged key means unreadable data.</p>
-<p><strong>Throttling limits (per vault per region, per 10 seconds, as of 2026):</strong></p>
+<p>The second choice is who decides on access. A vault works with either <strong>Azure RBAC</strong> or the legacy <strong>access policies</strong>, and this one matters for security.</p>
+<p>With <strong>RBAC</strong>, access is a role assignment like anywhere else in Azure. There are roles such as <code>Key Vault Secrets User</code> (read secret values), <code>Key Vault Secrets Officer</code>, <code>Key Vault Crypto User</code> and <code>Key Vault Certificates Officer</code>. You assign them on the vault or even on a single secret, and they work with PIM and deny assignments. Only <code>Owner</code> or <code>User Access Administrator</code> can grant access. It's the recommended model, and the default for new vaults starting with API version 2026-02-01.</p>
+<p><strong>Access policies</strong> are a list of get/list/set permissions stored on the vault itself, and that is the hole. Anyone who may edit the vault (any role with <code>vaults/write</code>, including <code>Contributor</code> and <code>Key Vault Contributor</code>) can add a policy for themselves and read every secret. If you have such vaults, migrate them.</p>
+<p>The third choice is about deletion. <strong>Soft delete</strong> is on for every vault and can't be turned off. A deleted vault, secret, key or certificate stays recoverable for the retention period: <strong>7-90 days, 90 by default, set at creation and never changeable</strong>.</p>
+<p>During that window the name is taken. You can't create a vault with the name of a deleted one, or a secret with the name of a deleted secret in the same vault. That's why an IaC stack that "deletes and recreates" the vault fails with a conflict.</p>
+<p><strong>Purge protection</strong> closes the last gap: with it nobody, not even an Owner, can purge an object before the retention ends. It's off by default, and once on it can't be turned off. Services that use your key for CMK require it, because a purged key means data that nobody can read again.</p>
+<p>One more table before we type anything, because it explains most Key Vault outages. These are the throttling limits per vault per region, <em>per 10 seconds</em>, as of 2026:</p>
 <table><tr><th>Operation</th><th>Limit</th></tr>
 <tr><td>Secret GET and other secret/vault transactions</td><td>4,000</td></tr>
 <tr><td>Create secret + import certificate + import key (combined)</td><td>300</td></tr>
@@ -465,18 +538,20 @@ window.INFRA.lessons.push({
 <tr><td>RSA 4096 key operations: software / HSM</td><td>500 / 250</td></tr>
 <tr><td>Create key: software / HSM</td><td>20 / 10</td></tr>
 <tr><td>Whole subscription, all types</td><td>5x the per-vault limit</td></tr></table>
-<p>Over the limit you get HTTP <code>429</code> with a <code>Retry-After</code> header. The weights add up: one HSM RSA-4096 operation costs as much as eight RSA-2048 ones.</p>`,
-        he: `<table><tr><th>הצעה</th><th>הגנה על מפתחות</th><th>Tenancy</th><th>למה משתמשים</th></tr>
+<p>Over the limit you get HTTP <code>429</code> with a <code>Retry-After</code> header. The weights add up: one HSM RSA-4096 operation costs as much as eight RSA-2048 ones, which you can see by comparing 250 with 2,000.</p>
+<p>So our choices are a standard vault, RBAC, 90 days and purge protection. Now let's create it and get the password to the apps.</p>`,
+        he: `<p>ההחלטה הראשונה היא איך המפתחות מוגנים. אם אתה שומר רק secrets, כמו במקרה שלנו, השורה הראשונה מספיקה:</p>
+<table><tr><th>הצעה</th><th>הגנה על מפתחות</th><th>Tenancy</th><th>למה משתמשים</th></tr>
 <tr><td>Vault מסוג <strong>Standard</strong></td><td>מפתחות שמוגנים בתוכנה</td><td>Multi-tenant</td><td>Secrets ו-certificates, ומפתחות כשלא נדרשת חומרת FIPS</td></tr>
 <tr><td>Vault מסוג <strong>Premium</strong></td><td>מפתחות בתוכנה או ב-HSM (סוגי מפתח עם <code>-HSM</code>)</td><td>HSMs משותפים</td><td>CMK לעומסים רגולטוריים. אותו API, ומפתחות HSM מחויבים לכל מפתח בחודש</td></tr>
 <tr><td><strong>Managed HSM</strong></td><td>רק HSM, עם אישור FIPS 140 Level 3</td><td>Pool ייעודי עם security domain משלך</td><td>שליטה מלאה במפתחות ו-throughput קריפטוגרפי גבוה. רק keys (בלי secrets ובלי certificates)</td></tr></table>
-<p><strong>מודלים של הרשאות.</strong> Vault עובד או עם <strong>Azure RBAC</strong> או עם <strong>access policies</strong> הישנים:</p>
-<ul>
-<li><strong>RBAC</strong> (מומלץ, וברירת המחדל ל-vaults חדשים החל מגרסת ה-API שמספרה 2026-02-01): תפקידים כמו <code>Key Vault Secrets User</code> (קריאת ערכי secrets), <code>Key Vault Secrets Officer</code>, <code>Key Vault Crypto User</code>, <code>Key Vault Certificates Officer</code>, שמוקצים ברמת ה-vault או אפילו ברמת secret בודד, עם PIM ו-deny assignments. רק <code>Owner</code> או <code>User Access Administrator</code> יכולים לתת גישה.</li>
-<li><strong>Access policies</strong>: רשימה לכל vault של הרשאות get, list ו-set. החור: כל מי שיש לו <code>Contributor</code> או <code>Key Vault Contributor</code> (כל תפקיד עם <code>vaults/write</code>) יכול להוסיף לעצמו access policy ולקרוא כל secret. עוברים ל-RBAC.</li>
-</ul>
-<p><strong>Soft delete ו-purge protection.</strong> Soft delete פעיל בכל vault ואי אפשר לכבות אותו. Vault, secret, key או certificate שנמחקו נשארים ניתנים לשחזור לאורך תקופת ה-retention: <strong>7 עד 90 ימים, 90 כברירת מחדל, נקבע ביצירה ולא ניתן לשינוי</strong>. בזמן הזה השם תפוס: אי אפשר ליצור vault באותו שם, ואי אפשר ליצור secret עם שם של secret שנמחק ב-soft delete באותו vault. בגלל זה deploy מחדש של stack ב-IaC ש"מוחק ויוצר מחדש" את ה-vault נכשל עם conflict. <strong>Purge protection</strong> (כבוי כברירת מחדל, ואי אפשר לבטל אחרי שהופעל) אומר שאף אחד, אפילו לא Owner, לא יכול לעשות purge לפני שה-retention נגמר. שירותים שמשתמשים במפתח שלך ל-CMK דורשים אותו, כי מפתח שנמחק לגמרי אומר דאטה שאי אפשר לקרוא.</p>
-<p><strong>מגבלות throttling (לכל vault בכל region, לכל 10 שניות, נכון ל-2026):</strong></p>
+<p>ההחלטה השנייה היא מי קובע את הגישה. Vault עובד או עם <strong>Azure RBAC</strong> או עם <strong>access policies</strong> הישנים, וההחלטה הזאת חשובה לאבטחה.</p>
+<p>עם <strong>RBAC</strong>, גישה היא role assignment כמו בכל מקום אחר ב-Azure. יש תפקידים כמו <code>Key Vault Secrets User</code> (קריאת ערכי secrets), <code>Key Vault Secrets Officer</code>, <code>Key Vault Crypto User</code> ו-<code>Key Vault Certificates Officer</code>. מקצים אותם על ה-vault או אפילו על secret בודד, והם עובדים עם PIM ועם deny assignments. רק <code>Owner</code> או <code>User Access Administrator</code> יכולים לתת גישה. זה המודל המומלץ, וברירת המחדל ל-vaults חדשים החל מגרסת ה-API שמספרה 2026-02-01.</p>
+<p><strong>Access policies</strong> הם רשימה של הרשאות get, list ו-set ששמורה על ה-vault עצמו, וזה בדיוק החור. כל מי שמותר לו לערוך את ה-vault (כל תפקיד עם <code>vaults/write</code>, כולל <code>Contributor</code> ו-<code>Key Vault Contributor</code>) יכול להוסיף policy לעצמו ולקרוא כל secret. אם יש לך vaults כאלה, העבר אותם ל-RBAC.</p>
+<p>ההחלטה השלישית נוגעת למחיקה. <strong>Soft delete</strong> פעיל בכל vault, ואי אפשר לכבות אותו. Vault, secret, key או certificate שנמחקו נשארים ניתנים לשחזור לאורך תקופת ה-retention: <strong>7 עד 90 ימים, 90 כברירת מחדל, נקבע ביצירה ולא ניתן לשינוי</strong>.</p>
+<p>בזמן הזה השם תפוס. אי אפשר ליצור vault בשם של vault שנמחק, או secret בשם של secret שנמחק באותו vault. בגלל זה stack ב-IaC ש"מוחק ויוצר מחדש" את ה-vault נכשל עם conflict.</p>
+<p><strong>Purge protection</strong> סוגר את הפרצה האחרונה: כשהוא פעיל, אף אחד, אפילו לא Owner, לא יכול לעשות purge לאובייקט לפני שה-retention נגמר. הוא כבוי כברירת מחדל, ואחרי שהופעל אי אפשר לכבות אותו. שירותים שמשתמשים במפתח שלך ל-CMK דורשים אותו, כי מפתח שנמחק לגמרי אומר דאטה שאף אחד לא יקרא שוב.</p>
+<p>עוד טבלה אחת לפני שמקלידים משהו, כי היא מסבירה את רוב התקלות עם Key Vault. אלה מגבלות ה-throttling לכל vault בכל region, <em>לכל 10 שניות</em>, נכון ל-2026:</p>
 <table><tr><th>פעולה</th><th>מגבלה</th></tr>
 <tr><td>GET של secret ושאר הטרנזקציות של secrets ו-vault</td><td>4,000</td></tr>
 <tr><td>יצירת secret, ייבוא certificate וייבוא key (ביחד)</td><td>300</td></tr>
@@ -484,13 +559,15 @@ window.INFRA.lessons.push({
 <tr><td>פעולות על מפתח RSA 4096: תוכנה או HSM</td><td>500 או 250</td></tr>
 <tr><td>יצירת key: תוכנה או HSM</td><td>20 או 10</td></tr>
 <tr><td>כל ה-subscription, כל הסוגים</td><td>פי 5 מהמגבלה של vault</td></tr></table>
-<p>מעל המגבלה מקבלים HTTP <code>429</code> עם header של <code>Retry-After</code>. המשקלים מצטברים: פעולה אחת של RSA 4096 על HSM עולה כמו שמונה פעולות של RSA 2048.</p>`
+<p>מעל המגבלה מקבלים HTTP <code>429</code> עם header של <code>Retry-After</code>. המשקלים מצטברים: פעולה אחת של RSA 4096 על HSM עולה כמו שמונה פעולות של RSA 2048, וזה היחס בין 250 ל-2,000 שבטבלה.</p>
+<p>אז הבחירות שלנו הן vault מסוג standard, עם RBAC, עם 90 ימים ועם purge protection. עכשיו נקים אותו ונביא את הסיסמה לאפליקציות.</p>`
       }
     },
     {
-      h: { en: "Hands-on: create it and consume it from App Service, Functions and AKS", he: "Hands-on: יוצרים וצורכים מ-App Service, Functions ו-AKS" },
+      h: { en: "Moving the password in, and getting it to the apps", he: "מכניסים את הסיסמה, ומביאים אותה לאפליקציות" },
       body: {
-        en: `<pre>az keyvault create -g rg-app -n kv-orders-prod-weu -l westeurope \\
+        en: `<p>Three commands: create the vault with the choices we made, let the app's identity read secrets, and store the password. Notice the expiry date in the last one, because we'll need it later:</p>
+<pre>az keyvault create -g rg-app -n kv-orders-prod-weu -l westeurope \\
   --enable-rbac-authorization true --enable-purge-protection true \\
   --retention-days 90 --public-network-access Disabled
 
@@ -499,7 +576,8 @@ az role assignment create --assignee $APP_MI_PRINCIPAL_ID \\
 
 az keyvault secret set --vault-name kv-orders-prod-weu -n sql-password \\
   --value "$(openssl rand -base64 32)" --expires 2027-03-31T00:00:00Z</pre>
-<p><strong>Bicep</strong>, RBAC mode with purge protection:</p>
+<p>The app got <code>Key Vault Secrets User</code>, which only reads. To run the last command <em>you</em> need a role that writes, <code>Key Vault Secrets Officer</code>. And since public access is disabled, it works only from inside the network, over a private endpoint.</p>
+<p>The same vault in <strong>Bicep</strong>, for the version that goes into Git. All the permanent choices are visible here:</p>
 <pre>resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: 'kv-orders-prod-weu'
   location: resourceGroup().location
@@ -514,18 +592,22 @@ az keyvault secret set --vault-name kv-orders-prod-weu -n sql-password \\
     networkAcls: { defaultAction: 'Deny', bypass: 'AzureServices' }
   }
 }</pre>
-<p><strong>Python SDK</strong>, with a managed identity:</p>
+<p>Now the apps. If you control the code, read the secret with the SDK. In <strong>Python</strong>, with a managed identity, it's one call:</p>
 <pre>from azure.identity import DefaultAzureCredential
 from azure.keyvault.secrets import SecretClient
 
 client = SecretClient("https://kv-orders-prod-weu.vault.azure.net", DefaultAzureCredential())
 password = client.get_secret("sql-password").value   # read once at startup, cache it</pre>
-<p><strong>App Service and Functions: Key Vault references.</strong> Set an app setting to a reference instead of a value; the platform resolves it with the app's managed identity and the code just reads an environment variable:</p>
+<p>There is no credential in the program, and the comment on the last line is as important as the code. We'll see why in the section on scale.</p>
+<p>In <strong>App Service and Functions</strong> you don't have to change the code at all. Put a <strong>Key Vault reference</strong> in the app setting instead of the value. The platform resolves it with the app's managed identity, and the code just reads an environment variable:</p>
 <pre>SqlPassword = @Microsoft.KeyVault(SecretUri=https://kv-orders-prod-weu.vault.azure.net/secrets/sql-password/)
 # or: @Microsoft.KeyVault(VaultName=kv-orders-prod-weu;SecretName=sql-password)</pre>
-<p>Without a version in the URI the app picks up new versions automatically (within about 24 hours, or on restart). If the reference can't resolve, the portal shows the setting with a red status and the app sees the literal string: check the identity's role and network path.</p>
-<p><strong>AKS: the Secrets Store CSI driver.</strong> Enable the <code>azure-keyvault-secrets-provider</code> add-on, give the workload a <strong>workload identity</strong>, and describe what to mount in a <code>SecretProviderClass</code>. Secrets appear as files in the Pod; optionally <code>secretObjects</code> also syncs them into a Kubernetes Secret for env vars. With <code>enableSecretRotation</code> the driver polls (default every 2 minutes) and updates the files; env vars only change on Pod restart. Kubernetes Secret basics are in <a href="#/lesson/k8s-config">ConfigMaps &amp; Secrets</a>; identity-based access at scale in <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity &amp; Secrets</a>.</p>`,
-        he: `<pre>az keyvault create -g rg-app -n kv-orders-prod-weu -l westeurope \\
+<p>There is no version in the first URI, and that's deliberate: without one the app picks up new versions automatically, within about 24 hours or on restart. If the reference can't be resolved, the portal shows the setting with a red status and the app sees the literal string. Then check the identity's role and the network path.</p>
+<p><strong>AKS</strong> has its own way, the Secrets Store CSI driver. Enable the <code>azure-keyvault-secrets-provider</code> add-on, give the workload a <strong>workload identity</strong>, and describe what to mount in a <code>SecretProviderClass</code>. The secrets appear as files in the Pod. If the app insists on environment variables, <code>secretObjects</code> also syncs them into a Kubernetes Secret.</p>
+<p>The two behave differently when the password changes. With <code>enableSecretRotation</code> the driver polls (every 2 minutes by default) and updates the files, but env vars change only when the Pod restarts. The basics of Kubernetes Secrets are in <a href="#/lesson/k8s-config">ConfigMaps &amp; Secrets</a>, and identity-based access at scale is in <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity &amp; Secrets</a>.</p>
+<p>The copies are gone and there is one source. That also makes the vault the most interesting target you own, so let's look at who can reach it.</p>`,
+        he: `<p>שלוש פקודות: להקים את ה-vault עם הבחירות שעשינו, לתת לזהות של האפליקציה לקרוא secrets, ולשמור את הסיסמה. שים לב לתאריך התפוגה בפקודה האחרונה, כי נצטרך אותו בהמשך:</p>
+<pre>az keyvault create -g rg-app -n kv-orders-prod-weu -l westeurope \\
   --enable-rbac-authorization true --enable-purge-protection true \\
   --retention-days 90 --public-network-access Disabled
 
@@ -534,7 +616,8 @@ az role assignment create --assignee $APP_MI_PRINCIPAL_ID \\
 
 az keyvault secret set --vault-name kv-orders-prod-weu -n sql-password \\
   --value "$(openssl rand -base64 32)" --expires 2027-03-31T00:00:00Z</pre>
-<p><strong>Bicep</strong>, במצב RBAC עם purge protection:</p>
+<p>האפליקציה קיבלה את <code>Key Vault Secrets User</code>, שרק קורא. כדי להריץ את הפקודה האחרונה <em>אתה</em> צריך תפקיד שכותב, <code>Key Vault Secrets Officer</code>. ומכיוון שהגישה הציבורית כבויה, הפקודה עובדת רק מתוך הרשת, דרך private endpoint.</p>
+<p>אותו vault ב-<strong>Bicep</strong>, לגרסה שנכנסת ל-Git. כל הבחירות שאי אפשר לשנות גלויות כאן:</p>
 <pre>resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: 'kv-orders-prod-weu'
   location: resourceGroup().location
@@ -549,84 +632,127 @@ az keyvault secret set --vault-name kv-orders-prod-weu -n sql-password \\
     networkAcls: { defaultAction: 'Deny', bypass: 'AzureServices' }
   }
 }</pre>
-<p><strong>Python SDK</strong>, עם managed identity:</p>
+<p>עכשיו האפליקציות. אם הקוד בידיים שלך, קרא את ה-secret עם ה-SDK. ב-<strong>Python</strong>, עם managed identity, זו קריאה אחת:</p>
 <pre>from azure.identity import DefaultAzureCredential
 from azure.keyvault.secrets import SecretClient
 
 client = SecretClient("https://kv-orders-prod-weu.vault.azure.net", DefaultAzureCredential())
 password = client.get_secret("sql-password").value   # read once at startup, cache it</pre>
-<p><strong>App Service ו-Functions: Key Vault references.</strong> מגדירים app setting כהפניה במקום ערך. הפלטפורמה פותרת אותה עם ה-managed identity של האפליקציה, והקוד פשוט קורא משתנה סביבה:</p>
+<p>אין שום credential בתוכנית, וההערה בשורה האחרונה חשובה לא פחות מהקוד. נראה למה כשנגיע ל-scale.</p>
+<p>ב-<strong>App Service וב-Functions</strong> לא צריך לשנות את הקוד בכלל. ב-app setting שמים <strong>Key Vault reference</strong> במקום הערך. הפלטפורמה פותרת את ההפניה עם ה-managed identity של האפליקציה, והקוד פשוט קורא משתנה סביבה:</p>
 <pre>SqlPassword = @Microsoft.KeyVault(SecretUri=https://kv-orders-prod-weu.vault.azure.net/secrets/sql-password/)
 # or: @Microsoft.KeyVault(VaultName=kv-orders-prod-weu;SecretName=sql-password)</pre>
-<p>בלי גרסה ב-URI האפליקציה קולטת גרסאות חדשות אוטומטית (בתוך כ-24 שעות, או ב-restart). אם ההפניה לא נפתרת, ה-portal מציג את ההגדרה בסטטוס אדום והאפליקציה מקבלת את המחרוזת עצמה: בודקים את התפקיד של הזהות ואת נתיב הרשת.</p>
-<p><strong>AKS: ה-CSI driver של Secrets Store.</strong> מפעילים את ה-add-on בשם <code>azure-keyvault-secrets-provider</code>, נותנים ל-workload זהות מסוג <strong>workload identity</strong>, ומתארים מה לעשות לו mount ב-<code>SecretProviderClass</code>. ה-secrets מופיעים כקבצים ב-Pod, ואם רוצים, <code>secretObjects</code> מסנכרן אותם גם ל-Secret של Kubernetes בשביל משתני סביבה. עם <code>enableSecretRotation</code> ה-driver בודק כל כמה זמן (ברירת המחדל: כל 2 דקות) ומעדכן את הקבצים. משתני סביבה משתנים רק ב-restart של ה-Pod. הבסיס של Secrets ב-Kubernetes נמצא בשיעור <a href="#/lesson/k8s-config">ConfigMaps ו-Secrets</a>, וגישה מבוססת זהות בקנה מידה גדול בשיעור <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity ו-Secrets</a>.</p>`
+<p>ב-URI הראשון אין גרסה, וזה בכוונה: בלי גרסה האפליקציה קולטת גרסאות חדשות אוטומטית, בתוך כ-24 שעות או ב-restart. אם ההפניה לא נפתרת, הפורטל מציג את ההגדרה בסטטוס אדום והאפליקציה מקבלת את המחרוזת עצמה. במקרה כזה בדוק את התפקיד של הזהות ואת נתיב הרשת.</p>
+<p>ל-<strong>AKS</strong> יש דרך משלו, ה-CSI driver של Secrets Store. מפעילים את ה-add-on בשם <code>azure-keyvault-secrets-provider</code>, נותנים ל-workload זהות מסוג <strong>workload identity</strong>, ומתארים ב-<code>SecretProviderClass</code> למה לעשות mount. ה-secrets מופיעים כקבצים בתוך ה-Pod. אם האפליקציה מתעקשת על משתני סביבה, <code>secretObjects</code> מסנכרן אותם גם ל-Secret של Kubernetes.</p>
+<p>שתי הדרכים מתנהגות אחרת כשהסיסמה מתחלפת. עם <code>enableSecretRotation</code> ה-driver בודק כל כמה זמן (ברירת המחדל היא כל 2 דקות) ומעדכן את הקבצים, אבל משתני סביבה משתנים רק ב-restart של ה-Pod. הבסיס של Secrets ב-Kubernetes נמצא בשיעור <a href="#/lesson/k8s-config">ConfigMaps ו-Secrets</a>, וגישה מבוססת זהות בקנה מידה גדול בשיעור <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity ו-Secrets</a>.</p>
+<p>העותקים נעלמו ויש מקור אחד. זה גם הופך את ה-vault ליעד הכי מעניין שיש לך, אז נבדוק מי יכול להגיע אליו.</p>`
       }
     },
     {
-      h: { en: "Security and networking", he: "אבטחה ורשת" },
+      h: { en: "Who can reach the vault, and who will notice", he: "מי יכול להגיע ל-vault, ומי ישים לב" },
       body: {
-        en: `<ul>
-<li><strong>Identity:</strong> managed identities (system- or user-assigned) for Azure workloads, workload identity federation for AKS, GitHub Actions and other clouds. No client secrets for reaching the place that stores client secrets.</li>
-<li><strong>Least privilege by role:</strong> apps get <code>Key Vault Secrets User</code> (read values) or <code>Key Vault Crypto User</code>; humans get <code>Secrets Officer</code> through PIM, just in time. Nobody needs <code>Key Vault Administrator</code> day to day. Scope a role to one secret when a shared vault can't be avoided.</li>
-<li><strong>Network:</strong> a <strong>private endpoint</strong> (private DNS zone <code>privatelink.vaultcore.azure.net</code>), then <code>publicNetworkAccess: Disabled</code>. If you keep the public endpoint, set the firewall to <code>Deny</code> and allow only specific VNets and IPs. The "trusted Microsoft services" bypass lets services such as Storage, SQL and App Service reach the vault for CMK and references.</li>
-<li><strong>Logging:</strong> send the <code>AuditEvent</code> diagnostic category to Log Analytics. Every <code>SecretGet</code> shows the caller's identity, IP and result; alert on reads by unexpected principals and on bursts of <code>403</code>.</li>
-<li><strong>CMK for other services:</strong> Storage, SQL/Managed Instance (TDE), Cosmos DB, managed disks (via a Disk Encryption Set), Service Bus, Event Hubs and AKS (KMS etcd encryption) can all encrypt with your key. The pattern is the same: the service's managed identity gets <code>Key Vault Crypto Service Encryption User</code>, the vault has purge protection, and the service tracks the latest key version, so rotating the key needs no redeploy. Revoke access and the data goes dark, which is the point and the risk.</li>
-</ul>
-<p><strong>Common misconfigurations:</strong> access-policy vaults where every Contributor can grant themselves secrets; one vault shared by every team; secrets with no expiry date (so near-expiry alerts never fire); the vault reachable from the internet "temporarily"; and diagnostic logs off, so a leak can't be traced. The wider secrets picture is in <a href="#/lesson/cloud-secrets-management">Secrets Management</a>.</p>`,
-        he: `<ul>
-<li><strong>זהות:</strong> managed identities (מסוג system או user-assigned) ל-workloads ב-Azure, ו-workload identity federation ל-AKS, ל-GitHub Actions ולעננים אחרים. בלי client secrets כדי להגיע למקום ששומר client secrets.</li>
-<li><strong>מינימום הרשאות לפי תפקיד:</strong> אפליקציות מקבלות <code>Key Vault Secrets User</code> (קריאת ערכים) או <code>Key Vault Crypto User</code>. בני אדם מקבלים <code>Secrets Officer</code> דרך PIM, רק כשצריך. אף אחד לא צריך <code>Key Vault Administrator</code> ביום-יום. כשאי אפשר להימנע מ-vault משותף, מגבילים את התפקיד ל-secret אחד.</li>
-<li><strong>רשת:</strong> <strong>private endpoint</strong> (עם private DNS zone בשם <code>privatelink.vaultcore.azure.net</code>), ואז <code>publicNetworkAccess: Disabled</code>. אם משאירים את ה-endpoint הציבורי, מגדירים את ה-firewall על <code>Deny</code> ומתירים רק VNets ו-IPs מסוימים. החריגה של "שירותי Microsoft מהימנים" מאפשרת לשירותים כמו Storage, SQL ו-App Service להגיע ל-vault בשביל CMK ו-references.</li>
-<li><strong>לוגים:</strong> שולחים את קטגוריית ה-diagnostics בשם <code>AuditEvent</code> ל-Log Analytics. כל <code>SecretGet</code> מראה את הזהות של הקורא, את ה-IP ואת התוצאה. מתריעים על קריאות של זהויות לא צפויות ועל פרצים של <code>403</code>.</li>
-<li><strong>CMK לשירותים אחרים:</strong> Storage, SQL ו-Managed Instance (TDE), Cosmos DB, managed disks (דרך Disk Encryption Set), Service Bus, Event Hubs ו-AKS (הצפנת etcd עם KMS) יכולים כולם להצפין עם המפתח שלך. התבנית זהה: ה-managed identity של השירות מקבלת <code>Key Vault Crypto Service Encryption User</code>, ל-vault יש purge protection, והשירות עוקב אחרי הגרסה האחרונה של המפתח, כך ש-rotation של המפתח לא דורש deploy. מבטלים את הגישה והדאטה נהיה בלתי קריא. זו המטרה, וזה גם הסיכון.</li>
-</ul>
-<p><strong>טעויות הגדרה נפוצות:</strong> vaults עם access policies שבהם כל Contributor יכול לתת לעצמו גישה ל-secrets, vault אחד שכל הצוותים חולקים, secrets בלי תאריך תפוגה (ולכן התראות near-expiry אף פעם לא קופצות), vault שפתוח לאינטרנט "זמנית", ולוגים של diagnostics כבויים, כך שאי אפשר לעקוב אחרי דליפה. התמונה הרחבה של secrets נמצאת בשיעור <a href="#/lesson/cloud-secrets-management">ניהול Secrets</a>.</p>`
-      }
-    },
-    {
-      h: { en: "Scale, reliability, rotation and cost", he: "Scale, אמינות, rotation ועלות" },
-      body: {
-        en: `<p><strong>Scale = don't call it on every request.</strong> 4,000 secret reads per 10 seconds sounds like a lot until 200 Pods restart at once, each reading 30 secrets. Read at startup and cache for minutes to hours, add jittered retries that honor <code>Retry-After</code>, and for heavy crypto do envelope encryption: ask Key Vault to unwrap a data key once, then encrypt locally.</p>
-<p><strong>Reliability:</strong> in zonal regions a vault is zone-redundant automatically, at no extra cost. Contents are also replicated asynchronously to the paired region (where one exists in the same geography), but the regional failover is <em>Microsoft-managed and best effort</em>: it may come hours into an outage, and afterwards the vault is <strong>read-only</strong> (get/list, sign, verify, wrap, unwrap; no new secrets, no firewall changes). Some regions (West US 3, Brazil South/Southeast and any unpaired region) have no cross-region failover at all. So for a multi-region app, run one vault per region and deploy the same secrets to each from your pipeline, rather than having every region depend on one vault.</p>
-<p><strong>Rotation, event-driven:</strong></p>
+        en: `<p>Start with <strong>identity</strong>. Workloads in Azure use managed identities, system- or user-assigned. AKS, GitHub Actions and other clouds use workload identity federation. The idea is the same in both: no client secret is needed to reach the place that stores client secrets.</p>
+<p>Then give each identity <strong>as little as it needs</strong>. Apps get <code>Key Vault Secrets User</code> or <code>Key Vault Crypto User</code>. People get <code>Secrets Officer</code> through PIM, just in time. Nobody needs <code>Key Vault Administrator</code> day to day. When a shared vault can't be avoided, scope the role to one secret.</p>
+<p>On the <strong>network</strong> side, create a <strong>private endpoint</strong> with the private DNS zone <code>privatelink.vaultcore.azure.net</code>, and then set <code>publicNetworkAccess: Disabled</code>. If you must keep the public endpoint, set the firewall to <code>Deny</code> and allow only specific VNets and IPs. The "trusted Microsoft services" bypass lets services such as Storage, SQL and App Service reach the vault for CMK and references.</p>
+<p><strong>Logging</strong> is what tells you that all this works. Send the <code>AuditEvent</code> diagnostic category to Log Analytics. Every <code>SecretGet</code> shows the caller's identity, IP and result, so you can alert on reads by an unexpected identity and on bursts of <code>403</code>. It also finally answers the question from the opening: who uses this password?</p>
+<p>The vault may also hold a key that other services depend on. Storage, SQL/Managed Instance (TDE), Cosmos DB, managed disks (via a Disk Encryption Set), Service Bus, Event Hubs and AKS (KMS etcd encryption) can all encrypt with your <strong>CMK</strong>, and the pattern is always the same:</p>
 <ul>
-<li>Give every secret an expiry. Key Vault publishes <code>Microsoft.KeyVault.SecretNearExpiry</code> to Event Grid <strong>30 days before</strong> the expiry date (also <code>SecretExpired</code>, <code>SecretNewVersionCreated</code>, and the same for keys and certificates).</li>
-<li>Subscribe a Function to <code>SecretNearExpiry</code>: it creates a new credential at the source (for example regenerates the inactive one of two storage keys or a database password), writes it as a new secret version, then disables the old one after consumers have picked it up. The two-credential pattern means there is never a moment with no valid secret.</li>
-<li><strong>Keys</strong> have a native rotation policy (rotate every N days, notify N days before expiry). <strong>Certificates</strong> renew themselves at a lifetime percentage or days before expiry.</li>
+<li>The managed identity of the service gets <code>Key Vault Crypto Service Encryption User</code>.</li>
+<li>The vault has purge protection.</li>
+<li>The service tracks the latest key version, so rotating the key needs no redeploy.</li>
 </ul>
-<p><strong>Cost:</strong> Standard and Premium bill per 10,000 operations (cheap), plus Premium HSM keys per key version per month, plus certificate renewals from public CAs. <strong>Managed HSM</strong> bills per pool per hour whether you use it or not, which is the real surprise bill for teams that turned it on "for compliance" with a handful of keys. The other surprise: a hot loop reading a secret per request, which costs money and then gets throttled.</p>
-<p><strong>Alert on:</strong> <code>ServiceApiResult</code> with status code <code>429</code> (throttling) and <code>401</code>/<code>403</code> (identity or network problems), <code>Availability</code>, <code>SaturationShoebox</code> (vault capacity used), and the Event Grid near-expiry events for anything without automatic rotation.</p>`,
-        he: `<p><strong>Scale = לא קוראים לו בכל בקשה.</strong> 4,000 קריאות של secrets לכל 10 שניות נשמע הרבה, עד ש-200 Pods עולים מחדש באותו רגע וכל אחד קורא 30 secrets. קוראים ב-startup ושומרים ב-cache לדקות או לשעות, מוסיפים retries עם jitter שמכבדים את <code>Retry-After</code>, ולקריפטו כבד עושים envelope encryption: מבקשים מ-Key Vault לפתוח מפתח דאטה פעם אחת, ואז מצפינים מקומית.</p>
-<p><strong>אמינות:</strong> ב-regions עם zones ה-vault הוא zone-redundant אוטומטית, בלי עלות נוספת. התוכן משוכפל גם באופן אסינכרוני ל-region המשויך (אם יש כזה באותה geography), אבל ה-failover האזורי <em>מנוהל על ידי Microsoft ונעשה ב-best effort</em>: הוא יכול להגיע אחרי שעות של תקלה, ואחריו ה-vault במצב <strong>קריאה בלבד</strong> (get ו-list, sign, verify, wrap, unwrap, בלי secrets חדשים ובלי שינויי firewall). בחלק מה-regions (West US 3, Brazil South ו-Brazil Southeast, וכל region בלי region משויך) אין failover בין regions בכלל. לכן באפליקציה שרצה בכמה regions מריצים vault אחד לכל region ופורסים את אותם secrets לכל אחד מה-pipeline, במקום שכל ה-regions יהיו תלויים ב-vault אחד.</p>
-<p><strong>Rotation מונע אירועים:</strong></p>
+<p>Revoke that access and the data goes dark. That's the point of a CMK, and it's also its risk.</p>
+<p>When you review an existing vault, these are the usual findings:</p>
 <ul>
-<li>לכל secret נותנים תאריך תפוגה. ה-Key Vault מפרסם ל-Event Grid את האירוע <code>Microsoft.KeyVault.SecretNearExpiry</code> <strong>30 ימים לפני</strong> תאריך התפוגה (וגם <code>SecretExpired</code> ו-<code>SecretNewVersionCreated</code>, ואותו דבר ל-keys ול-certificates).</li>
-<li>רושמים Function ל-<code>SecretNearExpiry</code>: היא יוצרת credential חדש במקור (למשל מייצרת מחדש את המפתח הלא פעיל מבין שני מפתחות ה-storage, או סיסמה של בסיס נתונים), כותבת אותו כגרסה חדשה של ה-secret, ואז מכבה את הישן אחרי שהצרכנים קלטו את החדש. תבנית שני ה-credentials מבטיחה שאין אף רגע בלי secret תקף.</li>
-<li>ל-<strong>keys</strong> יש rotation policy מובנית (rotation כל N ימים, התראה N ימים לפני התפוגה). <strong>Certificates</strong> מתחדשים לבד לפי אחוז מתוך משך החיים או מספר ימים לפני התפוגה.</li>
+<li>access policies, where every Contributor can grant themselves secrets;</li>
+<li>one vault shared by every team;</li>
+<li>secrets with no expiry date, so near-expiry alerts never fire;</li>
+<li>a vault opened to the internet "temporarily";</li>
+<li>diagnostic logs that are off, so a leak can't be traced.</li>
 </ul>
-<p><strong>עלות:</strong> Standard ו-Premium מחויבים לכל 10,000 פעולות (זול), ועוד מפתחות HSM ב-Premium לכל גרסת מפתח בחודש, ועוד חידושי תעודות מ-CAs ציבוריים. <strong>Managed HSM</strong> מחויב לכל pool לפי שעה בין אם משתמשים בו ובין אם לא, וזה החשבון המפתיע האמיתי של צוותים שהפעילו אותו "בשביל compliance" עם קומץ מפתחות. ההפתעה השנייה: לולאה חמה שקוראת secret בכל בקשה, שעולה כסף ואז נחנקת ב-throttling.</p>
-<p><strong>מתריעים על:</strong> <code>ServiceApiResult</code> עם קוד <code>429</code> (throttling) ועם <code>401</code> או <code>403</code> (בעיות זהות או רשת), <code>Availability</code>, <code>SaturationShoebox</code> (ניצולת הקיבולת של ה-vault), ואירועי near-expiry של Event Grid לכל מה שאין לו rotation אוטומטי.</p>`
+<p>The wider picture of secrets is in <a href="#/lesson/cloud-secrets-management">Secrets Management</a>. Here we have two things left: keep the vault alive under load, and finally replace that password.</p>`,
+        he: `<p>נתחיל ב-<strong>זהות</strong>. workloads ב-Azure משתמשים ב-managed identities, מסוג system-assigned או user-assigned. AKS, GitHub Actions ועננים אחרים משתמשים ב-workload identity federation. הרעיון זהה: לא צריך client secret כדי להגיע למקום ששומר client secrets.</p>
+<p>אחר כך נותנים לכל זהות <strong>את המינימום שהיא צריכה</strong>. אפליקציות מקבלות <code>Key Vault Secrets User</code> או <code>Key Vault Crypto User</code>. בני אדם מקבלים <code>Secrets Officer</code> דרך PIM, רק כשצריך. אף אחד לא צריך <code>Key Vault Administrator</code> ביום-יום. כשאי אפשר להימנע מ-vault משותף, הגבל את התפקיד ל-secret אחד.</p>
+<p>בצד ה<strong>רשת</strong>, מקימים <strong>private endpoint</strong> עם private DNS zone בשם <code>privatelink.vaultcore.azure.net</code>, ואז מגדירים <code>publicNetworkAccess: Disabled</code>. אם אתה חייב להשאיר את ה-endpoint הציבורי, הגדר את ה-firewall על <code>Deny</code> והתר רק VNets ו-IPs מסוימים. החריגה של "שירותי Microsoft מהימנים" מאפשרת לשירותים כמו Storage, SQL ו-App Service להגיע ל-vault בשביל CMK ובשביל references.</p>
+<p><strong>לוגים</strong> הם מה שמספר לך שכל זה עובד. שלח את קטגוריית ה-diagnostics בשם <code>AuditEvent</code> ל-Log Analytics. כל <code>SecretGet</code> מראה את הזהות של הקורא, את ה-IP ואת התוצאה, ולכן אפשר להתריע על קריאות של זהות לא צפויה ועל פרצים של <code>403</code>. זה גם עונה סוף סוף על השאלה מהפתיחה: מי משתמש בסיסמה הזאת?</p>
+<p>ה-vault יכול להחזיק גם מפתח ששירותים אחרים תלויים בו. Storage, SQL ו-Managed Instance (TDE), Cosmos DB, managed disks (דרך Disk Encryption Set), Service Bus, Event Hubs ו-AKS (הצפנת etcd עם KMS) יכולים כולם להצפין עם ה-<strong>CMK</strong> שלך, והתבנית תמיד זהה:</p>
+<ul>
+<li>ה-managed identity של השירות מקבלת <code>Key Vault Crypto Service Encryption User</code>.</li>
+<li>ל-vault יש purge protection.</li>
+<li>השירות עוקב אחרי הגרסה האחרונה של המפתח, כך ש-rotation של המפתח לא דורש deploy.</li>
+</ul>
+<p>אם מבטלים את הגישה הזאת, הדאטה נהיה בלתי קריא. זו המטרה של CMK, וזה גם הסיכון שלו.</p>
+<p>כשבודקים vault קיים, אלה הממצאים הרגילים:</p>
+<ul>
+<li>access policies, שבהם כל Contributor יכול לתת לעצמו גישה ל-secrets.</li>
+<li>vault אחד שכל הצוותים חולקים.</li>
+<li>secrets בלי תאריך תפוגה, ולכן התראות near-expiry אף פעם לא קופצות.</li>
+<li>vault שנפתח לאינטרנט "זמנית".</li>
+<li>לוגים של diagnostics כבויים, כך שאי אפשר לעקוב אחרי דליפה.</li>
+</ul>
+<p>התמונה הרחבה של secrets נמצאת בשיעור <a href="#/lesson/cloud-secrets-management">ניהול Secrets</a>. כאן נשארו לנו שני דברים: להחזיק את ה-vault בחיים תחת עומס, ולהחליף סוף סוף את הסיסמה ההיא.</p>`
       }
     },
     {
-      h: { en: "Equivalents in other clouds", he: "המקבילות בעננים האחרים" },
+      h: { en: "Staying up, and replacing the password without downtime", he: "להישאר באוויר, ולהחליף את הסיסמה בלי downtime" },
       body: {
-        en: `<table><tr><th>Key Vault piece</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
+        en: `<p>The main rule of scale is simple: <strong>don't call the vault on every request</strong>. 4,000 secret reads per 10 seconds sounds like a lot, until 200 Pods restart at once and each reads 30 secrets. That's 6,000 reads, and some of the Pods won't start.</p>
+<p>So read at startup and cache for minutes to hours, and add jittered retries that honor <code>Retry-After</code>. For heavy crypto use envelope encryption: ask Key Vault to unwrap a data key once, and then encrypt locally.</p>
+<p>As for <strong>reliability</strong>, in regions with zones a vault is zone-redundant automatically, at no extra cost. The contents are also replicated asynchronously to the paired region, where one exists in the same geography. Don't build your plan on that copy, though. The regional failover is <em>Microsoft-managed and best effort</em>, and may come hours into an outage. After it the vault is <strong>read-only</strong>: get/list, sign, verify, wrap and unwrap work, but there are no new secrets and no firewall changes.</p>
+<p>Some regions (West US 3, Brazil South/Southeast and any unpaired region) have no cross-region failover at all. So an app that runs in several regions should have one vault in each, with the pipeline deploying the same secrets to all of them.</p>
+<p>Now to the password. <strong>Rotation</strong> starts from the expiry date we set. Key Vault publishes the event <code>Microsoft.KeyVault.SecretNearExpiry</code> to Event Grid <strong>30 days before</strong> that date. (There are also <code>SecretExpired</code> and <code>SecretNewVersionCreated</code>, and the same events for keys and certificates.) A Function that subscribes to it does the work in three steps:</p>
+<ol>
+<li>It creates a new credential at the source, for example by resetting a second database user that is currently inactive, or the inactive one of two storage keys.</li>
+<li>It writes the credential as a new version of the secret.</li>
+<li>It disables the old one, after the consumers have picked up the new version.</li>
+</ol>
+<p>The trick is to have <strong>two credentials</strong>, so there is never a moment with no valid secret. Keys and certificates are easier: <strong>keys</strong> have a native rotation policy (rotate every N days, notify N days before expiry), and <strong>certificates</strong> renew themselves at a percentage of their lifetime or some days before expiry.</p>
+<p>The <strong>cost</strong> is usually small. Standard and Premium bill per 10,000 operations, with extra charges for HSM keys in Premium (per key version per month) and for renewals from public CAs. There are two surprises. <strong>Managed HSM</strong> bills per pool per hour whether you use it or not, which hurts teams that turned it on "for compliance" with a handful of keys. And a hot loop that reads a secret per request costs money first, and is then throttled.</p>
+<p>Alert on <code>ServiceApiResult</code> with status code <code>429</code> (throttling) and <code>401</code>/<code>403</code> (identity or network problems), on <code>Availability</code>, and on <code>SaturationShoebox</code>, the share of the vault's capacity in use. For anything without automatic rotation, alert on the near-expiry events too.</p>
+<p>If part of your system runs in AWS or GCP, one question remains: what is this called there?</p>`,
+        he: `<p>הכלל המרכזי של scale פשוט: <strong>לא קוראים ל-vault בכל בקשה</strong>. 4,000 קריאות של secrets לכל 10 שניות נשמע הרבה, עד ש-200 Pods עולים מחדש באותו רגע וכל אחד קורא 30 secrets. אלה 6,000 קריאות, וחלק מה-Pods לא יעלו.</p>
+<p>לכן קרא ב-startup, שמור ב-cache לדקות או לשעות, והוסף retries עם jitter שמכבדים את <code>Retry-After</code>. לקריפטו כבד השתמש ב-envelope encryption: בקש מ-Key Vault לפתוח מפתח דאטה פעם אחת, ואז הצפן מקומית.</p>
+<p>לגבי <strong>אמינות</strong>, ב-regions עם zones ה-vault הוא zone-redundant אוטומטית, בלי עלות נוספת. התוכן משוכפל גם באופן אסינכרוני ל-region המשויך, אם יש כזה באותה geography. ובכל זאת, אל תבנה את התוכנית שלך על העותק הזה. ה-failover האזורי <em>מנוהל על ידי Microsoft ונעשה ב-best effort</em>, והוא יכול להגיע אחרי שעות של תקלה. אחריו ה-vault במצב <strong>קריאה בלבד</strong>: get, list, sign, verify, wrap ו-unwrap עובדים, אבל אין secrets חדשים ואין שינויי firewall.</p>
+<p>בחלק מה-regions (West US 3, Brazil South ו-Brazil Southeast, וכל region בלי region משויך) אין failover בין regions בכלל. לכן לאפליקציה שרצה בכמה regions צריך vault אחד בכל אחד מהם, וה-pipeline פורס את אותם secrets לכולם.</p>
+<p>ועכשיו לסיסמה. ה-<strong>rotation</strong> מתחיל מתאריך התפוגה שהגדרנו. ה-Key Vault מפרסם ל-Event Grid את האירוע <code>Microsoft.KeyVault.SecretNearExpiry</code> <strong>30 ימים לפני</strong> התאריך הזה. (יש גם <code>SecretExpired</code> ו-<code>SecretNewVersionCreated</code>, ואותם אירועים ל-keys ול-certificates.) Function שרשומה לאירוע עושה את העבודה בשלושה צעדים:</p>
+<ol>
+<li>היא יוצרת credential חדש במקור, למשל מאפסת סיסמה של משתמש שני בבסיס הנתונים שכרגע לא פעיל, או את המפתח הלא פעיל מבין שני מפתחות ה-storage.</li>
+<li>היא כותבת אותו כגרסה חדשה של ה-secret.</li>
+<li>היא מכבה את הישן, אחרי שהצרכנים קלטו את הגרסה החדשה.</li>
+</ol>
+<p>הטריק הוא להחזיק <strong>שני credentials</strong>, וכך אין אף רגע בלי secret תקף. עם מפתחות ותעודות קל יותר: ל-<strong>keys</strong> יש rotation policy מובנית (rotation כל N ימים, התראה N ימים לפני התפוגה), ו-<strong>certificates</strong> מתחדשים לבד לפי אחוז ממשך החיים שלהם או מספר ימים לפני התפוגה.</p>
+<p><strong>העלות</strong> לרוב קטנה. Standard ו-Premium מחויבים לכל 10,000 פעולות, עם תוספת על מפתחות HSM ב-Premium (לכל גרסת מפתח בחודש) ועל חידושי תעודות מ-CAs ציבוריים. יש שתי הפתעות. <strong>Managed HSM</strong> מחויב לכל pool לפי שעה, בין אם משתמשים בו ובין אם לא, וזה כואב לצוותים שהפעילו אותו "בשביל compliance" עם קומץ מפתחות. ולולאה חמה שקוראת secret בכל בקשה קודם עולה כסף, ואז נחנקת ב-throttling.</p>
+<p>הגדר התראות על <code>ServiceApiResult</code> עם קוד <code>429</code> (throttling) ועם <code>401</code> או <code>403</code> (בעיות זהות או רשת), על <code>Availability</code>, ועל <code>SaturationShoebox</code>, שמראה כמה מהקיבולת של ה-vault בשימוש. לכל מה שאין לו rotation אוטומטי, הוסף התראה גם על אירועי near-expiry.</p>
+<p>אם חלק מהמערכת שלך רץ ב-AWS או ב-GCP, נשארה שאלה אחת: איך קוראים לזה שם?</p>`
+      }
+    },
+    {
+      h: { en: "The same bank in AWS and GCP", he: "אותו בנק ב-AWS וב-GCP" },
+      body: {
+        en: `<p>One Key Vault covers what the other clouds split into several services. Read the second and third columns downwards to see it:</p>
+<table><tr><th>Key Vault piece</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>Secrets</td><td>Secrets Manager (or SSM Parameter Store SecureString)</td><td>Secret Manager</td><td>Secrets Manager has built-in Lambda-based rotation templates for RDS; Key Vault rotation is DIY with Event Grid.</td></tr>
 <tr><td>Keys (Standard / Premium)</td><td>KMS</td><td>Cloud KMS (software / HSM protection levels)</td><td>All three do envelope encryption; KMS key policies live on the key, Key Vault uses RBAC.</td></tr>
 <tr><td>Managed HSM</td><td>CloudHSM, or KMS custom key store</td><td>Cloud HSM, Cloud External Key Manager</td><td>Single-tenant HSM with your own security domain.</td></tr>
 <tr><td>Certificates</td><td>ACM (public certs free, not exportable) + Private CA</td><td>Certificate Manager + CA Service</td><td>Key Vault stores and renews exportable certs you can use anywhere.</td></tr>
 <tr><td>Soft delete + purge protection</td><td>KMS key deletion waiting period 7-30 days; Secrets Manager recovery window 7-30 days</td><td>Key versions scheduled for destruction (default 30 days); secrets deleted immediately</td><td>Key Vault makes the window mandatory and can make it unpurgeable.</td></tr>
 <tr><td>Key Vault references / CSI driver</td><td>ECS/Lambda secret injection, Secrets Store CSI with the AWS provider</td><td>Cloud Run secret mounts, Secrets Store CSI with the GCP provider</td><td>Same CSI driver, different provider plugin.</td></tr></table>
-<p><strong>Migrating from AWS:</strong> one Key Vault covers what AWS splits across Secrets Manager, KMS and ACM, but its throttling budget is shared across all three, so split vaults by workload. Replace KMS key policies with RBAC role assignments and IAM roles for service accounts with AKS workload identity.</p>`,
-        he: `<table><tr><th>החלק ב-Key Vault</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
+<p>That difference matters when you migrate from AWS. Secrets Manager, KMS and ACM become one service, but the throttling budget is now shared by all three, so split vaults by workload. KMS key policies become RBAC role assignments, and IAM roles for service accounts become AKS workload identity.</p>
+<p>Now go back to the leaked password. It lives in one vault, the App Service, the Functions and the Pod read it with their own identities, and the audit log shows who else does. A second credential is ready, a Function switches between them, and the string in the old config file opens nothing.</p>
+<blockquote>💡 What to remember: read once and cache, give every secret an expiry date, and choose RBAC and purge protection on the first day. The retention period you set at creation stays forever.</blockquote>
+<p>To see how other tools solve the same problem, continue with <a href="#/lesson/cloud-secrets-management">Secrets Management</a>. If the best secret is one that doesn't exist, read <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity &amp; Secrets</a>.</p>`,
+        he: `<p>Key Vault אחד מכסה את מה שבעננים האחרים מחולק לכמה שירותים. קרא את העמודה השנייה והשלישית מלמעלה למטה כדי לראות את זה:</p>
+<table><tr><th>החלק ב-Key Vault</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Secrets</td><td>Secrets Manager (או SecureString ב-SSM Parameter Store)</td><td>Secret Manager</td><td>ל-Secrets Manager יש תבניות rotation מובנות מבוססות Lambda ל-RDS. ב-Key Vault בונים rotation לבד עם Event Grid.</td></tr>
 <tr><td>Keys (Standard או Premium)</td><td>KMS</td><td>Cloud KMS (רמות הגנה של תוכנה או HSM)</td><td>שלושתם עושים envelope encryption. ב-KMS ה-key policies יושבות על המפתח, וב-Key Vault משתמשים ב-RBAC.</td></tr>
 <tr><td>Managed HSM</td><td>CloudHSM, או custom key store של KMS</td><td>Cloud HSM, Cloud External Key Manager</td><td>HSM ייעודי עם security domain משלך.</td></tr>
 <tr><td>Certificates</td><td>ACM (תעודות ציבוריות בחינם, לא ניתנות לייצוא) ו-Private CA</td><td>Certificate Manager ו-CA Service</td><td>Key Vault שומר ומחדש תעודות שאפשר לייצא ולהשתמש בהן בכל מקום.</td></tr>
 <tr><td>Soft delete ו-purge protection</td><td>תקופת המתנה למחיקת מפתח ב-KMS של 7 עד 30 ימים, וחלון שחזור ב-Secrets Manager של 7 עד 30 ימים</td><td>גרסאות מפתח מתוזמנות להשמדה (ברירת מחדל 30 ימים), ו-secrets נמחקים מיד</td><td>ב-Key Vault החלון חובה, ואפשר להפוך אותו לבלתי ניתן ל-purge.</td></tr>
 <tr><td>Key Vault references ו-CSI driver</td><td>הזרקת secrets ב-ECS וב-Lambda, ו-Secrets Store CSI עם ה-provider של AWS</td><td>Mount של secrets ב-Cloud Run, ו-Secrets Store CSI עם ה-provider של GCP</td><td>אותו CSI driver, plugin אחר ל-provider.</td></tr></table>
-<p><strong>מיגרציה מ-AWS:</strong> Key Vault אחד מכסה את מה ש-AWS מפצל בין Secrets Manager, KMS ו-ACM, אבל מגבלת ה-throttling משותפת לשלושתם, ולכן מפצלים vaults לפי workload. מחליפים key policies של KMS ב-role assignments של RBAC, ו-IAM roles for service accounts ב-workload identity של AKS.</p>`
+<p>ההבדל הזה חשוב כשעושים מיגרציה מ-AWS. השירותים Secrets Manager, KMS ו-ACM הופכים לשירות אחד, אבל מגבלת ה-throttling משותפת עכשיו לשלושתם, ולכן מפצלים vaults לפי workload. key policies של KMS הופכים ל-role assignments של RBAC, ו-IAM roles for service accounts הופכים ל-workload identity של AKS.</p>
+<p>נחזור לסיסמה שדלפה. היא יושבת ב-vault אחד, ה-App Service, ה-Functions וה-Pod קוראים אותה כל אחד עם הזהות שלו, ולוג ה-audit מראה מי עוד קורא. יש credential שני מוכן, Function מחליפה ביניהם, והמחרוזת שבקובץ הקונפיגורציה הישן כבר לא פותחת כלום.</p>
+<blockquote>💡 מה לזכור: קרא פעם אחת ושמור ב-cache, תן לכל secret תאריך תפוגה, ובחר RBAC ו-purge protection כבר ביום הראשון. תקופת ה-retention שהגדרת ביצירה נשארת לתמיד.</blockquote>
+<p>כדי לראות איך כלים אחרים פותרים את אותה בעיה, המשך אל <a href="#/lesson/cloud-secrets-management">ניהול Secrets</a>. ואם ה-secret הכי טוב הוא זה שלא קיים, קרא את <a href="#/lesson/staff-zero-trust-secrets">Zero Trust, Workload Identity ו-Secrets</a>.</p>`
       }
     }
   ],
@@ -728,15 +854,22 @@ window.INFRA.lessons.push({
     en: "Cosmos DB charges every operation in request units (a 1 KB point read = 1 RU) and serves them from partitions that each top out at 10,000 RU/s and 20 GB per logical key. Pick the partition key for your hottest query, choose provisioned, autoscale or serverless by traffic shape, keep Session consistency unless you can prove otherwise, and trim the indexing policy.",
     he: "Cosmos DB מחייב כל פעולה ב-request units (קריאת point של 1 KB = 1 RU) ומשרת אותן מ-partitions שהתקרה של כל אחד מהם היא 10,000 RU/s, ו-20 GB לכל מפתח לוגי. בוחרים partition key לפי השאילתה הכי חמה, בוחרים provisioned, autoscale או serverless לפי צורת התנועה, נשארים עם Session consistency אלא אם אפשר להוכיח אחרת, ומקצצים את ה-indexing policy."
   },
+  intro: {
+    en: `<p>The orders service has been running on Cosmos DB for three months, and today is the big sale. Customers get errors at checkout, and the log is full of <code>429 Too Many Requests</code>. You open the dashboard, expecting to see a database at its limit, and find it at 35% utilization. Somebody doubles the capacity. The errors stay, and the bill grows.</p>
+<p>All of this was decided on the day the container was created, in a field called "partition key" that took a minute to fill in. In this lesson we'll see how Cosmos DB counts work, how it splits data between machines, and why one busy value can fail while the rest of the database rests. By the end you'll be able to choose a partition key, estimate the cost before you deploy, and explain that dashboard.</p>`,
+    he: `<p>שירות ההזמנות רץ על Cosmos DB כבר שלושה חודשים, והיום יום המבצעים הגדול. לקוחות מקבלים שגיאות ב-checkout, והלוג מלא ב-<code>429 Too Many Requests</code>. אתה פותח את ה-dashboard, מצפה לראות בסיס נתונים בקצה גבול היכולת, ומוצא ניצולת של 35%. מישהו מכפיל את הקיבולת. השגיאות נשארות, והחשבון גדל.</p>
+<p>כל זה נקבע ביום שבו נוצר ה-container, בשדה בשם "partition key" שלקח דקה למלא. בשיעור הזה נראה איך Cosmos DB סופר עבודה, איך הוא מחלק דאטה בין מכונות, ולמה ערך אחד עמוס יכול להיכשל בזמן ששאר בסיס הנתונים נח. בסוף תוכל לבחור partition key, להעריך את העלות לפני ה-deploy, ולהסביר את ה-dashboard ההוא.</p>`
+  },
   analogy: {
     en: "Cosmos DB is a chain of post offices with a prepaid stamp budget. Every action costs stamps (RUs): handing over one small letter by its tracking number costs one stamp, searching every shelf for 'all letters from Haifa' costs hundreds. You buy a stamp allowance per second for the whole chain, but each counter (physical partition) can only stamp 10,000 per second, and each sender's pile (logical partition) must fit in one 20 GB bin. If everyone sends through the same sender ID, one counter drowns while the others sit idle, and the clerk starts saying 'come back in 50 ms' (429).",
     he: "Cosmos DB הוא רשת של סניפי דואר עם תקציב בולים משולם מראש. כל פעולה עולה בולים (RUs): למסור מכתב קטן אחד לפי מספר המעקב שלו עולה בול אחד, ולחפש בכל המדפים 'את כל המכתבים מחיפה' עולה מאות. קונים הקצבת בולים לשנייה לכל הרשת, אבל כל דלפק (physical partition) יכול להחתים רק 10,000 בשנייה, והערימה של כל שולח (logical partition) חייבת להיכנס לפח אחד של 20 GB. אם כולם שולחים עם אותו מזהה שולח, דלפק אחד טובע בזמן שהאחרים משועממים, והפקיד מתחיל להגיד 'תחזור בעוד 50 ms' (429)."
   },
   sections: [
     {
-      h: { en: "What it is and when to use it: the APIs", he: "מה זה ומתי משתמשים בזה: ה-APIs" },
+      h: { en: "One engine, many APIs: which one are you creating?", he: "מנוע אחד, הרבה APIs: איזה מהם אתה מקים?" },
       body: {
-        en: `<p>Cosmos DB is a fully managed, horizontally partitioned, globally replicated database with single-digit-millisecond latency SLAs (p99 under 10 ms for point reads and writes in-region). The <strong>API is chosen per account and can't be changed later</strong>:</p>
+        en: `<p>Cosmos DB is a fully managed database that spreads its data over many machines and can copy it to many regions. It promises single-digit-millisecond latency in its SLA: p99 under 10 ms for point reads and writes inside the region.</p>
+<p>The first question it asks is which <strong>API</strong> you want, meaning which language your app will speak to it. Take a moment here, because the API is <strong>chosen per account and can't be changed later</strong>:</p>
 <table><tr><th>API</th><th>What it is</th><th>Pick it when</th></tr>
 <tr><td><strong>NoSQL</strong></td><td>The native API: JSON documents, SQL-like queries, every new feature lands here first (vector search, hierarchical partition keys, full-text search)</td><td>New apps. The default.</td></tr>
 <tr><td><strong>MongoDB (RU)</strong></td><td>The Cosmos engine speaking the MongoDB wire protocol, billed in RUs</td><td>Existing Mongo code that needs Cosmos features (global distribution, multi-region writes, serverless)</td></tr>
@@ -744,9 +877,12 @@ window.INFRA.lessons.push({
 <tr><td><strong>Cassandra</strong></td><td>CQL wire protocol on the Cosmos engine</td><td>Cassandra apps without running Cassandra (or use Managed Instance for Apache Cassandra for full compatibility)</td></tr>
 <tr><td><strong>Gremlin</strong></td><td>Graph traversals (TinkerPop)</td><td>Relationship-heavy queries; see <a href="#/lesson/db-graph">Graph Databases</a></td></tr>
 <tr><td><strong>Table</strong></td><td>Azure Table Storage API with global distribution and indexing on every property</td><td>Upgrading a Table Storage app that outgrew it</td></tr>
-<tr><td><strong>PostgreSQL</strong></td><td>Distributed Postgres (Citus): a different engine, billed per node, no RUs</td><td>Relational data that must scale out across nodes</td></tr></table>
-<p>The rest of this lesson is about the RU-based APIs (NoSQL first). <strong>Pick something else when:</strong> you need cross-entity joins and multi-row transactions anywhere (Azure SQL or PostgreSQL, see <a href="#/lesson/db-managed-cloud">Managed Databases</a>), big analytical scans (mirror into Fabric instead of querying Cosmos), or cheap key-value with low traffic in one region (Table Storage). The general trade-offs are in <a href="#/lesson/db-sql-vs-nosql">SQL vs NoSQL</a>.</p>`,
-        he: `<p>Cosmos DB הוא בסיס נתונים מנוהל לגמרי, מחולק אופקית ומשוכפל גלובלית, עם SLA של latency בספרה אחת של מילישניות (p99 מתחת ל-10 ms לקריאות ולכתיבות point בתוך ה-region). <strong>ה-API נבחר לכל account ואי אפשר לשנות אותו אחר כך</strong>:</p>
+<tr><td><strong>PostgreSQL</strong></td><td>Distributed Postgres (Citus): a different engine, billed per node, no RUs. On a retirement path</td><td>Not for new projects. Use elastic clusters in Azure Database for PostgreSQL instead</td></tr></table>
+<p>For a new app the answer is the first row. Most of the other rows exist for code that is already written. Two of them don't run on the Cosmos engine at all: DocumentDB and PostgreSQL are billed per server and have no RUs, the unit we'll meet in a moment. From here on we talk about the APIs that do use RUs, and NoSQL first.</p>
+<p>It's also worth knowing when to choose something else. If you need joins between entities and multi-row transactions anywhere, take Azure SQL or PostgreSQL (see <a href="#/lesson/db-managed-cloud">Managed Databases</a>). For big analytical scans, mirror the data into Fabric instead of querying Cosmos. For cheap key-value with low traffic in one region, Table Storage is enough. The general trade-offs are in <a href="#/lesson/db-sql-vs-nosql">SQL vs NoSQL</a>.</p>
+<p>Our orders service uses NoSQL. So what does "35% utilization" measure?</p>`,
+        he: `<p>Cosmos DB הוא בסיס נתונים מנוהל לגמרי, שמפזר את הדאטה על פני הרבה מכונות ויודע להעתיק אותו להרבה regions. הוא מבטיח ב-SLA latency בספרה אחת של מילישניות: p99 מתחת ל-10 ms לקריאות ולכתיבות point בתוך ה-region.</p>
+<p>השאלה הראשונה שלו היא איזה <strong>API</strong> אתה רוצה, כלומר באיזו שפה האפליקציה תדבר איתו. כדאי לעצור כאן לרגע, כי ה-API <strong>נבחר לכל account ואי אפשר לשנות אותו אחר כך</strong>:</p>
 <table><tr><th>API</th><th>מה זה</th><th>בוחרים בו כש</th></tr>
 <tr><td><strong>NoSQL</strong></td><td>ה-API המקורי: מסמכי JSON, שאילתות בסגנון SQL, וכל יכולת חדשה נוחתת כאן קודם (vector search, hierarchical partition keys, full-text search)</td><td>אפליקציות חדשות. ברירת המחדל.</td></tr>
 <tr><td><strong>MongoDB (RU)</strong></td><td>המנוע של Cosmos שמדבר בפרוטוקול של MongoDB, עם חיוב ב-RUs</td><td>קוד Mongo קיים שצריך יכולות של Cosmos (הפצה גלובלית, multi-region writes, serverless)</td></tr>
@@ -754,28 +890,31 @@ window.INFRA.lessons.push({
 <tr><td><strong>Cassandra</strong></td><td>פרוטוקול CQL על המנוע של Cosmos</td><td>אפליקציות Cassandra בלי להריץ Cassandra (או Managed Instance for Apache Cassandra לתאימות מלאה)</td></tr>
 <tr><td><strong>Gremlin</strong></td><td>מעברים על גרפים (TinkerPop)</td><td>שאילתות עם הרבה קשרים. ראה <a href="#/lesson/db-graph">Graph Databases</a></td></tr>
 <tr><td><strong>Table</strong></td><td>ה-API של Azure Table Storage עם הפצה גלובלית ואינדקס על כל שדה</td><td>שדרוג של אפליקציית Table Storage שגדלה מעבר לו</td></tr>
-<tr><td><strong>PostgreSQL</strong></td><td>Postgres מבוזר (Citus): מנוע אחר, חיוב לפי node, בלי RUs</td><td>דאטה רלציוני שחייב לגדול על פני כמה nodes</td></tr></table>
-<p>שאר השיעור עוסק ב-APIs שמבוססים על RUs (בעיקר NoSQL). <strong>בוחרים משהו אחר כש:</strong> צריך joins בין ישויות וטרנזקציות על כמה שורות בכל מקום (Azure SQL או PostgreSQL, ראה <a href="#/lesson/db-managed-cloud">Managed Databases</a>), סריקות אנליטיות גדולות (עושים mirror ל-Fabric במקום לשאול את Cosmos), או key-value זול עם תנועה נמוכה ב-region אחד (Table Storage). ה-trade-offs הכלליים נמצאים בשיעור <a href="#/lesson/db-sql-vs-nosql">SQL מול NoSQL</a>.</p>`
+<tr><td><strong>PostgreSQL</strong></td><td>Postgres מבוזר (Citus): מנוע אחר, חיוב לפי node, בלי RUs. בדרך לפרישה</td><td>לא לפרויקטים חדשים. במקומו משתמשים ב-elastic clusters של Azure Database for PostgreSQL</td></tr></table>
+<p>לאפליקציה חדשה התשובה היא השורה הראשונה. רוב השורות האחרות קיימות בשביל קוד שכבר כתוב. שתיים מהן בכלל לא רצות על המנוע של Cosmos: ה-DocumentDB וה-PostgreSQL מחויבים לפי שרת, ואין בהם RUs, היחידה שנפגוש עוד רגע. מכאן והלאה נדבר על ה-APIs שכן משתמשים ב-RUs, ובעיקר על NoSQL.</p>
+<p>כדאי גם לדעת מתי לבחור משהו אחר. אם אתה צריך joins בין ישויות וטרנזקציות על כמה שורות בכל מקום, קח Azure SQL או PostgreSQL (ראה <a href="#/lesson/db-managed-cloud">Managed Databases</a>). לסריקות אנליטיות גדולות עושים mirror ל-Fabric במקום לשאול את Cosmos. ול-key-value זול עם תנועה נמוכה ב-region אחד מספיק Table Storage. ה-trade-offs הכלליים נמצאים בשיעור <a href="#/lesson/db-sql-vs-nosql">SQL מול NoSQL</a>.</p>
+<p>שירות ההזמנות שלנו משתמש ב-NoSQL. אז מה בעצם מודדת "ניצולת של 35%"?</p>`
       }
     },
     {
-      h: { en: "The core model: request units, throughput modes and limits", he: "המודל: request units, מצבי throughput ומגבלות" },
+      h: { en: "Request units: the currency everything is paid in", he: "Request units: המטבע שבו משלמים על הכול" },
       body: {
-        en: `<p>Hierarchy: <strong>account</strong> (API, regions, consistency, keys) → <strong>database</strong> → <strong>container</strong> (partition key, indexing policy, TTL, throughput) → <strong>items</strong>.</p>
-<p><strong>Request units</strong> normalize CPU, IO and memory into one currency. Anchor numbers:</p>
+        en: `<p>It measures <strong>request units</strong> (RUs). Cosmos folds CPU, IO and memory into one currency, and every operation costs some of it. You buy a number of RUs per second, usually for a container. The hierarchy is <strong>account</strong> (API, regions, consistency, keys) → <strong>database</strong> → <strong>container</strong> (partition key, indexing policy, TTL, throughput) → <strong>items</strong>.</p>
+<p>A few anchor numbers are enough to estimate almost anything:</p>
 <ul>
-<li>A <strong>point read</strong> (by <code>id</code> + partition key) of a 1 KB item = <strong>1 RU</strong>. A 100 KB point read ≈ 10 RU.</li>
-<li>A <strong>write</strong> of a 1 KB item costs several times more (roughly 5-10 RU with default indexing), growing with size and the number of indexed properties.</li>
-<li>A <strong>query</strong> costs by the work done: an in-partition query with a good index might be 3 RU; a cross-partition query that scans can be thousands.</li>
-<li><strong>Strong and bounded staleness reads cost 2x</strong> (they read two replicas).</li>
-<li>Every response carries the real cost in the <code>x-ms-request-charge</code> header. Measure, don't guess: estimate = Σ(ops/s × RU per op), plus headroom.</li>
+<li>A <strong>point read</strong> (by <code>id</code> + partition key) of a 1 KB item costs <strong>1 RU</strong>. A point read of 100 KB is about 10 RU.</li>
+<li>A <strong>write</strong> of a 1 KB item costs several times more, roughly 5-10 RU with default indexing. It grows with the size and with the number of indexed properties.</li>
+<li>A <strong>query</strong> costs by the work it does. Inside one partition, with a good index, it might be 3 RU. A query that scans across partitions can cost thousands.</li>
+<li><strong>Strong and bounded staleness reads cost 2x</strong>, because they read two replicas.</li>
 </ul>
-<p>Example: 2,000 point reads/s (1 RU) + 300 writes/s (8 RU) + 50 queries/s (20 RU) ≈ 2,000 + 2,400 + 1,000 = <strong>5,400 RU/s</strong>.</p>
+<p>So multiply the operations per second by the RU of each one, add them up, and leave some headroom. Take 2,000 point reads/s at 1 RU, 300 writes/s at 8 RU and 50 queries/s at 20 RU. That's about 2,000 + 2,400 + 1,000 = <strong>5,400 RU/s</strong>. Notice that the writes, only 300 of them, cost more than all the reads. When the app exists, stop guessing: every response carries its real cost in the <code>x-ms-request-charge</code> header.</p>
+<p>Next, how do you want to pay for them? There are three modes, and the shape of your traffic decides:</p>
 <table><tr><th>Mode</th><th>How it works</th><th>Fits</th></tr>
 <tr><td><strong>Provisioned (manual)</strong></td><td>You set RU/s (min 400 per container), billed per hour whether used or not</td><td>Steady, predictable traffic</td></tr>
 <tr><td><strong>Autoscale</strong></td><td>You set a max <code>Tmax</code> (min 1,000); it scales between 0.1 × Tmax and Tmax instantly; each hour billed at the highest RU/s reached (at least 0.1 × Tmax), at a higher rate per RU than manual</td><td>Spiky traffic, many containers with different peaks</td></tr>
 <tr><td><strong>Serverless</strong></td><td>Pay per RU consumed plus storage; no minimum; each physical partition serves up to 5,000 RU/s; single region only; no shared-throughput databases</td><td>Dev/test, low or bursty traffic with long idle time (under ~10% average-to-peak)</td></tr></table>
-<p><strong>Limits that shape the design (as of 2026):</strong></p>
+<p>As a rough guide: a flat line fits provisioned, a line with peaks fits autoscale, and a line that is mostly zero fits serverless.</p>
+<p>Finally, the limits that shape the design, as of 2026. The first two rows are the ones that matter to our story:</p>
 <table><tr><th>What</th><th>Limit</th></tr>
 <tr><td>RU/s per partition (physical and logical)</td><td>10,000</td></tr>
 <tr><td>Storage per logical partition (one partition key value)</td><td>20 GB</td></tr>
@@ -784,22 +923,24 @@ window.INFRA.lessons.push({
 <tr><td>RU/s per container or shared database</td><td>1,000,000 by default (raise by support ticket)</td></tr>
 <tr><td>Databases + containers per account</td><td>500 (can't be raised); 25 containers per shared-throughput database</td></tr>
 <tr><td>One operation / transactional batch</td><td>5 s execution; 100 operations per batch, same partition key</td></tr>
-<tr><td>Free tier</td><td>1,000 RU/s and 25 GB free, one account per subscription</td></tr></table>`,
-        he: `<p>ההיררכיה: <strong>account</strong> (API, regions, consistency, מפתחות) ← <strong>database</strong> ← <strong>container</strong> (partition key, indexing policy, TTL, throughput) ← <strong>items</strong>.</p>
-<p><strong>Request units</strong> מנרמלים CPU, IO וזיכרון למטבע אחד. מספרי עוגן:</p>
+<tr><td>Free tier</td><td>1,000 RU/s and 25 GB free, one account per subscription</td></tr></table>
+<p>However many RUs you buy, one partition gives at most 10,000 of them per second. Everything then depends on how the data is divided into partitions.</p>`,
+        he: `<p>היא מודדת <strong>request units</strong> (ובקיצור RUs). Cosmos מקפל CPU, IO וזיכרון למטבע אחד, וכל פעולה עולה קצת ממנו. אתה קונה מספר של RUs בשנייה, בדרך כלל ל-container. ההיררכיה היא <strong>account</strong> (API, regions, consistency, מפתחות) ← <strong>database</strong> ← <strong>container</strong> (partition key, indexing policy, TTL, throughput) ← <strong>items</strong>.</p>
+<p>כמה מספרי עוגן מספיקים כדי להעריך כמעט כל דבר:</p>
 <ul>
-<li><strong>קריאת point</strong> (לפי <code>id</code> ו-partition key) של item בגודל 1 KB היא <strong>1 RU</strong>. קריאת point של 100 KB היא בערך 10 RU.</li>
-<li><strong>כתיבה</strong> של item בגודל 1 KB עולה כמה מונים יותר (בערך 5 עד 10 RU עם indexing ברירת מחדל), ועולה עם הגודל ועם מספר השדות המאונדקסים.</li>
-<li><strong>שאילתה</strong> עולה לפי העבודה שנעשתה: שאילתה בתוך partition עם אינדקס טוב יכולה לעלות 3 RU. שאילתה שחוצה partitions וסורקת יכולה לעלות אלפים.</li>
-<li><strong>קריאות ב-strong וב-bounded staleness עולות פי 2</strong> (הן קוראות משני replicas).</li>
-<li>כל תשובה מחזירה את העלות האמיתית ב-header בשם <code>x-ms-request-charge</code>. מודדים, לא מנחשים: ההערכה היא סכום של פעולות בשנייה כפול RU לפעולה, ועוד מרווח.</li>
+<li><strong>קריאת point</strong> (לפי <code>id</code> ו-partition key) של item בגודל 1 KB עולה <strong>1 RU</strong>. קריאת point של 100 KB עולה בערך 10 RU.</li>
+<li><strong>כתיבה</strong> של item בגודל 1 KB עולה פי כמה, בערך 5 עד 10 RU עם indexing ברירת מחדל. העלות גדלה עם הגודל ועם מספר השדות המאונדקסים.</li>
+<li><strong>שאילתה</strong> עולה לפי העבודה שהיא עושה. בתוך partition אחד, עם אינדקס טוב, זה יכול להיות 3 RU. שאילתה שסורקת כמה partitions יכולה לעלות אלפים.</li>
+<li><strong>קריאות ב-strong וב-bounded staleness עולות פי 2</strong>, כי הן קוראות משני replicas.</li>
 </ul>
-<p>דוגמה: 2,000 קריאות point בשנייה (1 RU), 300 כתיבות בשנייה (8 RU) ו-50 שאילתות בשנייה (20 RU) נותנים בערך 2,000 + 2,400 + 1,000 = <strong>5,400 RU/s</strong>.</p>
+<p>אז מכפילים את מספר הפעולות בשנייה ב-RU של כל אחת, מסכמים ומשאירים מרווח. קח 2,000 קריאות point בשנייה לפי 1 RU, ועוד 300 כתיבות בשנייה לפי 8 RU, ועוד 50 שאילתות בשנייה לפי 20 RU. זה בערך 2,000 + 2,400 + 1,000 = <strong>5,400 RU/s</strong>. שים לב שהכתיבות, רק 300 מהן, עולות יותר מכל הקריאות ביחד. כשהאפליקציה כבר קיימת, הפסק לנחש: כל תשובה מחזירה את העלות האמיתית שלה ב-header בשם <code>x-ms-request-charge</code>.</p>
+<p>עכשיו, איך אתה רוצה לשלם עליהם? יש שלושה מצבים, והצורה של התנועה שלך קובעת:</p>
 <table><tr><th>מצב</th><th>איך זה עובד</th><th>מתאים ל</th></tr>
 <tr><td><strong>Provisioned (ידני)</strong></td><td>קובעים RU/s (מינימום 400 ל-container), ומשלמים לפי שעה בין אם משתמשים ובין אם לא</td><td>תנועה יציבה וצפויה</td></tr>
 <tr><td><strong>Autoscale</strong></td><td>קובעים מקסימום <code>Tmax</code> (מינימום 1,000). הוא זז מיד בין 0.1 × Tmax ל-Tmax, וכל שעה מחויבת לפי ה-RU/s הגבוה ביותר שהגיע אליו (לפחות 0.1 × Tmax), בתעריף ל-RU שגבוה מהידני</td><td>תנועה עם קפיצות, הרבה containers עם שיאים בזמנים שונים</td></tr>
 <tr><td><strong>Serverless</strong></td><td>משלמים לכל RU שנצרך ועל האחסון, בלי מינימום. כל physical partition משרת עד 5,000 RU/s, רק region אחד, ובלי databases עם throughput משותף</td><td>Dev ו-test, תנועה נמוכה או בפרצים עם הרבה זמן שקט (יחס ממוצע לשיא מתחת לבערך 10%)</td></tr></table>
-<p><strong>מגבלות שמעצבות את התכנון (נכון ל-2026):</strong></p>
+<p>ככלל אצבע: קו שטוח מתאים ל-provisioned, קו עם שיאים מתאים ל-autoscale, וקו שרוב הזמן על אפס מתאים ל-serverless.</p>
+<p>ולבסוף המגבלות שמעצבות את התכנון, נכון ל-2026. שתי השורות הראשונות הן החשובות לסיפור שלנו:</p>
 <table><tr><th>מה</th><th>מגבלה</th></tr>
 <tr><td>RU/s לכל partition (פיזי ולוגי)</td><td>10,000</td></tr>
 <tr><td>אחסון לכל logical partition (ערך אחד של partition key)</td><td>20 GB</td></tr>
@@ -808,83 +949,101 @@ window.INFRA.lessons.push({
 <tr><td>RU/s לכל container או database משותף</td><td>1,000,000 כברירת מחדל (מעלים בפנייה לתמיכה)</td></tr>
 <tr><td>Databases ו-containers לכל account</td><td>500 (אי אפשר להעלות). 25 containers ל-database עם throughput משותף</td></tr>
 <tr><td>פעולה אחת או transactional batch</td><td>5 שניות ריצה. 100 פעולות ל-batch, עם אותו partition key</td></tr>
-<tr><td>Free tier</td><td>1,000 RU/s ו-25 GB בחינם, account אחד לכל subscription</td></tr></table>`
+<tr><td>Free tier</td><td>1,000 RU/s ו-25 GB בחינם, account אחד לכל subscription</td></tr></table>
+<p>לא משנה כמה RUs תקנה, partition אחד נותן לכל היותר 10,000 מהם בשנייה. מכאן שהכול תלוי בשאלה איך הדאטה מתחלק ל-partitions.</p>`
       }
     },
     {
-      h: { en: "Partition key design: the decision you can't undo", he: "תכנון partition key: ההחלטה שאי אפשר לבטל" },
+      h: { en: "The partition key: the decision you can't undo", he: "ה-partition key: ההחלטה שאי אפשר לבטל" },
       body: {
-        en: `<p>Each container has a partition key path (<code>/tenantId</code>, <code>/userId</code>...). Items with the same value form a <strong>logical partition</strong>; Cosmos packs logical partitions into <strong>physical partitions</strong> and splits physical ones as data and RU/s grow. Your provisioned RU/s is divided <em>evenly</em> across physical partitions. You can't change the key of an existing container: you copy the data into a new one (container copy jobs or the change feed).</p>
-<p><strong>A good key:</strong></p>
+        en: `<p>The partition key divides it. Each container has a partition key path, such as <code>/tenantId</code> or <code>/userId</code>, and items with the same value form a <strong>logical partition</strong>. Cosmos packs logical partitions into <strong>physical partitions</strong>, which are the real servers' share, and splits the physical ones as data and RU/s grow. Your provisioned RU/s is divided <em>evenly</em> between the physical partitions.</p>
+<p>Now the dashboard makes sense. You provisioned 30,000 RU/s over 3 physical partitions, so each has 10,000. The key is <code>/date</code>, and today's value gets 80% of the writes. (A celebrity user under <code>/userId</code> does the same thing.) Its partition burns its 10,000 RU/s and returns <strong>429</strong>, while the other two are nearly idle. The average of all three is 35%.</p>
+<p>This is called a <strong>hot partition</strong>. You recognise it by the <strong>Normalized RU Consumption</strong> metric at 100% for one <code>PartitionKeyRangeId</code>. It also explains why doubling the capacity didn't help: most of the new RU/s went to the partitions that had nothing to do. DynamoDB tells the same story in <a href="#/lesson/db-wide-column-kv">DynamoDB &amp; Cassandra in Practice</a>, and the generic fixes are in <a href="#/lesson/sd-counters-and-hot-keys">Hot Keys</a>.</p>
+<p>A good key passes four checks:</p>
 <ul>
-<li><strong>High cardinality</strong>: many distinct values (users, devices, orders), not <code>/country</code> or <code>/status</code>.</li>
-<li><strong>Even load</strong>: no single value takes a big share of reads or writes.</li>
-<li><strong>In your hottest query's filter</strong>: so it is a single-partition query, not a fan-out to every partition.</li>
-<li><strong>Fits 20 GB per value, forever</strong>: one huge tenant under <code>/tenantId</code> hits the logical partition limit and writes fail.</li>
+<li><strong>High cardinality.</strong> It has many distinct values (users, devices, orders), unlike <code>/country</code> or <code>/status</code>.</li>
+<li><strong>Even load.</strong> No single value takes a big share of the reads or writes.</li>
+<li><strong>It's in the filter of your hottest query.</strong> Then that query goes to a single partition instead of fanning out to all of them.</li>
+<li><strong>Each value fits in 20 GB, forever.</strong> One huge tenant under <code>/tenantId</code> reaches the limit of the logical partition, and its writes fail.</li>
 </ul>
-<p><strong>The hot partition.</strong> You provision 30,000 RU/s over 3 physical partitions (10,000 each). One key, say a celebrity user or <code>/date</code> = today, gets 80% of writes. Its partition burns its 10,000 RU/s and returns <strong>429</strong>, while the account dashboard shows 35% utilization. The tell: the <strong>Normalized RU Consumption</strong> metric at 100% for one <code>PartitionKeyRangeId</code>. Throwing more RU/s at it mostly buys idle capacity on the other partitions. The same story for DynamoDB is in <a href="#/lesson/db-wide-column-kv">DynamoDB &amp; Cassandra in Practice</a>, and the generic fixes in <a href="#/lesson/sd-counters-and-hot-keys">Hot Keys</a>.</p>
-<p><strong>Fixes:</strong></p>
+<p>And if you already chose badly? The key of an existing container can't be changed. You copy the data into a new container, with container copy jobs or the change feed. These are the designs to consider for the new one:</p>
 <ul>
-<li><strong>Synthetic key</strong>: combine fields (<code>tenantId_yyyyMM</code>) or add a suffix (<code>deviceId-0..9</code>) to spread writes; reads then fan out to the suffixes.</li>
-<li><strong>Hierarchical partition keys</strong> (NoSQL API): up to 3 levels, for example <code>/tenantId</code>, <code>/userId</code>, <code>/sessionId</code>. A big tenant can exceed 20 GB because the real logical partition is the full path, yet queries on <code>tenantId</code> alone still go only to that tenant's partitions. This is the recommended fix for multi-tenant apps where some tenants are huge.</li>
-<li><strong>Model for the access pattern</strong>: embed what you read together, duplicate data for a second access path (a second container keyed differently, kept in sync by the change feed), and keep items small.</li>
+<li><strong>A synthetic key.</strong> Combine fields (<code>tenantId_yyyyMM</code>) or add a suffix (<code>deviceId-0..9</code>) to spread the writes. The price is that reads fan out to all the suffixes.</li>
+<li><strong>Hierarchical partition keys</strong> (NoSQL API). Up to 3 levels, for example <code>/tenantId</code>, <code>/userId</code>, <code>/sessionId</code>. The real logical partition is the full path, so a big tenant can exceed 20 GB, and still a query on <code>tenantId</code> alone goes only to that tenant's partitions. This is the recommended fix for multi-tenant apps where some tenants are huge.</li>
+<li><strong>A model that follows the access.</strong> Embed what you read together and keep items small. For a second access path, duplicate the data in a second container with a different key, kept in sync by the change feed.</li>
 </ul>
-<p>More on the general theory: <a href="#/lesson/db-sharding">Partitioning &amp; Sharding</a> and <a href="#/lesson/db-partitioning">Table Partitioning (vs Sharding)</a>.</p>`,
-        he: `<p>לכל container יש נתיב של partition key (<code>/tenantId</code>, <code>/userId</code> וכו'). כל ה-items עם אותו ערך יוצרים <strong>logical partition</strong>. Cosmos אורז logical partitions לתוך <strong>physical partitions</strong> ומפצל את הפיזיים ככל שהדאטה וה-RU/s גדלים. ה-RU/s שהקצית מתחלק <em>שווה בשווה</em> בין ה-physical partitions. אי אפשר לשנות את המפתח של container קיים: מעתיקים את הדאטה ל-container חדש (container copy jobs או ה-change feed).</p>
-<p><strong>מפתח טוב:</strong></p>
+<p>For our orders, <code>/customerId</code> passes all four checks. The general theory is in <a href="#/lesson/db-sharding">Partitioning &amp; Sharding</a> and <a href="#/lesson/db-partitioning">Table Partitioning (vs Sharding)</a>.</p>
+<p>So far we divided the data. Cosmos also copies it, and then two readers may see two different values.</p>`,
+        he: `<p>מי שמחלק אותו הוא ה-partition key. לכל container יש נתיב כזה, למשל <code>/tenantId</code> או <code>/userId</code>, וכל ה-items עם אותו ערך יוצרים <strong>logical partition</strong>. Cosmos אורז logical partitions לתוך <strong>physical partitions</strong>, שהם החלק שיושב על שרתים אמיתיים, ומפצל את הפיזיים ככל שהדאטה וה-RU/s גדלים. ה-RU/s שהקצית מתחלק <em>שווה בשווה</em> בין ה-physical partitions.</p>
+<p>עכשיו ה-dashboard מובן. הקצית 30,000 RU/s על פני 3 physical partitions, כלומר 10,000 לכל אחד. המפתח הוא <code>/date</code>, והערך של היום מקבל 80% מהכתיבות. (משתמש סלבריטי תחת <code>/userId</code> עושה אותו דבר.) ה-partition שלו שורף את ה-10,000 RU/s שלו ומחזיר <strong>429</strong>, בזמן ששני האחרים כמעט לא עובדים. הממוצע של שלושתם הוא 35%.</p>
+<p>לזה קוראים <strong>partition חם</strong>. מזהים אותו לפי המטריקה <strong>Normalized RU Consumption</strong>, שעומדת על 100% עבור <code>PartitionKeyRangeId</code> אחד. זה גם מסביר למה הכפלת הקיבולת לא עזרה: רוב ה-RU/s החדשים הלכו ל-partitions שלא היה להם מה לעשות. DynamoDB מספר את אותו סיפור בשיעור <a href="#/lesson/db-wide-column-kv">DynamoDB ו-Cassandra בפועל</a>, והפתרונות הכלליים נמצאים בשיעור <a href="#/lesson/sd-counters-and-hot-keys">Hot Keys</a>.</p>
+<p>מפתח טוב עובר ארבע בדיקות:</p>
 <ul>
-<li><strong>Cardinality גבוה</strong>: הרבה ערכים שונים (משתמשים, מכשירים, הזמנות), ולא <code>/country</code> או <code>/status</code>.</li>
-<li><strong>עומס אחיד</strong>: אף ערך לא לוקח חלק גדול מהקריאות או מהכתיבות.</li>
-<li><strong>נמצא בפילטר של השאילתה הכי חמה</strong>: כך היא שאילתה ל-partition אחד, ולא fan-out לכל ה-partitions.</li>
-<li><strong>נכנס ב-20 GB לכל ערך, לתמיד</strong>: tenant ענק אחד תחת <code>/tenantId</code> מגיע למגבלת ה-logical partition, והכתיבות נכשלות.</li>
+<li><strong>Cardinality גבוה.</strong> יש לו הרבה ערכים שונים (משתמשים, מכשירים, הזמנות), בניגוד ל-<code>/country</code> או ל-<code>/status</code>.</li>
+<li><strong>עומס אחיד.</strong> אף ערך לא לוקח חלק גדול מהקריאות או מהכתיבות.</li>
+<li><strong>הוא נמצא בפילטר של השאילתה הכי חמה.</strong> כך השאילתה הולכת ל-partition אחד, ולא עושה fan-out לכולם.</li>
+<li><strong>כל ערך נכנס ב-20 GB, לתמיד.</strong> tenant ענק אחד תחת <code>/tenantId</code> מגיע למגבלה של ה-logical partition, והכתיבות שלו נכשלות.</li>
 </ul>
-<p><strong>ה-partition החם.</strong> הקצית 30,000 RU/s על פני 3 physical partitions (10,000 לכל אחד). מפתח אחד, נניח משתמש סלבריטי או <code>/date</code> של היום, מקבל 80% מהכתיבות. ה-partition שלו שורף את ה-10,000 RU/s שלו ומחזיר <strong>429</strong>, בזמן שה-dashboard של ה-account מראה ניצולת של 35%. הסימן המזהה: המטריקה <strong>Normalized RU Consumption</strong> ב-100% עבור <code>PartitionKeyRangeId</code> אחד. להוסיף עוד RU/s קונה בעיקר קיבולת שלא בשימוש ב-partitions האחרים. אותו סיפור ב-DynamoDB נמצא בשיעור <a href="#/lesson/db-wide-column-kv">DynamoDB ו-Cassandra בפועל</a>, והפתרונות הכלליים בשיעור <a href="#/lesson/sd-counters-and-hot-keys">Hot Keys</a>.</p>
-<p><strong>פתרונות:</strong></p>
+<p>ומה אם כבר בחרת לא טוב? את המפתח של container קיים אי אפשר לשנות. מעתיקים את הדאטה ל-container חדש, עם container copy jobs או עם ה-change feed. אלה התכנונים שכדאי לשקול בשביל החדש:</p>
 <ul>
-<li><strong>מפתח סינתטי</strong>: משלבים שדות (<code>tenantId_yyyyMM</code>) או מוסיפים סיומת (<code>deviceId-0..9</code>) כדי לפזר כתיבות. הקריאות צריכות אז לעשות fan-out לכל הסיומות.</li>
-<li><strong>Hierarchical partition keys</strong> (ב-API של NoSQL): עד 3 רמות, למשל <code>/tenantId</code>, <code>/userId</code>, <code>/sessionId</code>. Tenant גדול יכול לעבור את ה-20 GB, כי ה-logical partition האמיתי הוא הנתיב המלא, ובכל זאת שאילתות לפי <code>tenantId</code> בלבד הולכות רק ל-partitions של אותו tenant. זה הפתרון המומלץ לאפליקציות multi-tenant שבהן חלק מה-tenants ענקיים.</li>
-<li><strong>מתכננים לפי דפוס הגישה</strong>: מטמיעים יחד את מה שקוראים יחד, משכפלים דאטה בשביל נתיב גישה שני (container שני עם מפתח אחר, שמסונכרן דרך ה-change feed), ושומרים על items קטנים.</li>
+<li><strong>מפתח סינתטי.</strong> שלב שדות (<code>tenantId_yyyyMM</code>) או הוסף סיומת (<code>deviceId-0..9</code>) כדי לפזר את הכתיבות. המחיר הוא שהקריאות עושות fan-out לכל הסיומות.</li>
+<li><strong>Hierarchical partition keys</strong> (ב-API של NoSQL). עד 3 רמות, למשל <code>/tenantId</code>, <code>/userId</code>, <code>/sessionId</code>. ה-logical partition האמיתי הוא הנתיב המלא, ולכן tenant גדול יכול לעבור את ה-20 GB, ועדיין שאילתה לפי <code>tenantId</code> בלבד הולכת רק ל-partitions של אותו tenant. זה הפתרון המומלץ לאפליקציות multi-tenant שבהן חלק מה-tenants ענקיים.</li>
+<li><strong>מודל שהולך אחרי הגישה.</strong> הטמע יחד את מה שקוראים יחד, ושמור על items קטנים. לנתיב גישה שני, שכפל את הדאטה ל-container שני עם מפתח אחר, שמסונכרן דרך ה-change feed.</li>
 </ul>
-<p>עוד על התאוריה הכללית: <a href="#/lesson/db-sharding">Partitioning ו-Sharding</a> ו-<a href="#/lesson/db-partitioning">Table Partitioning (מול Sharding)</a>.</p>`
+<p>להזמנות שלנו, <code>/customerId</code> עובר את כל ארבע הבדיקות. התאוריה הכללית נמצאת בשיעורים <a href="#/lesson/db-sharding">Partitioning ו-Sharding</a> ו-<a href="#/lesson/db-partitioning">Table Partitioning (מול Sharding)</a>.</p>
+<p>עד כאן חילקנו את הדאטה. Cosmos גם מעתיק אותו, ואז שני קוראים יכולים לראות שני ערכים שונים.</p>`
       }
     },
     {
-      h: { en: "Consistency, multi-region writes and conflicts", he: "Consistency, multi-region writes וקונפליקטים" },
+      h: { en: "How fresh is a read? Consistency and several regions", he: "כמה טרייה הקריאה? Consistency וכמה regions" },
       body: {
-        en: `<p>Cosmos offers five consistency levels, set as an account default and relaxable per request. Within a region every write goes to a local majority (3 of 4 replicas) at all levels except Strong, which waits for every region.</p>
+        en: `<p>Many databases give you two choices, "fresh" or "maybe old". Cosmos gives you five. You set a default on the account, and each request may ask for a weaker level. Within a region, every write goes to a local majority (3 of 4 replicas) at all levels except Strong, which waits for every region.</p>
+<p>Read the table from top to bottom, and see how you give up a little freshness each time and get something back for it:</p>
 <table><tr><th>Level</th><th>Guarantee</th><th>Cost / trade-off</th></tr>
 <tr><td><strong>Strong</strong></td><td>Linearizable: every read sees the latest committed write</td><td>Reads 2x RU; multi-region write latency ≈ 2 × RTT between farthest regions + 10 ms; not allowed with multi-region writes; blocked by default for regions over 8,000 km apart</td></tr>
 <tr><td><strong>Bounded staleness</strong></td><td>Reads lag by at most K versions or T time (multi-region minimum: 100,000 writes or 300 s)</td><td>Reads 2x RU; if a region lags past the bound, writes are throttled</td></tr>
 <tr><td><strong>Session</strong> (default)</td><td>Read-your-writes and monotonic reads within a session token</td><td>Single-replica reads, eventual-like latency; the most widely used level</td></tr>
 <tr><td><strong>Consistent prefix</strong></td><td>Never see writes out of order (transactional batches appear together)</td><td>Single-replica reads</td></tr>
 <tr><td><strong>Eventual</strong></td><td>No ordering guarantee; may read older than you read before</td><td>Cheapest; fine for counters, likes, view counts</td></tr></table>
-<p>Session works only if the client keeps the <strong>session token</strong>: a new SDK client, or a request routed to another app instance, reads like Eventual unless you pass the token along. The CAP/PACELC theory behind this ladder is in <a href="#/lesson/db-cap">CAP, PACELC &amp; Consistency</a> and <a href="#/lesson/pr-cap-pacelc">choosing per feature</a>.</p>
-<p><strong>Multi-region:</strong></p>
+<p>Most apps should stay on Session, the default. A customer who placed an order sees it immediately, and nobody notices if another customer sees it a moment later. But Session works only if the client keeps its <strong>session token</strong>. A new SDK client, or a request that reaches another instance of your app, reads like Eventual unless you pass the token along.</p>
+<p>The theory behind this ladder is in <a href="#/lesson/db-cap">CAP, PACELC &amp; Consistency</a> and in <a href="#/lesson/pr-cap-pacelc">choosing per feature</a>.</p>
+<p>The levels matter more once you have several regions, and there are two ways to work with them. With a <strong>single write region</strong> plus read regions, reads are local everywhere and writes go to one place. Enable service-managed failover with a priority list. If the write region is lost, the RPO is under 15 minutes with Session or weaker, and 0 with Strong.</p>
+<p>With <strong>multi-region writes</strong>, every region accepts writes. You get the lowest write latency and a 99.999% availability SLA, and in return you get <strong>conflicts</strong>, when two regions change the same item. There are three ways to resolve them:</p>
 <ul>
-<li><strong>Single write region + read regions</strong>: reads are local everywhere; writes go to one region. Enable service-managed failover with a priority list. RPO with Session or weaker is under 15 minutes; Strong gives RPO 0.</li>
-<li><strong>Multi-region writes</strong>: every region accepts writes (lowest write latency, 99.999% availability SLA), at the cost of <strong>conflicts</strong> when two regions change the same item. Resolution policies: <strong>last writer wins</strong> on <code>_ts</code> (default) or a custom numeric path such as <code>/version</code>; or a <strong>custom</strong> merge stored procedure; or unresolved conflicts land in the <em>conflicts feed</em> for your code. Design to avoid conflicts: route each user or tenant to a "home" region for writes.</li>
-<li>Single-region accounts can still use availability zones; any account without zones in one region has RPO up to 240 minutes in a regional disaster.</li>
-</ul>`,
-        he: `<p>Cosmos מציע חמש רמות consistency, שנקבעות כברירת מחדל ל-account ואפשר להחליש אותן לכל בקשה. בתוך region כל כתיבה הולכת לרוב מקומי (3 מתוך 4 replicas) בכל הרמות, חוץ מ-Strong שמחכה לכל ה-regions.</p>
+<li><strong>Last writer wins</strong>, by <code>_ts</code> (the default) or by a numeric path of your own, such as <code>/version</code>.</li>
+<li>A <strong>custom</strong> stored procedure that merges the two versions.</li>
+<li>The <em>conflicts feed</em>, where unresolved conflicts wait for your code.</li>
+</ul>
+<p>The best conflict is one that can't happen, so give each user or tenant a "home" region for writes.</p>
+<p>Don't forget the simple case. A single-region account can use availability zones, and should: an account in one region without zones has an RPO of up to 240 minutes in a regional disaster.</p>
+<p>We've made all the choices: API, throughput mode, key and consistency. Let's type them.</p>`,
+        he: `<p>הרבה בסיסי נתונים נותנים שתי אפשרויות, "טרי" או "אולי ישן". Cosmos נותן חמש. קובעים ברירת מחדל ל-account, וכל בקשה יכולה לבקש רמה חלשה יותר. בתוך region כל כתיבה הולכת לרוב מקומי (3 מתוך 4 replicas) בכל הרמות, חוץ מ-Strong שמחכה לכל ה-regions.</p>
+<p>קרא את הטבלה מלמעלה למטה, וראה איך בכל שורה מוותרים על קצת טריות ומקבלים משהו בתמורה:</p>
 <table><tr><th>רמה</th><th>הבטחה</th><th>עלות ו-trade-off</th></tr>
 <tr><td><strong>Strong</strong></td><td>Linearizable: כל קריאה רואה את הכתיבה האחרונה שאושרה</td><td>קריאות עולות פי 2 ב-RU. ב-multi-region ה-latency של כתיבה הוא בערך פעמיים ה-RTT בין ה-regions הרחוקים ביותר ועוד 10 ms. אסור עם multi-region writes, וחסום כברירת מחדל ל-regions במרחק של יותר מ-8,000 ק"מ</td></tr>
 <tr><td><strong>Bounded staleness</strong></td><td>הקריאות מפגרות לכל היותר ב-K גרסאות או בזמן T (מינימום ב-multi-region: 100,000 כתיבות או 300 שניות)</td><td>קריאות עולות פי 2 ב-RU. אם region מפגר מעבר לגבול, הכתיבות מקבלות throttling</td></tr>
 <tr><td><strong>Session</strong> (ברירת מחדל)</td><td>Read-your-writes וקריאות מונוטוניות בתוך session token</td><td>קריאות מ-replica אחד, latency כמו eventual. הרמה הנפוצה ביותר</td></tr>
 <tr><td><strong>Consistent prefix</strong></td><td>אף פעם לא רואים כתיבות בסדר הפוך (transactional batches מופיעים ביחד)</td><td>קריאות מ-replica אחד</td></tr>
 <tr><td><strong>Eventual</strong></td><td>אין הבטחת סדר. אפשר לקרוא ערך ישן יותר ממה שכבר קראת</td><td>הכי זול. מתאים למונים, לייקים וספירת צפיות</td></tr></table>
-<p>Session עובד רק אם ה-client שומר את ה-<strong>session token</strong>: client חדש של ה-SDK, או בקשה שמגיעה ל-instance אחר של האפליקציה, קוראים כמו Eventual, אלא אם מעבירים את ה-token הלאה. התאוריה של CAP ו-PACELC מאחורי הסולם הזה נמצאת בשיעור <a href="#/lesson/db-cap">CAP, PACELC ו-Consistency</a> ובשיעור <a href="#/lesson/pr-cap-pacelc">בחירה לפי פיצ'ר</a>.</p>
-<p><strong>Multi-region:</strong></p>
+<p>רוב האפליקציות צריכות להישאר על Session, ברירת המחדל. לקוח שביצע הזמנה רואה אותה מיד, ואף אחד לא שם לב אם לקוח אחר רואה אותה רגע אחר כך. אבל Session עובד רק אם ה-client שומר את ה-<strong>session token</strong> שלו. client חדש של ה-SDK, או בקשה שמגיעה ל-instance אחר של האפליקציה, קוראים כמו Eventual, אלא אם מעבירים את ה-token הלאה.</p>
+<p>התאוריה מאחורי הסולם הזה נמצאת בשיעור <a href="#/lesson/db-cap">CAP, PACELC ו-Consistency</a> ובשיעור <a href="#/lesson/pr-cap-pacelc">בחירה לפי פיצ'ר</a>.</p>
+<p>הרמות חשובות יותר כשיש כמה regions, ויש שתי דרכים לעבוד איתם. עם <strong>region כתיבה אחד</strong> ועוד regions לקריאה, הקריאות מקומיות בכל מקום והכתיבות הולכות למקום אחד. הפעל service-managed failover עם רשימת עדיפויות. אם מאבדים את region הכתיבה, ה-RPO הוא פחות מ-15 דקות עם Session או עם רמה חלשה ממנו, ו-0 עם Strong.</p>
+<p>עם <strong>multi-region writes</strong>, כל region מקבל כתיבות. מקבלים את ה-latency הנמוך ביותר לכתיבה ו-SLA זמינות של 99.999%, ובתמורה מקבלים <strong>קונפליקטים</strong>, כששני regions משנים את אותו item. יש שלוש דרכים לפתור אותם:</p>
 <ul>
-<li><strong>Region כתיבה אחד ועוד regions לקריאה</strong>: הקריאות מקומיות בכל מקום, והכתיבות הולכות ל-region אחד. מפעילים service-managed failover עם רשימת עדיפויות. ה-RPO עם Session או חלש ממנו הוא פחות מ-15 דקות. Strong נותן RPO של 0.</li>
-<li><strong>Multi-region writes</strong>: כל region מקבל כתיבות (ה-latency הנמוך ביותר לכתיבה, ו-SLA זמינות של 99.999%), במחיר של <strong>קונפליקטים</strong> כששני regions משנים את אותו item. מדיניות פתרון: <strong>last writer wins</strong> לפי <code>_ts</code> (ברירת מחדל) או לפי נתיב מספרי משלך כמו <code>/version</code>, או stored procedure מותאם שממזג, או שקונפליקטים שלא נפתרו נוחתים ב-<em>conflicts feed</em> בשביל הקוד שלך. מתכננים כך שלא יהיו קונפליקטים: כל משתמש או tenant מנותב ל-region "בית" לכתיבות.</li>
-<li>גם account ב-region אחד יכול להשתמש ב-availability zones. Account ב-region אחד בלי zones יכול להגיע ל-RPO של עד 240 דקות באסון אזורי.</li>
-</ul>`
+<li><strong>Last writer wins</strong>, לפי <code>_ts</code> (ברירת המחדל) או לפי נתיב מספרי משלך, כמו <code>/version</code>.</li>
+<li>stored procedure <strong>מותאם</strong> שממזג את שתי הגרסאות.</li>
+<li>ה-<em>conflicts feed</em>, שבו קונפליקטים שלא נפתרו מחכים לקוד שלך.</li>
+</ul>
+<p>הקונפליקט הכי טוב הוא זה שלא יכול לקרות, ולכן תן לכל משתמש או tenant region "בית" לכתיבות.</p>
+<p>אל תשכח את המקרה הפשוט. account ב-region אחד יכול להשתמש ב-availability zones, וגם כדאי לו: account ב-region אחד בלי zones יכול להגיע ל-RPO של עד 240 דקות באסון אזורי.</p>
+<p>עשינו את כל הבחירות: API, מצב throughput, מפתח ו-consistency. עכשיו נקליד אותן.</p>`
       }
     },
     {
-      h: { en: "Hands-on: create and use it", he: "Hands-on: יוצרים ומשתמשים" },
+      h: { en: "Creating it, and watching what one read costs", he: "מקימים אותו, ורואים כמה עולה קריאה אחת" },
       body: {
-        en: `<pre>az cosmosdb create -g rg-data -n cosmos-orders-prod \\
+        en: `<p>The commands follow the order of our decisions: the account with two regions and Session, then the container with its key, and finally the permission for the app. Look for <code>/customerId</code> and for <code>--max-throughput</code>:</p>
+<pre>az cosmosdb create -g rg-data -n cosmos-orders-prod \\
   --kind GlobalDocumentDB --default-consistency-level Session \\
   --locations regionName=westeurope failoverPriority=0 isZoneRedundant=true \\
   --locations regionName=northeurope failoverPriority=1 isZoneRedundant=true \\
@@ -898,7 +1057,8 @@ az cosmosdb sql container create -g rg-data -a cosmos-orders-prod -d shop -n ord
 az cosmosdb sql role assignment create -g rg-data -a cosmos-orders-prod \\
   --role-definition-id 00000000-0000-0000-0000-000000000002 \\
   --principal-id $APP_MI_PRINCIPAL_ID --scope "/"</pre>
-<p><strong>Bicep</strong>: a container with hierarchical partition keys, autoscale and a trimmed indexing policy:</p>
+<p>The account is NoSQL (<code>GlobalDocumentDB</code>), zone-redundant in both regions, and the container is on autoscale with a maximum of 4,000 RU/s. The last command may surprise you: Cosmos has its own role system for data, separate from the usual Azure roles, and the id that ends in 2 is the Built-in Data Contributor.</p>
+<p>The next sample is <strong>Bicep</strong>, for an events container of a multi-tenant app. It shows two things that the CLI commands didn't, a hierarchical key and a trimmed indexing policy:</p>
 <pre>resource orders 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: shopDb
   name: 'events'
@@ -916,7 +1076,8 @@ az cosmosdb sql role assignment create -g rg-data -a cosmos-orders-prod \\
     options: { autoscaleSettings: { maxThroughput: 4000 } }
   }
 }</pre>
-<p><strong>Python</strong>: a point read vs a query, and reading the RU charge:</p>
+<p>The policy excludes everything (<code>/*</code>) and includes only two paths, the ones we filter on. Each event also disappears after 30 days. We'll see in the next section how much these few lines save.</p>
+<p>Now read some data with <strong>Python</strong>. The program does a point read and then a query, and prints the cost of the first:</p>
 <pre>from azure.identity import DefaultAzureCredential
 from azure.cosmos import CosmosClient
 
@@ -931,8 +1092,11 @@ recent = orders.query_items(
     parameters=[{"name": "@c", "value": "cust-42"}, {"name": "@t", "value": "2026-12-01"}],
     partition_key="cust-42")                                                 # single-partition query
 for o in recent: print(o["id"])</pre>
-<p><strong>Security in short:</strong> set <code>disableLocalAuth</code> so account keys stop working and use Entra ID with the Cosmos <em>data-plane</em> roles (Built-in Data Reader / Contributor, scoped to the account, a database or a container). Add a private endpoint (sub-resource <code>Sql</code>, zone <code>privatelink.documents.azure.com</code>) and disable public network access; CMK from Key Vault if required; continuous backup with point-in-time restore (7 or 30 days) instead of periodic backups.</p>`,
-        he: `<pre>az cosmosdb create -g rg-data -n cosmos-orders-prod \\
+<p>The point read knows both the <code>id</code> and the partition key, so Cosmos goes straight to the item and charges about 1 RU for 1 KB. The query needs a search, but thanks to <code>partition_key="cust-42"</code> the search stays inside one partition. Remove that argument, and with a filter that has no <code>customerId</code> the same call would visit them all.</p>
+<p>A few words on <strong>security</strong>. With <code>disableLocalAuth</code> the account keys stop working, and access goes through Entra ID and the Cosmos <em>data-plane</em> roles (Built-in Data Reader or Contributor), scoped to the account, a database or a container. Add a private endpoint (sub-resource <code>Sql</code>, zone <code>privatelink.documents.azure.com</code>) and disable public network access. Use a CMK from Key Vault if it's required. For backup, prefer continuous backup with point-in-time restore (7 or 30 days) over periodic backups.</p>
+<p>The container works. What will happen to it, and to the invoice, over the next year?</p>`,
+        he: `<p>הפקודות הולכות לפי סדר ההחלטות שלנו: ה-account עם שני regions ועם Session, אחר כך ה-container עם המפתח שלו, ולבסוף ההרשאה לאפליקציה. חפש את <code>/customerId</code> ואת <code>--max-throughput</code>:</p>
+<pre>az cosmosdb create -g rg-data -n cosmos-orders-prod \\
   --kind GlobalDocumentDB --default-consistency-level Session \\
   --locations regionName=westeurope failoverPriority=0 isZoneRedundant=true \\
   --locations regionName=northeurope failoverPriority=1 isZoneRedundant=true \\
@@ -946,7 +1110,8 @@ az cosmosdb sql container create -g rg-data -a cosmos-orders-prod -d shop -n ord
 az cosmosdb sql role assignment create -g rg-data -a cosmos-orders-prod \\
   --role-definition-id 00000000-0000-0000-0000-000000000002 \\
   --principal-id $APP_MI_PRINCIPAL_ID --scope "/"</pre>
-<p><strong>Bicep</strong>: container עם hierarchical partition keys, autoscale ו-indexing policy מקוצצת:</p>
+<p>ה-account הוא מסוג NoSQL (<code>GlobalDocumentDB</code>), הוא zone-redundant בשני ה-regions, וה-container עובד ב-autoscale עם מקסימום של 4,000 RU/s. הפקודה האחרונה אולי תפתיע אותך: ל-Cosmos יש מערכת תפקידים משלו לדאטה, נפרדת מהתפקידים הרגילים של Azure, וה-id שמסתיים ב-2 הוא Built-in Data Contributor.</p>
+<p>הדוגמה הבאה היא ב-<strong>Bicep</strong>, ל-container של אירועים באפליקציית multi-tenant. היא מראה שני דברים שלא היו בפקודות ה-CLI, מפתח היררכי ו-indexing policy מקוצצת:</p>
 <pre>resource orders 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: shopDb
   name: 'events'
@@ -964,7 +1129,8 @@ az cosmosdb sql role assignment create -g rg-data -a cosmos-orders-prod \\
     options: { autoscaleSettings: { maxThroughput: 4000 } }
   }
 }</pre>
-<p><strong>Python</strong>: קריאת point מול שאילתה, וקריאת עלות ה-RU:</p>
+<p>ה-policy מוציאה הכול (<code>/*</code>) ומכניסה רק שני נתיבים, אלה שמסננים לפיהם. כל אירוע גם נעלם אחרי 30 ימים. בחלק הבא נראה כמה השורות האלה חוסכות.</p>
+<p>עכשיו נקרא דאטה עם <strong>Python</strong>. התוכנית עושה קריאת point ואחריה שאילתה, ומדפיסה את העלות של הראשונה:</p>
 <pre>from azure.identity import DefaultAzureCredential
 from azure.cosmos import CosmosClient
 
@@ -979,44 +1145,53 @@ recent = orders.query_items(
     parameters=[{"name": "@c", "value": "cust-42"}, {"name": "@t", "value": "2026-12-01"}],
     partition_key="cust-42")                                                 # single-partition query
 for o in recent: print(o["id"])</pre>
-<p><strong>אבטחה בקצרה:</strong> מגדירים <code>disableLocalAuth</code> כדי שמפתחות ה-account יפסיקו לעבוד, ועובדים עם Entra ID ועם תפקידי ה-<em>data-plane</em> של Cosmos (Built-in Data Reader או Contributor, ברמת account, database או container). מוסיפים private endpoint (ה-sub-resource הוא <code>Sql</code> וה-zone הוא <code>privatelink.documents.azure.com</code>) ומכבים גישה מרשת ציבורית. CMK מ-Key Vault אם נדרש. Continuous backup עם point-in-time restore (7 או 30 ימים) במקום גיבויים תקופתיים.</p>`
+<p>קריאת ה-point מכירה גם את ה-<code>id</code> וגם את ה-partition key, ולכן Cosmos הולך ישר ל-item וגובה בערך 1 RU על 1 KB. השאילתה צריכה לחפש, אבל בזכות <code>partition_key="cust-42"</code> החיפוש נשאר בתוך partition אחד. הסר את הארגומנט הזה, ועם פילטר שאין בו <code>customerId</code> אותה קריאה תבקר בכולם.</p>
+<p>כמה מילים על <strong>אבטחה</strong>. עם <code>disableLocalAuth</code> מפתחות ה-account מפסיקים לעבוד, והגישה עוברת דרך Entra ID ודרך תפקידי ה-<em>data-plane</em> של Cosmos (Built-in Data Reader או Contributor), ברמת account, database או container. הוסף private endpoint (ה-sub-resource הוא <code>Sql</code> וה-zone הוא <code>privatelink.documents.azure.com</code>) וכבה את הגישה מהרשת הציבורית. אם נדרש CMK, קח אותו מ-Key Vault. לגיבוי, העדף continuous backup עם point-in-time restore (7 או 30 ימים) על פני גיבויים תקופתיים.</p>
+<p>ה-container עובד. מה יקרה לו, ולחשבונית, בשנה הקרובה?</p>`
       }
     },
     {
-      h: { en: "Scale, reliability and cost: change feed, indexing, TTL, 429s and the surprise bill", he: "Scale, אמינות ועלות: change feed, indexing, TTL, שגיאות 429 והחשבון המפתיע" },
+      h: { en: "A year later: change feed, indexes, 429s and the surprise bill", he: "שנה אחר כך: change feed, אינדקסים, שגיאות 429 והחשבון המפתיע" },
       body: {
-        en: `<p><strong>Change feed:</strong> a persistent, ordered-per-partition-key log of inserts and updates in a container (deletes only in "all versions and deletes" mode, or with a soft-delete flag + TTL). Consume it with the change feed processor or an Azure Functions trigger (a lease container tracks progress) to build materialized views, sync a second container with a different partition key, push to search or Event Hubs. It is the Cosmos way to do the outbox/CDC patterns from <a href="#/lesson/staff-exactly-once">Exactly-Once in Practice</a>.</p>
-<p><strong>Indexing policy:</strong> by default <em>every property is indexed</em>, which makes ad-hoc queries cheap and writes expensive. Exclude <code>/*</code> and include only the paths you filter or sort on; add <strong>composite indexes</strong> for <code>ORDER BY a, b</code> and multi-field filters. On write-heavy containers this alone often cuts write RUs by half. Changing the policy triggers a background re-index that consumes spare RUs.</p>
-<p><strong>TTL:</strong> set <code>defaultTtl</code> on the container (<code>-1</code> = on, no default expiry; N seconds = expire) and override with <code>ttl</code> per item. Expired items are deleted in the background using leftover RUs, for free in RU terms. Ideal for sessions, events and telemetry.</p>
-<p><strong>The classic 429:</strong> <code>429 Too Many Requests</code> (substatus 3200) means a partition used its RU budget for this second. The SDK retries automatically (by default 9 times, up to 30 s) using <code>x-ms-retry-after-ms</code>. A few percent of 429s is normal and cheaper than overprovisioning; sustained 429s mean either too few RU/s or a hot partition (check Normalized RU Consumption per partition key range before you buy more). Also watch the <strong>metadata</strong> 429s: creating a new <code>CosmosClient</code> per request hammers the account's 240 RU/s metadata budget. Use one singleton client per process.</p>
-<p><strong>The classic surprise bills:</strong></p>
+        en: `<p>Sooner or later other systems will want your data. The <strong>change feed</strong> is a persistent log of inserts and updates in a container, ordered per partition key. (Deletes appear only in the "all versions and deletes" mode, or if you mark them with a soft-delete flag + TTL.) You read it with the change feed processor or an Azure Functions trigger, and a lease container tracks the progress.</p>
+<p>With it you can build materialized views, keep a second container with a different partition key, or push to search or to Event Hubs. It's the Cosmos way to do the outbox/CDC patterns from <a href="#/lesson/staff-exactly-once">Exactly-Once in Practice</a>.</p>
+<p>Two settings keep the running cost down. The first is the <strong>indexing policy</strong>. By default <em>every property is indexed</em>, which makes ad-hoc queries cheap and writes expensive. Exclude <code>/*</code>, include only the paths you filter or sort on, and add <strong>composite indexes</strong> for <code>ORDER BY a, b</code> and for multi-field filters. On write-heavy containers this alone often cuts the write RUs by half. Changing the policy starts a background re-index that uses spare RUs.</p>
+<p>The second is <strong>TTL</strong>. Set <code>defaultTtl</code> on the container (<code>-1</code> = on, with no default expiry; N seconds = expire) and override it with <code>ttl</code> per item. Expired items are deleted in the background with leftover RUs, so it's free in RU terms. It's ideal for sessions, events and telemetry.</p>
+<p>And then there is the error we started with. <code>429 Too Many Requests</code> (substatus 3200) means that a partition used its RU budget for this second. The SDK retries on its own, by default 9 times and up to 30 s, following <code>x-ms-retry-after-ms</code>. A few percent of 429s is normal, and cheaper than overprovisioning. A steady stream means either too few RU/s or a hot partition, so check Normalized RU Consumption per partition key range before you buy more.</p>
+<p>There is also a 429 that no amount of RU/s fixes. Creating a new <code>CosmosClient</code> per request hammers the account's <strong>metadata</strong> budget, which is 240 RU/s. Use one singleton client per process.</p>
+<p>The bill has its own classic surprises:</p>
 <ul>
 <li><strong>RUs are billed per region.</strong> 10,000 RU/s across 3 regions is 30,000 RU/s on the invoice, and multi-region writes cost more per RU.</li>
-<li><strong>Scaling up for a one-off import and forgetting.</strong> The new minimum RU/s becomes max/100 (manual) or max/10 (autoscale) of the highest ever set, so a 500,000 RU/s import leaves a 5,000 RU/s floor.</li>
+<li><strong>Scaling up for a one-off import and forgetting.</strong> The minimum RU/s becomes the highest value ever set divided by 100 (manual) or by 10 (autoscale). An import at 500,000 RU/s leaves a floor of 5,000 RU/s.</li>
 <li><strong>Autoscale with a huge Tmax</strong> "just in case": you pay at least 10% of Tmax every hour, around the clock.</li>
-<li><strong>Cross-partition queries and SELECT *</strong> on default indexing in a hot loop: thousands of RU per call.</li>
-<li><strong>Database-per-tenant or container-per-tenant</strong>: each one has its own 400 RU/s minimum, and the 500-container cap stops you anyway. Use partition-key-per-tenant or account-per-tenant.</li>
+<li><strong>Cross-partition queries and SELECT *</strong> in a hot loop on default indexing: thousands of RU per call.</li>
+<li><strong>A database or a container per tenant.</strong> Each has its own minimum of 400 RU/s, and the cap of 500 containers stops you anyway. Use a partition key per tenant, or an account per tenant.</li>
 </ul>
-<p><strong>Alert on:</strong> <code>TotalRequests</code> with status 429 (ratio, not count), <code>NormalizedRUConsumption</code> max per partition, <code>ServerSideLatency</code> p99, <code>DataUsage</code> per logical key approaching 20 GB, <code>ReplicationLatency</code> between regions, and the RU and cost trend per container.</p>`,
-        he: `<p><strong>Change feed:</strong> log קבוע של הוספות ועדכונים ב-container, מסודר לפי partition key (מחיקות מופיעות רק במצב "all versions and deletes", או עם דגל soft delete ועוד TTL). צורכים אותו עם ה-change feed processor או עם trigger של Azure Functions (container של leases עוקב אחרי ההתקדמות), כדי לבנות materialized views, לסנכרן container שני עם partition key אחר, ולדחוף ל-search או ל-Event Hubs. זו הדרך של Cosmos לממש את תבניות ה-outbox וה-CDC מהשיעור <a href="#/lesson/staff-exactly-once">Exactly-Once בפועל</a>.</p>
-<p><strong>Indexing policy:</strong> כברירת מחדל <em>כל שדה מאונדקס</em>, מה שהופך שאילתות אד-הוק לזולות וכתיבות ליקרות. מוציאים את <code>/*</code> ומכניסים רק את הנתיבים שמסננים או ממיינים לפיהם, ומוסיפים <strong>composite indexes</strong> ל-<code>ORDER BY a, b</code> ולפילטרים על כמה שדות. ב-containers עם הרבה כתיבות זה לבד חותך פעמים רבות את ה-RU של הכתיבות בחצי. שינוי ה-policy מפעיל re-index ברקע שצורך RUs פנויים.</p>
-<p><strong>TTL:</strong> מגדירים <code>defaultTtl</code> על ה-container (<code>-1</code> אומר פעיל בלי תפוגה כברירת מחדל, ו-N שניות אומר תפוגה) ודורסים עם <code>ttl</code> לכל item. Items שפגו נמחקים ברקע עם RUs שנשארו, בלי עלות במונחי RU. מושלם ל-sessions, לאירועים ולטלמטריה.</p>
-<p><strong>ה-429 הקלאסי:</strong> <code>429 Too Many Requests</code> (substatus 3200) אומר ש-partition ניצל את תקציב ה-RU שלו לשנייה הזו. ה-SDK עושה retry לבד (כברירת מחדל 9 פעמים, עד 30 שניות) לפי <code>x-ms-retry-after-ms</code>. כמה אחוזים של 429 זה נורמלי וזול יותר מהקצאת יתר. 429 מתמשך אומר או שאין מספיק RU/s או שיש partition חם (בודקים Normalized RU Consumption לכל partition key range לפני שקונים עוד). שים עין גם על 429 של <strong>metadata</strong>: יצירה של <code>CosmosClient</code> חדש בכל בקשה מפציצה את תקציב ה-metadata של ה-account, שהוא 240 RU/s. משתמשים ב-client אחד מסוג singleton לכל process.</p>
-<p><strong>החשבונות המפתיעים הקלאסיים:</strong></p>
+<p>To catch these early, alert on <code>TotalRequests</code> with status 429 (as a ratio, not a count), on the maximum of <code>NormalizedRUConsumption</code> per partition, and on the p99 of <code>ServerSideLatency</code>. Watch <code>DataUsage</code> for logical keys that approach 20 GB, <code>ReplicationLatency</code> between regions, and the trend of RUs and cost per container.</p>
+<p>If you've worked with DynamoDB, you've recognised most of this. The last section shows where the two really differ.</p>`,
+        he: `<p>במוקדם או במאוחר מערכות אחרות ירצו את הדאטה שלך. ה-<strong>change feed</strong> הוא log קבוע של הוספות ועדכונים ב-container, מסודר לפי partition key. (מחיקות מופיעות רק במצב "all versions and deletes", או אם מסמנים אותן בדגל soft delete ועוד TTL.) קוראים אותו עם ה-change feed processor או עם trigger של Azure Functions, ו-container של leases עוקב אחרי ההתקדמות.</p>
+<p>איתו אפשר לבנות materialized views, להחזיק container שני עם partition key אחר, או לדחוף ל-search או ל-Event Hubs. זו הדרך של Cosmos לממש את תבניות ה-outbox וה-CDC מהשיעור <a href="#/lesson/staff-exactly-once">Exactly-Once בפועל</a>.</p>
+<p>שתי הגדרות שומרות על עלות נמוכה לאורך זמן. הראשונה היא ה-<strong>indexing policy</strong>. כברירת מחדל <em>כל שדה מאונדקס</em>, מה שהופך שאילתות אד-הוק לזולות וכתיבות ליקרות. הוצא את <code>/*</code>, הכנס רק את הנתיבים שאתה מסנן או ממיין לפיהם, והוסף <strong>composite indexes</strong> ל-<code>ORDER BY a, b</code> ולפילטרים על כמה שדות. ב-containers עם הרבה כתיבות זה לבד חותך פעמים רבות את ה-RU של הכתיבות בחצי. שינוי ה-policy מפעיל re-index ברקע, שמשתמש ב-RUs פנויים.</p>
+<p>השנייה היא <strong>TTL</strong>. הגדר <code>defaultTtl</code> על ה-container (<code>-1</code> אומר פעיל בלי תפוגה כברירת מחדל, ו-N שניות אומר תפוגה) ודרוס אותו עם <code>ttl</code> ל-item מסוים. items שפגו נמחקים ברקע עם RUs שנשארו, ולכן זה בחינם במונחי RU. זה מושלם ל-sessions, לאירועים ולטלמטריה.</p>
+<p>ואז יש את השגיאה שהתחלנו ממנה. <code>429 Too Many Requests</code> (substatus 3200) אומר ש-partition ניצל את תקציב ה-RU שלו לשנייה הזאת. ה-SDK עושה retry לבד, כברירת מחדל 9 פעמים ועד 30 שניות, לפי <code>x-ms-retry-after-ms</code>. כמה אחוזים של 429 זה נורמלי, וזול יותר מהקצאת יתר. זרם קבוע אומר או שאין מספיק RU/s או שיש partition חם, ולכן בדוק את Normalized RU Consumption לכל partition key range לפני שאתה קונה עוד.</p>
+<p>יש גם 429 ששום כמות של RU/s לא תפתור. יצירה של <code>CosmosClient</code> חדש בכל בקשה מפציצה את תקציב ה-<strong>metadata</strong> של ה-account, שהוא 240 RU/s. השתמש ב-client אחד מסוג singleton לכל process.</p>
+<p>לחשבון יש הפתעות קלאסיות משלו:</p>
 <ul>
 <li><strong>RUs מחויבים לכל region.</strong> 10,000 RU/s על 3 regions הם 30,000 RU/s בחשבונית, ו-multi-region writes עולים יותר לכל RU.</li>
-<li><strong>מגדילים בשביל import חד-פעמי ושוכחים.</strong> המינימום החדש של RU/s הופך לגבוה ביותר שהוגדר אי פעם חלקי 100 (ידני) או חלקי 10 (autoscale), כך ש-import עם 500,000 RU/s משאיר רצפה של 5,000 RU/s.</li>
+<li><strong>מגדילים בשביל import חד-פעמי ושוכחים.</strong> המינימום של RU/s הופך לערך הגבוה ביותר שהוגדר אי פעם, חלקי 100 (ידני) או חלקי 10 (autoscale). import עם 500,000 RU/s משאיר רצפה של 5,000 RU/s.</li>
 <li><strong>Autoscale עם Tmax ענק</strong> "ליתר ביטחון": משלמים לפחות 10% מ-Tmax כל שעה, מסביב לשעון.</li>
-<li><strong>שאילתות שחוצות partitions ו-SELECT *</strong> עם indexing ברירת מחדל בתוך לולאה חמה: אלפי RU לכל קריאה.</li>
-<li><strong>Database או container לכל tenant</strong>: לכל אחד מינימום משלו של 400 RU/s, ותקרת ה-500 containers עוצרת אותך בכל מקרה. משתמשים ב-partition key לכל tenant או ב-account לכל tenant.</li>
+<li><strong>שאילתות שחוצות partitions ו-SELECT *</strong> בתוך לולאה חמה, עם indexing ברירת מחדל: אלפי RU לכל קריאה.</li>
+<li><strong>Database או container לכל tenant.</strong> לכל אחד יש מינימום משלו של 400 RU/s, ותקרת ה-500 containers עוצרת אותך בכל מקרה. השתמש ב-partition key לכל tenant, או ב-account לכל tenant.</li>
 </ul>
-<p><strong>מתריעים על:</strong> <code>TotalRequests</code> עם סטטוס 429 (כיחס, לא כמספר), המקסימום של <code>NormalizedRUConsumption</code> לכל partition, ה-p99 של <code>ServerSideLatency</code>, <code>DataUsage</code> לכל מפתח לוגי שמתקרב ל-20 GB, <code>ReplicationLatency</code> בין regions, ומגמת ה-RU והעלות לכל container.</p>`
+<p>כדי לתפוס את זה מוקדם, הגדר התראות על <code>TotalRequests</code> עם סטטוס 429 (כיחס, לא כמספר), על המקסימום של <code>NormalizedRUConsumption</code> לכל partition, ועל ה-p99 של <code>ServerSideLatency</code>. עקוב אחרי <code>DataUsage</code> של מפתחות לוגיים שמתקרבים ל-20 GB, אחרי <code>ReplicationLatency</code> בין regions, ואחרי מגמת ה-RU והעלות לכל container.</p>
+<p>אם עבדת עם DynamoDB, זיהית את רוב הדברים האלה. החלק האחרון מראה איפה השניים באמת שונים.</p>`
       }
     },
     {
-      h: { en: "Equivalents in other clouds", he: "המקבילות בעננים האחרים" },
+      h: { en: "Coming from DynamoDB or Firestore", he: "אם אתה מגיע מ-DynamoDB או מ-Firestore" },
       body: {
-        en: `<table><tr><th>Cosmos DB concept</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
+        en: `<p>The ideas are close, and the words mislead. Read the last column, where the same idea behaves differently:</p>
+<table><tr><th>Cosmos DB concept</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>NoSQL API container</td><td>DynamoDB table</td><td>Firestore (Native mode)</td><td>Cosmos indexes every property by default and has SQL-like queries; DynamoDB needs GSIs/LSIs for other access paths.</td></tr>
 <tr><td>Request units (RU/s)</td><td>RCU/WCU (provisioned) or on-demand request units</td><td>Firestore per-operation pricing</td><td>DynamoDB prices reads and writes separately; Cosmos uses one blended unit.</td></tr>
 <tr><td>Provisioned / autoscale / serverless</td><td>Provisioned + auto scaling / on-demand</td><td>Firestore is always pay-per-operation</td><td>Similar shapes; Cosmos serverless is single-region.</td></tr>
@@ -1024,8 +1199,13 @@ for o in recent: print(o["id"])</pre>
 <tr><td>Multi-region writes</td><td>DynamoDB global tables (LWW; multi-Region strong consistency option)</td><td>Spanner multi-region; Firestore multi-region</td><td>Cosmos lets you pick LWW path or custom conflict resolution.</td></tr>
 <tr><td>Change feed</td><td>DynamoDB Streams (24 h retention)</td><td>Firestore listeners, Datastream</td><td>Cosmos change feed has no retention window: it's the container itself.</td></tr>
 <tr><td>Cassandra / MongoDB APIs</td><td>Keyspaces, DocumentDB (with MongoDB compatibility)</td><td>Bigtable (no CQL), MongoDB Atlas on GCP</td><td>Wire-compatible, never 100%: test your driver features.</td></tr></table>
-<p><strong>Migrating from DynamoDB:</strong> the partition key maps directly; a DynamoDB sort key usually becomes part of <code>id</code> or a second level of a hierarchical key; GSIs become either an indexed property (Cosmos indexes everything) or a second container fed by the change feed. Re-measure costs in RUs: a DynamoDB 1 KB strongly consistent read is 1 RCU, the Cosmos 1 KB point read is 1 RU at Session but 2 RU at Strong. The DynamoDB side is in <a href="#/lesson/db-wide-column-kv">DynamoDB &amp; Cassandra in Practice</a>.</p>`,
-        he: `<table><tr><th>המושג ב-Cosmos DB</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
+<p>When you migrate from DynamoDB, the partition key maps directly. A sort key usually becomes part of <code>id</code>, or the second level of a hierarchical key. A GSI becomes either an indexed property (Cosmos indexes everything) or a second container fed by the change feed.</p>
+<p>Measure the cost again, in RUs. A strongly consistent read of 1 KB in DynamoDB is 1 RCU. In Cosmos a point read of 1 KB is 1 RU at Session, but 2 RU at Strong. The DynamoDB side is in <a href="#/lesson/db-wide-column-kv">DynamoDB &amp; Cassandra in Practice</a>.</p>
+<p>And now the sale from the beginning. The dashboard showed an average, and the errors came from one partition that held all of today's orders. More RU/s was the wrong fix. The right one is a new container with <code>/customerId</code> as its key, filled by a copy job, and an alert on the hottest partition instead of on the average.</p>
+<blockquote>💡 What to remember: 1 KB, 1 RU, one partition key. Each partition gives 10,000 RU/s and each key value holds 20 GB, no matter how much you buy. Choose the key by your hottest query, before the first item is written.</blockquote>
+<p>To practise the choice on other databases, go on to <a href="#/lesson/db-sharding">Partitioning &amp; Sharding</a>. For keys that are hot whatever you do, see <a href="#/lesson/sd-counters-and-hot-keys">Hot Keys</a>.</p>`,
+        he: `<p>הרעיונות קרובים, והמילים מטעות. קרא את העמודה האחרונה, שבה אותו רעיון מתנהג אחרת:</p>
+<table><tr><th>המושג ב-Cosmos DB</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Container של NoSQL API</td><td>טבלה ב-DynamoDB</td><td>Firestore (Native mode)</td><td>Cosmos מאנדקס כל שדה כברירת מחדל ויש לו שאילתות בסגנון SQL. DynamoDB צריך GSIs או LSIs לנתיבי גישה אחרים.</td></tr>
 <tr><td>Request units (RU/s)</td><td>RCU ו-WCU (provisioned) או request units של on-demand</td><td>תמחור לכל פעולה ב-Firestore</td><td>DynamoDB מתמחר קריאות וכתיבות בנפרד. Cosmos משתמש ביחידה מאוחדת אחת.</td></tr>
 <tr><td>Provisioned, autoscale, serverless</td><td>Provisioned עם auto scaling, או on-demand</td><td>Firestore תמיד משלם לפי פעולה</td><td>צורות דומות. Serverless ב-Cosmos הוא region אחד בלבד.</td></tr>
@@ -1033,7 +1213,11 @@ for o in recent: print(o["id"])</pre>
 <tr><td>Multi-region writes</td><td>DynamoDB global tables (LWW, ויש אפשרות ל-strong consistency בין regions)</td><td>Spanner multi-region, Firestore multi-region</td><td>ב-Cosmos בוחרים נתיב ל-LWW או פתרון קונפליקטים מותאם.</td></tr>
 <tr><td>Change feed</td><td>DynamoDB Streams (retention של 24 שעות)</td><td>Listeners של Firestore, Datastream</td><td>ל-change feed של Cosmos אין חלון retention: הוא ה-container עצמו.</td></tr>
 <tr><td>APIs של Cassandra ו-MongoDB</td><td>Keyspaces, DocumentDB (עם תאימות ל-MongoDB)</td><td>Bigtable (בלי CQL), MongoDB Atlas על GCP</td><td>תואם בפרוטוקול, אף פעם לא ב-100%: בודקים את היכולות של ה-driver שלך.</td></tr></table>
-<p><strong>מיגרציה מ-DynamoDB:</strong> ה-partition key עובר ישירות. ה-sort key של DynamoDB הופך בדרך כלל לחלק מה-<code>id</code> או לרמה שנייה ב-hierarchical key. GSIs הופכים לשדה מאונדקס (Cosmos מאנדקס הכל) או ל-container שני שמוזן מה-change feed. מודדים מחדש את העלויות ב-RUs: קריאה strongly consistent של 1 KB ב-DynamoDB היא 1 RCU, וקריאת point של 1 KB ב-Cosmos היא 1 RU ב-Session אבל 2 RU ב-Strong. הצד של DynamoDB נמצא בשיעור <a href="#/lesson/db-wide-column-kv">DynamoDB ו-Cassandra בפועל</a>.</p>`
+<p>כשעושים מיגרציה מ-DynamoDB, ה-partition key עובר ישירות. ה-sort key הופך בדרך כלל לחלק מה-<code>id</code>, או לרמה השנייה ב-hierarchical key. GSI הופך לשדה מאונדקס (Cosmos מאנדקס הכול) או ל-container שני שמוזן מה-change feed.</p>
+<p>מדוד מחדש את העלות, ב-RUs. קריאה strongly consistent של 1 KB ב-DynamoDB היא 1 RCU. ב-Cosmos, קריאת point של 1 KB היא 1 RU ב-Session, אבל 2 RU ב-Strong. הצד של DynamoDB נמצא בשיעור <a href="#/lesson/db-wide-column-kv">DynamoDB ו-Cassandra בפועל</a>.</p>
+<p>ועכשיו יום המבצעים מההתחלה. ה-dashboard הראה ממוצע, והשגיאות הגיעו מ-partition אחד שהחזיק את כל ההזמנות של היום. עוד RU/s היו התיקון הלא נכון. התיקון הנכון הוא container חדש עם <code>/customerId</code> כמפתח, שמתמלא ב-copy job, והתראה על ה-partition החם ביותר במקום על הממוצע.</p>
+<blockquote>💡 מה לזכור: 1 KB, 1 RU, ו-partition key אחד. כל partition נותן 10,000 RU/s וכל ערך של המפתח מחזיק 20 GB, לא משנה כמה תקנה. בחר את המפתח לפי השאילתה הכי חמה, לפני שנכתב ה-item הראשון.</blockquote>
+<p>כדי לתרגל את הבחירה בבסיסי נתונים אחרים, המשך אל <a href="#/lesson/db-sharding">Partitioning ו-Sharding</a>. למפתחות שחמים לא משנה מה תעשה, קרא את <a href="#/lesson/sd-counters-and-hot-keys">Hot Keys</a>.</p>`
       }
     }
   ],

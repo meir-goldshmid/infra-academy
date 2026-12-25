@@ -24,103 +24,103 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       "IoT Hub is a device gateway: every device has its own identity (X.509 or SAS key), DPS enrolls fleets with zero touch, telemetry comes in over MQTT, AMQP or HTTPS and is routed to Event Hubs, Service Bus, Storage or Cosmos DB, and you talk back with C2D messages, direct methods and device twins. Capacity is sold in units (S1 = 400,000 messages a day per unit, metered in 4 KB chunks), and the Basic tier is one-way only.",
       "IoT Hub הוא gateway למכשירים: לכל מכשיר זהות משלו (X.509 או מפתח SAS), DPS רושם צי מכשירים בלי מגע יד, הטלמטריה נכנסת ב-MQTT, AMQP או HTTPS ומנותבת ל-Event Hubs, Service Bus, Storage או Cosmos DB, ובכיוון ההפוך מדברים עם המכשיר דרך הודעות C2D, direct methods ו-device twins. הקיבולת נמכרת ב-units (ב-S1 יש 400,000 הודעות ביום לכל unit, שנספרות ביחידות של 4 KB), ושכבת Basic היא חד-כיוונית בלבד."
     ),
+    intro: {
+      en: `<p>Your company makes water pumps, and each pump sends its temperature to the cloud. The first version was quick: one key for an event stream, copied into the firmware of every pump. Then one pump is stolen from a site. You want to block it, and you discover that the only way is to change the key, which blocks all the others too. On the same day a technician calls: "pump 17 is stuck, can you restart it from there?" You can't. The pumps talk, but nobody can answer them.</p>
+<p>A device in a field isn't a server. It needs an identity of its own, and a connection that works in both directions. In this lesson we'll give pump 17 both with Azure IoT Hub: we'll register it, receive its readings, route its alarms, restart it from a terminal, and see how a whole fleet gets connected without anybody typing keys.</p>`,
+      he: `<p>החברה שלך מייצרת משאבות מים, וכל משאבה שולחת את הטמפרטורה שלה לענן. הגרסה הראשונה הייתה מהירה: מפתח אחד לזרם של events, שהועתק ל-firmware של כל המשאבות. ואז משאבה אחת נגנבת מהאתר. אתה רוצה לחסום אותה, ומגלה שהדרך היחידה היא להחליף את המפתח, וזה חוסם גם את כל האחרות. באותו יום מתקשר טכנאי: "משאבה 17 תקועה, אפשר להפעיל אותה מחדש משם?". אי אפשר. המשאבות מדברות, אבל אף אחד לא יכול לענות להן.</p>
+<p>מכשיר בשטח הוא לא שרת. הוא צריך זהות משלו, וחיבור שעובד בשני הכיוונים. בשיעור הזה ניתן למשאבה 17 את שניהם עם Azure IoT Hub: נרשום אותה, נקבל את המדידות שלה, ננתב את ההתראות, נפעיל אותה מחדש מהטרמינל, ונראה איך מחברים צי שלם בלי שמישהו יקליד מפתחות.</p>`
+    },
     analogy: T(
       "IoT Hub is the control tower of a big airport. Every aircraft (device) has a registered tail number and its own credentials; the tower knows who is in the air. Planes radio in position reports all the time (telemetry), and the tower forwards them to whoever needs them: the weather office, the airline, the archive (routing). The tower can also talk back: a written notice the pilot reads when ready (C2D message), a direct radio call that must be answered now (direct method), or a flight plan the plane must converge to and confirm (device twin: desired vs reported). DPS is the registration office that assigns a brand-new plane to the right tower the first time it powers on.",
       "IoT Hub הוא מגדל הפיקוח של שדה תעופה גדול. לכל מטוס (מכשיר) יש מספר זנב רשום ותעודות משלו, והמגדל יודע מי באוויר. המטוסים משדרים כל הזמן דיווחי מיקום (טלמטריה), והמגדל מעביר אותם למי שצריך: לשירות המטאורולוגי, לחברת התעופה, לארכיון (routing). המגדל יכול גם לדבר בחזרה: הודעה כתובה שהטייס קורא כשהוא פנוי (הודעת C2D), קריאה בקשר שחייבים לענות עליה עכשיו (direct method), או תוכנית טיסה שהמטוס צריך להגיע אליה ולאשר (device twin: desired מול reported). DPS הוא משרד הרישום ששולח מטוס חדש לגמרי למגדל הנכון בפעם הראשונה שהוא נדלק."
     ),
     sections: [
       {
-        h: T("What it is and when to use it", "מה זה ומתי משתמשים בזה"),
+        h: T("A front door made for devices", "דלת כניסה שנבנתה למכשירים"),
         body: T(
-`<p>The family overview in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">IoT Hub vs Event Hubs vs Event Grid vs Service Bus</a> placed IoT Hub as the <strong>front door for devices</strong>. This lesson is how you actually build on it. Pick IoT Hub when you have <strong>physical devices that need their own identity</strong> and you must <strong>talk back</strong> to them: change config, call a command, roll out firmware (fleet rollouts are in <a href="#/lesson/iot-fleets-ota">IoT Fleets &amp; OTA Updates</a>).</p>
+`<p>IoT Hub is the <strong>front door for devices</strong> in Azure. Choose it when two things are true: you have <strong>physical devices that need their own identity</strong>, and you must be able to <strong>talk back</strong> to them, to change a setting, call a command or roll out firmware. That's exactly our pumps.</p>
+<p>It handles telemetry from thousands to millions of devices, blocking of a single device, desired configuration, commands such as "reboot now", and deployments of IoT Edge to gateways. (Rolling out firmware to a fleet in waves has its own lesson, <a href="#/lesson/iot-fleets-ota">IoT Fleets &amp; OTA Updates</a>.)</p>
+<p>If one of the two conditions is missing, another service fits better:</p>
 <ul>
-<li><strong>Use it for:</strong> telemetry from thousands to millions of devices, per-device revoke, twins for desired config, direct methods for "reboot now", IoT Edge deployments to gateways.</li>
-<li><strong>Don't use it for:</strong> server-to-server events (use Event Hubs or Event Grid), business commands between services (Service Bus), or a general MQTT pub/sub broker where devices talk to each other.</li>
+<li>Only servers send events: <strong>Event Hubs</strong> or Event Grid. Business commands between services belong in Service Bus.</li>
+<li>You need a <strong>general MQTT broker</strong>, with any topic you like, messages between devices, MQTT v5 features and retained messages: the <strong>MQTT broker of an Event Grid namespace</strong>. It has no device twins and no direct methods, two features we'll meet soon. Request/response is a plain MQTT v5 pattern that you build yourself.</li>
+<li>The processing must run on the factory floor, on Kubernetes: <strong>Azure IoT Operations</strong>, an edge MQTT broker on Arc-enabled Kubernetes, with IoT Hub or Event Grid behind it in the cloud.</li>
 </ul>
-<p><strong>Pick something else when:</strong></p>
+<p>The whole family is compared in <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">IoT Hub vs Event Hubs vs Event Grid vs Service Bus</a>.</p>
+<blockquote>⚠️ Status as of late 2026: Microsoft announced that <strong>Azure IoT Central</strong>, the SaaS platform on top of IoT Hub, stops accepting <strong>new applications from September 23, 2026</strong>, and that existing apps stop being available after <strong>September 20, 2029</strong>. The recommended path is IoT Hub + DPS, with Microsoft Fabric Real-Time Intelligence for dashboards and analytics. An earlier notice from 2024 was withdrawn, so read the current Azure Updates entry before you plan. IoT Hub itself is not retiring. It's gaining features: an MQTT v5 connection profile and Azure Device Registry were in preview at the time of writing.</blockquote>
+<p>So what does the hub know about pump 17, and what can the two say to each other?</p>`,
+`<p>IoT Hub הוא <strong>דלת הכניסה למכשירים</strong> ב-Azure. בחר בו כששני דברים נכונים: יש לך <strong>מכשירים פיזיים שצריכים זהות משלהם</strong>, ואתה חייב להיות מסוגל <strong>לדבר איתם בחזרה</strong>, כדי לשנות הגדרה, להפעיל פקודה או לעדכן firmware. אלה בדיוק המשאבות שלנו.</p>
+<p>הוא מטפל בטלמטריה מאלפים ועד מיליוני מכשירים, בחסימה של מכשיר בודד, בהגדרות רצויות, בפקודות כמו "תעשה reboot עכשיו", ובפריסות של IoT Edge ל-gateways. (לעדכון firmware של צי שלם בגלים יש שיעור משלו, <a href="#/lesson/iot-fleets-ota">IoT Fleets ועדכוני OTA</a>.)</p>
+<p>אם אחד משני התנאים חסר, שירות אחר מתאים יותר:</p>
 <ul>
-<li>You need a <strong>general MQTT broker</strong> (any topic, device-to-device, MQTT v5 features, retained messages): <strong>Event Grid namespace MQTT broker</strong>. It has no device twins and no direct methods; request/response is a plain MQTT v5 pattern you build yourself.</li>
-<li>Only servers or cloud services send events: <strong>Event Hubs</strong>.</li>
-<li>Processing must run on a factory floor on Kubernetes: <strong>Azure IoT Operations</strong> (an edge MQTT broker on Arc-enabled Kubernetes) in front, with IoT Hub or Event Grid in the cloud.</li>
+<li>רק שרתים שולחים אירועים: <strong>Event Hubs</strong> או Event Grid. פקודות עסקיות בין שירותים שייכות ל-Service Bus.</li>
+<li>צריך <strong>broker כללי של MQTT</strong>, עם כל topic שתרצה, הודעות בין מכשירים, יכולות של MQTT v5 והודעות retained: ה-<strong>MQTT broker של Event Grid namespace</strong>. אין בו device twins ואין direct methods, שתי יכולות שנפגוש עוד מעט. request/response הוא דפוס רגיל של MQTT v5 שאתה בונה בעצמך.</li>
+<li>העיבוד חייב לרוץ ברצפת המפעל, על Kubernetes: <strong>Azure IoT Operations</strong>, שהוא broker של MQTT ב-edge על Kubernetes שמחובר ל-Arc, ומאחוריו IoT Hub או Event Grid בענן.</li>
 </ul>
-<blockquote>⚠️ Status as of late 2026: Microsoft announced that <strong>Azure IoT Central</strong> (the SaaS app platform on top of IoT Hub) stops accepting <strong>new applications from September 23, 2026</strong>, and existing apps stop being available after <strong>September 20, 2029</strong>. The recommended path is IoT Hub + DPS, with Microsoft Fabric Real-Time Intelligence for dashboards and analytics. An earlier 2024 retirement notice was withdrawn by Microsoft, so read the current Azure Updates entry before planning. IoT Hub itself is not retiring; it is gaining features (an MQTT v5 connection profile and Azure Device Registry were in preview at the time of writing).</blockquote>`,
-`<p>הסקירה של המשפחה בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">IoT Hub מול Event Hubs מול Event Grid מול Service Bus</a> מיקמה את IoT Hub בתור <strong>דלת הכניסה למכשירים</strong>. השיעור הזה מראה איך בונים עליו בפועל. בוחרים IoT Hub כשיש <strong>מכשירים פיזיים שצריכים זהות משלהם</strong> וצריך גם <strong>לדבר איתם בחזרה</strong>: לשנות הגדרות, להפעיל פקודה, לעדכן firmware (פריסה בגלים מוסברת בשיעור <a href="#/lesson/iot-fleets-ota">IoT Fleets ועדכוני OTA</a>).</p>
-<ul>
-<li><strong>מתאים ל:</strong> טלמטריה מאלפים ועד מיליוני מכשירים, חסימה של מכשיר בודד, twins להגדרות רצויות, direct methods לפקודות כמו "תעשה reboot עכשיו", ופריסות IoT Edge ל-gateways.</li>
-<li><strong>לא מתאים ל:</strong> אירועים בין שרתים (בשביל זה יש Event Hubs או Event Grid), פקודות עסקיות בין שירותים (Service Bus), או broker כללי של MQTT שבו מכשירים מדברים זה עם זה.</li>
-</ul>
-<p><strong>בוחרים משהו אחר כש:</strong></p>
-<ul>
-<li>צריך <strong>broker כללי של MQTT</strong> (כל topic, מכשיר למכשיר, יכולות של MQTT v5, הודעות retained): ה-<strong>MQTT broker של Event Grid namespace</strong>. אין בו device twins ואין direct methods, ו-request/response הוא דפוס רגיל של MQTT v5 שאתה בונה בעצמך.</li>
-<li>רק שרתים או שירותי ענן שולחים אירועים: <strong>Event Hubs</strong>.</li>
-<li>העיבוד צריך לרוץ ברצפת המפעל על Kubernetes: <strong>Azure IoT Operations</strong> (broker של MQTT ב-edge, על Kubernetes שמחובר ל-Arc) מקדימה, ו-IoT Hub או Event Grid בענן.</li>
-</ul>
-<blockquote>⚠️ המצב בסוף 2026: Microsoft הודיעה ש-<strong>Azure IoT Central</strong> (פלטפורמת ה-SaaS שיושבת מעל IoT Hub) מפסיקה לקבל <strong>אפליקציות חדשות החל מ-23 בספטמבר 2026</strong>, ואפליקציות קיימות יפסיקו לעבוד אחרי <strong>20 בספטמבר 2029</strong>. המסלול המומלץ הוא IoT Hub יחד עם DPS, ו-Microsoft Fabric Real-Time Intelligence לדשבורדים ולאנליטיקה. הודעת פרישה קודמת מ-2024 נמשכה על ידי Microsoft, אז כדאי לקרוא את הרשומה העדכנית ב-Azure Updates לפני שמתכננים. IoT Hub עצמו לא פורש, אלא מקבל יכולות חדשות (בזמן הכתיבה היו ב-preview פרופיל חיבור של MQTT v5 ו-Azure Device Registry).</blockquote>`
+<p>ההשוואה של כל המשפחה נמצאת בשיעור <a href="#/lesson/azure-iot-hub-vs-event-hubs-vs-event-grid">IoT Hub מול Event Hubs מול Event Grid מול Service Bus</a>.</p>
+<blockquote>⚠️ המצב בסוף 2026: Microsoft הודיעה ש-<strong>Azure IoT Central</strong>, פלטפורמת ה-SaaS שיושבת מעל IoT Hub, מפסיקה לקבל <strong>אפליקציות חדשות החל מ-23 בספטמבר 2026</strong>, ושאפליקציות קיימות יפסיקו להיות זמינות אחרי <strong>20 בספטמבר 2029</strong>. המסלול המומלץ הוא IoT Hub יחד עם DPS, ו-Microsoft Fabric Real-Time Intelligence לדשבורדים ולאנליטיקה. הודעה קודמת מ-2024 בוטלה, אז קרא את הרשומה העדכנית ב-Azure Updates לפני שאתה מתכנן. IoT Hub עצמו לא פורש. הוא מקבל יכולות חדשות: בזמן הכתיבה היו ב-preview פרופיל חיבור של MQTT v5 ו-Azure Device Registry.</blockquote>
+<p>אז מה ה-hub יודע על משאבה 17, ומה השניים יכולים לומר זה לזה?</p>`
         )
       },
       {
-        h: T("The core model: identities, DPS, protocols, messaging and units", "המודל המרכזי: זהויות, DPS, פרוטוקולים, הודעות ו-units"),
+        h: T("An identity, a way in, and four ways to talk", "זהות, דרך כניסה, וארבע דרכים לדבר"),
         body: T(
-`<p><strong>Identity.</strong> Every device (and every IoT Edge module) is an entry in the hub's identity registry with its own credential:</p>
+`<p>The hub keeps an <strong>identity registry</strong>. Every device, and every IoT Edge module, is an entry in it with a credential of its own. Block one entry, and only that pump is blocked. The credential comes in two kinds:</p>
 <ul>
-<li><strong>Symmetric key (SAS):</strong> the device signs a short-lived SAS token with its key. Easy for prototypes, but the key sits in device flash.</li>
-<li><strong>X.509:</strong> either a self-signed cert registered by thumbprint, or (better at scale) a <strong>CA-signed</strong> cert where the hub trusts your CA and any device cert chaining to it authenticates. Keys can live in a TPM or secure element.</li>
-<li><strong>DPS (Device Provisioning Service):</strong> zero-touch onboarding. The factory flashes only the DPS ID scope plus a credential; on first boot the device calls DPS, which checks an <strong>enrollment</strong> (individual or group; attestation by X.509, TPM or symmetric key), creates the identity on the right hub (allocation policy: lowest latency, evenly weighted, static or a custom Function) and returns the hub hostname. Re-provisioning later moves devices between hubs.</li>
+<li><strong>Symmetric key (SAS):</strong> the device signs a short-lived token with its key. It's easy for a prototype, but the key sits in the device's flash.</li>
+<li><strong>X.509 certificate:</strong> either self-signed and registered by its thumbprint, or, better at scale, <strong>signed by a CA</strong>. Then the hub trusts your CA, and any device certificate that chains to it is accepted. The private keys can live in a TPM or a secure element.</li>
 </ul>
-<p><strong>Protocols (classic connection profile):</strong> MQTT on port 8883, AMQP on 5671, and MQTT over WebSockets, AMQP over WebSockets and HTTPS all on 443. MQTT for single devices, AMQP for gateways that multiplex many device identities over one connection, HTTPS only for devices that can't do anything else (they must poll for C2D, no more than once every 25 minutes).</p>
-<p><strong>Four ways to talk:</strong></p>
+<p>Who registers thousands of pumps? Nobody. The <strong>Device Provisioning Service (DPS)</strong> does it on the first boot. The factory writes only the DPS ID scope and a credential into each device. When the pump wakes up it calls DPS, which checks its <strong>enrollment</strong> (individual or group, proven by X.509, TPM or a symmetric key). DPS creates the identity on the right hub and returns that hub's address. The hub is chosen by an allocation policy: lowest latency, evenly weighted, static, or a Function of yours. Provisioning again later can move devices between hubs.</p>
+<p>Then the device connects. In the classic connection profile, MQTT uses port 8883 and AMQP uses 5671. HTTPS, and both protocols over WebSockets, use 443. Use MQTT for a single device, and AMQP for a gateway that carries many device identities on one connection. Keep HTTPS for devices that can do nothing else, since they have to poll for messages, no more than once every 25 minutes.</p>
+<p>Once it's connected, there are four ways to talk. The first goes up to the cloud, and the other three come down:</p>
 <ul>
-<li><strong>Device-to-cloud (D2C) telemetry:</strong> up to 256 KB per message, lands in the built-in Event Hub-compatible endpoint or goes through routes.</li>
-<li><strong>Cloud-to-device (C2D) messages:</strong> a per-device queue, up to 64 KB, at most 50 pending per device. Fire-and-forget with optional feedback.</li>
-<li><strong>Direct methods:</strong> a synchronous call with a response and a timeout ("reboot", "open valve"). Fails at once if the device is offline. Payload up to 128 KB each way.</li>
-<li><strong>Device twin:</strong> a JSON document per device with <code>tags</code> (back end only), <code>desired</code> (cloud sets) and <code>reported</code> (device sets) properties. Works for offline devices: they sync when they reconnect. Desired and reported are limited to 32 KB each.</li>
+<li><strong>Device-to-cloud (D2C) telemetry:</strong> the readings, up to 256 KB per message. They land in the built-in endpoint, which Event Hubs clients can read, or go through routes.</li>
+<li><strong>Cloud-to-device (C2D) message:</strong> a queue per device, up to 64 KB per message and at most 50 pending. Send and forget, with optional feedback.</li>
+<li><strong>Direct method:</strong> a synchronous call with a response and a timeout, such as "reboot" or "open valve", with a payload of up to 128 KB each way. It fails at once if the device is offline.</li>
+<li><strong>Device twin:</strong> a JSON document per device. It has <code>tags</code> (for the back end only), <code>desired</code> properties that the cloud sets, and <code>reported</code> properties that the device sets, up to 32 KB for each of the last two. It works for offline devices too, because they sync when they reconnect.</li>
 </ul>
-<p><strong>Tiers and units (as of 2026, classic profile):</strong></p>
+<p>To choose between the last three, ask what you need. An answer now: a direct method. A notice that can wait: a C2D message. A state that the device should reach and keep: the twin.</p>
+<p>How much of this you can use depends on what you buy. Capacity comes in units, and each edition has its own size. These are the numbers for the classic profile, as of 2026:</p>
 <table><tr><th>Edition</th><th>Messages/day per unit</th><th>Max units</th><th>D2C send throttle</th></tr>
 <tr><td>Free (F1)</td><td>8,000 (0.5 KB metering)</td><td>1, one free hub per subscription</td><td>Same as S1</td></tr>
 <tr><td>B1 / S1</td><td>400,000</td><td>200</td><td>Higher of 100/s or 12/s per unit</td></tr>
 <tr><td>B2 / S2</td><td>6,000,000</td><td>200</td><td>120/s per unit</td></tr>
 <tr><td>B3 / S3</td><td>300,000,000</td><td>10</td><td>6,000/s per unit</td></tr></table>
+<p>The letter matters more than the number. <strong>Basic (B)</strong> gives you D2C, identity, routing and DPS, but <strong>no</strong> C2D, twins, direct methods or IoT Edge. It would leave us where we started, unable to answer. You can upgrade Basic to Standard in place, never the other way.</p>
+<p>Three more rules before you create one. The daily quota is counted in <strong>4 KB chunks</strong>, so a 9 KB message counts as 3. The number of <strong>D2C partitions</strong> (default 4, at most 32) is fixed at creation, so size it for your future readers. And one hub can't mix editions (S1 with S2), though you can change the edition or the number of units without downtime.</p>
+<p>The newer <strong>MQTT v5 connection profile</strong> (in preview, S1 only) is counted differently. It uses throughput units, where 1 TU is 1,000 msg/s, 1 MB/s and 10,000 connected devices, and it has no built-in endpoint and no fallback route. Don't mix its numbers with the table above.</p>
+<p>For our pumps, one S1 unit is enough to begin with. Let's connect number 17.</p>`,
+`<p>ה-hub מחזיק <strong>identity registry</strong>. כל מכשיר, וכל module של IoT Edge, הוא רשומה בו עם credential משלו. חסום רשומה אחת, ורק המשאבה הזאת נחסמת. יש שני סוגים של credential:</p>
 <ul>
-<li><strong>Basic (B)</strong> = D2C, identity, routing, DPS. <strong>No</strong> C2D, twins, direct methods or IoT Edge. You can upgrade Basic to Standard in place, never the other way.</li>
-<li>The daily quota is metered in <strong>4 KB chunks</strong>: a 9 KB message counts as 3.</li>
-<li><strong>D2C partitions</strong> (default 4, max 32) are fixed at creation, so size them for your future readers.</li>
-<li>You can't mix editions (S1 + S2) in one hub; you change edition or unit count without downtime.</li>
-<li>The newer <strong>MQTT v5 connection profile</strong> (preview, S1 only) uses throughput units instead (1 TU = 1,000 msg/s, 1 MB/s, 10,000 connected devices), has no built-in endpoint and no fallback route. Don't mix its numbers with the table above.</li>
-</ul>`,
-`<p><strong>זהות.</strong> כל מכשיר (וכל module של IoT Edge) הוא רשומה ב-identity registry של ה-hub, עם credential משלו:</p>
-<ul>
-<li><strong>מפתח סימטרי (SAS):</strong> המכשיר חותם עם המפתח שלו על SAS token קצר-חיים. נוח לאבטיפוס, אבל המפתח יושב ב-flash של המכשיר.</li>
-<li><strong>X.509:</strong> או תעודה self-signed שנרשמת לפי thumbprint, או (עדיף בקנה מידה) תעודה <strong>חתומה על ידי CA</strong>: ה-hub סומך על ה-CA שלך, וכל תעודת מכשיר שנחתמה בשרשרת שלו מתאמתת. המפתחות יכולים לשבת ב-TPM או ב-secure element.</li>
-<li><strong>DPS (Device Provisioning Service):</strong> רישום בלי מגע יד. במפעל צורבים רק את ה-ID scope של ה-DPS ו-credential. באתחול הראשון המכשיר פונה ל-DPS, וה-DPS בודק <strong>enrollment</strong> (בודד או קבוצתי, עם attestation של X.509, TPM או מפתח סימטרי), יוצר את הזהות ב-hub הנכון (לפי allocation policy: ה-latency הנמוך ביותר, חלוקה שווה, סטטי, או Function משלך) ומחזיר את שם ה-hub. אפשר גם לעשות re-provisioning מאוחר יותר ולהעביר מכשירים בין hubs.</li>
+<li><strong>מפתח סימטרי (SAS):</strong> המכשיר חותם עם המפתח שלו על token קצר-חיים. זה נוח לאבטיפוס, אבל המפתח יושב ב-flash של המכשיר.</li>
+<li><strong>תעודת X.509:</strong> או self-signed שנרשמת לפי ה-thumbprint שלה, או, עדיף בקנה מידה גדול, <strong>חתומה על ידי CA</strong>. אז ה-hub סומך על ה-CA שלך, וכל תעודת מכשיר שנחתמה בשרשרת שלו מתקבלת. המפתחות הפרטיים יכולים לשבת ב-TPM או ב-secure element.</li>
 </ul>
-<p><strong>פרוטוקולים (בפרופיל החיבור הקלאסי):</strong> MQTT בפורט 8883, AMQP בפורט 5671, ו-MQTT over WebSockets, AMQP over WebSockets ו-HTTPS כולם בפורט 443. MQTT למכשיר בודד, AMQP ל-gateways שמעבירים הרבה זהויות מכשירים על חיבור אחד, ו-HTTPS רק למכשירים שלא יכולים שום דבר אחר (הם צריכים לעשות polling להודעות C2D, לא יותר מפעם ב-25 דקות).</p>
-<p><strong>ארבע דרכים לדבר:</strong></p>
+<p>מי רושם אלפי משאבות? אף אחד. ה-<strong>Device Provisioning Service</strong> (ובקיצור DPS) עושה את זה באתחול הראשון. במפעל כותבים לכל מכשיר רק את ה-ID scope של ה-DPS ו-credential. כשהמשאבה מתעוררת היא פונה ל-DPS, והוא בודק את ה-<strong>enrollment</strong> שלה (בודד או קבוצתי, עם הוכחה של X.509, TPM או מפתח סימטרי). ה-DPS יוצר את הזהות ב-hub הנכון ומחזיר את הכתובת של ה-hub. את ה-hub בוחרת allocation policy: ה-latency הנמוך ביותר, חלוקה שווה, סטטי, או Function משלך. provisioning חוזר בהמשך יכול להעביר מכשירים בין hubs.</p>
+<p>אחר כך המכשיר מתחבר. בפרופיל החיבור הקלאסי, MQTT משתמש בפורט 8883 ו-AMQP משתמש בפורט 5671. HTTPS, וגם שני הפרוטוקולים מעל WebSockets, משתמשים בפורט 443. השתמש ב-MQTT למכשיר בודד, וב-AMQP ל-gateway שמעביר הרבה זהויות של מכשירים על חיבור אחד. שמור את HTTPS למכשירים שלא יכולים שום דבר אחר, כי הם צריכים לעשות polling להודעות, לא יותר מפעם ב-25 דקות.</p>
+<p>אחרי שהוא מחובר, יש ארבע דרכים לדבר. הראשונה עולה לענן, ושלוש האחרות יורדות ממנו:</p>
 <ul>
-<li><strong>טלמטריה מהמכשיר לענן (D2C):</strong> עד 256 KB להודעה. נוחתת ב-endpoint המובנה שתואם ל-Event Hubs, או עוברת דרך routes.</li>
-<li><strong>הודעות מהענן למכשיר (C2D):</strong> תור נפרד לכל מכשיר, עד 64 KB להודעה ועד 50 הודעות ממתינות למכשיר. שולחים ושוכחים, עם feedback אופציונלי.</li>
-<li><strong>Direct methods:</strong> קריאה סינכרונית עם תשובה ו-timeout ("reboot", "תפתח ברז"). נכשלת מיד אם המכשיר לא מחובר. ה-payload עד 128 KB לכל כיוון.</li>
-<li><strong>Device twin:</strong> מסמך JSON לכל מכשיר, עם <code>tags</code> (רק לצד השרת), מאפייני <code>desired</code> (הענן קובע) ומאפייני <code>reported</code> (המכשיר מדווח). עובד גם למכשירים מנותקים: הם מסתנכרנים כשהם מתחברים מחדש. כל אחד מ-desired ו-reported מוגבל ל-32 KB.</li>
+<li><strong>טלמטריה מהמכשיר לענן (D2C):</strong> המדידות, עד 256 KB להודעה. הן נוחתות ב-endpoint המובנה, ש-clients של Event Hubs יודעים לקרוא, או עוברות דרך routes.</li>
+<li><strong>הודעה מהענן למכשיר (C2D):</strong> תור לכל מכשיר, עד 64 KB להודעה ועד 50 הודעות ממתינות. שולחים ושוכחים, עם feedback אופציונלי.</li>
+<li><strong>Direct method:</strong> קריאה סינכרונית עם תשובה ו-timeout, למשל "reboot" או "תפתח ברז", עם payload של עד 128 KB לכל כיוון. היא נכשלת מיד אם המכשיר לא מחובר.</li>
+<li><strong>Device twin:</strong> מסמך JSON לכל מכשיר. יש בו <code>tags</code> (רק לצד השרת), מאפייני <code>desired</code> שהענן קובע, ומאפייני <code>reported</code> שהמכשיר מדווח, עד 32 KB לכל אחד משני האחרונים. הוא עובד גם למכשירים מנותקים, כי הם מסתנכרנים כשהם מתחברים מחדש.</li>
 </ul>
-<p><strong>שכבות ו-units (נכון ל-2026, בפרופיל הקלאסי):</strong></p>
+<p>כדי לבחור בין שלוש האחרונות, שאל מה אתה צריך. תשובה עכשיו: direct method. הודעה שיכולה לחכות: C2D. מצב שהמכשיר צריך להגיע אליו ולהישאר בו: ה-twin.</p>
+<p>בכמה מזה תוכל להשתמש תלוי במה שקנית. הקיבולת נמכרת ב-units, ולכל edition יש גודל משלו. אלה המספרים של הפרופיל הקלאסי, נכון ל-2026:</p>
 <table><tr><th>Edition</th><th>הודעות ביום לכל unit</th><th>מקסימום units</th><th>Throttle לשליחת D2C</th></tr>
 <tr><td>Free (F1)</td><td>8,000 (נספר ביחידות של 0.5 KB)</td><td>1, ו-hub חינמי אחד ל-subscription</td><td>כמו S1</td></tr>
 <tr><td>B1 / S1</td><td>400,000</td><td>200</td><td>הגבוה מבין 100 בשנייה ל-12 בשנייה לכל unit</td></tr>
 <tr><td>B2 / S2</td><td>6,000,000</td><td>200</td><td>120 בשנייה לכל unit</td></tr>
 <tr><td>B3 / S3</td><td>300,000,000</td><td>10</td><td>6,000 בשנייה לכל unit</td></tr></table>
-<ul>
-<li><strong>Basic (B)</strong> כולל D2C, זהויות, routing ו-DPS. <strong>אין</strong> בו C2D, twins, direct methods או IoT Edge. אפשר לשדרג Basic ל-Standard בלי השבתה, אבל אי אפשר לחזור אחורה.</li>
-<li>המכסה היומית נספרת ב-<strong>יחידות של 4 KB</strong>: הודעה של 9 KB נספרת כ-3.</li>
-<li><strong>מספר ה-partitions של D2C</strong> (ברירת מחדל 4, מקסימום 32) נקבע ביצירה ולא משתנה, אז תתכנן אותו לפי הקוראים העתידיים.</li>
-<li>אי אפשר לערבב editions (S1 עם S2) באותו hub. משנים edition או מספר units בלי השבתה.</li>
-<li><strong>פרופיל החיבור החדש של MQTT v5</strong> (preview, רק S1) עובד עם throughput units במקום (TU אחד נותן 1,000 הודעות בשנייה, 1 MB בשנייה ו-10,000 מכשירים מחוברים), ואין בו endpoint מובנה ואין fallback route. אל תערבב את המספרים שלו עם הטבלה שלמעלה.</li>
-</ul>`
+<p>האות חשובה יותר מהמספר. <strong>Basic (B)</strong> נותן D2C, זהויות, routing ו-DPS, אבל <strong>אין</strong> בו C2D, twins, direct methods או IoT Edge. הוא היה משאיר אותנו במקום שהתחלנו ממנו, בלי יכולת לענות. אפשר לשדרג Basic ל-Standard במקום, אבל אי אפשר לחזור אחורה.</p>
+<p>עוד שלושה כללים לפני שיוצרים אחד. המכסה היומית נספרת ב-<strong>יחידות של 4 KB</strong>, כך שהודעה של 9 KB נספרת כ-3. מספר ה-<strong>partitions של D2C</strong> (ברירת מחדל 4, לכל היותר 32) נקבע ביצירה ולא משתנה, אז תכנן אותו לפי הקוראים העתידיים שלך. ו-hub אחד לא יכול לערבב editions (S1 עם S2), אבל אפשר להחליף edition או לשנות את מספר ה-units בלי השבתה.</p>
+<p><strong>פרופיל החיבור החדש של MQTT v5</strong> (ב-preview, רק ב-S1) נספר אחרת. הוא עובד עם throughput units, כש-TU אחד נותן 1,000 הודעות בשנייה, 1 MB בשנייה ו-10,000 מכשירים מחוברים, ואין בו endpoint מובנה ואין fallback route. אל תערבב את המספרים שלו עם הטבלה שלמעלה.</p>
+<p>למשאבות שלנו unit אחד של S1 מספיק בהתחלה. עכשיו נחבר את מספר 17.</p>`
         )
       },
       {
-        h: T("Hands-on: create a hub, a device, a route and a twin", "Hands-on: יוצרים hub, מכשיר, route ו-twin"),
+        h: T("Connecting pump 17", "מחברים את משאבה 17"),
         body: T(
-`<p>CLI (needs the <code>azure-iot</code> extension: <code>az extension add --name azure-iot</code>):</p>
+`<p>You need the <code>azure-iot</code> extension of the CLI (<code>az extension add --name azure-iot</code>). The commands follow the pump's life: create the hub, register the device, send and watch telemetry, and at the end the two commands that talk <em>back</em>:</p>
 <pre>az group create -n rg-iot -l westeurope
 az iot hub create -g rg-iot -n contoso-iot-hub --sku S1 --unit 1 --partition-count 4
 
@@ -135,7 +135,8 @@ az iot hub monitor-events -n contoso-iot-hub -d pump-017 --properties app sys
 # desired property (twin) and a direct method
 az iot hub device-twin update -n contoso-iot-hub -d pump-017 --desired '{"telemetryIntervalSec":30}'
 az iot hub invoke-device-method -n contoso-iot-hub -d pump-017 --method-name reboot --timeout 30</pre>
-<p>Bicep: an S1 hub with a route that sends alarms to a Service Bus queue and keeps everything else on the built-in endpoint:</p>
+<p>The simulator plays the pump and sends 20 messages, and <code>monitor-events</code> shows them arriving. (Run those two in separate terminals.) The next command asks the pump to report every 30 seconds, through its twin. The last one is the answer to the technician: it calls <code>reboot</code> on the pump and waits up to 30 seconds for a reply.</p>
+<p>In production the readings also have to get somewhere. That's the job of <strong>routes</strong>. In this Bicep, alarms go to a Service Bus queue and everything goes to the built-in endpoint. Read the two <code>routes</code> and then the <code>fallbackRoute</code>:</p>
 <pre>resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
   name: 'contoso-iot-hub'
   location: resourceGroup().location
@@ -162,7 +163,8 @@ az iot hub invoke-device-method -n contoso-iot-hub -d pump-017 --method-name reb
     }
   }
 }</pre>
-<p>Device side in Python (<code>pip install azure-iot-device</code>): send telemetry and react to desired properties:</p>
+<p>The second route looks unnecessary, and it's the most important line here. As soon as a hub has any route, messages stop flowing to the built-in endpoint by themselves. The fallback route catches only messages that matched nothing. Without <code>all-to-builtin</code>, an alarm would reach the queue and be missing from the regular stream.</p>
+<p>Now the code inside the pump, in Python (<code>pip install azure-iot-device</code>). It does two things: it answers a change in the twin, and it sends a reading:</p>
 <pre>import json, os
 from azure.iot.device import IoTHubDeviceClient, Message
 
@@ -176,8 +178,10 @@ def on_desired(patch):
 client.on_twin_desired_properties_patch_received = on_desired
 msg = Message(json.dumps({"temp": 71.5, "level": "alarm"}))
 msg.content_type, msg.content_encoding = "application/json", "utf-8"   # needed for $body routing queries
-client.send_message(msg)</pre>`,
-`<p>CLI (צריך את ה-extension בשם <code>azure-iot</code>: <code>az extension add --name azure-iot</code>):</p>
+client.send_message(msg)</pre>
+<p>When the cloud changes the desired interval, <code>on_desired</code> writes the same value back as <em>reported</em>. That's how you know that the pump applied it, rather than only received it. And look at the line that sets the content type and encoding. Without it the hub can't read the message body, so the condition <code>$body.level = "alarm"</code> never matches, and the alarm goes nowhere special. Nothing reports an error.</p>
+<p>This pump used a connection string with a key, which is fine on a desk. What should the real ones carry?</p>`,
+`<p>צריך את ה-extension בשם <code>azure-iot</code> של ה-CLI (<code>az extension add --name azure-iot</code>). הפקודות הולכות לפי החיים של המשאבה: ליצור את ה-hub, לרשום את המכשיר, לשלוח טלמטריה ולצפות בה, ובסוף שתי הפקודות שמדברות <em>בחזרה</em>:</p>
 <pre>az group create -n rg-iot -l westeurope
 az iot hub create -g rg-iot -n contoso-iot-hub --sku S1 --unit 1 --partition-count 4
 
@@ -192,7 +196,8 @@ az iot hub monitor-events -n contoso-iot-hub -d pump-017 --properties app sys
 # desired property (twin) and a direct method
 az iot hub device-twin update -n contoso-iot-hub -d pump-017 --desired '{"telemetryIntervalSec":30}'
 az iot hub invoke-device-method -n contoso-iot-hub -d pump-017 --method-name reboot --timeout 30</pre>
-<p>ב-Bicep: hub מסוג S1 עם route ששולח התראות לתור של Service Bus, וכל השאר ממשיך ל-endpoint המובנה:</p>
+<p>הסימולטור משחק את המשאבה ושולח 20 הודעות, ו-<code>monitor-events</code> מראה אותן מגיעות. (הרץ את שתי הפקודות האלה בטרמינלים נפרדים.) הפקודה הבאה מבקשת מהמשאבה לדווח כל 30 שניות, דרך ה-twin שלה. האחרונה היא התשובה לטכנאי: היא קוראת ל-<code>reboot</code> על המשאבה ומחכה עד 30 שניות לתשובה.</p>
+<p>ב-production המדידות גם צריכות להגיע לאנשהו. זה התפקיד של ה-<strong>routes</strong>. ב-Bicep הזה התראות הולכות לתור של Service Bus, והכול הולך ל-endpoint המובנה. קרא את שני ה-<code>routes</code>, ואחריהם את ה-<code>fallbackRoute</code>:</p>
 <pre>resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
   name: 'contoso-iot-hub'
   location: resourceGroup().location
@@ -219,7 +224,8 @@ az iot hub invoke-device-method -n contoso-iot-hub -d pump-017 --method-name reb
     }
   }
 }</pre>
-<p>צד המכשיר ב-Python (<code>pip install azure-iot-device</code>): שולחים טלמטריה ומגיבים לשינוי ב-desired properties:</p>
+<p>ה-route השני נראה מיותר, והוא השורה החשובה ביותר כאן. ברגע שיש ב-hub route כלשהו, הודעות מפסיקות לזרום לבד ל-endpoint המובנה. ה-fallback route תופס רק הודעות שלא התאימו לכלום. בלי <code>all-to-builtin</code>, התראה הייתה מגיעה לתור וחסרה בזרם הרגיל.</p>
+<p>עכשיו הקוד שבתוך המשאבה, ב-Python (<code>pip install azure-iot-device</code>). הוא עושה שני דברים: עונה על שינוי ב-twin, ושולח מדידה:</p>
 <pre>import json, os
 from azure.iot.device import IoTHubDeviceClient, Message
 
@@ -233,86 +239,80 @@ def on_desired(patch):
 client.on_twin_desired_properties_patch_received = on_desired
 msg = Message(json.dumps({"temp": 71.5, "level": "alarm"}))
 msg.content_type, msg.content_encoding = "application/json", "utf-8"   # needed for $body routing queries
-client.send_message(msg)</pre>`
+client.send_message(msg)</pre>
+<p>כשהענן משנה את ה-interval הרצוי, <code>on_desired</code> כותב את אותו ערך בחזרה בתור <em>reported</em>. ככה אתה יודע שהמשאבה יישמה את השינוי, ולא רק קיבלה אותו. והסתכל על השורה שקובעת את ה-content type ואת ה-encoding. בלעדיה ה-hub לא יכול לקרוא את גוף ההודעה, ולכן התנאי <code>$body.level = "alarm"</code> אף פעם לא מתקיים, וההתראה לא הולכת לשום מקום מיוחד. שום דבר לא מדווח על שגיאה.</p>
+<p>המשאבה הזאת השתמשה ב-connection string עם מפתח, וזה בסדר על שולחן העבודה. מה המשאבות האמיתיות צריכות לשאת?</p>`
         )
       },
       {
-        h: T("Security and networking", "אבטחה ורשת"),
+        h: T("Keys in the field, keys in the back office", "מפתחות בשטח, מפתחות במשרד"),
         body: T(
-`<ul>
-<li><strong>Two separate auth worlds.</strong> <em>Devices</em> authenticate with their own SAS key or X.509 cert. <em>Back-end services</em> (your API, Stream Analytics, Functions) should use <strong>Microsoft Entra ID + Azure RBAC</strong> (roles such as <em>IoT Hub Data Contributor</em>, <em>IoT Hub Twin Contributor</em>, <em>IoT Hub Registry Contributor</em>) instead of shared access policies.</li>
-<li><strong>Never ship <code>iothubowner</code></strong> (or any hub-level policy) to a device or a front-end app. It can read every device's twin and impersonate any device. A device should only ever hold its own credential.</li>
-<li><strong>Prefer X.509 CA-signed certs</strong> with keys in a TPM or secure element for production fleets. Plan certificate rotation (and CA rollover) from day one; register the new CA before the old one expires.</li>
-<li><strong>Private endpoint</strong> for inbound traffic from devices and services inside your network (on-prem plants over ExpressRoute or VPN), then set <code>publicNetworkAccess</code> to Disabled or use IP filter rules for the public endpoint.</li>
-<li><strong>Egress to routing endpoints</strong> (Event Hubs, Service Bus, Storage, Cosmos DB): use the hub's <strong>managed identity</strong> with an RBAC role on the target and the "trusted Microsoft services" exception on the target's firewall, instead of connection strings.</li>
-<li><strong>TLS:</strong> pin <code>minTlsVersion</code> to 1.2 and make sure device firmware trusts the current Azure root CAs (Microsoft has rotated IoT Hub roots before; devices that pinned the old root stopped connecting).</li>
-</ul>
-<blockquote>⚠️ Classic misconfiguration: a mobile app that "controls the device" ships with a service connection string so it can call direct methods. Put an API in between that checks the user and calls IoT Hub with its managed identity.</blockquote>`,
-`<ul>
-<li><strong>שני עולמות אימות נפרדים.</strong> <em>מכשירים</em> מתאמתים עם מפתח SAS או תעודת X.509 משלהם. <em>שירותי back-end</em> (ה-API שלך, Stream Analytics, Functions) צריכים להשתמש ב-<strong>Microsoft Entra ID ו-Azure RBAC</strong> (תפקידים כמו <em>IoT Hub Data Contributor</em>, <em>IoT Hub Twin Contributor</em>, <em>IoT Hub Registry Contributor</em>) במקום shared access policies.</li>
-<li><strong>אף פעם לא שולחים את <code>iothubowner</code></strong> (או כל policy ברמת ה-hub) למכשיר או לאפליקציית front-end. היא יכולה לקרוא את ה-twin של כל מכשיר ולהתחזות לכל מכשיר. מכשיר מחזיק רק את ה-credential של עצמו.</li>
-<li><strong>עדיף תעודות X.509 חתומות על ידי CA</strong>, עם מפתחות ב-TPM או ב-secure element, לצי מכשירים בפרודקשן. מתכננים החלפת תעודות (וגם החלפת CA) מהיום הראשון: רושמים את ה-CA החדש לפני שהישן פג.</li>
-<li><strong>Private endpoint</strong> לתעבורה נכנסת ממכשירים ושירותים בתוך הרשת שלך (מפעלים on-prem דרך ExpressRoute או VPN), ואז מגדירים את <code>publicNetworkAccess</code> כ-Disabled, או משתמשים בחוקי IP filter על ה-endpoint הציבורי.</li>
-<li><strong>יציאה ל-endpoints של routing</strong> (Event Hubs, Service Bus, Storage, Cosmos DB): משתמשים ב-<strong>managed identity</strong> של ה-hub, עם תפקיד RBAC על היעד ועם החריגה של "trusted Microsoft services" ב-firewall של היעד, במקום connection strings.</li>
-<li><strong>TLS:</strong> קובעים <code>minTlsVersion</code> ל-1.2 ומוודאים שה-firmware של המכשירים סומך על ה-root CAs העדכניים של Azure (Microsoft כבר החליפה את ה-roots של IoT Hub בעבר, ומכשירים שקיבעו את ה-root הישן הפסיקו להתחבר).</li>
-</ul>
-<blockquote>⚠️ טעות הגדרה קלאסית: אפליקציית מובייל ש"שולטת במכשיר" נשלחת עם service connection string כדי לקרוא ל-direct methods. שמים API באמצע, שבודק את המשתמש וקורא ל-IoT Hub עם ה-managed identity שלו.</blockquote>`
+`<p>There are two separate worlds of authentication here, and mixing them is the big mistake. <em>Devices</em> prove who they are with their own SAS key or X.509 certificate. <em>Back-end services</em>, such as your API, Stream Analytics and Functions, should use <strong>Microsoft Entra ID + Azure RBAC</strong>, with roles such as <em>IoT Hub Data Contributor</em>, <em>IoT Hub Twin Contributor</em> or <em>IoT Hub Registry Contributor</em>, instead of shared access policies.</p>
+<p>So <strong>never ship <code>iothubowner</code></strong>, or any other policy of the whole hub, inside a device or a front-end app. It can read every twin and impersonate any device. Compare that with our stolen pump: if it carries only its own credential, the thief gets one pump.</p>
+<p>For a production fleet, prefer certificates signed by a CA, with the keys in a TPM or a secure element. Plan how you'll replace the certificates, and the CA itself, from the first day. The new CA must be registered before the old one expires.</p>
+<p>The same thinking applies to <strong>TLS</strong>. Set <code>minTlsVersion</code> to 1.2, and make sure the firmware trusts the current Azure root CAs. Microsoft has changed the roots of IoT Hub before, and devices that had pinned the old one stopped connecting.</p>
+<p>On the network side there are two directions. For traffic <strong>coming in</strong> from devices and services inside your network (for example plants connected by ExpressRoute or VPN), use a private endpoint, and then disable <code>publicNetworkAccess</code> or limit it with IP filter rules. For traffic <strong>going out</strong> to routing endpoints (Event Hubs, Service Bus, Storage, Cosmos DB), use the hub's managed identity with a role on the target and the "trusted Microsoft services" exception in the target's firewall, instead of connection strings.</p>
+<blockquote>⚠️ Classic misconfiguration: a mobile app that "controls the device" ships with a service connection string, so that it can call direct methods. Put an API in between that checks the user and calls IoT Hub with its managed identity.</blockquote>
+<p>One pump is connected and safe. What changes when there are a hundred thousand?</p>`,
+`<p>יש כאן שני עולמות אימות נפרדים, והטעות הגדולה היא לערבב ביניהם. <em>מכשירים</em> מוכיחים מי הם עם מפתח SAS או תעודת X.509 משלהם. <em>שירותי back-end</em>, כמו ה-API שלך, Stream Analytics ו-Functions, צריכים להשתמש ב-<strong>Microsoft Entra ID וב-Azure RBAC</strong>, עם תפקידים כמו <em>IoT Hub Data Contributor</em>, <em>IoT Hub Twin Contributor</em> או <em>IoT Hub Registry Contributor</em>, במקום shared access policies.</p>
+<p>לכן <strong>אף פעם אל תשלח את <code>iothubowner</code></strong>, או כל policy אחרת של ה-hub כולו, בתוך מכשיר או אפליקציית front-end. היא יכולה לקרוא כל twin ולהתחזות לכל מכשיר. השווה את זה למשאבה הגנובה שלנו: אם היא נושאת רק את ה-credential של עצמה, הגנב מקבל משאבה אחת.</p>
+<p>לצי ב-production העדף תעודות שחתומות על ידי CA, עם המפתחות ב-TPM או ב-secure element. תכנן כבר מהיום הראשון איך תחליף את התעודות, וגם את ה-CA עצמו. ה-CA החדש חייב להיות רשום לפני שהישן פג.</p>
+<p>אותה חשיבה נכונה גם ל-<strong>TLS</strong>. הגדר <code>minTlsVersion</code> ל-1.2, וודא שה-firmware סומך על ה-root CAs העדכניים של Azure. Microsoft כבר החליפה בעבר את ה-roots של IoT Hub, ומכשירים שקיבעו את הישן הפסיקו להתחבר.</p>
+<p>בצד הרשת יש שני כיוונים. לתעבורה <strong>שנכנסת</strong> ממכשירים ומשירותים בתוך הרשת שלך (למשל מפעלים שמחוברים ב-ExpressRoute או ב-VPN), השתמש ב-private endpoint, ואז כבה את <code>publicNetworkAccess</code> או הגבל אותו בחוקי IP filter. לתעבורה <strong>שיוצאת</strong> ל-endpoints של routing (Event Hubs, Service Bus, Storage, Cosmos DB), השתמש ב-managed identity של ה-hub, עם תפקיד על היעד ועם החריגה של "trusted Microsoft services" ב-firewall שלו, במקום connection strings.</p>
+<blockquote>⚠️ טעות הגדרה קלאסית: אפליקציית מובייל ש"שולטת במכשיר" נשלחת עם service connection string, כדי שתוכל לקרוא ל-direct methods. שים API באמצע, שבודק את המשתמש וקורא ל-IoT Hub עם ה-managed identity שלו.</blockquote>
+<p>משאבה אחת מחוברת ובטוחה. מה משתנה כשיש מאה אלף?</p>`
         )
       },
       {
-        h: T("Scale, reliability and cost", "Scale, אמינות ועלות"),
+        h: T("A hundred thousand pumps wake up together", "מאה אלף משאבות מתעוררות ביחד"),
         body: T(
-`<p><strong>How it scales:</strong> add units (or move S1 to S2 to S3) to raise the daily quota and the per-second throttles. Two limits bite separately:</p>
-<ul>
-<li><strong>Daily quota</strong> (messages per day, resets at 00:00 UTC). Hit it and further D2C sends are rejected until the reset.</li>
-<li><strong>Operation throttles</strong> per second: D2C sends, new connections (S1: the higher of 100/s or 12/s per unit), twin reads and updates, direct methods. Over the throttle, IoT Hub first <em>traffic-shapes</em> (queues, latency grows), then returns <strong>429 ThrottlingException</strong>.</li>
-<li><strong>Reconnect storms:</strong> on one S1 unit, 100,000 devices reconnecting at 100 connections/s take about 16 minutes. Add jittered exponential backoff in device firmware, and stagger DPS provisioning (DPS has its own quotas).</li>
-<li>Up to 1 million registered devices per hub by default, extendable on request; 10 custom endpoints and 100 routes per hub.</li>
-</ul>
-<p><strong>Reliability:</strong> availability zones in supported regions, Microsoft-initiated failover to the paired region in a regional disaster, and <strong>manual failover</strong> you can trigger (and drill). After failover, the built-in endpoint's Event Hub-compatible name changes, so readers must re-resolve it. For a hot standby, run two hubs and let DPS reassign devices.</p>
-<p><strong>Cost levers and the surprise bill:</strong></p>
-<ul>
-<li>You pay per unit per month, not per message. The trap is <strong>size metering</strong>: 5 KB JSON = 2 messages. Batch small readings, use compact JSON or CBOR, compress.</li>
-<li>Over-chatty twins: a device that writes reported properties every second burns quota and the twin-update throttle. Report state on change.</li>
-<li>Routing to a downstream service you forgot to scale (Event Hubs TUs, Service Bus queue size) silently drops or delays messages.</li>
-</ul>
-<p><strong>Alert on:</strong> <code>dailyMessageQuotaUsed</code> (above 80%), <code>connectedDeviceCount</code> (sudden drop), number of throttling errors, <code>d2c.telemetry.egress.dropped</code> and routing latency, and device connect/disconnect events (via Event Grid) for fleet health.</p>`,
-`<p><strong>איך זה עושה scale:</strong> מוסיפים units (או עוברים מ-S1 ל-S2 ול-S3) כדי להגדיל את המכסה היומית ואת ה-throttles לשנייה. יש שתי מגבלות שנושכות בנפרד:</p>
-<ul>
-<li><strong>מכסה יומית</strong> (הודעות ביום, מתאפסת ב-00:00 UTC). מי שמגיע אליה מקבל דחייה על כל שליחת D2C נוספת עד האיפוס.</li>
-<li><strong>Throttles לפעולות</strong> בשנייה: שליחות D2C, חיבורים חדשים (ב-S1 הגבוה מבין 100 בשנייה ל-12 בשנייה לכל unit), קריאה ועדכון של twins ו-direct methods. מעבר ל-throttle, ה-IoT Hub קודם עושה <em>traffic shaping</em> (שם בתור, וה-latency עולה), ואחר כך מחזיר <strong>429 ThrottlingException</strong>.</li>
-<li><strong>סערות התחברות מחדש:</strong> על unit אחד של S1, חיבור מחדש של 100,000 מכשירים בקצב של 100 חיבורים בשנייה לוקח בערך 16 דקות. מוסיפים ל-firmware של המכשירים exponential backoff עם jitter, ומפזרים גם את ה-provisioning ב-DPS (ל-DPS יש מכסות משלו).</li>
-<li>עד מיליון מכשירים רשומים ל-hub כברירת מחדל, ואפשר להגדיל בבקשה. עד 10 custom endpoints ו-100 routes ל-hub.</li>
-</ul>
-<p><strong>אמינות:</strong> availability zones באזורים שתומכים בזה, failover ש-Microsoft מפעילה לאזור המשויך באסון אזורי, ו-<strong>failover ידני</strong> שאתה יכול להפעיל (ולתרגל). אחרי failover השם התואם ל-Event Hubs של ה-endpoint המובנה משתנה, ולכן הקוראים צריכים לקבל אותו מחדש. בשביל hot standby מריצים שני hubs ונותנים ל-DPS להעביר מכשירים ביניהם.</p>
-<p><strong>מנופי עלות והחשבון המפתיע:</strong></p>
-<ul>
-<li>משלמים לפי unit לחודש, לא לפי הודעה. המלכודת היא <strong>הספירה לפי גודל</strong>: JSON של 5 KB נספר כ-2 הודעות. מקבצים מדידות קטנות, משתמשים ב-JSON תמציתי או ב-CBOR, ודוחסים.</li>
-<li>Twins פטפטניים: מכשיר שכותב reported properties כל שנייה שורף מכסה ואת ה-throttle של עדכוני twin. מדווחים מצב רק כשהוא משתנה.</li>
-<li>Routing לשירות המשך ששכחת להגדיל (TUs של Event Hubs, גודל תור של Service Bus) מפיל או מעכב הודעות בשקט.</li>
-</ul>
-<p><strong>מה לנטר ולהתריע עליו:</strong> <code>dailyMessageQuotaUsed</code> (מעל 80%), <code>connectedDeviceCount</code> (ירידה חדה), מספר שגיאות ה-throttling, <code>d2c.telemetry.egress.dropped</code> ו-latency של routing, ואירועי התחברות והתנתקות של מכשירים (דרך Event Grid) כדי לראות את בריאות הצי.</p>`
+`<p>To grow, you add units, or move from S1 to S2 and S3. That raises two different limits, and each can stop you separately.</p>
+<p>The first is the <strong>daily quota</strong>, messages per day, which resets at 00:00 UTC. When it's used up, further D2C sends are rejected until the reset. The second is the <strong>throttle</strong> per second, on each kind of operation: D2C sends, new connections (on S1, the higher of 100/s or 12/s per unit), twin reads and updates, and direct methods. When you go over it, the hub first queues the requests, which is called <em>traffic shaping</em>, and you see the latency grow. Then it returns <strong>429 ThrottlingException</strong>.</p>
+<p>Now imagine that the network was down for an hour and came back. All the devices reconnect at the same moment. On one S1 unit, 100,000 devices at 100 connections per second take about 16 minutes. If each device also retries at once after every failure, it takes longer. So put exponential backoff with jitter into the firmware, and spread the DPS provisioning too, because DPS has its own quotas.</p>
+<p>The other ceilings are 1 million registered devices per hub by default (more on request), and 10 custom endpoints and 100 routes per hub.</p>
+<p>For <strong>reliability</strong> you have availability zones in regions that support them, a failover to the paired region that Microsoft starts in a regional disaster, and a <strong>manual failover</strong> that you can start yourself, and should practise. After a failover the Event Hub-compatible name of the built-in endpoint changes, so readers must look it up again. For a hot standby, run two hubs and let DPS move devices between them.</p>
+<p>The <strong>bill</strong> is per unit per month, not per message, so it looks predictable. What makes it grow is the 4 KB counting: a JSON of 5 KB is 2 messages. Batch small readings, use compact JSON or CBOR, and compress. Twins can also be too chatty. A pump that writes its reported properties every second burns the quota and the twin throttle, so report a state only when it changes.</p>
+<p>Alert on <code>dailyMessageQuotaUsed</code> above 80%, on a sudden drop in <code>connectedDeviceCount</code>, and on the number of throttling errors. Watch <code>d2c.telemetry.egress.dropped</code> and the routing latency too, because a target that you forgot to scale (Event Hubs TUs, the size of a Service Bus queue) drops or delays messages silently. Connect and disconnect events, through Event Grid, show the health of the fleet.</p>
+<p>If your devices live in AWS today, how much of this carries over?</p>`,
+`<p>כדי לגדול מוסיפים units, או עוברים מ-S1 ל-S2 ול-S3. זה מעלה שתי מגבלות שונות, וכל אחת מהן יכולה לעצור אותך בנפרד.</p>
+<p>הראשונה היא <strong>המכסה היומית</strong>, הודעות ביום, שמתאפסת ב-00:00 UTC. כשהיא נגמרת, כל שליחת D2C נוספת נדחית עד האיפוס. השנייה היא ה-<strong>throttle</strong> לשנייה, על כל סוג של פעולה: שליחות D2C, חיבורים חדשים (ב-S1 הערך הגבוה מבין השניים: 100 בשנייה, או 12 בשנייה לכל unit), קריאה ועדכון של twins, ו-direct methods. כשעוברים אותו, ה-hub קודם שם את הבקשות בתור, מה שנקרא <em>traffic shaping</em>, ואתה רואה את ה-latency עולה. אחר כך הוא מחזיר <strong>429 ThrottlingException</strong>.</p>
+<p>עכשיו דמיין שהרשת הייתה למטה שעה וחזרה. כל המכשירים מתחברים מחדש באותו רגע. על unit אחד של S1, חיבור של 100,000 מכשירים בקצב של 100 חיבורים בשנייה לוקח בערך 16 דקות. אם כל מכשיר גם מנסה שוב מיד אחרי כל כישלון, זה לוקח יותר. לכן שים ב-firmware מנגנון exponential backoff עם jitter, ופזר גם את ה-provisioning ב-DPS, כי ל-DPS יש מכסות משלו.</p>
+<p>התקרות האחרות הן מיליון מכשירים רשומים ל-hub כברירת מחדל (אפשר לבקש יותר), וגם 10 custom endpoints ו-100 routes לכל hub.</p>
+<p>בשביל <strong>אמינות</strong> יש availability zones ב-regions שתומכים בהם, failover ל-region המשויך ש-Microsoft מפעילה באסון אזורי, ו-<strong>failover ידני</strong> שאתה יכול להפעיל בעצמך, וכדאי לתרגל. אחרי failover השם התואם ל-Event Hubs של ה-endpoint המובנה משתנה, ולכן הקוראים צריכים לברר אותו מחדש. בשביל hot standby הרץ שני hubs, ותן ל-DPS להעביר מכשירים ביניהם.</p>
+<p><strong>החשבון</strong> הוא לפי unit לחודש, לא לפי הודעה, ולכן הוא נראה צפוי. מה שמגדיל אותו הוא הספירה ביחידות של 4 KB: מסמך JSON של 5 KB הוא 2 הודעות. קבץ מדידות קטנות, השתמש ב-JSON תמציתי או ב-CBOR, ודחוס. גם twins יכולים להיות פטפטניים מדי. משאבה שכותבת את ה-reported properties שלה כל שנייה שורפת את המכסה ואת ה-throttle של ה-twins, אז דווח על מצב רק כשהוא משתנה.</p>
+<p>הגדר התראות על <code>dailyMessageQuotaUsed</code> מעל 80%, על ירידה חדה ב-<code>connectedDeviceCount</code>, ועל מספר שגיאות ה-throttling. עקוב גם אחרי <code>d2c.telemetry.egress.dropped</code> ואחרי ה-latency של ה-routing, כי יעד ששכחת להגדיל (TUs של Event Hubs, גודל התור ב-Service Bus) מפיל או מעכב הודעות בשקט. אירועי התחברות והתנתקות, דרך Event Grid, מראים את בריאות הצי.</p>
+<p>אם המכשירים שלך חיים היום ב-AWS, כמה מכל זה עובר איתך?</p>`
         )
       },
       {
-        h: T("Equivalents in other clouds", "המקבילים בעננים האחרים"),
+        h: T("Coming from AWS IoT Core", "אם אתה מגיע מ-AWS IoT Core"),
         body: T(
-`<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
+`<p>Quite a lot. The models are close, and the biggest differences are in the first row and in the third:</p>
+<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>IoT Hub</td><td>AWS IoT Core</td><td>No first-party service (Cloud IoT Core was retired in August 2023); partner MQTT brokers + Pub/Sub</td><td>AWS bills per message and connection minute; Azure bills per unit per month</td></tr>
 <tr><td>Device twin (desired/reported)</td><td>Device Shadow (desired/reported)</td><td>Your own store (Firestore, Bigtable)</td><td>Very close models; AWS has named shadows per thing</td></tr>
 <tr><td>Message routing</td><td>IoT Rules (SQL over MQTT topics)</td><td>Pub/Sub subscriptions + Dataflow</td><td>AWS rules work on topics; Azure routes on properties, body and twin tags</td></tr>
 <tr><td>DPS</td><td>Fleet Provisioning / JITP</td><td>Partner</td><td>Both do zero-touch with X.509 claim certs</td></tr>
 <tr><td>Direct methods</td><td>MQTT request/response on topics, or Jobs</td><td>Partner</td><td>Azure gives a first-class synchronous call with a timeout</td></tr>
 <tr><td>IoT Edge / IoT Operations</td><td>AWS IoT Greengrass</td><td>GDC / Kubernetes at the edge</td><td>IoT Edge runs Docker-compatible modules deployed from the hub</td></tr></table>
-<p><strong>Migrating from AWS IoT Core:</strong> map things to device identities, shadows to twins (named shadows become nested twin sections or modules), rules to routes plus an Azure Function for the SQL logic, and the AWS CA to an IoT Hub CA certificate (or DPS enrollment group). The biggest code change is topics: IoT Hub's classic profile uses fixed topics (<code>devices/{id}/messages/events/</code>), not arbitrary ones. If your firmware depends on free-form topics, look at the Event Grid MQTT broker or the IoT Hub MQTT v5 profile instead.</p>`,
-`<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
+<p>In a migration, things become device identities and shadows become twins (named shadows turn into nested sections of the twin, or into modules). Rules become routes, plus an Azure Function for the SQL logic. The AWS CA becomes a CA certificate in IoT Hub, or a DPS enrollment group.</p>
+<p>The biggest change in code is the topics. The classic profile of IoT Hub uses fixed ones (<code>devices/{id}/messages/events/</code>), not any topic you like. If your firmware depends on free topics, look at the MQTT broker of Event Grid, or at the MQTT v5 profile of IoT Hub.</p>
+<p>And our two problems? The stolen pump is one entry in the registry, and you disable it without touching the others. Pump 17 restarts with one direct method, and the technician hears about it on the phone. New pumps leave the factory with a certificate, and find their hub on their own.</p>
+<blockquote>💡 What to remember: every device has its own identity, DPS enrolls it, you talk in four ways (telemetry, C2D message, direct method, twin), and the bill counts chunks of 4 KB. Basic can only listen.</blockquote>
+<p>With the connection in place, the next question is how to update the software in all of these devices safely: <a href="#/lesson/iot-fleets-ota">IoT Fleets &amp; OTA Updates</a>. For reading the stream of telemetry at scale, see <a href="#/lesson/azure-event-hubs">Azure Event Hubs</a>.</p>`,
+`<p>לא מעט. המודלים קרובים, וההבדלים הגדולים ביותר הם בשורה הראשונה ובשלישית:</p>
+<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>IoT Hub</td><td>AWS IoT Core</td><td>אין שירות של Google (Cloud IoT Core פרש באוגוסט 2023). brokers של MQTT משותפים ו-Pub/Sub</td><td>ב-AWS משלמים לפי הודעה ולפי דקת חיבור, ב-Azure לפי unit לחודש</td></tr>
 <tr><td>Device twin (desired ו-reported)</td><td>Device Shadow (desired ו-reported)</td><td>מאגר משלך (Firestore, Bigtable)</td><td>מודלים מאוד דומים. ב-AWS יש named shadows לכל thing</td></tr>
 <tr><td>Message routing</td><td>IoT Rules (SQL מעל topics של MQTT)</td><td>Pub/Sub subscriptions ו-Dataflow</td><td>ב-AWS החוקים עובדים על topics, ב-Azure הניתוב לפי properties, body ו-tags של ה-twin</td></tr>
 <tr><td>DPS</td><td>Fleet Provisioning או JITP</td><td>שותפים</td><td>שניהם עושים רישום בלי מגע יד עם תעודות X.509 זמניות</td></tr>
 <tr><td>Direct methods</td><td>request/response של MQTT על topics, או Jobs</td><td>שותפים</td><td>ב-Azure יש קריאה סינכרונית מובנית עם timeout</td></tr>
 <tr><td>IoT Edge או IoT Operations</td><td>AWS IoT Greengrass</td><td>GDC או Kubernetes ב-edge</td><td>IoT Edge מריץ modules תואמי Docker שנפרסים מה-hub</td></tr></table>
-<p><strong>מעבר מ-AWS IoT Core:</strong> ממפים things לזהויות מכשירים, shadows ל-twins (named shadows הופכים לחלקים מקוננים ב-twin או ל-modules), rules ל-routes ועוד Azure Function בשביל לוגיקת ה-SQL, ואת ה-CA של AWS לתעודת CA ב-IoT Hub (או ל-enrollment group ב-DPS). השינוי הגדול בקוד הוא ה-topics: הפרופיל הקלאסי של IoT Hub משתמש ב-topics קבועים (<code>devices/{id}/messages/events/</code>) ולא בכל topic שרוצים. אם ה-firmware שלך תלוי ב-topics חופשיים, תסתכל על ה-MQTT broker של Event Grid או על פרופיל MQTT v5 של IoT Hub.</p>`
+<p>במיגרציה, things הופכים לזהויות של מכשירים ו-shadows הופכים ל-twins (named shadows הופכים לחלקים מקוננים ב-twin, או ל-modules). rules הופכים ל-routes, ועוד Azure Function בשביל לוגיקת ה-SQL. ה-CA של AWS הופך לתעודת CA ב-IoT Hub, או ל-enrollment group ב-DPS.</p>
+<p>השינוי הגדול בקוד הוא ה-topics. הפרופיל הקלאסי של IoT Hub משתמש ב-topics קבועים (<code>devices/{id}/messages/events/</code>), ולא בכל topic שתרצה. אם ה-firmware שלך תלוי ב-topics חופשיים, הסתכל על ה-MQTT broker של Event Grid, או על פרופיל MQTT v5 של IoT Hub.</p>
+<p>ומה עם שתי הבעיות שלנו? המשאבה הגנובה היא רשומה אחת ב-registry, ואתה משבית אותה בלי לגעת באחרות. משאבה 17 מופעלת מחדש עם direct method אחד, והטכנאי שומע על זה עוד בטלפון. משאבות חדשות יוצאות מהמפעל עם תעודה, ומוצאות לבד את ה-hub שלהן.</p>
+<blockquote>💡 מה לזכור: לכל מכשיר יש זהות משלו, DPS רושם אותו, מדברים בארבע דרכים (טלמטריה, הודעת C2D, direct method ו-twin), והחשבון סופר יחידות של 4 KB. שכבת Basic יודעת רק להקשיב.</blockquote>
+<p>עכשיו כשיש חיבור, השאלה הבאה היא איך מעדכנים בבטחה את התוכנה בכל המכשירים האלה: <a href="#/lesson/iot-fleets-ota">IoT Fleets ועדכוני OTA</a>. כדי לקרוא את זרם הטלמטריה בקנה מידה גדול, עבור אל <a href="#/lesson/azure-event-hubs">Azure Event Hubs</a>.</p>`
         )
       }
     ],
@@ -406,81 +406,93 @@ client.send_message(msg)</pre>`
       "App Service runs web apps on an App Service plan (a set of VMs you pay for whether busy or idle); Functions runs event-driven code, and for new serverless apps the plan to pick is Flex Consumption (the classic Consumption plan is legacy and Linux Consumption is retiring). Use deployment slots for zero-downtime swaps, VNet integration for outbound and a private endpoint for inbound, managed identity plus Key Vault references instead of secrets in App Settings, and move to Container Apps when you want containers.",
       "App Service מריץ אפליקציות web על App Service plan (קבוצת VMs שמשלמים עליה גם כשהיא לא עסוקה). Functions מריץ קוד מונחה אירועים, ולאפליקציות serverless חדשות בוחרים Flex Consumption (ה-Consumption הקלאסי הוא legacy, ו-Linux Consumption פורש). משתמשים ב-deployment slots להחלפה בלי השבתה, ב-VNet integration לתעבורה יוצאת וב-private endpoint לנכנסת, וב-managed identity עם Key Vault references במקום סודות ב-App Settings. כשרוצים קונטיינרים עוברים ל-Container Apps."
     ),
+    intro: {
+      en: `<p>At noon you deploy a small fix to the orders API, straight to production. For almost a minute customers get errors, and then everything is fine again. "It's just the restart", somebody says. In the afternoon a second problem comes up. A function that builds a monthly report fails after a bit less than four minutes, every time, although you've already raised its timeout to unlimited.</p>
+<p>The code is fine in both cases. What's missing is an understanding of the platform it runs on: what you rent, what happens during a deployment, and which clock is really ticking. In this lesson we'll choose a place to run the API and a place to run the function, deploy without anybody noticing, connect to a private database, and find out who killed the report.</p>`,
+      he: `<p>בצהריים אתה עושה deploy לתיקון קטן ב-API של ההזמנות, ישר ל-production. כמעט דקה שלמה הלקוחות מקבלים שגיאות, ואז הכול חוזר לעבוד. "זה רק ה-restart", מישהו אומר. אחר הצהריים צצה בעיה שנייה. פונקציה שבונה דוח חודשי נכשלת אחרי קצת פחות מארבע דקות, בכל פעם, למרות שכבר העלית את ה-timeout שלה לבלי הגבלה.</p>
+<p>הקוד תקין בשני המקרים. מה שחסר הוא הבנה של הפלטפורמה שהוא רץ עליה: מה אתה שוכר, מה קורה בזמן deploy, ואיזה שעון באמת מתקתק. בשיעור הזה נבחר מקום להריץ בו את ה-API ומקום להריץ בו את הפונקציה, נעשה deploy בלי שאף אחד ירגיש, נתחבר לבסיס נתונים פרטי, ונגלה מי הרג את הדוח.</p>`
+    },
     analogy: T(
       "An App Service plan is renting a floor in an office building: you pay for the floor every month, and every team (app) you put on it shares the desks. Scale up = a bigger floor, scale out = more floors with the same layout. A deployment slot is a fully furnished twin office next door: you set it up, test it, then swap the nameplates on the doors in one move. Functions on Flex Consumption is a coworking day pass: nothing is reserved, you pay for the hours you sit there, and if you want a desk ready the moment you walk in, you pay a little to keep one 'always ready'.",
       "App Service plan זה כמו לשכור קומה בבניין משרדים: משלמים על הקומה כל חודש, וכל הצוותים (אפליקציות) שאתה שם בה חולקים את השולחנות. Scale up זה קומה גדולה יותר, ו-scale out זה עוד קומות באותו מבנה. Deployment slot הוא משרד תאום מרוהט לגמרי בדלת ליד: מכינים אותו, בודקים אותו, ואז מחליפים את השלטים על הדלתות בתנועה אחת. Functions על Flex Consumption הוא כרטיס יומי לחלל עבודה משותף: שום דבר לא שמור לך, משלמים על השעות שישבת, ואם אתה רוצה שולחן מוכן ברגע שאתה נכנס, משלמים קצת כדי להחזיק אחד במצב always ready."
     ),
     sections: [
       {
-        h: T("What it is and when to use it", "מה זה ומתי משתמשים בזה"),
+        h: T("Two ways to run code without managing servers", "שתי דרכים להריץ קוד בלי לנהל שרתים"),
         body: T(
-`<p>The generic trade-offs of serverless (cold starts, per-ms billing, when a VM is cheaper) are in <a href="#/lesson/cloud-serverless">Serverless</a> and <a href="#/lesson/faas-vs-container-serverless">FaaS vs container serverless</a>. Here is how Azure packages them.</p>
+`<p>Our two programs are different in nature. The API waits for requests all day. The report runs once in a while, when something asks for it. Azure has a service for each.</p>
+<p><strong>App Service</strong> is managed hosting for web apps and APIs, in .NET, Java, Node.js, Python, PHP or a container of your own. You get TLS, custom domains, autoscale, deployment slots and built-in authentication ("Easy Auth"), and you never patch the operating system. It always runs on an <strong>App Service plan</strong>, which is what you really pay for.</p>
+<p><strong>Azure Functions</strong> is a programming model for code that reacts to events. A function runs when its <strong>trigger</strong> fires: an HTTP request, a timer, a queue message, Service Bus, Event Hubs, Event Grid, a blob, the Cosmos DB change feed and more. <strong>Bindings</strong> read from other services and write to them, by declaration instead of code. Functions have hosting plans of their own, and several of them are built on the same infrastructure as App Service.</p>
+<p>Neither is right for everything. Look elsewhere in these cases:</p>
 <ul>
-<li><strong>App Service</strong> is managed hosting for web apps and APIs (.NET, Java, Node.js, Python, PHP, or a custom container). You get TLS, custom domains, autoscale, deployment slots, built-in auth ("Easy Auth"), and you never patch the OS. It always runs on an <strong>App Service plan</strong>.</li>
-<li><strong>Azure Functions</strong> is the event-driven programming model: a function runs when a <strong>trigger</strong> fires (HTTP, timer, queue, Service Bus, Event Hubs, Event Grid, Blob, Cosmos DB change feed...), and <strong>bindings</strong> read and write other services declaratively. It runs on Functions hosting plans, several of which are built on the same App Service infrastructure.</li>
+<li>You ship <strong>containers</strong>, run several microservices together, or need sidecars, Dapr, KEDA scalers or GPUs: <strong>Azure Container Apps</strong>. It can also host Functions as containers.</li>
+<li>You need full control of Kubernetes (operators, custom networking, a service mesh): <strong>AKS</strong>. See <a href="#/lesson/compute-vm-vs-k8s-vs-serverless">VM vs Kubernetes vs serverless</a>.</li>
+<li>You have a static site with a small API: <strong>Static Web Apps</strong>. See <a href="#/lesson/azure-static-web-apps-deep">Azure Static Web Apps</a>.</li>
+<li>You have long workflows with state, retries and human approvals: <strong>Durable Functions</strong>, which we'll meet below, or a <a href="#/lesson/arch-durable-execution">durable execution</a> engine.</li>
 </ul>
-<p><strong>Pick something else when:</strong></p>
+<p>The general trade-offs of serverless, such as cold starts and when a VM is cheaper, are in <a href="#/lesson/cloud-serverless">Serverless</a> and <a href="#/lesson/faas-vs-container-serverless">FaaS vs container serverless</a>. Here we ask a more practical question: what exactly do you rent?</p>`,
+`<p>שתי התוכניות שלנו שונות באופי. ה-API מחכה לבקשות כל היום. הדוח רץ מדי פעם, כשמשהו מבקש אותו. ל-Azure יש שירות לכל אחת.</p>
+<p><strong>App Service</strong> הוא אירוח מנוהל לאפליקציות web ול-APIs, ב-.NET, ב-Java, ב-Node.js, ב-Python, ב-PHP או בקונטיינר משלך. אתה מקבל TLS, דומיינים משלך, autoscale, deployment slots ואימות מובנה ("Easy Auth"), ואף פעם לא עושה patch למערכת ההפעלה. הוא תמיד רץ על <strong>App Service plan</strong>, ועליו אתה באמת משלם.</p>
+<p><strong>Azure Functions</strong> הוא מודל תכנות לקוד שמגיב לאירועים. פונקציה רצה כשה-<strong>trigger</strong> שלה נורה: בקשת HTTP, timer, הודעה בתור, Service Bus, Event Hubs, Event Grid, blob, ה-change feed של Cosmos DB ועוד. <strong>Bindings</strong> קוראים משירותים אחרים וכותבים אליהם, בהצהרה במקום בקוד. ל-Functions יש hosting plans משלהן, וכמה מהם בנויים על אותה תשתית של App Service.</p>
+<p>אף אחד מהשניים לא מתאים לכול. חפש במקום אחר במקרים האלה:</p>
 <ul>
-<li>You ship <strong>containers</strong>, run several microservices together, need sidecars, Dapr, KEDA scalers or GPUs: <strong>Azure Container Apps</strong> (it can also host Functions as containers).</li>
-<li>You need full Kubernetes control (operators, custom networking, service mesh): <strong>AKS</strong> (see <a href="#/lesson/compute-vm-vs-k8s-vs-serverless">VM vs Kubernetes vs serverless</a>).</li>
-<li>A static site with a small API: <strong>Static Web Apps</strong> (see <a href="#/lesson/azure-static-web-apps-deep">Azure Static Web Apps</a>).</li>
-<li>Long-running workflows with state, retries and human approvals: <strong>Durable Functions</strong> (below) or a durable execution engine (<a href="#/lesson/arch-durable-execution">Durable execution</a>).</li>
-</ul>`,
-`<p>השיקולים הכלליים של serverless (cold starts, חיוב לפי מילי-שנייה, מתי VM זול יותר) מוסברים בשיעור <a href="#/lesson/cloud-serverless">Serverless</a> ובשיעור <a href="#/lesson/faas-vs-container-serverless">FaaS מול serverless של קונטיינרים</a>. כאן נראה איך Azure אורזת אותם.</p>
-<ul>
-<li><strong>App Service</strong> הוא אירוח מנוהל לאפליקציות web ול-APIs (.NET, Java, Node.js, Python, PHP או קונטיינר משלך). מקבלים TLS, דומיינים משלך, autoscale, deployment slots, אימות מובנה ("Easy Auth"), ואף פעם לא עושים patch למערכת ההפעלה. הוא תמיד רץ על <strong>App Service plan</strong>.</li>
-<li><strong>Azure Functions</strong> הוא מודל תכנות מונחה אירועים: פונקציה רצה כש-<strong>trigger</strong> נורה (HTTP, timer, queue, Service Bus, Event Hubs, Event Grid, Blob, ה-change feed של Cosmos DB ועוד), ו-<strong>bindings</strong> קוראים וכותבים לשירותים אחרים בצורה הצהרתית. הוא רץ על hosting plans של Functions, שכמה מהם בנויים על אותה תשתית של App Service.</li>
+<li>אתה שולח <strong>קונטיינרים</strong>, מריץ כמה microservices ביחד, או צריך sidecars, Dapr, scalers של KEDA או GPU: <strong>Azure Container Apps</strong>. הוא יכול גם לארח Functions כקונטיינרים.</li>
+<li>אתה צריך שליטה מלאה ב-Kubernetes (operators, רשת מותאמת, service mesh): <strong>AKS</strong>. ראה <a href="#/lesson/compute-vm-vs-k8s-vs-serverless">VM מול Kubernetes מול serverless</a>.</li>
+<li>יש לך אתר סטטי עם API קטן: <strong>Static Web Apps</strong>. ראה <a href="#/lesson/azure-static-web-apps-deep">Azure Static Web Apps</a>.</li>
+<li>יש לך תהליכים ארוכים עם state, ניסיונות חוזרים ואישורים של בני אדם: <strong>Durable Functions</strong>, שנפגוש בהמשך, או מנוע <a href="#/lesson/arch-durable-execution">durable execution</a>.</li>
 </ul>
-<p><strong>בוחרים משהו אחר כש:</strong></p>
-<ul>
-<li>שולחים <strong>קונטיינרים</strong>, מריצים כמה microservices ביחד, צריכים sidecars, Dapr, scalers של KEDA או GPU: <strong>Azure Container Apps</strong> (הוא יכול גם לארח Functions כקונטיינרים).</li>
-<li>צריך שליטה מלאה ב-Kubernetes (operators, רשת מותאמת, service mesh): <strong>AKS</strong> (ראה <a href="#/lesson/compute-vm-vs-k8s-vs-serverless">VM מול Kubernetes מול serverless</a>).</li>
-<li>אתר סטטי עם API קטן: <strong>Static Web Apps</strong> (ראה <a href="#/lesson/azure-static-web-apps-deep">Azure Static Web Apps</a>).</li>
-<li>תהליכים ארוכים עם state, ניסיונות חוזרים ואישורים של בני אדם: <strong>Durable Functions</strong> (בהמשך) או מנוע durable execution (<a href="#/lesson/arch-durable-execution">Durable execution</a>).</li>
-</ul>`
+<p>השיקולים הכלליים של serverless, כמו cold starts ומתי VM זול יותר, נמצאים בשיעורים <a href="#/lesson/cloud-serverless">Serverless</a> ו-<a href="#/lesson/faas-vs-container-serverless">FaaS מול serverless של קונטיינרים</a>. כאן נשאל שאלה מעשית יותר: מה בדיוק אתה שוכר?</p>`
         )
       },
       {
-        h: T("The core model: App Service plans, slots and Functions hosting plans", "המודל המרכזי: App Service plans, slots ו-hosting plans של Functions"),
+        h: T("The plan you rent, the slot you swap, the clock you can't change", "ה-plan ששוכרים, ה-slot שמחליפים, והשעון שאי אפשר לשנות"),
         body: T(
-`<p><strong>App Service plan</strong> = OS + region + VM size + instance count. Every app in the plan runs on every instance (unless per-app scaling is on), and slots, WebJobs and diagnostics share those instances too. <strong>Scale up</strong> = change tier or size; <strong>scale out</strong> = more instances (manual, autoscale rules, or automatic scaling on Premium).</p>
+`<p>For App Service you rent a <strong>plan</strong>: an operating system, a region, a VM size and a number of instances. Every app in the plan runs on every instance, unless per-app scaling is on, and slots, WebJobs and diagnostics share those instances too. <strong>Scale up</strong> means a bigger tier or size. <strong>Scale out</strong> means more instances: by hand, by autoscale rules, or by automatic scaling on Premium.</p>
+<p>The tier also decides which features you have. Look at the column of deployment slots:</p>
 <table><tr><th>Tier (as of 2026)</th><th>Compute</th><th>Max instances</th><th>Deployment slots</th><th>Use for</th></tr>
 <tr><td>Free, Shared</td><td>Shared VMs, CPU-minute quotas</td><td>1 shared</td><td>None</td><td>Demos only</td></tr>
-<tr><td>Basic (B1-B3)</td><td>Dedicated VMs</td><td>3</td><td>Check current limits</td><td>Dev/test, low traffic</td></tr>
+<tr><td>Basic (B1-B3)</td><td>Dedicated VMs</td><td>3</td><td>None</td><td>Dev/test, low traffic</td></tr>
 <tr><td>Standard (S1-S3)</td><td>Dedicated</td><td>10</td><td>5 per app</td><td>Older production apps</td></tr>
 <tr><td>Premium v3 / v4 (P0v3-P5mv4)</td><td>Dedicated, faster CPUs, memory-optimized options, zone redundancy</td><td>30</td><td>20 per app</td><td>The default for production</td></tr>
 <tr><td>Isolated v2 (I1v2-I6v2)</td><td>App Service Environment v3 inside your VNet</td><td>100 (more on request)</td><td>20 per app</td><td>Full network isolation, compliance, very large scale</td></tr></table>
-<p><strong>Deployment slots</strong> are live apps with their own hostname (<code>contoso-api-staging.azurewebsites.net</code>). Deploy to staging, warm it up, then <strong>swap</strong>: App Service warms the staging instances with production settings, then switches routing, so there is no cold start and no downtime. Settings marked <em>deployment slot setting</em> ("sticky") stay with the slot; everything else moves with the code. Swap back to roll back.</p>
-<p><strong>Functions hosting plans:</strong></p>
+<p>Slots start at Standard, and Premium is the usual choice for production. What are they good for? A <strong>deployment slot</strong> is a live copy of your app with its own hostname (<code>contoso-api-staging.azurewebsites.net</code>). You deploy the new version there, and customers don't see it. Then you <strong>swap</strong>. App Service warms the staging instances with the production settings, and only when they're ready does it switch the routing.</p>
+<p>That solves our noon problem: there's no restart in front of customers, and no cold start. If the new version is bad, swap back. One thing to know is which settings move. A setting marked as a <em>deployment slot setting</em> ("sticky") stays with its slot, and everything else moves with the code.</p>
+<p>For <strong>Functions</strong> you choose a hosting plan. The columns that matter to our report are the timeout and the cold start:</p>
 <table><tr><th>Plan</th><th>Status</th><th>Default / max timeout</th><th>Max scale</th><th>VNet</th><th>Cold start</th></tr>
 <tr><td><strong>Flex Consumption</strong></td><td>GA, recommended for new serverless apps (Linux)</td><td>30 min / unbounded</td><td>1,000 instances per function group</td><td>Yes (integration + private endpoint)</td><td>Scales to zero; optional always-ready instances</td></tr>
 <tr><td><strong>Premium (EP1-EP3)</strong></td><td>GA</td><td>30 min / unbounded</td><td>100 Windows, 20-100 Linux</td><td>Yes</td><td>None: at least 1 always-ready instance (always billed)</td></tr>
 <tr><td><strong>Dedicated</strong> (App Service plan)</td><td>GA</td><td>30 min / unbounded (needs Always On)</td><td>10-30, 100 on ASE</td><td>Yes</td><td>None while Always On</td></tr>
 <tr><td><strong>Container Apps</strong></td><td>GA</td><td>30 min / unbounded with min replicas of 1 or more</td><td>Up to 1,000 replicas</td><td>Yes (environment VNet)</td><td>Only when scaled to zero</td></tr>
 <tr><td><strong>Consumption</strong></td><td><strong>Legacy</strong>. Windows still supported; Linux Consumption gets no new features or language versions and retires on September 30, 2028</td><td>5 min / 10 min</td><td>200 Windows, 100 Linux</td><td>No</td><td>Yes</td></tr></table>
-<p>Whatever the plan, an <strong>HTTP-triggered</strong> function must answer within <strong>230 seconds</strong> (the front-end load balancer's idle timeout). Longer work: return 202 and continue asynchronously (queue + worker, or the Durable Functions async HTTP pattern).</p>`,
-`<p><strong>App Service plan</strong> זה מערכת הפעלה, אזור, גודל VM ומספר instances. כל אפליקציה ב-plan רצה על כל ה-instances (אלא אם per-app scaling פעיל), וגם slots, WebJobs ו-diagnostics חולקים את אותם instances. <strong>Scale up</strong> זה להחליף tier או גודל, ו-<strong>scale out</strong> זה עוד instances (ידני, חוקי autoscale, או automatic scaling ב-Premium).</p>
+<p>For a new serverless app the choice is <strong>Flex Consumption</strong>. Older articles say "Consumption", but that plan is now legacy, and on Linux it's on its way out. Premium and Dedicated are for work that is steady enough to justify paying for instances that are always on.</p>
+<p>And who killed the report? It isn't in the table. Whatever the plan and whatever its timeout, a function with an <strong>HTTP trigger</strong> must answer within <strong>230 seconds</strong>, because that's the idle timeout of the load balancer in front of it. You raised one clock, and another one was ticking. For longer work, return 202 at once and continue in the background: with a queue and a worker, or with the async HTTP pattern of Durable Functions.</p>
+<p>Let's write exactly that.</p>`,
+`<p>ב-App Service אתה שוכר <strong>plan</strong>: מערכת הפעלה, region, גודל VM ומספר instances. כל אפליקציה ב-plan רצה על כל ה-instances, אלא אם per-app scaling פעיל, וגם slots, WebJobs ו-diagnostics חולקים את אותם instances. <strong>Scale up</strong> אומר tier או גודל גדולים יותר. <strong>Scale out</strong> אומר עוד instances: ידנית, לפי חוקי autoscale, או עם automatic scaling ב-Premium.</p>
+<p>ה-tier קובע גם אילו יכולות יש לך. הסתכל על העמודה של ה-deployment slots:</p>
 <table><tr><th>Tier (נכון ל-2026)</th><th>Compute</th><th>מקסימום instances</th><th>Deployment slots</th><th>מתאים ל</th></tr>
 <tr><td>Free, Shared</td><td>VMs משותפים, מכסות של דקות CPU</td><td>1 משותף</td><td>אין</td><td>הדגמות בלבד</td></tr>
-<tr><td>Basic (B1-B3)</td><td>VMs ייעודיים</td><td>3</td><td>תבדוק את המגבלות העדכניות</td><td>Dev ו-test, תעבורה נמוכה</td></tr>
+<tr><td>Basic (B1-B3)</td><td>VMs ייעודיים</td><td>3</td><td>אין</td><td>Dev ו-test, תעבורה נמוכה</td></tr>
 <tr><td>Standard (S1-S3)</td><td>ייעודי</td><td>10</td><td>5 לכל אפליקציה</td><td>אפליקציות פרודקשן ותיקות</td></tr>
 <tr><td>Premium v3 / v4 (P0v3-P5mv4)</td><td>ייעודי, מעבדים מהירים יותר, אפשרויות עם הרבה זיכרון, zone redundancy</td><td>30</td><td>20 לכל אפליקציה</td><td>ברירת המחדל לפרודקשן</td></tr>
 <tr><td>Isolated v2 (I1v2-I6v2)</td><td>App Service Environment v3 בתוך ה-VNet שלך</td><td>100 (יותר בבקשה)</td><td>20 לכל אפליקציה</td><td>בידוד רשת מלא, רגולציה, scale גדול מאוד</td></tr></table>
-<p><strong>Deployment slots</strong> הם אפליקציות חיות עם hostname משלהן (<code>contoso-api-staging.azurewebsites.net</code>). עושים deploy ל-staging, מחממים אותו, ואז עושים <strong>swap</strong>: ה-App Service מחמם את ה-instances של staging עם ההגדרות של פרודקשן ורק אז מחליף את הניתוב, כך שאין cold start ואין השבתה. הגדרות שמסומנות כ-<em>deployment slot setting</em> ("דביקות") נשארות עם ה-slot, וכל השאר זז יחד עם הקוד. Rollback הוא פשוט swap חזרה.</p>
-<p><strong>Hosting plans של Functions:</strong></p>
+<p>Slots מתחילים מ-Standard, ו-Premium הוא הבחירה הרגילה ל-production. למה הם טובים? <strong>Deployment slot</strong> הוא עותק חי של האפליקציה שלך עם hostname משלו (<code>contoso-api-staging.azurewebsites.net</code>). אתה עושה לשם deploy לגרסה החדשה, והלקוחות לא רואים אותה. אחר כך אתה עושה <strong>swap</strong>. App Service מחמם את ה-instances של staging עם ההגדרות של production, ורק כשהם מוכנים הוא מחליף את הניתוב.</p>
+<p>זה פותר את הבעיה מהצהריים: אין restart מול הלקוחות, ואין cold start. אם הגרסה החדשה לא טובה, עושים swap חזרה. כדאי לדעת אילו הגדרות זזות. הגדרה שמסומנת כ-<em>deployment slot setting</em> ("דביקה") נשארת עם ה-slot שלה, וכל השאר זז יחד עם הקוד.</p>
+<p>ל-<strong>Functions</strong> בוחרים hosting plan. העמודות החשובות לדוח שלנו הן ה-timeout וה-cold start:</p>
 <table><tr><th>Plan</th><th>סטטוס</th><th>Timeout ברירת מחדל ומקסימום</th><th>Scale מקסימלי</th><th>VNet</th><th>Cold start</th></tr>
 <tr><td><strong>Flex Consumption</strong></td><td>GA, המומלץ לאפליקציות serverless חדשות (Linux)</td><td>30 דקות, בלי תקרה</td><td>1,000 instances לכל function group</td><td>כן (integration ו-private endpoint)</td><td>יורד לאפס, עם instances אופציונליים במצב always ready</td></tr>
 <tr><td><strong>Premium (EP1-EP3)</strong></td><td>GA</td><td>30 דקות, בלי תקרה</td><td>100 ב-Windows, 20 עד 100 ב-Linux</td><td>כן</td><td>אין: לפחות instance אחד תמיד מוכן (ותמיד בחיוב)</td></tr>
 <tr><td><strong>Dedicated</strong> (App Service plan)</td><td>GA</td><td>30 דקות, בלי תקרה (צריך Always On)</td><td>10 עד 30, ו-100 ב-ASE</td><td>כן</td><td>אין כל עוד Always On פעיל</td></tr>
 <tr><td><strong>Container Apps</strong></td><td>GA</td><td>30 דקות, בלי תקרה כשמינימום ה-replicas הוא 1 ומעלה</td><td>עד 1,000 replicas</td><td>כן (ה-VNet של ה-environment)</td><td>רק כשיורדים לאפס</td></tr>
 <tr><td><strong>Consumption</strong></td><td><strong>Legacy</strong>. ב-Windows עדיין נתמך. Linux Consumption לא מקבל יכולות או גרסאות שפה חדשות, ופורש ב-30 בספטמבר 2028</td><td>5 דקות, מקסימום 10</td><td>200 ב-Windows, 100 ב-Linux</td><td>לא</td><td>כן</td></tr></table>
-<p>לא משנה באיזה plan, פונקציה עם <strong>HTTP trigger</strong> חייבת לענות תוך <strong>230 שניות</strong> (ה-idle timeout של ה-load balancer שמלפנים). לעבודה ארוכה יותר מחזירים 202 וממשיכים באופן אסינכרוני (תור ו-worker, או דפוס ה-async HTTP של Durable Functions).</p>`
+<p>לאפליקציית serverless חדשה הבחירה היא <strong>Flex Consumption</strong>. במאמרים ישנים כתוב "Consumption", אבל ה-plan הזה הוא היום legacy, וב-Linux הוא בדרך החוצה. Premium ו-Dedicated מתאימים לעבודה יציבה מספיק כדי להצדיק תשלום על instances שתמיד דולקים.</p>
+<p>ומי הרג את הדוח? זה לא כתוב בטבלה. לא משנה מה ה-plan ומה ה-timeout שלו, פונקציה עם <strong>HTTP trigger</strong> חייבת לענות בתוך <strong>230 שניות</strong>, כי זה ה-idle timeout של ה-load balancer שעומד לפניה. הארכת שעון אחד, ושעון אחר תקתק. לעבודה ארוכה יותר, החזר 202 מיד והמשך ברקע: עם תור ו-worker, או עם דפוס ה-async HTTP של Durable Functions.</p>
+<p>בוא נכתוב בדיוק את זה.</p>`
         )
       },
       {
-        h: T("Hands-on: triggers, bindings, a slot swap and Bicep", "Hands-on: triggers, bindings, swap של slot ו-Bicep"),
+        h: T("Answer fast, work later, and swap", "לענות מהר, לעבוד אחר כך, ולעשות swap"),
         body: T(
-`<p>A Python function app (v2 programming model): an HTTP trigger that drops work on a queue through an <strong>output binding</strong>, and a queue trigger that processes it. No SDK code for the queue: the binding does it.</p>
+`<p>This is a function app in Python (the v2 programming model) with two functions. The first takes an HTTP request and drops the work on a queue. The second wakes up for each message on that queue. While you read, look for the code that connects to the queue:</p>
 <pre>import json, logging
 import azure.functions as func
 
@@ -496,7 +508,9 @@ def submit(req: func.HttpRequest, out: func.Out[str]) -&gt; func.HttpResponse:
 def process(msg: func.QueueMessage) -&gt; None:
     order = json.loads(msg.get_body())
     logging.info("processing %s", order["id"])     # throw = retry, then poison queue</pre>
-<p>The <code>connection="Jobs"</code> prefix means "read settings that start with <code>Jobs__</code>". With identity-based connections you set <code>Jobs__queueServiceUri</code> and give the app's managed identity <em>Storage Queue Data Contributor</em>: no key anywhere.</p>
+<p>There isn't any. The <strong>output binding</strong> writes to the queue when you call <code>out.set</code>, and the trigger reads from it. The caller gets its 202 in a moment, and <code>process</code> can run far longer than 230 seconds. If it throws an exception the message is tried again, and after enough failures it goes to a poison queue.</p>
+<p>How does the binding know which queue account to use, and with what key? <code>connection="Jobs"</code> means "read the settings that start with <code>Jobs__</code>". Set <code>Jobs__queueServiceUri</code>, give the app's managed identity the role <em>Storage Queue Data Contributor</em>, and there is no key anywhere.</p>
+<p>Next, the commands. The first part creates the function app on Flex Consumption and publishes it. The second is the deployment of the API that should have happened at noon:</p>
 <pre># Flex Consumption app with a system-assigned identity
 az functionapp create -g rg-app -n contoso-orders-fn --storage-account contosofnstore \\
   --flexconsumption-location westeurope --runtime python --runtime-version 3.12 \\
@@ -507,7 +521,8 @@ func azure functionapp publish contoso-orders-fn
 az webapp deployment slot create -g rg-app -n contoso-api --slot staging
 az webapp deploy -g rg-app -n contoso-api --slot staging --src-path app.zip --type zip
 az webapp deployment slot swap -g rg-app -n contoso-api --slot staging --target-slot production</pre>
-<p>Bicep: a Premium v3 plan, a web app with managed identity, VNet integration for outbound, a Key Vault reference in App Settings, and a staging slot:</p>
+<p>The new version goes to <code>staging</code>. You check it there, on its own address, and then the last line makes it production. To roll back, run that line again.</p>
+<p>And here is the API's infrastructure in Bicep. Look for four things: three instances across zones, an identity, a password that isn't written, and the staging slot at the end:</p>
 <pre>resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: 'plan-contoso-api'
   location: location
@@ -542,8 +557,9 @@ resource staging 'Microsoft.Web/sites/slots@2023-12-01' = {
   name: 'staging'
   location: location
   properties: { serverFarmId: plan.id }
-}</pre>`,
-`<p>אפליקציית Functions ב-Python (מודל התכנות v2): HTTP trigger שמכניס עבודה לתור דרך <strong>output binding</strong>, ו-queue trigger שמעבד אותה. אין קוד SDK בשביל התור: ה-binding עושה את זה.</p>
+}</pre>
+<p>The value of <code>DB_PASSWORD</code> is only a pointer to a Key Vault. The platform fetches the secret, and the code reads an ordinary environment variable. <code>healthCheckPath</code> tells App Service how to find a sick instance. The comment next to <code>virtualNetworkSubnetId</code> says "outbound only", and that's a detail many people get wrong. Let's see why.</p>`,
+`<p>זו אפליקציית Functions ב-Python (מודל התכנות v2) עם שתי פונקציות. הראשונה מקבלת בקשת HTTP ומניחה את העבודה בתור. השנייה מתעוררת על כל הודעה בתור הזה. תוך כדי קריאה, חפש את הקוד שמתחבר לתור:</p>
 <pre>import json, logging
 import azure.functions as func
 
@@ -559,7 +575,9 @@ def submit(req: func.HttpRequest, out: func.Out[str]) -&gt; func.HttpResponse:
 def process(msg: func.QueueMessage) -&gt; None:
     order = json.loads(msg.get_body())
     logging.info("processing %s", order["id"])     # throw = retry, then poison queue</pre>
-<p>הקידומת <code>connection="Jobs"</code> אומרת "תקרא הגדרות שמתחילות ב-<code>Jobs__</code>". עם connections מבוססי זהות מגדירים <code>Jobs__queueServiceUri</code> ונותנים ל-managed identity של האפליקציה את התפקיד <em>Storage Queue Data Contributor</em>, ואין מפתח בשום מקום.</p>
+<p>אין כזה. ה-<strong>output binding</strong> כותב לתור כשאתה קורא ל-<code>out.set</code>, וה-trigger קורא ממנו. מי שקרא מקבל 202 תוך רגע, ו-<code>process</code> יכולה לרוץ הרבה יותר מ-230 שניות. אם היא זורקת exception ההודעה מנוסה שוב, ואחרי מספיק כישלונות היא עוברת ל-poison queue.</p>
+<p>איך ה-binding יודע באיזה חשבון של תורים להשתמש, ועם איזה מפתח? <code>connection="Jobs"</code> אומר "קרא את ההגדרות שמתחילות ב-<code>Jobs__</code>". הגדר את <code>Jobs__queueServiceUri</code>, תן ל-managed identity של האפליקציה את התפקיד <em>Storage Queue Data Contributor</em>, ואין מפתח בשום מקום.</p>
+<p>עכשיו הפקודות. החלק הראשון יוצר את אפליקציית ה-Functions על Flex Consumption ומפרסם אותה. השני הוא ה-deploy של ה-API שהיה צריך לקרות בצהריים:</p>
 <pre># Flex Consumption app with a system-assigned identity
 az functionapp create -g rg-app -n contoso-orders-fn --storage-account contosofnstore \\
   --flexconsumption-location westeurope --runtime python --runtime-version 3.12 \\
@@ -570,7 +588,8 @@ func azure functionapp publish contoso-orders-fn
 az webapp deployment slot create -g rg-app -n contoso-api --slot staging
 az webapp deploy -g rg-app -n contoso-api --slot staging --src-path app.zip --type zip
 az webapp deployment slot swap -g rg-app -n contoso-api --slot staging --target-slot production</pre>
-<p>ב-Bicep: plan מסוג Premium v3, אפליקציית web עם managed identity, VNet integration לתעבורה יוצאת, Key Vault reference ב-App Settings ו-slot של staging:</p>
+<p>הגרסה החדשה הולכת ל-<code>staging</code>. אתה בודק אותה שם, בכתובת משלה, ואז השורה האחרונה הופכת אותה ל-production. כדי לחזור אחורה, הרץ את השורה הזאת שוב.</p>
+<p>והנה התשתית של ה-API ב-Bicep. חפש ארבעה דברים: שלושה instances על פני zones, זהות, סיסמה שלא כתובה, ואת ה-slot של staging בסוף:</p>
 <pre>resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: 'plan-contoso-api'
   location: location
@@ -605,80 +624,109 @@ resource staging 'Microsoft.Web/sites/slots@2023-12-01' = {
   name: 'staging'
   location: location
   properties: { serverFarmId: plan.id }
-}</pre>`
+}</pre>
+<p>הערך של <code>DB_PASSWORD</code> הוא רק הפניה ל-Key Vault. הפלטפורמה מביאה את הסוד, והקוד קורא משתנה סביבה רגיל. <code>healthCheckPath</code> אומר ל-App Service איך למצוא instance חולה. ההערה ליד <code>virtualNetworkSubnetId</code> אומרת "outbound only", וזה פרט שהרבה אנשים מפספסים. נראה למה.</p>`
         )
       },
       {
-        h: T("Security and networking: identity, Key Vault references, inbound vs outbound", "אבטחה ורשת: זהות, Key Vault references, נכנס מול יוצא"),
+        h: T("In is not out: networking, identity and secrets", "פנימה זה לא החוצה: רשת, זהות וסודות"),
         body: T(
-`<p><strong>The networking rule people get wrong: the two features point in opposite directions.</strong></p>
+`<p>Our API has to reach a SQL database that has only a private address. The API itself should be open only to the company network. These sound like one requirement, "make it private", but they are two features that <strong>point in opposite directions</strong>. The last row says what each one does <em>not</em> do:</p>
 <table><tr><th></th><th>VNet integration</th><th>Private endpoint</th></tr>
 <tr><td>Direction</td><td><strong>Outbound</strong>: the app calls into your VNet (SQL on a private endpoint, an internal API, on-prem over VPN)</td><td><strong>Inbound</strong>: clients in your VNet reach the app on a private IP</td></tr>
 <tr><td>Needs</td><td>A dedicated subnet delegated to <code>Microsoft.Web/serverFarms</code> (plan for /26 so scale-out doesn't run out of IPs)</td><td>A subnet for the private endpoint NIC + a <code>privatelink.azurewebsites.net</code> private DNS zone</td></tr>
 <tr><td>Does NOT do</td><td>Make the app private: it still has a public hostname</td><td>Route the app's own outbound calls into the VNet</td></tr></table>
-<p>A fully private app needs <strong>both</strong>, plus public network access disabled. Remember the deploy path: once the SCM (Kudu) site is private, your CI runner must be inside the network or use a self-hosted agent.</p>
+<p>So the database needs VNet integration, and the company network needs a private endpoint. A fully private app has <strong>both</strong>, with public network access disabled. Before you close the door, think of your own way in: the deployment site of the app (SCM, also called Kudu) becomes private too, so the CI runner must be inside the network, or be a self-hosted agent.</p>
+<p>With the network in place, use a <strong>managed identity</strong> (system- or user-assigned) for every call to Azure: Storage, Service Bus, SQL, Key Vault. Trigger connections in Functions support it too, through the <code>__serviceUri</code> and <code>__fullyQualifiedNamespace</code> settings.</p>
+<p>Some secrets remain, such as the key of an outside API. <strong>App Settings</strong> become environment variables. They're encrypted at rest, but visible to anyone with Contributor on the app. So keep the secret in Key Vault and put a <strong>Key Vault reference</strong> in the setting, <code>@Microsoft.KeyVault(SecretUri=...)</code>. The app's identity needs the role <em>Key Vault Secrets User</em>. Leave the version out of the URI, and rotations are picked up automatically, within 24 hours or on restart. Never put secrets in <code>appsettings.json</code> in the repo.</p>
+<p>Finally, a short list of settings to turn on in every app:</p>
 <ul>
-<li><strong>Managed identity</strong> (system- or user-assigned) for every call to Azure: Storage, Service Bus, SQL, Key Vault. Functions trigger connections support identity too (the <code>__serviceUri</code> / <code>__fullyQualifiedNamespace</code> settings).</li>
-<li><strong>Key Vault references</strong>: an App Setting whose value is <code>@Microsoft.KeyVault(SecretUri=...)</code> is resolved by the platform using the app's identity (it needs <em>Key Vault Secrets User</em>). Leave out the version to pick up rotations automatically (refreshed within 24 hours, or on restart). Your code just reads an environment variable.</li>
-<li><strong>App Settings are environment variables</strong>, encrypted at rest, visible to anyone with Contributor on the app. Put secrets in Key Vault and reference them; never in <code>appsettings.json</code> in the repo.</li>
-<li><strong>Hardening defaults:</strong> HTTPS only, minimum TLS 1.2, FTP disabled, SCM basic auth disabled, access restrictions on the SCM site, Easy Auth (Entra ID) in front of internal apps, and function keys treated as secrets (prefer Entra auth or API Management in front).</li>
+<li>HTTPS only, with TLS 1.2 as the minimum;</li>
+<li>FTP disabled, and basic auth on SCM disabled;</li>
+<li>access restrictions on the SCM site;</li>
+<li>Easy Auth (Entra ID) in front of internal apps;</li>
+<li>function keys treated as secrets, and preferably Entra auth or API Management in front.</li>
 </ul>
-<p>More on secrets in <a href="#/lesson/cloud-secrets-management">Secrets management in the cloud</a>.</p>`,
-`<p><strong>כלל הרשת שאנשים מפספסים: שתי היכולות מצביעות לכיוונים הפוכים.</strong></p>
+<p>More about secrets is in <a href="#/lesson/cloud-secrets-management">Secrets management in the cloud</a>. The app is now private and deploys quietly. What will it do when traffic jumps?</p>`,
+`<p>ה-API שלנו צריך להגיע לבסיס נתונים של SQL שיש לו רק כתובת פרטית. ה-API עצמו צריך להיות פתוח רק לרשת של החברה. זה נשמע כמו דרישה אחת, "תעשה את זה פרטי", אבל אלה שתי יכולות <strong>שמצביעות לכיוונים הפוכים</strong>. השורה האחרונה אומרת מה כל אחת <em>לא</em> עושה:</p>
 <table><tr><th></th><th>VNet integration</th><th>Private endpoint</th></tr>
 <tr><td>כיוון</td><td><strong>יוצא</strong>: האפליקציה קוראת לתוך ה-VNet שלך (SQL על private endpoint, API פנימי, on-prem דרך VPN)</td><td><strong>נכנס</strong>: לקוחות בתוך ה-VNet מגיעים לאפליקציה על IP פרטי</td></tr>
 <tr><td>צריך</td><td>Subnet ייעודי עם delegation ל-<code>Microsoft.Web/serverFarms</code> (תתכנן /26 כדי ש-scale out לא יגמור את ה-IPs)</td><td>Subnet בשביל ה-NIC של ה-private endpoint, ו-private DNS zone בשם <code>privatelink.azurewebsites.net</code></td></tr>
 <tr><td>לא עושה</td><td>לא הופך את האפליקציה לפרטית: עדיין יש לה hostname ציבורי</td><td>לא מנתב את הקריאות היוצאות של האפליקציה לתוך ה-VNet</td></tr></table>
-<p>אפליקציה פרטית לגמרי צריכה <strong>את שתיהן</strong>, ועוד כיבוי של הגישה מהרשת הציבורית. תזכור את מסלול ה-deploy: ברגע שאתר ה-SCM (Kudu) פרטי, ה-runner של ה-CI חייב להיות בתוך הרשת או להשתמש ב-self-hosted agent.</p>
+<p>אז בסיס הנתונים צריך VNet integration, ורשת החברה צריכה private endpoint. לאפליקציה פרטית לגמרי יש <strong>את שניהם</strong>, והגישה מהרשת הציבורית כבויה. לפני שאתה סוגר את הדלת, חשוב על הדרך שלך פנימה: גם אתר ה-deploy של האפליקציה (SCM, שנקרא גם Kudu) הופך לפרטי, ולכן ה-runner של ה-CI חייב להיות בתוך הרשת, או להיות self-hosted agent.</p>
+<p>אחרי שהרשת במקום, השתמש ב-<strong>managed identity</strong> (system-assigned או user-assigned) לכל קריאה ל-Azure: Storage, Service Bus, SQL ו-Key Vault. גם ה-connections של triggers ב-Functions תומכים בזה, דרך ההגדרות <code>__serviceUri</code> ו-<code>__fullyQualifiedNamespace</code>.</p>
+<p>נשארים כמה סודות, למשל מפתח של API חיצוני. <strong>App Settings</strong> הופכים למשתני סביבה. הם מוצפנים ב-rest, אבל גלויים לכל מי שיש לו Contributor על האפליקציה. לכן שמור את הסוד ב-Key Vault, ובהגדרה שים <strong>Key Vault reference</strong>, <code>@Microsoft.KeyVault(SecretUri=...)</code>. הזהות של האפליקציה צריכה את התפקיד <em>Key Vault Secrets User</em>. אל תכתוב גרסה ב-URI, והחלפות של הסוד ייקלטו אוטומטית, בתוך 24 שעות או ב-restart. אף פעם אל תשים סודות ב-<code>appsettings.json</code> בתוך ה-repo.</p>
+<p>ולסיום, רשימה קצרה של הגדרות שכדאי להפעיל בכל אפליקציה:</p>
 <ul>
-<li><strong>Managed identity</strong> (system-assigned או user-assigned) לכל קריאה לשירות של Azure: Storage, Service Bus, SQL, Key Vault. גם ה-connections של triggers ב-Functions תומכים בזהות (ההגדרות <code>__serviceUri</code> או <code>__fullyQualifiedNamespace</code>).</li>
-<li><strong>Key Vault references</strong>: הגדרה ב-App Settings שהערך שלה הוא <code>@Microsoft.KeyVault(SecretUri=...)</code> נפתרת על ידי הפלטפורמה עם הזהות של האפליקציה (היא צריכה את התפקיד <em>Key Vault Secrets User</em>). בלי מספר גרסה, החלפות של הסוד נקלטות אוטומטית (תוך 24 שעות, או ב-restart). הקוד שלך פשוט קורא משתנה סביבה.</li>
-<li><strong>App Settings הם משתני סביבה</strong>, מוצפנים ב-rest, וגלויים לכל מי שיש לו Contributor על האפליקציה. סודות שמים ב-Key Vault ומפנים אליהם, ואף פעם לא ב-<code>appsettings.json</code> בתוך ה-repo.</li>
-<li><strong>ברירות מחדל להקשחה:</strong> רק HTTPS, TLS 1.2 לפחות, FTP כבוי, basic auth של SCM כבוי, access restrictions על אתר ה-SCM, Easy Auth (Entra ID) לפני אפליקציות פנימיות, ו-function keys שמתייחסים אליהם כסודות (עדיף אימות של Entra או API Management מלפנים).</li>
+<li>רק HTTPS, עם TLS 1.2 כמינימום.</li>
+<li>FTP כבוי, וגם basic auth של SCM כבוי.</li>
+<li>access restrictions על אתר ה-SCM.</li>
+<li>Easy Auth (Entra ID) לפני אפליקציות פנימיות.</li>
+<li>function keys שמתייחסים אליהם כסודות, ועדיף אימות של Entra או API Management מלפנים.</li>
 </ul>
-<p>עוד על סודות בשיעור <a href="#/lesson/cloud-secrets-management">ניהול סודות בענן</a>.</p>`
+<p>עוד על סודות בשיעור <a href="#/lesson/cloud-secrets-management">ניהול סודות בענן</a>. האפליקציה עכשיו פרטית ועושה deploy בשקט. מה היא תעשה כשהתעבורה תקפוץ?</p>`
         )
       },
       {
-        h: T("Scale, reliability and cost: cold starts, timeouts, Durable Functions", "Scale, אמינות ועלות: cold starts, timeouts ו-Durable Functions"),
+        h: T("Traffic peaks, long jobs and the monthly bill", "שיאי תעבורה, עבודות ארוכות והחשבון החודשי"),
         body: T(
-`<ul>
-<li><strong>Scaling:</strong> App Service scales the whole plan (autoscale on CPU, memory, HTTP queue length or a schedule). Functions on Flex Consumption scales <em>per function</em>: HTTP triggers scale together, each queue or Event Hubs trigger scales on its own backlog, and you tune per-instance concurrency. Event Hubs triggers can't use more instances than partitions.</li>
-<li><strong>Cold starts:</strong> Flex Consumption and Consumption scale to zero; the first request pays for host start and your imports. Fixes: always-ready instances (Flex), Premium (at least one warm instance), Dedicated with Always On, or Container Apps with <code>minReplicas: 1</code>. Keep packages small and move heavy init out of the hot path.</li>
-<li><strong>Durable Functions:</strong> orchestrator functions written as normal code (call activity A, fan out to B x 100, wait for an external event or a timer of days) whose state is checkpointed to a storage backend (Azure Storage by default, MSSQL, or the managed <em>Durable Task Scheduler</em>). The orchestrator replays from history, so it must be deterministic: no <code>datetime.now()</code>, no random, no direct I/O inside it. This is how you escape the 230-second HTTP limit and the 10-minute Consumption limit.</li>
-<li><strong>Reliability:</strong> zone redundancy on Premium v3/v4 and Isolated v2 plans (at least 2-3 instances, set at creation in most regions), and on Flex Consumption where supported. Multi-region = two apps in two regions behind Front Door or Traffic Manager; App Service has no built-in cross-region failover. Use a <code>healthCheckPath</code> so bad instances are pulled out of rotation.</li>
+`<p>The two services grow differently. <strong>App Service</strong> scales the whole plan, by CPU, memory, the length of the HTTP queue, or a schedule. <strong>Functions on Flex Consumption</strong> scale <em>per function</em>. HTTP triggers scale together, each queue or Event Hubs trigger scales by its own backlog, and you can tune how many calls one instance handles at the same time. With Event Hubs there is a ceiling: you can't use more instances than partitions.</p>
+<p>The price of scaling down to zero is the <strong>cold start</strong>. On Flex Consumption and Consumption, the first request waits for the host to start and for your imports. If that hurts, keep instances always ready (on Flex), use Premium, which has at least one warm instance, use Dedicated with Always On, or Container Apps with <code>minReplicas: 1</code>. Small packages help everywhere, and so does moving heavy initialization out of the hot path.</p>
+<p>For work with many steps there is <strong>Durable Functions</strong>. You write an orchestrator as normal code: call activity A, run B 100 times in parallel, wait for an approval or for a timer of several days. The state is saved in checkpoints to a storage backend: Azure Storage by default, MSSQL, or the managed <em>Durable Task Scheduler</em>. So the orchestration survives restarts, the 230 seconds of HTTP and the 10 minutes of Consumption.</p>
+<p>It has one strict rule. The orchestrator is replayed from its history, so it must be deterministic: no <code>datetime.now()</code>, no random and no direct I/O inside it. Those belong in activities.</p>
+<p>For <strong>reliability</strong>, use zone redundancy on Premium v3/v4 and Isolated v2 plans. It needs at least 2-3 instances, and in most regions you set it at creation. Flex Consumption has it where supported. App Service has no built-in failover between regions, so multi-region means two apps in two regions behind Front Door or Traffic Manager. And set <code>healthCheckPath</code>, so that bad instances are taken out of rotation.</p>
+<p>What about <strong>cost</strong>? One plan can host many small apps, which saves money until one noisy app disturbs its neighbours. Slots are free, but they run on the same instances. Premium Functions bill for the always-ready instance 24/7. The surprise bills are usually one of these:</p>
+<ul>
+<li>a big Premium plan that was left on after a hackathon;</li>
+<li>autoscale with no maximum, where a storm of retries becomes 30 instances;</li>
+<li>a poison message on a queue trigger that is retried forever.</li>
 </ul>
-<p><strong>Cost levers:</strong> one plan can host many small apps (density), but a noisy app hurts its neighbours. Slots are free but run on the same instances. Premium Functions bill for the always-ready instance 24/7. The classic surprise bills: an over-provisioned Premium plan left running for a hackathon project, autoscale with no max (a retry storm becomes 30 instances), and a poison message retried forever on a queue trigger.</p>
-<p><strong>Alert on:</strong> HTTP 5xx and response time (p95), plan CPU and memory percentage, Functions execution failures and queue/Event Hubs backlog age, and instance count against the plan maximum.</p>`,
-`<ul>
-<li><strong>Scaling:</strong> App Service מגדיל את כל ה-plan (autoscale לפי CPU, זיכרון, אורך תור ה-HTTP או לפי לוח זמנים). Functions על Flex Consumption עושה scale <em>לכל פונקציה בנפרד</em>: כל ה-HTTP triggers גדלים יחד, כל trigger של queue או של Event Hubs גדל לפי ה-backlog שלו, ואפשר לכוונן את ה-concurrency לכל instance. ב-trigger של Event Hubs אי אפשר להשתמש ביותר instances ממספר ה-partitions.</li>
-<li><strong>Cold starts:</strong> Flex Consumption ו-Consumption יורדים לאפס, והבקשה הראשונה משלמת על עליית ה-host ועל ה-imports שלך. הפתרונות: instances במצב always ready (ב-Flex), Premium (לפחות instance חם אחד), Dedicated עם Always On, או Container Apps עם <code>minReplicas: 1</code>. שומרים על חבילות קטנות ומוציאים אתחול כבד מהמסלול החם.</li>
-<li><strong>Durable Functions:</strong> פונקציות orchestrator שנכתבות כקוד רגיל (תקרא ל-activity A, תפצל ל-100 קריאות של B, תחכה לאירוע חיצוני או ל-timer של כמה ימים), וה-state שלהן נשמר ב-checkpoints ב-backend של אחסון (Azure Storage כברירת מחדל, MSSQL, או ה-<em>Durable Task Scheduler</em> המנוהל). ה-orchestrator משחזר את עצמו מההיסטוריה, ולכן הוא חייב להיות דטרמיניסטי: בלי <code>datetime.now()</code>, בלי random ובלי I/O ישיר בתוכו. ככה בורחים ממגבלת 230 השניות של HTTP וממגבלת 10 הדקות של Consumption.</li>
-<li><strong>אמינות:</strong> zone redundancy ב-plans של Premium v3/v4 ו-Isolated v2 (לפחות 2 עד 3 instances, ברוב האזורים נקבע ביצירה), וב-Flex Consumption איפה שזה נתמך. Multi-region זה שתי אפליקציות בשני אזורים מאחורי Front Door או Traffic Manager. ל-App Service אין failover מובנה בין אזורים. מגדירים <code>healthCheckPath</code> כדי ש-instances בעייתיים יוצאו מהסבב.</li>
+<p>Alert on HTTP 5xx and on the p95 of the response time, on the plan's CPU and memory percentage, on failed function executions, on the age of the backlog in your queues or Event Hubs, and on the number of instances against the maximum of the plan.</p>
+<p>That's the Azure picture. If you know Lambda or Cloud Run, here is how it maps.</p>`,
+`<p>שני השירותים גדלים אחרת. <strong>App Service</strong> מגדיל את כל ה-plan, לפי CPU, זיכרון, אורך תור ה-HTTP או לוח זמנים. <strong>Functions על Flex Consumption</strong> גדלות <em>לכל פונקציה בנפרד</em>. כל ה-HTTP triggers גדלים יחד, כל trigger של queue או של Event Hubs גדל לפי ה-backlog שלו, ואפשר לכוונן בכמה קריאות instance אחד מטפל באותו זמן. עם Event Hubs יש תקרה: אי אפשר להשתמש ביותר instances ממספר ה-partitions.</p>
+<p>המחיר של ירידה לאפס הוא ה-<strong>cold start</strong>. ב-Flex Consumption וב-Consumption, הבקשה הראשונה מחכה לעליית ה-host ול-imports שלך. אם זה כואב, השאר instances במצב always ready (ב-Flex), השתמש ב-Premium שיש בו לפחות instance חם אחד, ב-Dedicated עם Always On, או ב-Container Apps עם <code>minReplicas: 1</code>. חבילות קטנות עוזרות בכל מקום, וגם הוצאה של אתחול כבד מהמסלול החם.</p>
+<p>לעבודה עם הרבה שלבים יש <strong>Durable Functions</strong>. אתה כותב orchestrator כקוד רגיל: קרא ל-activity A, הרץ את B במקביל 100 פעמים, חכה לאישור או ל-timer של כמה ימים. ה-state נשמר ב-checkpoints ב-backend של אחסון: Azure Storage כברירת מחדל, MSSQL, או ה-<em>Durable Task Scheduler</em> המנוהל. כך התהליך שורד restarts, את 230 השניות של HTTP ואת 10 הדקות של Consumption.</p>
+<p>יש לו כלל קשוח אחד. ה-orchestrator משוחזר מההיסטוריה שלו, ולכן הוא חייב להיות דטרמיניסטי: בלי <code>datetime.now()</code>, בלי random ובלי I/O ישיר בתוכו. כל אלה שייכים ל-activities.</p>
+<p>בשביל <strong>אמינות</strong>, השתמש ב-zone redundancy ב-plans של Premium v3 או v4 ושל Isolated v2. צריך לפחות 2 עד 3 instances, וברוב ה-regions קובעים את זה ביצירה. ב-Flex Consumption זה קיים איפה שזה נתמך. ל-App Service אין failover מובנה בין regions, ולכן multi-region אומר שתי אפליקציות בשני regions מאחורי Front Door או Traffic Manager. והגדר <code>healthCheckPath</code>, כדי ש-instances בעייתיים יוצאו מהסבב.</p>
+<p>ומה עם <strong>העלות</strong>? plan אחד יכול לארח הרבה אפליקציות קטנות, וזה חוסך כסף עד שאפליקציה רועשת אחת מפריעה לשכנות. slots לא עולים כסף, אבל רצים על אותם instances. ב-Premium של Functions משלמים על ה-instance שתמיד מוכן, 24/7. החשבונות המפתיעים הם בדרך כלל אחד מאלה:</p>
+<ul>
+<li>plan גדול של Premium שנשאר דולק אחרי hackathon.</li>
+<li>autoscale בלי מקסימום, וסערת retries הופכת ל-30 instances.</li>
+<li>הודעת poison ב-queue trigger, שמנסים אותה שוב ושוב בלי סוף.</li>
 </ul>
-<p><strong>מנופי עלות:</strong> plan אחד יכול לארח הרבה אפליקציות קטנות (צפיפות), אבל אפליקציה רועשת פוגעת בשכנות. Slots לא עולים כסף, אבל רצים על אותם instances. ב-Premium של Functions משלמים על ה-instance שתמיד מוכן, 24/7. החשבונות המפתיעים הקלאסיים: plan של Premium גדול מדי שנשאר דולק אחרי פרויקט hackathon, autoscale בלי מקסימום (סערת retries הופכת ל-30 instances), והודעת poison שמנסים אותה שוב ושוב בלי סוף ב-queue trigger.</p>
-<p><strong>מה לנטר ולהתריע עליו:</strong> שגיאות HTTP 5xx וזמן תגובה (p95), אחוז CPU וזיכרון של ה-plan, כשלונות ריצה ב-Functions וגיל ה-backlog בתור או ב-Event Hubs, ומספר ה-instances ביחס למקסימום של ה-plan.</p>`
+<p>הגדר התראות על שגיאות HTTP 5xx ועל ה-p95 של זמן התגובה, על אחוז ה-CPU והזיכרון של ה-plan, על ריצות שנכשלו ב-Functions, על גיל ה-backlog בתורים או ב-Event Hubs, ועל מספר ה-instances ביחס למקסימום של ה-plan.</p>
+<p>זו התמונה ב-Azure. אם אתה מכיר Lambda או Cloud Run, הנה איך זה ממופה.</p>`
         )
       },
       {
-        h: T("Equivalents in other clouds", "המקבילים בעננים האחרים"),
+        h: T("Coming from Lambda or Cloud Run", "אם אתה מגיע מ-Lambda או מ-Cloud Run"),
         body: T(
-`<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
-<tr><td>App Service</td><td>Elastic Beanstalk, App Runner</td><td>App Engine, Cloud Run</td><td>App Service bills a plan of VMs that many apps can share; Cloud Run bills per request/instance time</td></tr>
+`<p>The names line up well. The differences in the last column are mostly about what you pay for and where the limits are:</p>
+<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
+<tr><td>App Service</td><td>Elastic Beanstalk (App Runner is closed to new customers)</td><td>App Engine, Cloud Run</td><td>App Service bills a plan of VMs that many apps can share; Cloud Run bills per request/instance time</td></tr>
 <tr><td>Functions (Flex Consumption)</td><td>Lambda</td><td>Cloud Run functions</td><td>Lambda caps a run at 30 minutes; Flex has no enforced max (but HTTP still answers within 230 s)</td></tr>
 <tr><td>Triggers and bindings</td><td>Event source mappings + SDK calls</td><td>Eventarc triggers + SDK calls</td><td>Azure output/input bindings remove client code for common services</td></tr>
 <tr><td>Durable Functions</td><td>Step Functions</td><td>Workflows</td><td>Durable is code-first (orchestrator in your language), Step Functions is state-machine JSON first</td></tr>
 <tr><td>Deployment slots</td><td>Lambda aliases + weighted versions; Beanstalk blue/green</td><td>Cloud Run traffic splitting by revision</td><td>Slots are full apps with their own hostname and sticky settings</td></tr>
-<tr><td>Container Apps</td><td>App Runner, ECS on Fargate</td><td>Cloud Run</td><td>Container Apps adds KEDA scalers and Dapr out of the box</td></tr></table>
-<p><strong>Migrating from Lambda:</strong> handler signature becomes a Functions decorator; event source mappings become triggers; IAM execution roles become managed identity + RBAC; Lambda layers become packages in the deployment; provisioned concurrency maps to Flex always-ready instances. The usual surprise: Azure's HTTP 230-second ceiling versus API Gateway's integration timeout, and that Functions shares one host process per instance across many invocations (concurrency per instance is greater than 1 by default), so global state and connection pools behave differently.</p>`,
-`<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
-<tr><td>App Service</td><td>Elastic Beanstalk, App Runner</td><td>App Engine, Cloud Run</td><td>ב-App Service משלמים על plan של VMs שהרבה אפליקציות חולקות. ב-Cloud Run משלמים לפי זמן בקשה או instance</td></tr>
+<tr><td>Container Apps</td><td>ECS on Fargate, or ECS Express Mode as the simple path</td><td>Cloud Run</td><td>Container Apps adds KEDA scalers and Dapr out of the box</td></tr></table>
+<p>When you move a Lambda function, the handler becomes a decorated function and event source mappings become triggers. The IAM execution role becomes a managed identity with RBAC roles, Lambda layers become packages in the deployment, and provisioned concurrency maps to always-ready instances on Flex.</p>
+<p>Two things surprise people. One you've already met: the 230 seconds of HTTP, instead of API Gateway's integration timeout. The other is that in Functions one host process serves many calls at the same time, with a concurrency per instance greater than 1 by default. Global state and connection pools therefore behave differently from Lambda, and code that assumed "one request per process" can break.</p>
+<p>Back to that day. The noon deployment now goes to a staging slot and is swapped in warm, so nobody sees a restart. The report returns 202, runs behind a queue, and no longer cares about the load balancer. Neither of them needed a change in business logic.</p>
+<blockquote>💡 What to remember: the plan is what you pay for, a slot is how you deploy, and Flex Consumption is the serverless default. VNet integration goes out, a private endpoint comes in. And HTTP has 230 seconds, whatever you configure.</blockquote>
+<p>To decide between functions and containers for your next service, read <a href="#/lesson/faas-vs-container-serverless">FaaS vs container serverless</a>. For workflows that last hours or days, continue with <a href="#/lesson/arch-durable-execution">Durable execution</a>.</p>`,
+`<p>השמות מתאימים זה לזה יפה. ההבדלים בעמודה האחרונה הם בעיקר על מה משלמים ואיפה המגבלות:</p>
+<table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
+<tr><td>App Service</td><td>Elastic Beanstalk (App Runner סגור ללקוחות חדשים)</td><td>App Engine, Cloud Run</td><td>ב-App Service משלמים על plan של VMs שהרבה אפליקציות חולקות. ב-Cloud Run משלמים לפי זמן בקשה או instance</td></tr>
 <tr><td>Functions (Flex Consumption)</td><td>Lambda</td><td>Cloud Run functions</td><td>Lambda מגביל ריצה ל-30 דקות. ב-Flex אין מקסימום שנאכף (אבל HTTP עדיין חייב לענות תוך 230 שניות)</td></tr>
 <tr><td>Triggers ו-bindings</td><td>Event source mappings וקריאות SDK</td><td>Triggers של Eventarc וקריאות SDK</td><td>ה-bindings של Azure חוסכים קוד client לשירותים נפוצים</td></tr>
 <tr><td>Durable Functions</td><td>Step Functions</td><td>Workflows</td><td>Durable הוא code-first (ה-orchestrator בשפה שלך), ו-Step Functions מתחיל ממכונת מצבים ב-JSON</td></tr>
 <tr><td>Deployment slots</td><td>Lambda aliases עם גרסאות משוקללות, blue/green ב-Beanstalk</td><td>פיצול תעבורה לפי revision ב-Cloud Run</td><td>Slots הם אפליקציות מלאות עם hostname משלהן והגדרות דביקות</td></tr>
-<tr><td>Container Apps</td><td>App Runner, ECS על Fargate</td><td>Cloud Run</td><td>ב-Container Apps יש scalers של KEDA ו-Dapr מובנים</td></tr></table>
-<p><strong>מעבר מ-Lambda:</strong> ה-handler הופך ל-decorator של Functions, event source mappings הופכים ל-triggers, ה-IAM execution roles הופכים ל-managed identity עם RBAC, Lambda layers הופכים לחבילות בתוך ה-deployment, ו-provisioned concurrency מקביל ל-instances במצב always ready ב-Flex. ההפתעה הרגילה: תקרת 230 השניות של HTTP ב-Azure מול ה-integration timeout של API Gateway, וזה שב-Functions תהליך host אחד לכל instance משרת הרבה הפעלות (ה-concurrency לכל instance גדול מ-1 כברירת מחדל), ולכן state גלובלי ו-connection pools מתנהגים אחרת.</p>`
+<tr><td>Container Apps</td><td>ECS על Fargate, או ECS Express Mode כמסלול הפשוט</td><td>Cloud Run</td><td>ב-Container Apps יש scalers של KEDA ו-Dapr מובנים</td></tr></table>
+<p>כשמעבירים פונקציית Lambda, ה-handler הופך לפונקציה עם decorator, ו-event source mappings הופכים ל-triggers. ה-IAM execution role הופך ל-managed identity עם תפקידי RBAC, ה-Lambda layers הופכים לחבילות בתוך ה-deployment, ו-provisioned concurrency מקביל ל-instances במצב always ready ב-Flex.</p>
+<p>שני דברים מפתיעים אנשים. אחד כבר פגשת: 230 השניות של HTTP, במקום ה-integration timeout של API Gateway. השני הוא שב-Functions תהליך host אחד משרת הרבה קריאות באותו זמן, עם concurrency לכל instance שגדול מ-1 כברירת מחדל. לכן state גלובלי ו-connection pools מתנהגים אחרת מאשר ב-Lambda, וקוד שהניח "בקשה אחת לכל תהליך" יכול להישבר.</p>
+<p>נחזור ליום ההוא. ה-deploy של הצהריים הולך עכשיו ל-slot של staging ונכנס חם ב-swap, כך שאף אחד לא רואה restart. הדוח מחזיר 202, רץ מאחורי תור, וכבר לא אכפת לו מה-load balancer. אף אחד מהשניים לא דרש שינוי בלוגיקה העסקית.</p>
+<blockquote>💡 מה לזכור: ה-plan הוא מה שמשלמים עליו, slot הוא הדרך לעשות deploy, ו-Flex Consumption הוא ברירת המחדל של serverless. VNet integration יוצא החוצה, private endpoint נכנס פנימה. ול-HTTP יש 230 שניות, לא משנה מה תגדיר.</blockquote>
+<p>כדי להחליט בין פונקציות לקונטיינרים בשירות הבא שלך, קרא את <a href="#/lesson/faas-vs-container-serverless">FaaS מול serverless של קונטיינרים</a>. לתהליכים שנמשכים שעות או ימים, המשך אל <a href="#/lesson/arch-durable-execution">Durable execution</a>.</p>`
         )
       }
     ],
@@ -774,45 +822,57 @@ resource staging 'Microsoft.Web/sites/slots@2023-12-01' = {
       "Azure Monitor has two stores: metrics (cheap, near real time, numeric) and logs in a Log Analytics workspace (tables you query with KQL). Data gets in through diagnostic settings (per resource, easy to forget), data collection rules with the Azure Monitor Agent, and Application Insights via OpenTelemetry. You pay mostly per GB ingested, so choose table plans (Analytics, Basic, Auxiliary), filter in DCR transformations and set retention per table. For very high-volume custom telemetry, put it straight into Azure Data Explorer, the Kusto engine underneath.",
       "ל-Azure Monitor יש שני מאגרים: metrics (זולים, כמעט בזמן אמת, מספריים) ולוגים ב-Log Analytics workspace (טבלאות ששואלים עליהן ב-KQL). הדאטה נכנס דרך diagnostic settings (לכל משאב בנפרד, וקל לשכוח), data collection rules עם ה-Azure Monitor Agent, ו-Application Insights דרך OpenTelemetry. משלמים בעיקר לפי GB שנכנס, ולכן בוחרים table plans (Analytics, Basic, Auxiliary), מסננים ב-DCR transformations ומגדירים retention לכל טבלה. טלמטריה מותאמת בנפח גבוה מאוד שמים ישירות ב-Azure Data Explorer, מנוע ה-Kusto שיושב מתחת."
     ),
+    intro: {
+      en: `<p>At two in the morning the payments service can't start, because a secret is missing from Key Vault. Somebody deleted it. "Who, and when?" is an easy question for an audit log, so you open the portal and search. There are no results. The log isn't empty because nothing happened. It's empty because nobody ever told that vault to send its logs anywhere.</p>
+<p>The next month everyone has learned the lesson, and every log of every resource is switched on. Then the invoice arrives, and the monitoring line has doubled.</p>
+<p>Between "we have no logs" and "we pay for all of them" there is a sensible middle. In this lesson we'll find it: what Azure collects on its own and what it doesn't, how to ask questions with KQL, which alert to use when, and how to bring the bill down without going blind again.</p>`,
+      he: `<p>בשתיים בלילה שירות התשלומים לא עולה, כי חסר סוד ב-Key Vault. מישהו מחק אותו. "מי, ומתי?" זו שאלה קלה ל-audit log, אז אתה פותח את הפורטל ומחפש. אין תוצאות. הלוג לא ריק כי לא קרה כלום. הוא ריק כי אף אחד לא אמר ל-vault הזה לשלוח את הלוגים שלו לאנשהו.</p>
+<p>בחודש הבא כולם כבר למדו את הלקח, וכל לוג של כל משאב מופעל. ואז מגיעה החשבונית, והשורה של הניטור הוכפלה.</p>
+<p>בין "אין לנו לוגים" לבין "אנחנו משלמים על כולם" יש אמצע הגיוני. בשיעור הזה נמצא אותו: מה Azure אוסף לבד ומה לא, איך שואלים שאלות ב-KQL, באיזו התראה משתמשים ומתי, ואיך מורידים את החשבון בלי להתעוור שוב.</p>`
+    },
     analogy: T(
       "Azure Monitor is a hospital's monitoring system. Metrics are the bedside monitors: a few numbers (pulse, blood pressure) updated every minute, cheap to keep and perfect for alarms. Logs are the patient files in the records room (the Log Analytics workspace): every note, test and event, searchable by a skilled clerk who speaks KQL. Diagnostic settings are the forms that tell each ward to send its paperwork to the records room; forget the form and that ward's history never arrives. Table plans are filing choices: the active cabinet by the nurses' desk (Analytics), the basement archive (Basic, Auxiliary). Azure Data Explorer is the research institute next door that runs the same filing system at a scale no single hospital needs.",
       "Azure Monitor הוא מערך הניטור של בית חולים. Metrics הם המוניטורים ליד המיטה: כמה מספרים (דופק, לחץ דם) שמתעדכנים כל דקה, זולים לשמירה ומושלמים להתראות. הלוגים הם התיקים הרפואיים בארכיון (ה-Log Analytics workspace): כל הערה, בדיקה ואירוע, וכל אחד מהם אפשר למצוא דרך פקיד מיומן שמדבר KQL. Diagnostic settings הם הטפסים שאומרים לכל מחלקה לשלוח את הניירת לארכיון. שוכחים את הטופס, וההיסטוריה של המחלקה הזו אף פעם לא מגיעה. Table plans הם החלטות תיוק: הארון הפעיל ליד עמדת האחיות (Analytics), והארכיון במרתף (Basic, Auxiliary). Azure Data Explorer הוא מכון המחקר הסמוך, שמריץ את אותה שיטת תיוק בקנה מידה שאף בית חולים בודד לא צריך."
     ),
     sections: [
       {
-        h: T("What it is and when to use it", "מה זה ומתי משתמשים בזה"),
+        h: T("What arrives by itself, and what doesn't", "מה מגיע לבד, ומה לא"),
         body: T(
-`<p>The theory of metrics, logs and traces is in <a href="#/lesson/obs-metrics">Metrics</a>, <a href="#/lesson/obs-logs">Logs</a> and <a href="#/lesson/obs-traces">Traces</a>, and the vendor landscape in <a href="#/lesson/obs-landscape">The observability landscape</a>. This lesson is Azure's built-in stack.</p>
+`<p>The empty search has a simple explanation. Azure Monitor isn't one store but several, and only one of them fills up without your help. (The ideas behind metrics, logs and traces are in <a href="#/lesson/obs-metrics">Metrics</a>, <a href="#/lesson/obs-logs">Logs</a> and <a href="#/lesson/obs-traces">Traces</a>, and the vendors are in <a href="#/lesson/obs-landscape">The observability landscape</a>. Here we stay with what's built into Azure.)</p>
 <ul>
-<li><strong>Azure Monitor Metrics:</strong> a time-series store. Platform metrics for every Azure resource are collected automatically, with no setup, at 1-minute granularity and kept for 93 days. Fast, cheap, the right source for most alerts.</li>
-<li><strong>Azure Monitor Logs:</strong> a <strong>Log Analytics workspace</strong> holding tables (<code>AzureActivity</code>, <code>AppRequests</code>, <code>ContainerLogV2</code>, <code>Syslog</code>, your own <code>*_CL</code>) queried with <strong>KQL</strong>. Nothing lands here unless you send it.</li>
-<li><strong>Application Insights:</strong> APM (requests, dependencies, exceptions, traces, availability tests). Workspace-based only: its data lives in <code>App*</code> tables in a workspace.</li>
-<li><strong>Azure Managed Prometheus + Managed Grafana:</strong> for Kubernetes and Prometheus-style metrics (an Azure Monitor workspace, a different resource from a Log Analytics workspace).</li>
-<li><strong>Azure Data Explorer (ADX):</strong> the Kusto engine itself as a cluster you run. Same KQL, your own schema, ingestion and retention policies.</li>
+<li><strong>Azure Monitor Metrics</strong> is a time-series store. The platform metrics of every Azure resource are collected automatically, with no setup, at 1-minute granularity, and kept for 93 days. It's fast and cheap, and the right source for most alerts.</li>
+<li><strong>Azure Monitor Logs</strong> is a <strong>Log Analytics workspace</strong> that holds tables (<code>AzureActivity</code>, <code>AppRequests</code>, <code>ContainerLogV2</code>, <code>Syslog</code>, your own <code>*_CL</code>). You query them with <strong>KQL</strong>. Nothing lands here unless you send it, and this is where our audit log should have been.</li>
+<li><strong>Application Insights</strong> follows your application: requests, dependencies, exceptions, traces and availability tests. It's workspace-based only, so its data lives in <code>App*</code> tables in a workspace.</li>
+<li><strong>Azure Managed Prometheus and Managed Grafana</strong> are for Kubernetes and Prometheus-style metrics. They use an <em>Azure Monitor workspace</em>, which is a different resource from a Log Analytics workspace despite the name.</li>
+<li><strong>Azure Data Explorer (ADX)</strong> is the Kusto engine itself, as a cluster you run. The language is the same KQL, but the schema, ingestion and retention policies are yours.</li>
 </ul>
-<p><strong>Use Log Analytics</strong> for Azure resource logs, VM and container logs, security (Microsoft Sentinel runs on a workspace) and app telemetry. <strong>Pick something else when:</strong> you ingest terabytes a day of custom telemetry and need cheap long retention and full control (ADX, or Fabric Eventhouse, which uses the same engine), your org has standardized on Datadog, Grafana Cloud or Elastic (export through diagnostic settings to Event Hubs), or you need metrics only (Prometheus).</p>`,
-`<p>התאוריה של metrics, לוגים ו-traces נמצאת בשיעורים <a href="#/lesson/obs-metrics">Metrics</a>, <a href="#/lesson/obs-logs">לוגים</a> ו-<a href="#/lesson/obs-traces">Traces</a>, ומפת הספקים בשיעור <a href="#/lesson/obs-landscape">נוף ה-observability</a>. השיעור הזה עוסק ב-stack המובנה של Azure.</p>
+<p><strong>Log Analytics</strong> is the natural home for the logs of Azure resources, VMs and containers, for application telemetry, and for security, since Microsoft Sentinel runs on a workspace. Three situations point elsewhere. If you ingest terabytes a day of custom telemetry and need cheap long retention and full control, look at ADX, or at Fabric Eventhouse, which uses the same engine. If your organization has standardized on Datadog, Grafana Cloud or Elastic, export to it through diagnostic settings to Event Hubs. And if you need only metrics, Prometheus is enough.</p>
+<p>So logs come only when they're sent. Who sends them?</p>`,
+`<p>לחיפוש הריק יש הסבר פשוט. Azure Monitor הוא לא מאגר אחד אלא כמה, ורק אחד מהם מתמלא בלי העזרה שלך. (הרעיונות שמאחורי metrics, לוגים ו-traces נמצאים בשיעורים <a href="#/lesson/obs-metrics">Metrics</a>, <a href="#/lesson/obs-logs">לוגים</a> ו-<a href="#/lesson/obs-traces">Traces</a>, והספקים בשיעור <a href="#/lesson/obs-landscape">נוף ה-observability</a>. כאן נישאר עם מה שמובנה ב-Azure.)</p>
 <ul>
-<li><strong>Azure Monitor Metrics:</strong> מאגר time-series. ה-platform metrics של כל משאב ב-Azure נאספים אוטומטית, בלי הגדרה, ברזולוציה של דקה, ונשמרים 93 ימים. מהיר, זול, והמקור הנכון לרוב ההתראות.</li>
-<li><strong>Azure Monitor Logs:</strong> <strong>Log Analytics workspace</strong> שמחזיק טבלאות (<code>AzureActivity</code>, <code>AppRequests</code>, <code>ContainerLogV2</code>, <code>Syslog</code>, וטבלאות <code>*_CL</code> משלך) ששואלים עליהן ב-<strong>KQL</strong>. שום דבר לא נוחת כאן אם לא שולחים אותו.</li>
-<li><strong>Application Insights:</strong> APM (בקשות, dependencies, exceptions, traces, בדיקות זמינות). רק במודל workspace-based: הדאטה שלו יושב בטבלאות <code>App*</code> בתוך workspace.</li>
-<li><strong>Azure Managed Prometheus ו-Managed Grafana:</strong> ל-Kubernetes ול-metrics בסגנון Prometheus (משאב בשם Azure Monitor workspace, שהוא לא אותו דבר כמו Log Analytics workspace).</li>
-<li><strong>Azure Data Explorer (ADX):</strong> מנוע ה-Kusto עצמו, כ-cluster שאתה מריץ. אותה שפת KQL, עם schema, ingestion ומדיניות retention משלך.</li>
+<li><strong>Azure Monitor Metrics</strong> הוא מאגר time-series. ה-platform metrics של כל משאב ב-Azure נאספים אוטומטית, בלי הגדרה, ברזולוציה של דקה, ונשמרים 93 ימים. הוא מהיר וזול, והמקור הנכון לרוב ההתראות.</li>
+<li><strong>Azure Monitor Logs</strong> הוא <strong>Log Analytics workspace</strong> שמחזיק טבלאות (<code>AzureActivity</code>, <code>AppRequests</code>, <code>ContainerLogV2</code>, <code>Syslog</code>, וטבלאות <code>*_CL</code> משלך). שואלים עליהן ב-<strong>KQL</strong>. שום דבר לא נוחת כאן אם לא שולחים אותו, וכאן ה-audit log שלנו היה צריך להיות.</li>
+<li><strong>Application Insights</strong> עוקב אחרי האפליקציה שלך: בקשות, dependencies, exceptions, traces ובדיקות זמינות. הוא קיים רק במודל workspace-based, ולכן הדאטה שלו יושב בטבלאות <code>App*</code> בתוך workspace.</li>
+<li><strong>Azure Managed Prometheus ו-Managed Grafana</strong> מיועדים ל-Kubernetes ול-metrics בסגנון Prometheus. הם משתמשים ב-<em>Azure Monitor workspace</em>, שלמרות השם הוא משאב אחר מ-Log Analytics workspace.</li>
+<li><strong>Azure Data Explorer (ADX)</strong> הוא מנוע ה-Kusto עצמו, כ-cluster שאתה מריץ. השפה היא אותה KQL, אבל ה-schema, ה-ingestion ומדיניות ה-retention הם שלך.</li>
 </ul>
-<p><strong>משתמשים ב-Log Analytics</strong> ללוגים של משאבי Azure, ללוגים של VMs וקונטיינרים, לאבטחה (Microsoft Sentinel רץ על workspace) ולטלמטריה של אפליקציות. <strong>בוחרים משהו אחר כש:</strong> מכניסים טרה-בייטים ביום של טלמטריה מותאמת וצריכים retention ארוך וזול ושליטה מלאה (ADX, או Fabric Eventhouse שמשתמש באותו מנוע), כשהארגון כבר התיישר על Datadog, Grafana Cloud או Elastic (מייצאים דרך diagnostic settings ל-Event Hubs), או כשצריך רק metrics (Prometheus).</p>`
+<p><strong>Log Analytics</strong> הוא הבית הטבעי ללוגים של משאבי Azure, של VMs ושל קונטיינרים, לטלמטריה של אפליקציות, וגם לאבטחה, כי Microsoft Sentinel רץ על workspace. שלושה מצבים מכוונים למקום אחר. אם אתה מכניס טרה-בייטים ביום של טלמטריה מותאמת וצריך retention ארוך וזול ושליטה מלאה, הסתכל על ADX, או על Fabric Eventhouse שמשתמש באותו מנוע. אם הארגון שלך כבר התיישר על Datadog, Grafana Cloud או Elastic, ייצא לשם דרך diagnostic settings ל-Event Hubs. ואם אתה צריך רק metrics, גם Prometheus מספיק.</p>
+<p>אז לוגים מגיעים רק כששולחים אותם. מי שולח?</p>`
         )
       },
       {
-        h: T("The core model: workspaces, collection paths and table plans", "המודל המרכזי: workspaces, מסלולי איסוף ו-table plans"),
+        h: T("Four ways in, and three prices for a table", "ארבע דרכים פנימה, ושלושה מחירים לטבלה"),
         body: T(
-`<p><strong>Four ways data gets into a workspace:</strong></p>
+`<p>Data gets into a workspace in four ways, and the right one depends on where the data is born:</p>
 <ul>
-<li><strong>Diagnostic settings</strong> (per resource): send a resource's <em>resource logs</em> (Key Vault audit, AKS <code>kube-audit-admin</code>, SQL, Front Door access logs...) and metrics to a workspace, a Storage account or Event Hubs. <strong>Nothing is on by default</strong>, and each resource needs its own setting (up to 5 per resource). Choose <em>resource-specific</em> tables over the old shared <code>AzureDiagnostics</code> table. At scale, enforce them with Azure Policy (<code>DeployIfNotExists</code>).</li>
-<li><strong>Azure Monitor Agent (AMA) + data collection rules (DCRs)</strong> for VMs, Arc servers and scale sets: the DCR says what to collect (Syslog facilities, Windows events, perf counters, text logs) and where to send it, and can <strong>transform</strong> with KQL on the way in (drop columns, filter rows, mask data). AMA replaced the legacy Log Analytics agent (MMA/OMS), which was retired in August 2024.</li>
-<li><strong>Logs Ingestion API</strong> for your own apps and pipelines, writing to custom <code>*_CL</code> tables through a DCR (the old HTTP Data Collector API is deprecated).</li>
-<li><strong>Application Insights</strong> SDKs and the OpenTelemetry distro (below), plus the <strong>Activity log</strong> (subscription-level control-plane events: who deleted what), exported with a subscription diagnostic setting.</li>
+<li><strong>Azure resources: diagnostic settings.</strong> A setting sends the <em>resource logs</em> of one resource (Key Vault audit, AKS <code>kube-audit-admin</code>, SQL, Front Door access logs and so on) and its metrics to a workspace, a Storage account or Event Hubs. <strong>Nothing is on by default</strong>, and each resource needs its own setting, up to 5 per resource.</li>
+<li><strong>VMs, Arc servers and scale sets: the Azure Monitor Agent (AMA) with data collection rules (DCRs).</strong> A DCR says what to collect (Syslog facilities, Windows events, perf counters, text logs) and where to send it. It can also <strong>transform</strong> the data with KQL on the way in: drop columns, filter rows, mask values. AMA replaced the old Log Analytics agent (MMA/OMS), which was retired in August 2024.</li>
+<li><strong>Your own programs and pipelines: the Logs Ingestion API.</strong> It writes to custom <code>*_CL</code> tables through a DCR. The old HTTP Data Collector API is deprecated.</li>
+<li><strong>Your applications: Application Insights</strong>, through its SDKs and the OpenTelemetry distro, which we'll use below.</li>
 </ul>
-<p><strong>Table plans and retention (as of 2026):</strong></p>
+<p>One more source belongs here, the <strong>Activity log</strong>. It records control-plane events of the subscription, such as who deleted which resource, and you export it with a diagnostic setting on the subscription. It wouldn't have helped us with the secret, though. Deleting a <em>vault</em> is a control-plane event, but deleting a secret <em>inside</em> it appears only in the vault's own audit log.</p>
+<p>Two habits prevent our night from happening again. Choose <em>resource-specific</em> tables rather than the old shared <code>AzureDiagnostics</code> table. And don't rely on people remembering: enforce the settings with Azure Policy (<code>DeployIfNotExists</code>).</p>
+<p>Once data arrives, each table has a <strong>plan</strong>, and the plan sets its price. Compare the row of query cost with the row of alerts (as of 2026):</p>
 <table><tr><th></th><th>Analytics</th><th>Basic</th><th>Auxiliary</th></tr>
 <tr><td>Best for</td><td>High-value data: dashboards, alerts, investigations</td><td>Troubleshooting data you query now and then</td><td>Verbose, audit and compliance logs you rarely query</td></tr>
 <tr><td>Ingestion price</td><td>Standard (31 days of retention included)</td><td>Reduced</td><td>Minimal</td></tr>
@@ -820,15 +880,19 @@ resource staging 'Microsoft.Web/sites/slots@2023-12-01' = {
 <tr><td>Alerts</td><td>All alert types</td><td>Simple log alerts only</td><td>No</td></tr>
 <tr><td>Interactive retention</td><td>30 days default (90 for Sentinel and App Insights tables), up to 2 years</td><td>30 days</td><td>Queryable for its whole total retention</td></tr>
 <tr><td>Total retention (long-term)</td><td colspan="3">Up to 12 years, at a low per-GB retention price; older Analytics/Basic data is read with search jobs or restore</td></tr></table>
-<p>Workspace design: as few workspaces as you can (one per region and environment is common), because cross-workspace queries and RBAC are harder than one big workspace. Split when data residency, separate billing or very different access requires it.</p>`,
-`<p><strong>ארבע דרכים שבהן דאטה נכנס ל-workspace:</strong></p>
+<p>The trade is clear: the less you pay to store a table, the less you can do with it. Analytics is for what you look at and alert on. Basic is for what you search during a problem. Auxiliary is for what you must keep but hope not to read.</p>
+<p>How many workspaces should there be? As few as you can. One per region and environment is common, because queries and RBAC across workspaces are harder than in one big workspace. Split when data residency, separate billing or very different access requires it.</p>
+<p>Now that the data is there, let's ask it something.</p>`,
+`<p>דאטה נכנס ל-workspace בארבע דרכים, והדרך הנכונה תלויה במקום שבו הדאטה נולד:</p>
 <ul>
-<li><strong>Diagnostic settings</strong> (לכל משאב): שולחים את ה-<em>resource logs</em> של המשאב (audit של Key Vault, <code>kube-audit-admin</code> של AKS, SQL, לוגי גישה של Front Door ועוד) ואת ה-metrics שלו ל-workspace, ל-Storage account או ל-Event Hubs. <strong>שום דבר לא פעיל כברירת מחדל</strong>, ולכל משאב צריך setting משלו (עד 5 למשאב). בוחרים טבלאות <em>resource-specific</em> ולא את הטבלה המשותפת הישנה <code>AzureDiagnostics</code>. בקנה מידה גדול אוכפים אותם עם Azure Policy (<code>DeployIfNotExists</code>).</li>
-<li><strong>Azure Monitor Agent (AMA) ו-data collection rules (DCRs)</strong> ל-VMs, לשרתי Arc ול-scale sets: ה-DCR קובע מה לאסוף (facilities של Syslog, אירועי Windows, perf counters, קבצי לוג טקסט) ולאן לשלוח, ויכול לעשות <strong>transform</strong> ב-KQL בדרך פנימה (להוריד עמודות, לסנן שורות, להסתיר מידע). AMA החליף את ה-Log Analytics agent הישן (MMA או OMS), שפרש באוגוסט 2024.</li>
-<li><strong>Logs Ingestion API</strong> לאפליקציות ול-pipelines שלך, שכותבים לטבלאות מותאמות <code>*_CL</code> דרך DCR (ה-HTTP Data Collector API הישן הוא deprecated).</li>
-<li><strong>Application Insights</strong> דרך SDKs וה-distro של OpenTelemetry (בהמשך), ועוד ה-<strong>Activity log</strong> (אירועי control plane ברמת ה-subscription: מי מחק מה), שמייצאים עם diagnostic setting של ה-subscription.</li>
+<li><strong>משאבי Azure: diagnostic settings.</strong> setting אחד שולח את ה-<em>resource logs</em> של משאב אחד (audit של Key Vault, <code>kube-audit-admin</code> של AKS, SQL, לוגי גישה של Front Door ועוד) ואת ה-metrics שלו ל-workspace, ל-Storage account או ל-Event Hubs. <strong>שום דבר לא פעיל כברירת מחדל</strong>, ולכל משאב צריך setting משלו, עד 5 למשאב.</li>
+<li><strong>VMs, שרתי Arc ו-scale sets: ה-Azure Monitor Agent (AMA) עם data collection rules (DCRs).</strong> ה-DCR קובע מה לאסוף (facilities של Syslog, אירועי Windows, perf counters, קבצי לוג טקסט) ולאן לשלוח. הוא יכול גם לעשות <strong>transform</strong> לדאטה ב-KQL בדרך פנימה: להוריד עמודות, לסנן שורות, להסתיר ערכים. AMA החליף את ה-Log Analytics agent הישן (MMA או OMS), שפרש באוגוסט 2024.</li>
+<li><strong>תוכניות ו-pipelines משלך: ה-Logs Ingestion API.</strong> הוא כותב לטבלאות מותאמות <code>*_CL</code> דרך DCR. ה-HTTP Data Collector API הישן הוא deprecated.</li>
+<li><strong>האפליקציות שלך: Application Insights</strong>, דרך ה-SDKs שלו וה-distro של OpenTelemetry, שנשתמש בו בהמשך.</li>
 </ul>
-<p><strong>Table plans ו-retention (נכון ל-2026):</strong></p>
+<p>עוד מקור אחד שייך לכאן, ה-<strong>Activity log</strong>. הוא רושם אירועי control plane של ה-subscription, למשל מי מחק איזה משאב, ומייצאים אותו עם diagnostic setting על ה-subscription. אבל הוא לא היה עוזר לנו עם הסוד. מחיקה של <em>vault</em> היא אירוע control plane, ואילו מחיקה של סוד <em>בתוכו</em> מופיעה רק ב-audit log של ה-vault עצמו.</p>
+<p>שני הרגלים מונעים מהלילה שלנו לחזור. בחר טבלאות <em>resource-specific</em> ולא את הטבלה המשותפת הישנה <code>AzureDiagnostics</code>. ואל תסמוך על זה שאנשים יזכרו: אכוף את ההגדרות עם Azure Policy (<code>DeployIfNotExists</code>).</p>
+<p>אחרי שהדאטה הגיע, לכל טבלה יש <strong>plan</strong>, וה-plan קובע את המחיר שלה. השווה בין השורה של עלות השאילתה לשורה של ההתראות (נכון ל-2026):</p>
 <table><tr><th></th><th>Analytics</th><th>Basic</th><th>Auxiliary</th></tr>
 <tr><td>מתאים ל</td><td>דאטה בעל ערך גבוה: דשבורדים, התראות, חקירות</td><td>דאטה לתחקור תקלות ששואלים עליו מדי פעם</td><td>לוגים מפורטים, audit ו-compliance ששואלים עליהם לעתים רחוקות</td></tr>
 <tr><td>מחיר ingestion</td><td>רגיל (כולל 31 ימי retention)</td><td>מופחת</td><td>מינימלי</td></tr>
@@ -836,13 +900,15 @@ resource staging 'Microsoft.Web/sites/slots@2023-12-01' = {
 <tr><td>התראות</td><td>כל סוגי ההתראות</td><td>רק simple log alerts</td><td>אין</td></tr>
 <tr><td>Retention אינטראקטיבי</td><td>30 ימים כברירת מחדל (90 לטבלאות של Sentinel ו-App Insights), עד שנתיים</td><td>30 ימים</td><td>אפשר לשאול לאורך כל תקופת ה-retention</td></tr>
 <tr><td>Retention כולל (לטווח ארוך)</td><td colspan="3">עד 12 שנים, במחיר retention נמוך לכל GB. דאטה ישן של Analytics ו-Basic קוראים עם search jobs או restore</td></tr></table>
-<p>תכנון workspaces: כמה שפחות (אחד לכל אזור וסביבה זה נפוץ), כי שאילתות בין workspaces ו-RBAC קשים יותר מאשר workspace אחד גדול. מפצלים כשדרישות של data residency, חיוב נפרד או הרשאות שונות מאוד מחייבות את זה.</p>`
+<p>העסקה ברורה: ככל שאתה משלם פחות על אחסון של טבלה, אתה יכול לעשות איתה פחות. Analytics מיועד למה שמסתכלים עליו ומתריעים עליו. Basic מיועד למה שמחפשים בו בזמן תקלה. Auxiliary מיועד למה שחייבים לשמור אבל מקווים לא לקרוא.</p>
+<p>כמה workspaces צריך? כמה שפחות. אחד לכל region וסביבה זה נפוץ, כי שאילתות ו-RBAC בין כמה workspaces קשים יותר מאשר ב-workspace אחד גדול. פצל כשדרישות של data residency, חיוב נפרד או הרשאות שונות מאוד מחייבות את זה.</p>
+<p>עכשיו כשהדאטה שם, בוא נשאל אותו משהו.</p>`
         )
       },
       {
-        h: T("Hands-on: KQL you will actually use, plus CLI, Bicep and SDK", "Hands-on: KQL שבאמת תשתמש בו, ועוד CLI, Bicep ו-SDK"),
+        h: T("Asking questions in KQL, and switching the logs on", "שואלים שאלות ב-KQL, ומפעילים את הלוגים"),
         body: T(
-`<p>KQL is a pipeline: a table, then operators separated by <code>|</code>. Five queries cover most of on-call:</p>
+`<p>KQL reads from top to bottom like a pipeline: a table, and then operators separated by <code>|</code>, each working on the result of the one before. Five queries cover most of on-call. Start with the first one, and read it as a sentence: take the requests of the last 6 hours, compute three percentiles for every 5 minutes, and draw them:</p>
 <pre>// 1. p50/p95/p99 latency per operation, 5-minute bins, as a chart
 AppRequests
 | where TimeGenerated &gt; ago(6h)
@@ -875,14 +941,16 @@ Usage
 | where TimeGenerated &gt; ago(30d) and IsBillable == true
 | summarize GB = sum(Quantity) / 1024 by DataType
 | order by GB desc</pre>
-<p>CLI: create a workspace, send a Key Vault's audit logs to it, and move a noisy table to Basic:</p>
+<p>The second finds the service with the highest error rate, and the third connects failed requests to the exceptions they threw, through the shared <code>OperationId</code>. The fourth is the "who deleted it?" question for resources. The fifth shows what you're paying for, and we'll come back to it.</p>
+<p>Now let's fix the vault. These commands create a workspace, send the Key Vault's audit logs to it, move a noisy container table to Basic, and run a query from the terminal:</p>
 <pre>az monitor log-analytics workspace create -g rg-obs -n law-contoso-prod-weu --retention-time 30
 az monitor diagnostic-settings create -n to-law --resource "$KV_ID" --workspace "$LAW_ID" \\
   --export-to-resource-specific true --logs '[{"category":"AuditEvent","enabled":true}]'
 az monitor log-analytics workspace table update -g rg-obs --workspace-name law-contoso-prod-weu \\
   -n ContainerLogV2 --plan Basic
 az monitor log-analytics query -w "$LAW_GUID" --analytics-query "AppRequests | take 5"</pre>
-<p>Bicep: workspace + workspace-based Application Insights + a diagnostic setting on an existing Key Vault:</p>
+<p>The second command is the one that was missing that night. It's also not retroactive: events from before the setting existed are gone.</p>
+<p>Commands are fine once, but the setting should live next to the vault in your infrastructure code. In Bicep that's a workspace, a workspace-based Application Insights, and a diagnostic setting on an existing Key Vault:</p>
 <pre>resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'law-contoso-prod-weu'
   location: location
@@ -908,7 +976,8 @@ resource kvDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
     metrics: [ { category: 'AllMetrics', enabled: true } ]
   }
 }</pre>
-<p>App telemetry with OpenTelemetry (Python). For new apps Microsoft now points to the <strong>Microsoft OpenTelemetry Distro</strong> (<code>pip install microsoft-opentelemetry</code>); the earlier <em>Azure Monitor OpenTelemetry Distro</em> (<code>azure-monitor-opentelemetry</code>, <code>configure_azure_monitor()</code>) keeps working. Both read <code>APPLICATIONINSIGHTS_CONNECTION_STRING</code>:</p>
+<p><code>'Dedicated'</code> is what selects the resource-specific tables. <code>DisableLocalAuth</code> means that an instrumentation key alone can't send telemetry, and <code>dailyQuotaGb</code> is a safety cap that deserves a warning of its own later.</p>
+<p>What's left is the application itself, with OpenTelemetry, in Python here. For new apps Microsoft now points to the <strong>Microsoft OpenTelemetry Distro</strong> (<code>pip install microsoft-opentelemetry</code>). The earlier <em>Azure Monitor OpenTelemetry Distro</em> (<code>azure-monitor-opentelemetry</code>, <code>configure_azure_monitor()</code>) keeps working. Both read <code>APPLICATIONINSIGHTS_CONNECTION_STRING</code>:</p>
 <pre>from microsoft.opentelemetry import use_microsoft_opentelemetry
 use_microsoft_opentelemetry(enable_azure_monitor=True, logger_name="orders")
 
@@ -918,8 +987,9 @@ from azure.identity import DefaultAzureCredential
 from azure.monitor.query import LogsQueryClient
 client = LogsQueryClient(DefaultAzureCredential())
 res = client.query_workspace(WORKSPACE_ID, "AppRequests | summarize count() by ResultCode",
-                             timespan=timedelta(hours=1))</pre>`,
-`<p>KQL הוא pipeline: טבלה, ואחריה אופרטורים שמופרדים ב-<code>|</code>. חמש שאילתות מכסות את רוב ה-on-call:</p>
+                             timespan=timedelta(hours=1))</pre>
+<p>The first two lines send telemetry, and the rest shows the other direction: a program that runs KQL with an Entra ID identity, useful for a report or a bot. Before all of this data piles up, ask who will be able to read it.</p>`,
+`<p>קוראים KQL מלמעלה למטה כמו pipeline: טבלה, ואחריה אופרטורים שמופרדים ב-<code>|</code>, וכל אחד עובד על התוצאה של הקודם. חמש שאילתות מכסות את רוב ה-on-call. התחל מהראשונה, וקרא אותה כמשפט: קח את הבקשות של 6 השעות האחרונות, חשב שלושה אחוזונים לכל 5 דקות, וצייר אותם:</p>
 <pre>// 1. p50/p95/p99 latency per operation, 5-minute bins, as a chart
 AppRequests
 | where TimeGenerated &gt; ago(6h)
@@ -952,14 +1022,16 @@ Usage
 | where TimeGenerated &gt; ago(30d) and IsBillable == true
 | summarize GB = sum(Quantity) / 1024 by DataType
 | order by GB desc</pre>
-<p>ב-CLI: יוצרים workspace, שולחים אליו את לוגי ה-audit של Key Vault, ומעבירים טבלה רועשת ל-Basic:</p>
+<p>השנייה מוצאת את השירות עם שיעור השגיאות הגבוה ביותר, והשלישית מחברת בקשות שנכשלו ל-exceptions שהן זרקו, דרך ה-<code>OperationId</code> המשותף. הרביעית היא השאלה "מי מחק את זה?" עבור משאבים. החמישית מראה על מה אתה משלם, ועוד נחזור אליה.</p>
+<p>עכשיו נתקן את ה-vault. הפקודות האלה יוצרות workspace, שולחות אליו את לוגי ה-audit של ה-Key Vault, מעבירות טבלת קונטיינרים רועשת ל-Basic, ומריצות שאילתה מהטרמינל:</p>
 <pre>az monitor log-analytics workspace create -g rg-obs -n law-contoso-prod-weu --retention-time 30
 az monitor diagnostic-settings create -n to-law --resource "$KV_ID" --workspace "$LAW_ID" \\
   --export-to-resource-specific true --logs '[{"category":"AuditEvent","enabled":true}]'
 az monitor log-analytics workspace table update -g rg-obs --workspace-name law-contoso-prod-weu \\
   -n ContainerLogV2 --plan Basic
 az monitor log-analytics query -w "$LAW_GUID" --analytics-query "AppRequests | take 5"</pre>
-<p>ב-Bicep: workspace, Application Insights במודל workspace-based, ו-diagnostic setting על Key Vault קיים:</p>
+<p>הפקודה השנייה היא זו שהייתה חסרה באותו לילה. היא גם לא פועלת לאחור: אירועים מלפני שה-setting היה קיים אבודים.</p>
+<p>פקודות מתאימות לפעם אחת, אבל ה-setting צריך לחיות ליד ה-vault בקוד התשתית שלך. ב-Bicep אלה workspace, Application Insights במודל workspace-based, ו-diagnostic setting על Key Vault קיים:</p>
 <pre>resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'law-contoso-prod-weu'
   location: location
@@ -985,7 +1057,8 @@ resource kvDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
     metrics: [ { category: 'AllMetrics', enabled: true } ]
   }
 }</pre>
-<p>טלמטריה של אפליקציה עם OpenTelemetry (ב-Python). לאפליקציות חדשות Microsoft מפנה עכשיו ל-<strong>Microsoft OpenTelemetry Distro</strong> (<code>pip install microsoft-opentelemetry</code>). ה-<em>Azure Monitor OpenTelemetry Distro</em> הקודם (<code>azure-monitor-opentelemetry</code> עם <code>configure_azure_monitor()</code>) ממשיך לעבוד. שניהם קוראים את <code>APPLICATIONINSIGHTS_CONNECTION_STRING</code>:</p>
+<p>הערך <code>'Dedicated'</code> הוא מה שבוחר את הטבלאות ה-resource-specific. <code>DisableLocalAuth</code> אומר שמפתח instrumentation לבדו לא יכול לשלוח טלמטריה, ו-<code>dailyQuotaGb</code> הוא תקרת ביטחון שמגיעה לה אזהרה משלה בהמשך.</p>
+<p>נשארה האפליקציה עצמה, עם OpenTelemetry, וכאן ב-Python. לאפליקציות חדשות Microsoft מפנה עכשיו ל-<strong>Microsoft OpenTelemetry Distro</strong> (<code>pip install microsoft-opentelemetry</code>). ה-<em>Azure Monitor OpenTelemetry Distro</em> הקודם (<code>azure-monitor-opentelemetry</code> עם <code>configure_azure_monitor()</code>) ממשיך לעבוד. שניהם קוראים את <code>APPLICATIONINSIGHTS_CONNECTION_STRING</code>:</p>
 <pre>from microsoft.opentelemetry import use_microsoft_opentelemetry
 use_microsoft_opentelemetry(enable_azure_monitor=True, logger_name="orders")
 
@@ -995,106 +1068,133 @@ from azure.identity import DefaultAzureCredential
 from azure.monitor.query import LogsQueryClient
 client = LogsQueryClient(DefaultAzureCredential())
 res = client.query_workspace(WORKSPACE_ID, "AppRequests | summarize count() by ResultCode",
-                             timespan=timedelta(hours=1))</pre>`
+                             timespan=timedelta(hours=1))</pre>
+<p>שתי השורות הראשונות שולחות טלמטריה, והשאר מראה את הכיוון השני: תוכנית שמריצה KQL עם זהות של Entra ID, שימושי לדוח או לבוט. לפני שכל הדאטה הזה נערם, שאל מי יוכל לקרוא אותו.</p>`
         )
       },
       {
-        h: T("Security and networking", "אבטחה ורשת"),
+        h: T("Who may read the logs, and who could erase them", "מי רשאי לקרוא את הלוגים, ומי יכול למחוק אותם"),
         body: T(
-`<ul>
-<li><strong>Access model:</strong> workspace-context (Log Analytics Reader on the workspace sees every table) versus <strong>resource-context</strong> (a team with Reader on its own resource group sees only its resources' rows, with the workspace access mode set to "use resource or workspace permissions"). Add <strong>table-level RBAC</strong> to hide sensitive tables (<code>SigninLogs</code>, security data) from app teams.</li>
-<li><strong>Logs contain secrets and PII</strong> (headers, query strings, connection strings in exceptions). Mask or drop them in a DCR transformation before ingestion; once ingested, purging is slow and manual.</li>
-<li><strong>Private Link:</strong> an <strong>Azure Monitor Private Link Scope (AMPLS)</strong> groups workspaces and App Insights components behind private endpoints. Its DNS is shared and global-ish: one AMPLS per DNS/network is the safe rule, otherwise one VNet's private DNS breaks ingestion for another. Set ingestion and query access modes to private only when everything is inside.</li>
-<li><strong>Entra ID instead of keys:</strong> disable local auth on Application Insights so only identities with <em>Monitoring Metrics Publisher</em> can send telemetry; the AMA uses the VM's managed identity; the Logs Ingestion API uses an app or managed identity with a role on the DCR.</li>
-<li><strong>Encryption:</strong> data is encrypted at rest with Microsoft-managed keys; customer-managed keys (and Lockbox) need a <strong>dedicated cluster</strong> with a commitment tier.</li>
-<li><strong>Tamper evidence:</strong> export the Activity log and security-relevant resource logs to a separate workspace (or immutable Storage) owned by the security team, so an attacker with Contributor can't delete the evidence.</li>
-</ul>`,
-`<ul>
-<li><strong>מודל הרשאות:</strong> workspace-context (מי שיש לו Log Analytics Reader על ה-workspace רואה כל טבלה) מול <strong>resource-context</strong> (צוות עם Reader על ה-resource group שלו רואה רק את השורות של המשאבים שלו, כשמצב הגישה של ה-workspace הוא "use resource or workspace permissions"). מוסיפים <strong>RBAC ברמת טבלה</strong> כדי להסתיר טבלאות רגישות (<code>SigninLogs</code>, דאטה של אבטחה) מצוותי אפליקציה.</li>
-<li><strong>יש בלוגים סודות ו-PII</strong> (headers, query strings, connection strings בתוך exceptions). מסתירים או מורידים אותם ב-DCR transformation לפני ה-ingestion. אחרי שהדאטה נכנס, מחיקה (purge) היא תהליך איטי וידני.</li>
-<li><strong>Private Link:</strong> <strong>Azure Monitor Private Link Scope (AMPLS)</strong> מקבץ workspaces ורכיבי App Insights מאחורי private endpoints. ה-DNS שלו משותף וכמעט גלובלי: הכלל הבטוח הוא AMPLS אחד לכל רשת ו-DNS, אחרת ה-private DNS של VNet אחד שובר את ה-ingestion של VNet אחר. מגדירים מצבי גישה פרטיים בלבד ל-ingestion ולשאילתות רק כשהכל בפנים.</li>
-<li><strong>Entra ID במקום מפתחות:</strong> מכבים local auth ב-Application Insights, כך שרק זהויות עם התפקיד <em>Monitoring Metrics Publisher</em> יכולות לשלוח טלמטריה. ה-AMA משתמש ב-managed identity של ה-VM, וה-Logs Ingestion API עובד עם זהות של אפליקציה או managed identity שיש לה תפקיד על ה-DCR.</li>
-<li><strong>הצפנה:</strong> הדאטה מוצפן ב-rest עם מפתחות ש-Microsoft מנהלת. מפתחות של הלקוח (וגם Lockbox) דורשים <strong>dedicated cluster</strong> עם commitment tier.</li>
-<li><strong>הגנה מפני מחיקת ראיות:</strong> מייצאים את ה-Activity log ואת לוגי המשאבים הרלוונטיים לאבטחה ל-workspace נפרד (או ל-Storage שאי אפשר לשנות) שבבעלות צוות האבטחה, כדי שתוקף עם Contributor לא יוכל למחוק את הראיות.</li>
-</ul>`
+`<p>There are two ways to give access. In <strong>workspace-context</strong>, whoever has Log Analytics Reader on the workspace sees every table. In <strong>resource-context</strong>, a team with Reader on its own resource group sees only the rows of its own resources. That needs the workspace's access mode set to "use resource or workspace permissions". Add <strong>table-level RBAC</strong> to hide sensitive tables (<code>SigninLogs</code>, security data) from application teams.</p>
+<p>Access matters because <strong>logs contain secrets and PII</strong>: headers, query strings, connection strings inside exceptions. Mask or drop them in a DCR transformation, before ingestion. Once they're in, purging is slow and manual.</p>
+<p>The senders need an identity too, and Entra ID is better than keys. Disable local auth on Application Insights, and only identities with <em>Monitoring Metrics Publisher</em> can send telemetry. The AMA uses the managed identity of its VM. The Logs Ingestion API uses an app or a managed identity with a role on the DCR.</p>
+<p>For private networks there is the <strong>Azure Monitor Private Link Scope (AMPLS)</strong>, which groups workspaces and App Insights components behind private endpoints. Be careful with it. Its DNS is shared and almost global, so the safe rule is one AMPLS per network and DNS. Otherwise the private DNS of one VNet breaks ingestion for another. Set the ingestion and query access modes to private only when everything is already inside.</p>
+<p>Data is encrypted at rest with keys that Microsoft manages. Customer-managed keys (and Lockbox) need a <strong>dedicated cluster</strong> with a commitment tier.</p>
+<p>Finally, think again of whoever deleted the secret, and assume it was an attacker with Contributor. Deleting the logs would be the next step. So export the Activity log and the security-relevant resource logs to a <strong>separate workspace</strong>, or to immutable Storage, owned by the security team.</p>
+<p>The data is now flowing and protected. It's time to let it wake people up, and to look at the invoice.</p>`,
+`<p>יש שתי דרכים לתת גישה. ב-<strong>workspace-context</strong>, מי שיש לו Log Analytics Reader על ה-workspace רואה כל טבלה. ב-<strong>resource-context</strong>, צוות עם Reader על ה-resource group שלו רואה רק את השורות של המשאבים שלו. בשביל זה מצב הגישה של ה-workspace צריך להיות "use resource or workspace permissions". הוסף <strong>RBAC ברמת טבלה</strong> כדי להסתיר טבלאות רגישות (<code>SigninLogs</code>, דאטה של אבטחה) מצוותי אפליקציה.</p>
+<p>הגישה חשובה כי <strong>יש בלוגים סודות ו-PII</strong>: headers, query strings, connection strings בתוך exceptions. הסתר או הורד אותם ב-DCR transformation, לפני ה-ingestion. אחרי שהם בפנים, מחיקה (purge) היא תהליך איטי וידני.</p>
+<p>גם מי ששולח צריך זהות, ו-Entra ID עדיף על מפתחות. כבה local auth ב-Application Insights, ורק זהויות עם התפקיד <em>Monitoring Metrics Publisher</em> יוכלו לשלוח טלמטריה. ה-AMA משתמש ב-managed identity של ה-VM שלו. ה-Logs Ingestion API עובד עם זהות של אפליקציה או managed identity שיש לה תפקיד על ה-DCR.</p>
+<p>לרשתות פרטיות יש את <strong>Azure Monitor Private Link Scope</strong> (ובקיצור AMPLS), שמקבץ workspaces ורכיבי App Insights מאחורי private endpoints. היזהר איתו. ה-DNS שלו משותף וכמעט גלובלי, ולכן הכלל הבטוח הוא AMPLS אחד לכל רשת ו-DNS. אחרת ה-private DNS של VNet אחד שובר את ה-ingestion של VNet אחר. הגדר מצבי גישה פרטיים בלבד ל-ingestion ולשאילתות רק כשהכול כבר בפנים.</p>
+<p>הדאטה מוצפן ב-rest עם מפתחות ש-Microsoft מנהלת. מפתחות של הלקוח (וגם Lockbox) דורשים <strong>dedicated cluster</strong> עם commitment tier.</p>
+<p>ולסיום, חשוב שוב על מי שמחק את הסוד, והנח שזה היה תוקף עם Contributor. מחיקת הלוגים הייתה הצעד הבא. לכן ייצא את ה-Activity log ואת לוגי המשאבים הרלוונטיים לאבטחה ל-<strong>workspace נפרד</strong>, או ל-Storage שאי אפשר לשנות, בבעלות צוות האבטחה.</p>
+<p>הדאטה זורם עכשיו ומוגן. הגיע הזמן לתת לו להעיר אנשים, ולהסתכל על החשבונית.</p>`
         )
       },
       {
-        h: T("Scale, reliability and cost: alerts, the surprise bill and the levers", "Scale, אמינות ועלות: התראות, החשבון המפתיע והמנופים"),
+        h: T("Alerts that fire in time, and a bill that comes down", "התראות שמגיעות בזמן, וחשבון שיורד"),
         body: T(
-`<p><strong>Alerts:</strong></p>
+`<p>Which alert to use depends on where the signal lives. Go through these in order, and stop at the first that fits:</p>
 <ul>
-<li><strong>Metric alerts:</strong> evaluated every minute on platform or custom metrics, support dynamic thresholds and multiple resources per rule. Cheapest and fastest: use them first.</li>
-<li><strong>Log search alerts:</strong> a KQL query run on a schedule (for example every 5 minutes over the last 15). Flexible (joins, any table), but slower, billed per rule and frequency, and subject to ingestion latency (typically minutes).</li>
-<li><strong>Activity log alerts</strong> (resource deleted, Service Health incidents) and <strong>Prometheus rule groups</strong> for AKS.</li>
-<li><strong>Action groups</strong> say who and how (email, SMS, push, webhook, Logic App, Function, ITSM, an Event Hub for PagerDuty-style tools). <strong>Alert processing rules</strong> suppress or reroute during maintenance windows. Alerting philosophy (symptoms, not causes) is in <a href="#/lesson/obs-alerting">Alerting</a>.</li>
+<li><strong>Metric alerts</strong> are evaluated every minute on platform or custom metrics. They support dynamic thresholds and several resources per rule. They're the cheapest and fastest, so use them first.</li>
+<li><strong>Log search alerts</strong> run a KQL query on a schedule, for example every 5 minutes over the last 15. They're flexible (joins, any table), but slower, billed per rule and frequency, and they depend on ingestion latency, typically minutes.</li>
+<li><strong>Activity log alerts</strong> cover a deleted resource or a Service Health incident, and <strong>Prometheus rule groups</strong> cover AKS.</li>
 </ul>
-<p><strong>Where the bill comes from:</strong> mostly <strong>GB ingested into Analytics tables</strong>. Classic surprises: AKS <code>kube-audit</code> (every read) instead of <code>kube-audit-admin</code>; container stdout at debug level; Application Insights with no sampling on a busy API; the same logs sent twice (two diagnostic settings, or <code>AzureDiagnostics</code> plus resource-specific); a Function logging every message body.</p>
-<p><strong>Levers, in the order to pull them:</strong></p>
+<p>An <strong>action group</strong> says who is told and how: email, SMS, push, webhook, Logic App, Function, ITSM, or an Event Hub for PagerDuty-style tools. <strong>Alert processing rules</strong> silence or reroute alerts during maintenance windows. What deserves an alert at all (symptoms, not causes) is in <a href="#/lesson/obs-alerting">Alerting</a>.</p>
+<p>Now the invoice that doubled. Most of the bill is <strong>GB ingested into Analytics tables</strong>, and the reasons repeat themselves:</p>
+<ul>
+<li>AKS <code>kube-audit</code>, which records every read, instead of <code>kube-audit-admin</code>;</li>
+<li>container stdout at debug level;</li>
+<li>Application Insights with no sampling on a busy API;</li>
+<li>the same logs sent twice, by two diagnostic settings or by <code>AzureDiagnostics</code> plus resource-specific tables;</li>
+<li>a Function that logs the body of every message.</li>
+</ul>
+<p>To bring it down, work in this order. The first steps get rid of data that nobody needs, and only the last ones change what you pay for the rest:</p>
 <ol>
-<li>Find the top tables with the <code>Usage</code> query, then fix the source (log level, categories).</li>
-<li>Filter and trim in <strong>DCR transformations</strong> (drop columns and rows before you pay).</li>
-<li>Move verbose tables to <strong>Basic</strong> or <strong>Auxiliary</strong>; keep Analytics for what you alert and dashboard on.</li>
-<li>Sampling in Application Insights (fixed-rate or rate-limited in OpenTelemetry).</li>
-<li>Per-table retention: 30 days interactive plus long-term retention for compliance, instead of 2 years of Analytics everywhere. <strong>Summary rules</strong> keep aggregates cheaply.</li>
-<li>A <strong>commitment tier</strong> (starting at 100 GB/day) once volume is steady, and a <strong>daily cap</strong> as a safety net (it stops ingestion, so alert before it hits).</li>
+<li>Find the biggest tables with the <code>Usage</code> query (the fifth one above), and fix the source: the log level, the categories.</li>
+<li>Filter and trim in <strong>DCR transformations</strong>, so columns and rows are dropped before you pay for them.</li>
+<li>Move verbose tables to <strong>Basic</strong> or <strong>Auxiliary</strong>. Keep Analytics for what you alert on and show in dashboards.</li>
+<li>Turn on sampling in Application Insights (fixed-rate, or rate-limited in OpenTelemetry).</li>
+<li>Set retention per table: 30 days interactive plus long-term retention for compliance, instead of 2 years of Analytics everywhere. <strong>Summary rules</strong> keep aggregates cheaply.</li>
+<li>Take a <strong>commitment tier</strong> (from 100 GB/day) once the volume is steady, and set a <strong>daily cap</strong> as a safety net.</li>
 </ol>
-<p><strong>Reliability:</strong> a workspace is regional; <strong>workspace replication</strong> (Analytics and Basic tables) gives a secondary region you can switch to. Ingestion is not instant: expect latency of a few minutes, so a log alert on a 5-minute window can miss late data.</p>
-<p><strong>Watch the watcher:</strong> alert on daily ingestion GB versus a baseline, the <code>Operation</code> table (ingestion and DCR errors), "daily cap reached", and agent heartbeats (<code>Heartbeat</code> table) from VMs that stopped reporting.</p>`,
-`<p><strong>התראות:</strong></p>
+<p>Here is the promised warning about the cap: when it's reached, ingestion stops. You could be back at the empty search from the beginning, in the middle of an incident. So alert before it hits.</p>
+<p>Two points about <strong>reliability</strong>. A workspace belongs to one region, and <strong>workspace replication</strong> (for Analytics and Basic tables) gives you a secondary region to switch to. Ingestion also isn't instant. Expect a few minutes of latency, so a log alert on a 5-minute window can miss data that came late.</p>
+<p>And somebody has to watch the watcher. Alert on daily ingestion in GB against a baseline, on errors in the <code>Operation</code> table (ingestion and DCR), on "daily cap reached", and on VMs that stopped sending to the <code>Heartbeat</code> table.</p>
+<p>Sometimes all of these steps aren't enough, because the volume is simply huge and you need all of it. Then it's time for the engine underneath.</p>`,
+`<p>באיזו התראה להשתמש תלוי במקום שבו הסימן נמצא. עבור עליהן לפי הסדר, ועצור בראשונה שמתאימה:</p>
 <ul>
-<li><strong>Metric alerts:</strong> נבדקות כל דקה על platform metrics או custom metrics, תומכות ב-dynamic thresholds ובכמה משאבים לחוק אחד. הכי זולות ומהירות, אז מתחילים בהן.</li>
-<li><strong>Log search alerts:</strong> שאילתת KQL שרצה לפי לוח זמנים (למשל כל 5 דקות על 15 הדקות האחרונות). גמישות (joins, כל טבלה), אבל איטיות יותר, מחויבות לפי חוק ותדירות, ותלויות ב-latency של ה-ingestion (בדרך כלל דקות).</li>
-<li><strong>Activity log alerts</strong> (משאב נמחק, תקלות ב-Service Health) ו-<strong>Prometheus rule groups</strong> ל-AKS.</li>
-<li><strong>Action groups</strong> קובעים למי ואיך (מייל, SMS, push, webhook, Logic App, Function, ITSM, Event Hub לכלים בסגנון PagerDuty). <strong>Alert processing rules</strong> משתיקים או מנתבים מחדש בחלונות תחזוקה. הפילוסופיה של התראות (סימפטומים ולא סיבות) מוסברת בשיעור <a href="#/lesson/obs-alerting">Alerting</a>.</li>
+<li><strong>Metric alerts</strong> נבדקות כל דקה על platform metrics או custom metrics. הן תומכות ב-dynamic thresholds ובכמה משאבים לחוק אחד. הן הכי זולות והכי מהירות, אז התחל בהן.</li>
+<li><strong>Log search alerts</strong> מריצות שאילתת KQL לפי לוח זמנים, למשל כל 5 דקות על 15 הדקות האחרונות. הן גמישות (joins, כל טבלה), אבל איטיות יותר, מחויבות לפי חוק ותדירות, ותלויות ב-latency של ה-ingestion, בדרך כלל דקות.</li>
+<li><strong>Activity log alerts</strong> מכסות משאב שנמחק או תקלה ב-Service Health, ו-<strong>Prometheus rule groups</strong> מכסים את AKS.</li>
 </ul>
-<p><strong>מאיפה מגיע החשבון:</strong> בעיקר מ-<strong>GB שנכנס לטבלאות Analytics</strong>. ההפתעות הקלאסיות: <code>kube-audit</code> של AKS (כל קריאה) במקום <code>kube-audit-admin</code>, stdout של קונטיינרים ברמת debug, Application Insights בלי sampling על API עמוס, אותם לוגים שנשלחים פעמיים (שני diagnostic settings, או <code>AzureDiagnostics</code> יחד עם resource-specific), ו-Function שכותבת ללוג את ה-body של כל הודעה.</p>
-<p><strong>המנופים, לפי הסדר שבו מושכים בהם:</strong></p>
+<p>ה-<strong>action group</strong> קובע למי מודיעים ואיך: מייל, SMS, push, webhook, Logic App, Function, ITSM, או Event Hub לכלים בסגנון PagerDuty. <strong>Alert processing rules</strong> משתיקים או מנתבים מחדש התראות בחלונות תחזוקה. מה בכלל מצדיק התראה (סימפטומים ולא סיבות) מוסבר בשיעור <a href="#/lesson/obs-alerting">Alerting</a>.</p>
+<p>ועכשיו לחשבונית שהוכפלה. רוב החשבון הוא <strong>GB שנכנסים לטבלאות Analytics</strong>, והסיבות חוזרות על עצמן:</p>
+<ul>
+<li><code>kube-audit</code> של AKS, שרושם כל קריאה, במקום <code>kube-audit-admin</code>.</li>
+<li>stdout של קונטיינרים ברמת debug.</li>
+<li>Application Insights בלי sampling על API עמוס.</li>
+<li>אותם לוגים שנשלחים פעמיים, משני diagnostic settings או מ-<code>AzureDiagnostics</code> יחד עם טבלאות resource-specific.</li>
+<li>Function שכותבת ללוג את ה-body של כל הודעה.</li>
+</ul>
+<p>כדי להוריד אותו, עבוד לפי הסדר הזה. הצעדים הראשונים נפטרים מדאטה שאף אחד לא צריך, ורק האחרונים משנים כמה משלמים על השאר:</p>
 <ol>
-<li>מוצאים את הטבלאות הגדולות עם השאילתה על <code>Usage</code>, ומתקנים במקור (רמת לוג, קטגוריות).</li>
-<li>מסננים ומקצצים ב-<strong>DCR transformations</strong> (מורידים עמודות ושורות לפני שמשלמים).</li>
-<li>מעבירים טבלאות מפורטות ל-<strong>Basic</strong> או ל-<strong>Auxiliary</strong>, ומשאירים ב-Analytics רק את מה שמתריעים עליו ומציגים בדשבורדים.</li>
-<li>Sampling ב-Application Insights (בקצב קבוע, או מוגבל קצב ב-OpenTelemetry).</li>
-<li>Retention לכל טבלה: 30 ימים אינטראקטיביים ועוד retention לטווח ארוך בשביל compliance, במקום שנתיים של Analytics בכל מקום. <strong>Summary rules</strong> שומרים סיכומים בזול.</li>
-<li><strong>Commitment tier</strong> (מתחיל ב-100 GB ביום) כשהנפח יציב, ו-<strong>daily cap</strong> כרשת ביטחון (הוא עוצר את ה-ingestion, אז מתריעים לפני שמגיעים אליו).</li>
+<li>מצא את הטבלאות הגדולות עם השאילתה על <code>Usage</code> (החמישית למעלה), ותקן במקור: רמת הלוג, הקטגוריות.</li>
+<li>סנן וקצץ ב-<strong>DCR transformations</strong>, כך שעמודות ושורות יורדות לפני שאתה משלם עליהן.</li>
+<li>העבר טבלאות מפורטות ל-<strong>Basic</strong> או ל-<strong>Auxiliary</strong>. השאר ב-Analytics את מה שמתריעים עליו ומציגים בדשבורדים.</li>
+<li>הפעל sampling ב-Application Insights (בקצב קבוע, או מוגבל קצב ב-OpenTelemetry).</li>
+<li>הגדר retention לכל טבלה: 30 ימים אינטראקטיביים ועוד retention לטווח ארוך בשביל compliance, במקום שנתיים של Analytics בכל מקום. <strong>Summary rules</strong> שומרים סיכומים בזול.</li>
+<li>קח <strong>commitment tier</strong> (מ-100 GB ביום) כשהנפח יציב, והגדר <strong>daily cap</strong> כרשת ביטחון.</li>
 </ol>
-<p><strong>אמינות:</strong> workspace הוא אזורי. <strong>Workspace replication</strong> (לטבלאות Analytics ו-Basic) נותן אזור משני שאפשר לעבור אליו. ה-ingestion לא מיידי: צריך לצפות ל-latency של כמה דקות, ולכן log alert על חלון של 5 דקות יכול לפספס דאטה שהגיע באיחור.</p>
-<p><strong>לנטר את מי שמנטר:</strong> מתריעים על נפח ה-ingestion היומי ביחס ל-baseline, על טבלת <code>Operation</code> (שגיאות ingestion ו-DCR), על "daily cap reached", ועל heartbeats של agents (טבלת <code>Heartbeat</code>) מ-VMs שהפסיקו לדווח.</p>`
+<p>והנה האזהרה שהבטחתי על ה-cap: כשמגיעים אליו, ה-ingestion נעצר. אתה עלול לחזור לחיפוש הריק מההתחלה, באמצע תקלה. לכן הגדר התראה לפני שמגיעים אליו.</p>
+<p>שתי נקודות על <strong>אמינות</strong>. workspace שייך ל-region אחד, ו-<strong>workspace replication</strong> (לטבלאות Analytics ו-Basic) נותן לך region משני לעבור אליו. ה-ingestion גם לא מיידי. צפה ל-latency של כמה דקות, ולכן log alert על חלון של 5 דקות יכול לפספס דאטה שהגיע באיחור.</p>
+<p>ומישהו צריך לנטר את מי שמנטר. הגדר התראות על נפח ה-ingestion היומי ב-GB ביחס ל-baseline, על שגיאות בטבלת <code>Operation</code> (של ingestion ושל DCR), על "daily cap reached", ועל VMs שהפסיקו לשלוח לטבלת <code>Heartbeat</code>.</p>
+<p>לפעמים כל הצעדים האלה לא מספיקים, כי הנפח פשוט עצום ואתה צריך את כולו. אז הגיע הזמן למנוע שנמצא מתחת.</p>`
         )
       },
       {
-        h: T("Azure Data Explorer, and equivalents in other clouds", "Azure Data Explorer, והמקבילים בעננים האחרים"),
+        h: T("When it's too much for a workspace: Azure Data Explorer", "כשזה יותר מדי ל-workspace: Azure Data Explorer"),
         body: T(
-`<p><strong>Azure Data Explorer (ADX)</strong> is the Kusto engine that Log Analytics, Application Insights and Microsoft's security products are built on, offered as your own cluster. A <strong>cluster</strong> (VMs you size, or autoscale) holds up to 10,000 <strong>databases</strong>; tables have strong schemas; data is stored in compressed, indexed column shards called <strong>extents</strong>.</p>
+`<p><strong>Azure Data Explorer (ADX)</strong> is the Kusto engine that Log Analytics, Application Insights and Microsoft's security products are built on, offered as a cluster of your own. A <strong>cluster</strong> (VMs that you size, or autoscale) holds up to 10,000 <strong>databases</strong>. Tables have strong schemas, and the data is stored in compressed, indexed column shards called <strong>extents</strong>.</p>
+<p>What changes compared with a workspace?</p>
 <ul>
-<li><strong>Ingestion:</strong> <em>queued</em> (batched, the default, high throughput, seconds to minutes of latency) or <em>streaming</em> (low latency, lower throughput). Data connections pull from Event Hubs, IoT Hub and Event Grid (blob created); SDKs and Kafka connectors push.</li>
-<li><strong>Policies you control:</strong> <em>retention</em> (how long data lives) and <em>caching</em> (how much is kept hot on SSD), update policies (transform on ingest into another table), materialized views (continuous aggregates), and continuous export to a data lake.</li>
-<li><strong>Cost model:</strong> you pay for cluster compute and storage, not per GB ingested. At high, steady volume that is usually far cheaper than Log Analytics Analytics ingestion.</li>
-<li><strong>Same KQL:</strong> queries move over almost unchanged, and Log Analytics can query an ADX cluster with <code>adx("https://contoso.westeurope.kusto.windows.net/Telemetry").Events</code>.</li>
+<li><strong>How you pay:</strong> for the cluster's compute and storage, not per GB ingested. At a high, steady volume that's usually far cheaper than ingestion into Analytics tables.</li>
+<li><strong>How data gets in:</strong> <em>queued</em> ingestion (batched, the default, high throughput, seconds to minutes of latency) or <em>streaming</em> (low latency, lower throughput). Data connections pull from Event Hubs, IoT Hub and Event Grid (when a blob is created). SDKs and Kafka connectors push.</li>
+<li><strong>What you control:</strong> <em>retention</em> (how long data lives), <em>caching</em> (how much stays hot on SSD), update policies (transform on ingestion into another table), materialized views (continuous aggregates), and continuous export to a data lake.</li>
+<li><strong>What stays the same:</strong> KQL. Queries move over almost unchanged, and Log Analytics can query an ADX cluster with <code>adx("https://contoso.westeurope.kusto.windows.net/Telemetry").Events</code>.</li>
 </ul>
-<p><strong>When to use ADX directly:</strong> high-volume custom telemetry (device fleets, game or product events, service traces at hundreds of GB to TB per day), long retention with fast queries, your own schema and data model, or analytics shared with data teams. Large telemetry pipelines, including Microsoft's own, commonly land in Kusto for exactly this reason. Keep <strong>Log Analytics</strong> for Azure resource logs, Sentinel, App Insights and anything that needs built-in Azure Monitor alerts and Insights. In Microsoft Fabric the same engine is offered as an <strong>Eventhouse</strong> (KQL database) under Real-Time Intelligence; pick it if your analytics already lives in Fabric.</p>
+<p>Use ADX directly for high-volume custom telemetry (device fleets, game or product events, service traces at hundreds of GB to TB per day), for long retention with fast queries, when you need your own schema and data model, or when data teams share the analytics. Large telemetry pipelines, including Microsoft's own, commonly land in Kusto for this reason. Keep <strong>Log Analytics</strong> for Azure resource logs, Sentinel, App Insights and anything that needs the built-in alerts and Insights of Azure Monitor. In Microsoft Fabric the same engine is called an <strong>Eventhouse</strong> (KQL database), under Real-Time Intelligence. Pick it if your analytics already lives in Fabric.</p>
+<p>If you come from another cloud, this is the map. The last column holds the surprises:</p>
 <table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>Key difference</th></tr>
 <tr><td>Azure Monitor Metrics</td><td>CloudWatch Metrics</td><td>Cloud Monitoring</td><td>All three collect platform metrics for free with similar retention</td></tr>
 <tr><td>Log Analytics + KQL</td><td>CloudWatch Logs + Logs Insights</td><td>Cloud Logging + Log Analytics (SQL on BigQuery)</td><td>CloudWatch log groups default to "never expire"; Azure tables to 30 days</td></tr>
 <tr><td>Diagnostic settings</td><td>Per-service log delivery (vended logs), CloudTrail</td><td>Audit logs (Admin Activity on by default) + sinks</td><td>GCP audit logs for admin actions are on by default; Azure resource logs are not</td></tr>
 <tr><td>Application Insights</td><td>CloudWatch Application Signals, X-Ray</td><td>Cloud Trace + Error Reporting</td><td>All three accept OpenTelemetry now</td></tr>
 <tr><td>Azure Data Explorer</td><td>OpenSearch, Timestream, or Redshift</td><td>BigQuery</td><td>ADX is tuned for append-only time-series and logs with KQL</td></tr></table>
-<p><strong>Migrating from CloudWatch:</strong> log groups map to tables, metric filters to log search alerts or DCR transformations, subscription filters to diagnostic settings to Event Hubs, and Logs Insights queries rewrite to KQL almost one for one (<code>stats count() by bin(5m)</code> becomes <code>summarize count() by bin(TimeGenerated, 5m)</code>). The AWS view of this mapping is in <a href="#/lesson/aws-for-azure-engineers">AWS for Azure engineers</a>.</p>`,
-`<p><strong>Azure Data Explorer (ADX)</strong> הוא מנוע ה-Kusto שעליו בנויים Log Analytics, Application Insights ומוצרי האבטחה של Microsoft, כ-cluster משלך. <strong>Cluster</strong> (VMs שאתה קובע את הגודל שלהם, או autoscale) מחזיק עד 10,000 <strong>databases</strong>. לטבלאות יש schema קשיח, והדאטה נשמר בחתיכות עמודתיות דחוסות ומאונדקסות שנקראות <strong>extents</strong>.</p>
+<p>The row of diagnostic settings is our two o'clock story again. When you move from CloudWatch, log groups map to tables, metric filters to log search alerts or DCR transformations, and subscription filters to diagnostic settings that send to Event Hubs. Logs Insights queries become KQL almost one for one: <code>stats count() by bin(5m)</code> becomes <code>summarize count() by bin(TimeGenerated, 5m)</code>.</p>
+<p>So how does that night look now? The vault has a diagnostic setting, deployed by a policy, so the audit query answers "who, and when" in one line. The noisy tables are on Basic, the debug logs never leave the source, and an alert on daily ingestion tells you about the next jump long before the invoice does.</p>
+<blockquote>💡 What to remember: metrics arrive by themselves, logs come only if you send them, and every GB in an Analytics table costs. Switch on the audit logs before you need them, and fix volume at the source.</blockquote>
+<p>To decide which signals should wake somebody, continue with <a href="#/lesson/obs-alerting">Alerting</a>. For the same mapping seen from the AWS side, read <a href="#/lesson/aws-for-azure-engineers">AWS for Azure engineers</a>.</p>`,
+`<p><strong>Azure Data Explorer (ADX)</strong> הוא מנוע ה-Kusto שעליו בנויים Log Analytics, Application Insights ומוצרי האבטחה של Microsoft, והוא מוצע כ-cluster משלך. <strong>Cluster</strong> (VMs שאתה קובע את הגודל שלהם, או autoscale) מחזיק עד 10,000 <strong>databases</strong>. לטבלאות יש schema קשיח, והדאטה נשמר בחתיכות עמודתיות דחוסות ומאונדקסות שנקראות <strong>extents</strong>.</p>
+<p>מה משתנה לעומת workspace?</p>
 <ul>
-<li><strong>Ingestion:</strong> <em>queued</em> (בקבוצות, ברירת המחדל, throughput גבוה, latency של שניות עד דקות) או <em>streaming</em> (latency נמוך, throughput נמוך יותר). Data connections מושכים מ-Event Hubs, מ-IoT Hub ומ-Event Grid (כשנוצר blob), ו-SDKs ו-connectors של Kafka דוחפים.</li>
-<li><strong>מדיניות שבשליטתך:</strong> <em>retention</em> (כמה זמן הדאטה חי) ו-<em>caching</em> (כמה ממנו נשמר חם על SSD), update policies (transform בזמן ה-ingestion לטבלה אחרת), materialized views (סיכומים רציפים) ו-continuous export ל-data lake.</li>
-<li><strong>מודל עלות:</strong> משלמים על compute ואחסון של ה-cluster, ולא לפי GB שנכנס. בנפח גבוה ויציב זה בדרך כלל הרבה יותר זול מ-ingestion לטבלאות Analytics ב-Log Analytics.</li>
-<li><strong>אותה שפת KQL:</strong> שאילתות עוברות כמעט בלי שינוי, ו-Log Analytics יכול לשאול על cluster של ADX עם <code>adx("https://contoso.westeurope.kusto.windows.net/Telemetry").Events</code>.</li>
+<li><strong>איך משלמים:</strong> על ה-compute והאחסון של ה-cluster, ולא לפי GB שנכנס. בנפח גבוה ויציב זה בדרך כלל הרבה יותר זול מ-ingestion לטבלאות Analytics.</li>
+<li><strong>איך דאטה נכנס:</strong> ב-ingestion מסוג <em>queued</em> (בקבוצות, ברירת המחדל, throughput גבוה, latency של שניות עד דקות) או <em>streaming</em> (latency נמוך, throughput נמוך יותר). Data connections מושכים מ-Event Hubs, מ-IoT Hub ומ-Event Grid (כשנוצר blob). SDKs ו-connectors של Kafka דוחפים.</li>
+<li><strong>במה אתה שולט:</strong> <em>retention</em> (כמה זמן הדאטה חי), <em>caching</em> (כמה ממנו נשאר חם על SSD), update policies (transform בזמן ה-ingestion לטבלה אחרת), materialized views (סיכומים רציפים) ו-continuous export ל-data lake.</li>
+<li><strong>מה נשאר אותו דבר:</strong> KQL. שאילתות עוברות כמעט בלי שינוי, ו-Log Analytics יכול לשאול על cluster של ADX עם <code>adx("https://contoso.westeurope.kusto.windows.net/Telemetry").Events</code>.</li>
 </ul>
-<p><strong>מתי משתמשים ב-ADX ישירות:</strong> טלמטריה מותאמת בנפח גבוה (צי מכשירים, אירועי משחק או מוצר, traces של שירותים במאות GB עד TB ביום), retention ארוך עם שאילתות מהירות, schema ומודל דאטה משלך, או אנליטיקה שמשותפת עם צוותי דאטה. pipelines גדולים של טלמטריה, כולל של Microsoft עצמה, נוחתים הרבה פעמים ב-Kusto בדיוק בגלל זה. את <strong>Log Analytics</strong> משאירים ללוגים של משאבי Azure, ל-Sentinel, ל-App Insights ולכל מה שצריך את ההתראות וה-Insights המובנים של Azure Monitor. ב-Microsoft Fabric אותו מנוע מוצע כ-<strong>Eventhouse</strong> (KQL database) תחת Real-Time Intelligence. בוחרים בו אם האנליטיקה שלך כבר חיה ב-Fabric.</p>
+<p>השתמש ב-ADX ישירות לטלמטריה מותאמת בנפח גבוה (צי מכשירים, אירועי משחק או מוצר, traces של שירותים במאות GB עד TB ביום), ל-retention ארוך עם שאילתות מהירות, כשאתה צריך schema ומודל דאטה משלך, או כשצוותי דאטה שותפים לאנליטיקה. pipelines גדולים של טלמטריה, כולל של Microsoft עצמה, נוחתים הרבה פעמים ב-Kusto מהסיבה הזאת. השאר את <strong>Log Analytics</strong> ללוגים של משאבי Azure, ל-Sentinel, ל-App Insights ולכל מה שצריך את ההתראות וה-Insights המובנים של Azure Monitor. ב-Microsoft Fabric אותו מנוע נקרא <strong>Eventhouse</strong> (KQL database), תחת Real-Time Intelligence. בחר בו אם האנליטיקה שלך כבר חיה ב-Fabric.</p>
+<p>אם אתה מגיע מענן אחר, זו המפה. ההפתעות נמצאות בעמודה האחרונה:</p>
 <table><tr><th>Azure</th><th>AWS</th><th>GCP</th><th>ההבדל העיקרי</th></tr>
 <tr><td>Azure Monitor Metrics</td><td>CloudWatch Metrics</td><td>Cloud Monitoring</td><td>שלושתם אוספים platform metrics בחינם, עם retention דומה</td></tr>
 <tr><td>Log Analytics ו-KQL</td><td>CloudWatch Logs ו-Logs Insights</td><td>Cloud Logging ו-Log Analytics (SQL על BigQuery)</td><td>ב-CloudWatch ה-retention של log group הוא כברירת מחדל "never expire", וב-Azure הטבלאות על 30 ימים</td></tr>
 <tr><td>Diagnostic settings</td><td>שליחת לוגים לכל שירות (vended logs), CloudTrail</td><td>Audit logs (ה-Admin Activity פעיל כברירת מחדל) ו-sinks</td><td>ב-GCP ה-audit logs של פעולות ניהול פעילים כברירת מחדל, וב-Azure ה-resource logs לא</td></tr>
 <tr><td>Application Insights</td><td>CloudWatch Application Signals, X-Ray</td><td>Cloud Trace ו-Error Reporting</td><td>שלושתם מקבלים היום OpenTelemetry</td></tr>
 <tr><td>Azure Data Explorer</td><td>OpenSearch, Timestream או Redshift</td><td>BigQuery</td><td>ADX מכוונן ל-time-series וללוגים שרק מוסיפים להם, עם KQL</td></tr></table>
-<p><strong>מעבר מ-CloudWatch:</strong> log groups הופכים לטבלאות, metric filters הופכים ל-log search alerts או ל-DCR transformations, subscription filters הופכים ל-diagnostic settings ששולחים ל-Event Hubs, ושאילתות של Logs Insights נכתבות מחדש ב-KQL כמעט אחת לאחת (<code>stats count() by bin(5m)</code> הופך ל-<code>summarize count() by bin(TimeGenerated, 5m)</code>). המבט מהצד של AWS על המיפוי הזה נמצא בשיעור <a href="#/lesson/aws-for-azure-engineers">AWS למהנדסי Azure</a>.</p>`
+<p>השורה של diagnostic settings היא שוב הסיפור שלנו משתיים בלילה. כשעוברים מ-CloudWatch, ה-log groups הופכים לטבלאות, metric filters הופכים ל-log search alerts או ל-DCR transformations, ו-subscription filters הופכים ל-diagnostic settings ששולחים ל-Event Hubs. שאילתות של Logs Insights הופכות ל-KQL כמעט אחת לאחת: <code>stats count() by bin(5m)</code> הופך ל-<code>summarize count() by bin(TimeGenerated, 5m)</code>.</p>
+<p>אז איך הלילה ההוא נראה עכשיו? ל-vault יש diagnostic setting שנפרס על ידי policy, ולכן שאילתת ה-audit עונה על "מי, ומתי" בשורה אחת. הטבלאות הרועשות נמצאות ב-Basic, לוגי ה-debug בכלל לא עוזבים את המקור, והתראה על ה-ingestion היומי מספרת לך על הקפיצה הבאה הרבה לפני החשבונית.</p>
+<blockquote>💡 מה לזכור: metrics מגיעים לבד, לוגים מגיעים רק אם שולחים אותם, וכל GB בטבלת Analytics עולה כסף. הפעל את לוגי ה-audit לפני שאתה צריך אותם, וטפל בנפח במקור.</blockquote>
+<p>כדי להחליט אילו סימנים צריכים להעיר מישהו, המשך אל <a href="#/lesson/obs-alerting">Alerting</a>. לאותו מיפוי מהצד של AWS, קרא את <a href="#/lesson/aws-for-azure-engineers">AWS למהנדסי Azure</a>.</p>`
         )
       }
     ],
