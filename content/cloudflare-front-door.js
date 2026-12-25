@@ -20,81 +20,100 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       "Putting Cloudflare in front of a site means its DNS answers with Cloudflare IPs (orange cloud), so every request hits the edge first. From there four dials decide everything: the SSL/TLS mode for the edge-to-origin hop (use Full (strict); Flexible plus an origin that forces HTTPS is the classic redirect loop), what gets cached (static extensions yes, HTML no, unless a Cache Rule says so), which rules rewrite or redirect, and which WAF, rate limiting and bot rules block. The origin must then accept only Cloudflare.",
       "לשים את Cloudflare לפני אתר אומר שה-DNS שלו עונה עם כתובות של Cloudflare (ענן כתום), אז כל בקשה מגיעה קודם ל-edge. משם ארבעה כפתורים קובעים הכול: מצב ה-SSL/TLS בקטע שבין ה-edge ל-origin, שבו כדאי לבחור Full (strict); מצב Flexible יחד עם origin שמכריח HTTPS הוא לולאת ה-redirect הקלאסית), מה נשמר ב-cache (סיומות סטטיות כן, HTML לא, אלא אם Cache Rule אומר אחרת), אילו rules משכתבים או מפנים, ואילו חוקי WAF, rate limiting ו-bots חוסמים. אחרי זה ה-origin צריך לקבל תעבורה רק מ-Cloudflare."
     ),
+    intro: T(
+      `<p>Your company's site runs on one server with nginx. After a weekend of junk traffic, the team decides to put Cloudflare in front of it. You add the domain, move the nameservers, turn on the proxy, and open the site to check. The browser says <code>ERR_TOO_MANY_REDIRECTS</code>, and the first customer message arrives a minute later.</p>
+<p>Nothing is broken, really. Cloudflare now stands between the visitor and your server, and the two of them disagree about HTTPS. In this lesson we'll follow one request through that front door: DNS, the two TLS connections, the lock on the server, the cache and the rules. At the end we'll do the whole setup for a real site, in the order that avoids this loop. You'll be able to explain each setting before you click it.</p>`,
+      `<p>האתר של החברה רץ על שרת אחד עם nginx. אחרי סוף שבוע של תעבורת זבל, הצוות מחליט לשים לפניו את Cloudflare. אתה מוסיף את הדומיין, מעביר את ה-nameservers, מדליק את ה-proxy ופותח את האתר לבדיקה. הדפדפן כותב <code>ERR_TOO_MANY_REDIRECTS</code>, ודקה אחר כך מגיעה ההודעה הראשונה מלקוח.</p>
+<p>למעשה שום דבר לא נשבר. Cloudflare עומד עכשיו בין המבקר לשרת שלך, ושניהם לא מסכימים לגבי HTTPS. בשיעור הזה נעקוב אחרי בקשה אחת דרך דלת הכניסה הזאת: ה-DNS, שני חיבורי ה-TLS, המנעול על השרת, ה-cache והחוקים. בסוף נעשה את כל ההקמה לאתר אמיתי, בסדר שמונע את הלולאה הזאת. תדע להסביר כל הגדרה לפני שאתה לוחץ עליה.</p>`
+    ),
     analogy: T(
       "Cloudflare is the reception desk of an office building. Once the building's address in the phone book points at the lobby (nameservers), every visitor talks to the receptionist first. She checks the visitor (WAF), hands out brochures from a shelf without bothering anyone upstairs (cache), sends people to the right floor (rules), and phones the office upstairs on an internal line. Whether that internal line is a sealed, verified phone (Full strict) or someone shouting up the stairwell (Flexible) is your choice, and the receptionist is useless if the office also has an unlocked back door to the street.",
       "Cloudflare הוא דלפק הקבלה של בניין משרדים. ברגע שהכתובת של הבניין בספר הטלפונים מצביעה על הלובי (nameservers), כל מבקר מדבר קודם עם פקידת הקבלה. היא בודקת את המבקר (WAF), מחלקת חוברות ממדף בלי להטריד אף אחד למעלה (cache), שולחת אנשים לקומה הנכונה (rules), ומתקשרת למשרד למעלה בקו פנימי. אם הקו הזה הוא טלפון סגור ומאומת (Full strict) או מישהו שצועק במעלה המדרגות (Flexible), זו הבחירה שלך. ופקידת הקבלה לא שווה כלום אם למשרד יש גם דלת אחורית פתוחה לרחוב."
     ),
     sections: [
       {
-        h: T("Getting in: nameservers or CNAME, orange or grey cloud", "איך נכנסים: nameservers או CNAME, ענן כתום או אפור"),
+        h: T("How traffic gets to Cloudflare: nameservers and the orange cloud", "איך התעבורה מגיעה ל-Cloudflare: ה-nameservers והענן הכתום"),
         body: T(
-          `<p><strong>Full setup (every plan)</strong>: you add the zone in Cloudflare, it imports your records, and you change the domain's nameservers at the registrar to the two Cloudflare assigns (like <code>ada.ns.cloudflare.com</code>). Cloudflare is now your authoritative DNS. <strong>Partial (CNAME) setup</strong> keeps your DNS where it is and points individual hostnames at <code>&lt;hostname&gt;.cdn.cloudflare.net</code>; it is available only on Business and Enterprise.</p>
-<p>Each A, AAAA or CNAME record then has a proxy status. Only those three types can be proxied; MX, TXT and the rest are always DNS-only.</p>
+          `<p>Before Cloudflare can protect anything, visitors have to reach it instead of your server, and that is decided in DNS. In a <strong>full setup</strong>, available on every plan, you add the zone, Cloudflare imports your records, and at your registrar you replace the nameservers with the two that Cloudflare assigns (like <code>ada.ns.cloudflare.com</code>). From then on, Cloudflare is your authoritative DNS.</p>
+<p>If the DNS has to stay where it is, there is a <strong>partial (CNAME) setup</strong>. It points individual hostnames at <code>&lt;hostname&gt;.cdn.cloudflare.net</code>, and it's available only on Business and Enterprise.</p>
+<p>Moving the DNS doesn't move the traffic yet. Each A, AAAA or CNAME record has a switch called <strong>proxy status</strong>, drawn as a cloud. Orange means the traffic goes through Cloudflare, and grey means Cloudflare only answers the DNS question. Other types, such as MX and TXT, are always grey. Compare the first and third rows:</p>
 <table><tr><th></th><th>Proxied (orange cloud)</th><th>DNS-only (grey cloud)</th></tr>
 <tr><td>DNS answer</td><td>Cloudflare anycast IPs</td><td>Your real origin IP</td></tr>
 <tr><td>TTL</td><td>Auto = 300 s, not editable</td><td>Whatever you set</td></tr>
 <tr><td>Cache, WAF, rules, DDoS, TLS at the edge</td><td>Yes</td><td>No, traffic goes straight to the origin</td></tr>
 <tr><td>Ports</td><td>HTTP: 80, 8080, 8880, 2052, 2082, 2086, 2095. HTTPS: 443, 2053, 2083, 2087, 2096, 8443. Caching is off on the non-standard ones unless a Cache Rule turns it on</td><td>Any port, any protocol</td></tr>
 <tr><td>Use for</td><td>Websites and HTTP APIs</td><td>Mail (MX targets), SSH, VPN endpoints, game servers, verification records</td></tr></table>
+<p>You can see the difference from outside. Here are two names on the same server, one orange and one grey:</p>
 <pre>$ dig +short example.com          # proxied
 104.21.48.12
 172.67.161.90
 $ dig +short mail.example.com     # DNS-only, on the same server
 203.0.113.10                      # ...and now the origin IP is public</pre>
-<blockquote>⚠️ Production tip: a grey-cloud record that points at the same machine as your proxied site leaks the origin IP, and everything Cloudflare does for you can be bypassed by hitting that IP directly. Keep mail and SSH on different IPs, and see lesson <code>net-ddos-edge</code> on origin cloaking.</blockquote>`,
-          `<p><strong>Full setup (בכל תוכנית)</strong>: מוסיפים את ה-zone ב-Cloudflare, הוא מייבא את הרשומות, ומחליפים אצל ה-registrar את ה-nameservers של הדומיין לשניים ש-Cloudflare מקצה (למשל <code>ada.ns.cloudflare.com</code>). מעכשיו Cloudflare הוא ה-DNS הסמכותי שלך. <strong>Partial setup (CNAME)</strong> משאיר את ה-DNS איפה שהוא ומפנה hostnames בודדים ל-<code>&lt;hostname&gt;.cdn.cloudflare.net</code>. הוא זמין רק ב-Business וב-Enterprise.</p>
-<p>לכל רשומת A, AAAA או CNAME יש אז proxy status. רק שלושת הסוגים האלה יכולים לעבור דרך ה-proxy; רשומות MX, TXT וכל השאר הן תמיד DNS-only.</p>
+<p>The first answer hides the server, and the second one gives its address away.</p>
+<blockquote>⚠️ Production tip: a grey-cloud record that points at the same machine as your proxied site leaks the origin IP, and everything Cloudflare does for you can be bypassed by hitting that IP directly. Keep mail and SSH on different IPs, and see <a href="#/lesson/net-ddos-edge">DDoS and the edge</a> on origin cloaking.</blockquote>
+<p>Now the requests arrive at Cloudflare, and it has to pass them on to your server. This is where our redirect loop starts.</p>`,
+          `<p>לפני ש-Cloudflare יכול להגן על משהו, המבקרים צריכים להגיע אליו במקום לשרת שלך, וזה נקבע ב-DNS. ב-<strong>full setup</strong>, שזמין בכל תוכנית, מוסיפים את ה-zone, Cloudflare מייבא את הרשומות, ואצל ה-registrar מחליפים את ה-nameservers לשניים ש-Cloudflare מקצה (למשל <code>ada.ns.cloudflare.com</code>). מאותו רגע Cloudflare הוא ה-DNS הסמכותי שלך.</p>
+<p>אם ה-DNS חייב להישאר איפה שהוא, יש <strong>partial setup</strong> עם CNAME. הוא מפנה hostnames בודדים ל-<code>&lt;hostname&gt;.cdn.cloudflare.net</code>, והוא זמין רק ב-Business וב-Enterprise.</p>
+<p>העברת ה-DNS עוד לא מעבירה את התעבורה. לכל רשומת A, AAAA או CNAME יש מתג שנקרא <strong>proxy status</strong>, ומציירים אותו כענן. כתום אומר שהתעבורה עוברת דרך Cloudflare, ואפור אומר ש-Cloudflare רק עונה על שאלת ה-DNS. סוגים אחרים, כמו MX ו-TXT, תמיד אפורים. השווה את השורה הראשונה לשלישית:</p>
 <table><tr><th></th><th>Proxied (ענן כתום)</th><th>DNS-only (ענן אפור)</th></tr>
 <tr><td>תשובת DNS</td><td>כתובות anycast של Cloudflare</td><td>ה-IP האמיתי של ה-origin</td></tr>
 <tr><td>TTL</td><td>Auto, כלומר 300 שניות, ואי אפשר לשנות</td><td>מה שתגדיר</td></tr>
 <tr><td>Cache, WAF, rules, DDoS ו-TLS ב-edge</td><td>כן</td><td>לא, התעבורה הולכת ישר ל-origin</td></tr>
 <tr><td>פורטים</td><td><code>HTTP: 80, 8080, 8880, 2052, 2082, 2086, 2095</code><br><code>HTTPS: 443, 2053, 2083, 2087, 2096, 8443</code><br>בפורטים הלא סטנדרטיים ה-cache כבוי, אלא אם Cache Rule מדליק אותו</td><td>כל פורט וכל פרוטוקול</td></tr>
 <tr><td>מתאים ל</td><td>אתרים ו-APIs ב-HTTP</td><td>מייל (יעדי MX), SSH, נקודות VPN, שרתי משחקים, רשומות אימות</td></tr></table>
+<p>אפשר לראות את ההבדל מבחוץ. הנה שני שמות על אותו שרת, אחד כתום ואחד אפור:</p>
 <pre>$ dig +short example.com          # proxied
 104.21.48.12
 172.67.161.90
 $ dig +short mail.example.com     # DNS-only, on the same server
 203.0.113.10                      # ...and now the origin IP is public</pre>
-<blockquote>⚠️ טיפ לפרודקשן: רשומה בענן אפור שמצביעה על אותה מכונה של האתר שעובר דרך ה-proxy חושפת את ה-IP של ה-origin, ואז אפשר לעקוף את כל מה ש-Cloudflare עושה בשבילך פשוט בפנייה ישירה ל-IP. שים את המייל וה-SSH על כתובות אחרות, וראה את השיעור <code>net-ddos-edge</code> על origin cloaking.</blockquote>`
+<p>התשובה הראשונה מסתירה את השרת, והשנייה מגלה את הכתובת שלו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: רשומה בענן אפור שמצביעה על אותה מכונה של האתר שעובר דרך ה-proxy חושפת את ה-IP של ה-origin, ואז אפשר לעקוף את כל מה ש-Cloudflare עושה בשבילך פשוט בפנייה ישירה ל-IP. שים את המייל וה-SSH על כתובות אחרות, וראה את השיעור על <a href="#/lesson/net-ddos-edge">DDoS וה-edge</a> בנושא origin cloaking.</blockquote>
+<p>עכשיו הבקשות מגיעות ל-Cloudflare, והוא צריך להעביר אותן לשרת שלך. כאן מתחילה לולאת ה-redirect שלנו.</p>`
         )
       },
       {
-        h: T("SSL/TLS modes, and the redirect loop everyone hits once", "מצבי SSL/TLS, ולולאת ה-redirect שכל אחד נתקל בה פעם אחת"),
+        h: T("Two TLS connections, and the loop between them", "שני חיבורי TLS, והלולאה שביניהם"),
         body: T(
-          `<p>A proxied request is two TLS hops: browser → Cloudflare (Cloudflare's edge certificate, issued automatically by Universal SSL) and Cloudflare → origin. The encryption mode only controls the <strong>second</strong> hop:</p>
+          `<p>The visitor sees one padlock, but a proxied request uses two separate connections. The first goes from the browser to Cloudflare, with a certificate that Cloudflare issues automatically (Universal SSL). The second goes from Cloudflare to your server, which is called the <strong>origin</strong>. The SSL/TLS mode controls only the <strong>second</strong> one. Read the middle column and ask what is encrypted:</p>
 <table><tr><th>Mode</th><th>Edge → origin</th><th>Verdict</th></tr>
 <tr><td>Off</td><td>No HTTPS anywhere</td><td>Never</td></tr>
 <tr><td>Flexible</td><td>Plain HTTP to the origin</td><td>The padlock lies: the origin hop is cleartext</td></tr>
 <tr><td>Full</td><td>HTTPS with the same scheme as the visitor, certificate <em>not</em> validated (self-signed or expired passes)</td><td>Temporary only</td></tr>
 <tr><td>Full (strict)</td><td>HTTPS, certificate validated: trusted CA or Cloudflare Origin CA, not expired, name matches</td><td>The target</td></tr>
 <tr><td>Strict (SSL-Only Origin Pull)</td><td>Always HTTPS to the origin, validated, even for HTTP visitors</td><td>Enterprise</td></tr></table>
-<p>Newer zones also show <strong>Automatic SSL/TLS</strong>, which scans the origin and raises the mode to the most secure one it supports (it never lowers it). It is being rolled out gradually, so older zones may only have the custom modes.</p>
-<p><strong>The loop</strong>: in Flexible, Cloudflare asks the origin over HTTP. If the origin redirects HTTP to HTTPS (nginx <code>return 301 https://...</code>, GitHub Pages "Enforce HTTPS", a framework's force-SSL), the browser follows the redirect back to Cloudflare over HTTPS, Cloudflare again asks over HTTP, and the browser gives up with <code>ERR_TOO_MANY_REDIRECTS</code>.</p>
+<p>Now the loop makes sense. In Flexible mode, Cloudflare talks to the origin over plain HTTP. But your nginx, like any well-configured server, redirects HTTP to HTTPS (with <code>return 301 https://...</code>; GitHub Pages "Enforce HTTPS" and a framework's force-SSL do the same). Follow what the browser gets:</p>
 <pre>browser --https--&gt; Cloudflare --http--&gt; origin
         &lt;-- 301 Location: https://example.com/ --
 browser --https--&gt; Cloudflare --http--&gt; origin    ... 20 times, then the browser gives up</pre>
-<p>The fix is to give the origin a certificate and move to <strong>Full (strict)</strong>, not to remove the origin redirect. The mirror loop also exists: Full mode plus an origin that redirects HTTPS back to HTTP.</p>
-<blockquote>💡 Real world: error 525 means the TLS handshake to the origin failed; 526 (Full strict only) means the origin certificate is invalid or expired. The wrong fix for a 526 is dropping to Flexible, which trades an error page for a loop or for cleartext.</blockquote>`,
-          `<p>בקשה שעוברת דרך ה-proxy היא שני קטעי TLS: דפדפן ← Cloudflare (תעודת ה-edge של Cloudflare, שמונפקת אוטומטית ב-Universal SSL), ו-Cloudflare ← origin. מצב ההצפנה שולט רק <strong>בקטע השני</strong>:</p>
+<p>The browser obeys the redirect and comes back over HTTPS, which it was already using. Cloudflare asks over HTTP again, the origin redirects again, and in the end the browser shows <code>ERR_TOO_MANY_REDIRECTS</code>.</p>
+<p>It's tempting to remove the redirect on the origin. The loop would stop, and the second connection would stay unencrypted. The right fix is to give the origin a certificate and move to <strong>Full (strict)</strong>. There's also a mirror image of this bug: Full mode, with an origin that redirects HTTPS back to HTTP.</p>
+<p>Where it's available, <strong>Automatic SSL/TLS</strong> is the default. It scans the origin and raises the mode to the most secure one the origin supports, and it never lowers it. If you don't see it in your zone, you choose the mode yourself.</p>
+<blockquote>💡 Real world: error 525 means the TLS handshake to the origin failed; 526 (Full strict only) means the origin certificate is invalid or expired. The wrong fix for a 526 is dropping to Flexible, which trades an error page for a loop or for cleartext.</blockquote>
+<p>So the origin needs a certificate. Cloudflare will give you one, and it can also help with a second problem: people who skip Cloudflare altogether.</p>`,
+          `<p>המבקר רואה מנעול אחד, אבל בקשה שעוברת דרך ה-proxy משתמשת בשני חיבורים נפרדים. הראשון הוא מהדפדפן ל-Cloudflare, עם תעודה ש-Cloudflare מנפיק אוטומטית (Universal SSL). השני הוא מ-Cloudflare לשרת שלך, שנקרא <strong>origin</strong>. מצב ה-SSL/TLS שולט רק <strong>בחיבור השני</strong>. קרא את העמודה האמצעית ושאל מה מוצפן:</p>
 <table><tr><th>מצב</th><th>Edge → origin</th><th>שורה תחתונה</th></tr>
 <tr><td>Off</td><td>אין HTTPS בשום מקום</td><td>אף פעם</td></tr>
 <tr><td>Flexible</td><td>HTTP רגיל עד ה-origin</td><td>המנעול משקר: הקטע ל-origin לא מוצפן</td></tr>
 <tr><td>Full</td><td>HTTPS באותו scheme של המבקר, בלי לאמת את התעודה (גם self-signed או פגת תוקף עוברת)</td><td>רק זמנית</td></tr>
 <tr><td>Full (strict)</td><td>HTTPS עם אימות תעודה: תעודה של CA מוכר, או תעודת Origin CA של Cloudflare, בתוקף ועם שם תואם</td><td>היעד</td></tr>
 <tr><td>Strict (SSL-Only Origin Pull)</td><td>תמיד HTTPS עם אימות עד ה-origin, גם כשהמבקר הגיע ב-HTTP</td><td>Enterprise</td></tr></table>
-<p>ב-zones חדשים יש גם <strong>Automatic SSL/TLS</strong>: הוא סורק את ה-origin ומעלה את המצב לבטוח ביותר שה-origin תומך בו (הוא אף פעם לא מוריד). הפיצ'ר נפרס בהדרגה, אז ב-zones ישנים ייתכן שתראה רק את המצבים הידניים.</p>
-<p><strong>הלולאה</strong>: במצב Flexible, ה-Cloudflare פונה ל-origin ב-HTTP. אם ה-origin מפנה מ-HTTP ל-HTTPS, למשל עם <code>return 301 https://...</code> ב-nginx, עם האפשרות Enforce HTTPS של GitHub Pages או עם force-SSL של framework, הדפדפן הולך אחרי ה-redirect בחזרה ל-Cloudflare ב-HTTPS, ה-Cloudflare שוב פונה ב-HTTP, ובסוף הדפדפן מוותר עם <code>ERR_TOO_MANY_REDIRECTS</code>.</p>
+<p>עכשיו הלולאה מובנת. במצב Flexible, שירות Cloudflare מדבר עם ה-origin ב-HTTP רגיל. אבל ה-nginx שלך, כמו כל שרת שהוגדר כמו שצריך, מפנה מ-HTTP ל-HTTPS (עם <code>return 301 https://...</code>. גם האפשרות Enforce HTTPS של GitHub Pages ו-force-SSL של framework עושים את זה). עקוב אחרי מה שהדפדפן מקבל:</p>
 <pre>browser --https--&gt; Cloudflare --http--&gt; origin
         &lt;-- 301 Location: https://example.com/ --
 browser --https--&gt; Cloudflare --http--&gt; origin    ... 20 times, then the browser gives up</pre>
-<p>הפתרון הוא לתת ל-origin תעודה ולעבור ל-<strong>Full (strict)</strong>, לא להוריד את ה-redirect ב-origin. יש גם לולאת מראה: מצב Full יחד עם origin שמפנה מ-HTTPS בחזרה ל-HTTP.</p>
-<blockquote>💡 מהשטח: שגיאה 525 אומרת שה-TLS handshake מול ה-origin נכשל; 526 (רק ב-Full strict) אומרת שהתעודה של ה-origin לא תקינה או פגה. התיקון הלא נכון ל-526 הוא לרדת ל-Flexible, שמחליף דף שגיאה בלולאה או בתעבורה לא מוצפנת.</blockquote>`
+<p>הדפדפן מציית ל-redirect וחוזר ב-HTTPS, שבו הוא כבר השתמש. Cloudflare שוב פונה ב-HTTP, ה-origin שוב מפנה, ובסוף הדפדפן מציג <code>ERR_TOO_MANY_REDIRECTS</code>.</p>
+<p>מפתה להוריד את ה-redirect ב-origin. הלולאה הייתה נעצרת, והחיבור השני היה נשאר לא מוצפן. התיקון הנכון הוא לתת ל-origin תעודה ולעבור ל-<strong>Full (strict)</strong>. יש גם תמונת מראה של הבאג הזה: מצב Full, עם origin שמפנה מ-HTTPS בחזרה ל-HTTP.</p>
+<p>איפה שהוא זמין, <strong>Automatic SSL/TLS</strong> הוא ברירת המחדל. הוא סורק את ה-origin ומעלה את המצב לבטוח ביותר שה-origin תומך בו, והוא אף פעם לא מוריד. אם אתה לא רואה אותו ב-zone שלך, אתה בוחר את המצב בעצמך.</p>
+<blockquote>💡 מהשטח: שגיאה 525 אומרת שה-TLS handshake מול ה-origin נכשל. שגיאה 526 (רק ב-Full strict) אומרת שהתעודה של ה-origin לא תקינה או פגה. התיקון הלא נכון ל-526 הוא לרדת ל-Flexible, שמחליף דף שגיאה בלולאה או בתעבורה לא מוצפנת.</blockquote>
+<p>אז ה-origin צריך תעודה. Cloudflare ייתן לך אחת, והוא יכול לעזור גם בבעיה שנייה: אנשים שמדלגים על Cloudflare לגמרי.</p>`
         )
       },
       {
-        h: T("Locking the origin: Origin CA certificates and Authenticated Origin Pulls", "לנעול את ה-origin: תעודות Origin CA ו-Authenticated Origin Pulls"),
+        h: T("Locking the origin, so that nobody walks around the front door", "לנעול את ה-origin, כדי שאף אחד לא יעקוף את דלת הכניסה"),
         body: T(
-          `<p><strong>Cloudflare Origin CA</strong> issues a free certificate for your origin, valid for up to 15 years, that only Cloudflare trusts. It is perfect for Full (strict) and wrong for anything else: if you grey-cloud the record or pause Cloudflare, browsers see an untrusted certificate. Cloudflare does not email you before it expires, so put its expiry date in your monitoring.</p>
+          `<p>For the certificate, <strong>Cloudflare Origin CA</strong> issues one for free, valid for up to 15 years. Only Cloudflare trusts it. That's perfect for Full (strict) and wrong for anything else: if you turn the cloud grey or pause Cloudflare, browsers see an untrusted certificate. Cloudflare doesn't email you before it expires, so put its expiry date in your monitoring.</p>
+<p>Encryption doesn't stop an attacker who knows the server's IP from connecting to it directly. For that there is <strong>Authenticated Origin Pulls (AOP)</strong>: when Cloudflare connects to your origin, it shows a client certificate of its own (mTLS). In this nginx config, the first two <code>ssl_</code> lines are your certificate, and the last two demand Cloudflare's:</p>
 <pre># nginx on the origin: Origin CA cert + only Cloudflare may connect
 server {
   listen 443 ssl;
@@ -104,12 +123,13 @@ server {
   ssl_client_certificate  /etc/ssl/cf-aop-ca.pem;      # CA for Authenticated Origin Pulls
   ssl_verify_client       on;                          # no client cert = 400
 }</pre>
-<p><strong>Authenticated Origin Pulls (AOP)</strong> makes Cloudflare present a client certificate (mTLS) when it connects to your origin. It works only in Full or Full (strict), on every plan, and it does nothing until the origin is configured to <em>require</em> the certificate. Three levels:</p>
-<ul><li><strong>Global</strong>: one Cloudflare certificate shared by all customers. It proves "this came through Cloudflare", not "through <em>my</em> zone": another Cloudflare customer can point their own zone at your IP and pass.</li>
-<li><strong>Zone-level</strong> and <strong>per-hostname</strong>: you upload your own certificate, so only your zone can present it. This is the one that actually locks the door.</li></ul>
-<p>Combine it with a firewall that only allows Cloudflare's published IP ranges on 443. If the origin can make outbound connections, a Tunnel (next lesson, <code>cloudflare-tunnel-access</code>) removes the inbound port entirely; AOP does not apply to Tunnel origins.</p>
-<blockquote>⚠️ Production tip: an IP allowlist of Cloudflare ranges alone admits every Cloudflare customer. The layered answer is: allowlist + AOP with your own certificate (or a Tunnel), and rotate the origin IP after you move behind Cloudflare, because the old one lives forever in DNS history sites.</blockquote>`,
-          `<p><strong>Cloudflare Origin CA</strong> מנפיק בחינם תעודה ל-origin שלך, בתוקף עד 15 שנה, שרק Cloudflare סומך עליה. היא מושלמת ל-Full (strict) ולא מתאימה לשום דבר אחר: אם מעבירים את הרשומה לענן אפור או עושים pause ל-Cloudflare, הדפדפנים רואים תעודה לא מהימנה. Cloudflare לא שולח מייל לפני שהיא פגה, אז הכנס את תאריך התפוגה שלה לניטור.</p>
+<p>AOP works only in Full or Full (strict), on every plan. Until the origin is set to <em>require</em> the certificate, as in the last line, it changes nothing.</p>
+<p>Which certificate Cloudflare shows matters a lot. On the <strong>global</strong> level it's one certificate shared by all customers. It proves "this came through Cloudflare", and not "through <em>my</em> zone", so another customer can point their own zone at your IP and pass. On the <strong>zone</strong> and <strong>per-hostname</strong> levels you upload your own certificate, and only your zone can present it. That's the one that actually locks the door.</p>
+<p>Add a firewall that allows 443 only from Cloudflare's published IP ranges. And if the origin can open outbound connections, a Tunnel (the <a href="#/lesson/cloudflare-tunnel-access">next lesson</a>) removes the inbound port entirely. AOP doesn't apply to Tunnel origins.</p>
+<blockquote>⚠️ Production tip: an IP allowlist of Cloudflare ranges alone admits every Cloudflare customer. The layered answer is: allowlist + AOP with your own certificate (or a Tunnel), and rotate the origin IP after you move behind Cloudflare, because the old one lives forever in DNS history sites.</blockquote>
+<p>The path is now safe in both directions. Next question: does every request really have to travel to the origin?</p>`,
+          `<p>בשביל התעודה, <strong>Cloudflare Origin CA</strong> מנפיק אחת בחינם, בתוקף עד 15 שנה. רק Cloudflare סומך עליה. זה מושלם ל-Full (strict) ולא מתאים לשום דבר אחר: אם מעבירים את הענן לאפור או עושים pause ל-Cloudflare, הדפדפנים רואים תעודה לא מהימנה. Cloudflare לא שולח מייל לפני שהיא פגה, אז הכנס את תאריך התפוגה שלה לניטור.</p>
+<p>הצפנה לא עוצרת תוקף שיודע את ה-IP של השרת ומתחבר אליו ישירות. בשביל זה יש <strong>Authenticated Origin Pulls (AOP)</strong>: כש-Cloudflare מתחבר ל-origin שלך, הוא מציג תעודת לקוח משלו (mTLS). בקונפיגורציית ה-nginx הזאת, שתי שורות ה-<code>ssl_</code> הראשונות הן התעודה שלך, ושתי האחרונות דורשות את זו של Cloudflare:</p>
 <pre># nginx on the origin: Origin CA cert + only Cloudflare may connect
 server {
   listen 443 ssl;
@@ -119,23 +139,24 @@ server {
   ssl_client_certificate  /etc/ssl/cf-aop-ca.pem;      # CA for Authenticated Origin Pulls
   ssl_verify_client       on;                          # no client cert = 400
 }</pre>
-<p><strong>Authenticated Origin Pulls (AOP)</strong> גורם ל-Cloudflare להציג תעודת לקוח (mTLS) כשהוא מתחבר ל-origin. זה עובד רק ב-Full או ב-Full (strict), בכל התוכניות, וזה לא עושה כלום עד שה-origin מוגדר <em>לדרוש</em> את התעודה. יש שלוש רמות:</p>
-<ul><li><strong>Global</strong>: תעודה אחת של Cloudflare, משותפת לכל הלקוחות. היא מוכיחה שהבקשה עברה דרך Cloudflare, לא שהיא עברה דרך ה-zone <em>שלך</em>: לקוח אחר של Cloudflare יכול להפנות zone משלו ל-IP שלך ולעבור.</li>
-<li><strong>Zone-level</strong> ו-<strong>per-hostname</strong>: אתה מעלה תעודה משלך, אז רק ה-zone שלך יכול להציג אותה. זו הרמה שבאמת נועלת את הדלת.</li></ul>
-<p>משלבים את זה עם firewall שמרשה ב-443 רק את טווחי ה-IP ש-Cloudflare מפרסם. אם ה-origin יכול לפתוח חיבורים יוצאים, Tunnel (השיעור הבא, <code>cloudflare-tunnel-access</code>) מבטל לגמרי את הפורט הנכנס. על origin מאחורי Tunnel אין משמעות ל-AOP.</p>
-<blockquote>⚠️ טיפ לפרודקשן: allowlist של טווחי Cloudflare לבד מכניס כל לקוח של Cloudflare. התשובה בשכבות: allowlist ועוד AOP עם תעודה משלך (או Tunnel), ולהחליף את ה-IP של ה-origin אחרי שעוברים מאחורי Cloudflare, כי הכתובת הישנה נשמרת לתמיד באתרי היסטוריית DNS.</blockquote>`
+<p>AOP עובד רק ב-Full או ב-Full (strict), בכל התוכניות. עד שה-origin מוגדר <em>לדרוש</em> את התעודה, כמו בשורה האחרונה, הוא לא משנה כלום.</p>
+<p>חשוב מאוד איזו תעודה Cloudflare מציג. ברמת <strong>global</strong> זו תעודה אחת שמשותפת לכל הלקוחות. היא מוכיחה שהבקשה עברה דרך Cloudflare, ולא שהיא עברה דרך ה-zone <em>שלך</em>, ולכן לקוח אחר יכול להפנות zone משלו ל-IP שלך ולעבור. ברמת <strong>zone</strong> וברמת <strong>per-hostname</strong> אתה מעלה תעודה משלך, ורק ה-zone שלך יכול להציג אותה. זו הרמה שבאמת נועלת את הדלת.</p>
+<p>הוסף לזה firewall שמרשה כניסה ב-443 רק מטווחי ה-IP ש-Cloudflare מפרסם. ואם ה-origin יכול לפתוח חיבורים יוצאים, Tunnel (<a href="#/lesson/cloudflare-tunnel-access">השיעור הבא</a>) מבטל לגמרי את הפורט הנכנס. על origin מאחורי Tunnel, ל-AOP אין משמעות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: allowlist של טווחי Cloudflare לבד מכניס כל לקוח של Cloudflare. התשובה בשכבות: allowlist ועוד AOP עם תעודה משלך (או Tunnel), ולהחליף את ה-IP של ה-origin אחרי שעוברים מאחורי Cloudflare, כי הכתובת הישנה נשמרת לתמיד באתרי היסטוריית DNS.</blockquote>
+<p>המסלול בטוח עכשיו בשני הכיוונים. השאלה הבאה: האם כל בקשה באמת חייבת להגיע עד ה-origin?</p>`
         )
       },
       {
-        h: T("Cache: what is cached by default, Cache Rules, cf-cache-status and purge", "Cache: מה נשמר כברירת מחדל, Cache Rules, cf-cache-status ו-purge"),
+        h: T("What gets cached, and how to read cf-cache-status", "מה נשמר ב-cache, ואיך קוראים את cf-cache-status"),
         body: T(
-          `<p>The default surprises people: Cloudflare caches by <strong>file extension</strong>, not by content. CSS, JS, images, fonts, PDFs, archives and media (about 60 extensions, plus <code>robots.txt</code>) are eligible. <strong>HTML and JSON are not cached by default</strong>, and a response with <code>Set-Cookie</code> is never cached. When an extension is eligible, the origin's <code>Cache-Control</code> decides how long.</p>
-<p><strong>Cache Rules</strong> change that per request: match an expression, set "Eligible for cache" (or Bypass), and optionally an Edge TTL and Browser TTL that override the origin. Typical rules: cache HTML on a static site with a short edge TTL; bypass <code>/api/*</code> and anything with a session cookie.</p>
+          `<p>Many people turn on Cloudflare and expect the server's load to drop, because "it's a CDN". Then they check the home page, and every request still reaches the origin. The reason is the default: Cloudflare decides by <strong>file extension</strong>, not by content. CSS, JS, images, fonts, PDFs, archives and media (about 60 extensions, plus <code>robots.txt</code>) can be cached, and the origin's <code>Cache-Control</code> decides for how long. <strong>HTML and JSON are not cached by default</strong>, and a response with <code>Set-Cookie</code> never is.</p>
+<p>A <strong>Cache Rule</strong> changes that. It matches requests with an expression, marks them "Eligible for cache" (or Bypass), and can set an Edge TTL and a Browser TTL that override the origin. This one caches the pages of a static site, but not its API:</p>
 <pre>Cache Rule "cache static HTML"
   When:  (http.host eq "example.com" and not starts_with(http.request.uri.path, "/api/"))
   Then:  Eligible for cache
          Edge TTL: use cache-control header if present, else 10 minutes</pre>
-<p>Read the result in <code>cf-cache-status</code>:</p>
+<p>The exclusion of <code>/api/</code> is the part to be careful with. If you cache something personal, one user will get another user's page. Bypass anything that carries a session cookie.</p>
+<p>To check what really happened to a request, look at the <code>cf-cache-status</code> response header. The two values that people confuse are DYNAMIC and BYPASS:</p>
 <table><tr><th>Value</th><th>Meaning</th></tr>
 <tr><td>HIT</td><td>Served from Cloudflare's cache</td></tr>
 <tr><td>MISS</td><td>Cacheable, not in cache yet; fetched from the origin</td></tr>
@@ -144,17 +165,21 @@ server {
 <tr><td>BYPASS</td><td>Was eligible, but the origin response said not to cache (for example <code>Set-Cookie</code>, <code>no-store</code>)</td></tr>
 <tr><td>DYNAMIC</td><td>Not eligible at all (HTML by default): went straight to the origin</td></tr>
 <tr><td>NONE / UNKNOWN</td><td>Generated at the edge: a Worker, a WAF block, a redirect rule</td></tr></table>
-<p><strong>Purge</strong>: all purge methods (single URL, hostname, tag, prefix, everything) are available on every plan, with per-plan rate limits. Purge by URL after a deploy, or use versioned file names so you rarely need to (lessons <code>cdn-production</code> and <code>net-http-caching</code>).</p>
+<p>So DYNAMIC on the home page isn't an error. It means nobody asked Cloudflare to cache HTML.</p>
+<p>Once you do cache HTML, you need a way to drop the old copy after a deploy, which is called a <strong>purge</strong>. All the methods (single URL, hostname, tag, prefix, everything) are available on every plan, with per-plan rate limits. This call purges two URLs:</p>
 <pre>curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \\
   -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \\
-  --data '{"files":["https://example.com/","https://example.com/index.html"]}'</pre>`,
-          `<p>ברירת המחדל מפתיעה אנשים: Cloudflare שומר ב-cache לפי <strong>סיומת קובץ</strong>, לא לפי התוכן. CSS, JS, תמונות, פונטים, PDF, ארכיונים ומדיה (בערך 60 סיומות, ועוד <code>robots.txt</code>) מתאימים ל-cache. <strong>HTML ו-JSON לא נשמרים כברירת מחדל</strong>, ותשובה עם <code>Set-Cookie</code> אף פעם לא נשמרת. כשהסיומת מתאימה, ה-<code>Cache-Control</code> של ה-origin קובע לכמה זמן.</p>
-<p><strong>Cache Rules</strong> משנים את זה לפי בקשה: מתאימים ביטוי, מגדירים Eligible for cache (או Bypass), ואפשר גם Edge TTL ו-Browser TTL שגוברים על ה-origin. חוקים נפוצים: לשמור HTML באתר סטטי עם edge TTL קצר, ולעשות bypass ל-<code>/api/*</code> ולכל מה שיש לו cookie של session.</p>
+  --data '{"files":["https://example.com/","https://example.com/index.html"]}'</pre>
+<p>It fits at the end of a deploy workflow. For assets, use versioned file names, and you'll rarely need a purge at all (see <a href="#/lesson/net-http-caching">HTTP caching</a> and <a href="#/lesson/cdn-production">CDN in production</a>).</p>
+<p>We've handled good traffic. What about the junk traffic that brought us here?</p>`,
+          `<p>הרבה אנשים מדליקים את Cloudflare ומצפים שהעומס על השרת ירד, כי "זה CDN". אחר כך הם בודקים את דף הבית, וכל בקשה עדיין מגיעה ל-origin. הסיבה היא ברירת המחדל: Cloudflare מחליט לפי <strong>סיומת הקובץ</strong>, לא לפי התוכן. CSS, JS, תמונות, פונטים, PDF, ארכיונים ומדיה (בערך 60 סיומות, ועוד <code>robots.txt</code>) יכולים להישמר, וה-<code>Cache-Control</code> של ה-origin קובע לכמה זמן. <strong>HTML ו-JSON לא נשמרים כברירת מחדל</strong>, ותשובה עם <code>Set-Cookie</code> אף פעם לא נשמרת.</p>
+<p><strong>Cache Rule</strong> משנה את זה. הוא מתאים בקשות לפי ביטוי, מסמן אותן כ-Eligible for cache (או Bypass), ויכול לקבוע Edge TTL ו-Browser TTL שגוברים על ה-origin. החוק הזה שומר את הדפים של אתר סטטי, אבל לא את ה-API שלו:</p>
 <pre>Cache Rule "cache static HTML"
   When:  (http.host eq "example.com" and not starts_with(http.request.uri.path, "/api/"))
   Then:  Eligible for cache
          Edge TTL: use cache-control header if present, else 10 minutes</pre>
-<p>את התוצאה קוראים ב-<code>cf-cache-status</code>:</p>
+<p>ההחרגה של <code>/api/</code> היא החלק שצריך להיזהר בו. אם תשמור משהו אישי, משתמש אחד יקבל דף של משתמש אחר. עשה bypass לכל מה שיש לו cookie של session.</p>
+<p>כדי לבדוק מה באמת קרה לבקשה, מסתכלים על ה-header בשם <code>cf-cache-status</code> בתשובה. שני הערכים שאנשים מבלבלים ביניהם הם DYNAMIC ו-BYPASS:</p>
 <table><tr><th>ערך</th><th>משמעות</th></tr>
 <tr><td>HIT</td><td>הוגש מה-cache של Cloudflare</td></tr>
 <tr><td>MISS</td><td>מתאים ל-cache, עוד לא שם, נשלף מה-origin</td></tr>
@@ -163,22 +188,19 @@ server {
 <tr><td>BYPASS</td><td>היה מתאים, אבל התשובה של ה-origin אמרה לא לשמור (למשל <code>Set-Cookie</code> או <code>no-store</code>)</td></tr>
 <tr><td>DYNAMIC</td><td>לא מתאים בכלל (HTML כברירת מחדל), הלך ישר ל-origin</td></tr>
 <tr><td>NONE / UNKNOWN</td><td>נוצר ב-edge: תשובה של Worker, חסימה של WAF, או redirect rule</td></tr></table>
-<p><strong>Purge</strong>: כל שיטות ה-purge זמינות בכל התוכניות: לפי URL בודד, לפי hostname, לפי tag, לפי prefix, או הכול. לכל תוכנית יש מגבלות קצב משלה. עושים purge לפי URL אחרי deploy, או משתמשים בשמות קבצים עם גרסה כדי שכמעט לא תצטרך (השיעורים <code>cdn-production</code> ו-<code>net-http-caching</code>).</p>
+<p>לכן DYNAMIC בדף הבית הוא לא שגיאה. הוא אומר שאף אחד לא ביקש מ-Cloudflare לשמור HTML.</p>
+<p>ברגע שכן שומרים HTML, צריך דרך לזרוק את העותק הישן אחרי deploy, וזה נקרא <strong>purge</strong>. כל השיטות (לפי URL בודד, לפי hostname, לפי tag, לפי prefix, או הכול) זמינות בכל התוכניות, עם מגבלות קצב לכל תוכנית. הקריאה הזאת עושה purge לשתי כתובות:</p>
 <pre>curl -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \\
   -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \\
-  --data '{"files":["https://example.com/","https://example.com/index.html"]}'</pre>`
+  --data '{"files":["https://example.com/","https://example.com/index.html"]}'</pre>
+<p>היא מתאימה לסוף של workflow של deploy. ל-assets תן שמות קבצים עם גרסה, וכמעט לא תצטרך purge בכלל (ראה את השיעורים על <a href="#/lesson/net-http-caching">HTTP caching</a> ועל <a href="#/lesson/cdn-production">CDN בפרודקשן</a>).</p>
+<p>טיפלנו בתעבורה הטובה. ומה עם תעבורת הזבל שבגללה הגענו לכאן?</p>`
         )
       },
       {
-        h: T("Rules and WAF: redirects, headers, managed rules, rate limits, bots", "Rules ו-WAF: redirects, headers, חוקים מנוהלים, rate limits ו-bots"),
+        h: T("Rules and WAF: deciding what gets through", "Rules ו-WAF: להחליט מה עובר"),
         body: T(
-          `<p>Everything here is an expression in the Rules language (<code>http.host</code>, <code>http.request.uri.path</code>, <code>ip.src.country</code>, <code>cf.client.bot</code>) plus an action. Rules run in phases, roughly: redirect rules → URL rewrites → WAF custom rules → rate limiting → managed rules → cache → origin → response header transforms.</p>
-<ul><li><strong>Redirect rules (Single Redirects)</strong>: <code>www</code> to apex, old paths to new ones, with status 301/302/307/308 and an option to keep the query string. Bulk Redirects handle long lists.</li>
-<li><strong>Transform rules</strong>: rewrite the URL the origin sees, add or remove request headers, and set <strong>response headers</strong>, which is how you add HSTS or CSP to a host that can't send them (GitHub Pages).</li>
-<li><strong>WAF custom rules</strong>: Block, Managed Challenge, JS Challenge, Skip, and so on. Free 5 rules, Pro 20, Business 100, Enterprise 1,000.</li>
-<li><strong>Managed rules</strong>: the Free Managed Ruleset (high-impact, widely exploited CVEs) on every plan; the Cloudflare Managed Ruleset and the OWASP Core Ruleset from Pro up.</li>
-<li><strong>Rate limiting rules</strong>: count by IP over a period. Free: 1 rule, 10-second period. Pro: 2 rules, up to 1 minute. Business: 5 rules, up to 10 minutes, also IP with NAT support. Custom counting keys (header, cookie, ASN, path) are Enterprise Advanced Rate Limiting.</li>
-<li><strong>Bot Fight Mode</strong> (Free): challenges traffic that matches known bot patterns across the whole domain. It cannot be skipped by WAF custom rules, and it can challenge your own API clients, mobile app and uptime monitors. Super Bot Fight Mode (Pro and up) can be skipped per path; Bot Management with scores is Enterprise.</li></ul>
+          `<p>Every rule in Cloudflare has the same shape: an expression that matches requests, and an action. The expression can look at fields like <code>http.host</code>, <code>http.request.uri.path</code>, <code>ip.src.country</code> or <code>cf.client.bot</code>. Before the list, here are three real ones. Try to say in words what each does:</p>
 <pre>WAF custom rule   "block admin from abroad"
   (starts_with(http.request.uri.path, "/admin") and ip.src.country ne "IL")  -&gt;  Block
 
@@ -189,14 +211,16 @@ Rate limiting     "login brute force"
 Redirect rule     "www to apex"
   (http.host eq "www.example.com")
   -&gt;  301  concat("https://example.com", http.request.uri.path)   preserve query string</pre>
-<blockquote>⚠️ Production tip: start new WAF and rate limiting rules with a Log or challenge action where your plan allows it, watch Security Events for a day, then switch to Block. A rule that blocks your payment provider's webhooks is an outage you wrote yourself. Plan limits above are from Cloudflare's docs at the time of writing; check the current table before you design around them.</blockquote>`,
-          `<p>כל מה שכאן הוא ביטוי ב-Rules language (<code>http.host</code>, <code>http.request.uri.path</code>, <code>ip.src.country</code>, <code>cf.client.bot</code>) ועוד פעולה. החוקים רצים בשלבים, בערך בסדר הזה: redirect rules ← URL rewrites ← WAF custom rules ← rate limiting ← managed rules ← cache ← origin ← transforms על ה-headers של התשובה.</p>
-<ul><li><strong>Redirect rules (Single Redirects)</strong>: מ-<code>www</code> ל-apex, מנתיבים ישנים לחדשים, עם סטטוס 301, 302, 307 או 308 ואפשרות לשמור את ה-query string. לרשימות ארוכות יש Bulk Redirects.</li>
-<li><strong>Transform rules</strong>: משכתבים את ה-URL שה-origin רואה, מוסיפים או מורידים request headers, ומגדירים <strong>response headers</strong>. ככה מוסיפים HSTS או CSP ל-host שלא יכול לשלוח אותם (GitHub Pages).</li>
-<li><strong>WAF custom rules</strong>: Block, Managed Challenge, JS Challenge, Skip ועוד. ב-Free יש 5 חוקים, ב-Pro יש 20, ב-Business יש 100, וב-Enterprise יש 1,000.</li>
-<li><strong>Managed rules</strong>: ה-Free Managed Ruleset (חולשות CVE בעלות השפעה גבוהה שמנוצלות בהמון מקומות) בכל התוכניות; ה-Cloudflare Managed Ruleset וה-OWASP Core Ruleset מ-Pro ומעלה.</li>
-<li><strong>Rate limiting rules</strong>: סופרים לפי IP לאורך פרק זמן. ב-Free: חוק אחד, תקופה של 10 שניות. ב-Pro: שני חוקים, עד דקה. ב-Business: חמישה חוקים, עד 10 דקות, וגם IP עם תמיכה ב-NAT. מפתחות ספירה משלך (header, cookie, ASN, path) הם Advanced Rate Limiting של Enterprise.</li>
-<li><strong>Bot Fight Mode</strong> (Free): מציג challenge לתעבורה שמתאימה לדפוסים של bots מוכרים, על כל הדומיין. אי אפשר לדלג עליו עם WAF custom rules, והוא יכול לעצור גם את ה-API clients שלך, את אפליקציית המובייל ואת ה-uptime monitors. ב-Super Bot Fight Mode (מ-Pro ומעלה) אפשר לדלג לפי path, ו-Bot Management עם ציונים הוא Enterprise.</li></ul>
+<p>The rules run in phases, roughly in this order: redirect rules → URL rewrites → WAF custom rules → rate limiting → managed rules → cache → origin → response header transforms. So a request that a custom rule blocks never reaches the cache or your server. These are the kinds you'll use, with what each plan includes:</p>
+<ul><li><strong>Redirect rules (Single Redirects)</strong>: <code>www</code> to apex, or old paths to new ones, with status 301/302/307/308 and an option to keep the query string. Bulk Redirects handle long lists.</li>
+<li><strong>Transform rules</strong> rewrite the URL the origin sees, add or remove request headers, and set <strong>response headers</strong>. That's how you add HSTS or CSP to a host that can't send them, like GitHub Pages.</li>
+<li><strong>WAF custom rules</strong> are yours: Block, Managed Challenge, JS Challenge, Skip and so on. Free has 5 rules, Pro 20, Business 100, Enterprise 1,000.</li>
+<li><strong>Managed rules</strong> are written by Cloudflare. The Free Managed Ruleset (high-impact, widely exploited CVEs) is on every plan; the Cloudflare Managed Ruleset and the OWASP Core Ruleset start at Pro.</li>
+<li><strong>Rate limiting rules</strong> count requests per IP over a period. Free: 1 rule, 10-second period. Pro: 2 rules, up to 1 minute. Business: 5 rules, up to 10 minutes, also IP with NAT support. Counting by header, cookie, ASN or path needs Enterprise Advanced Rate Limiting.</li></ul>
+<p><strong>Bots</strong> need a separate warning. Bot Fight Mode (Free) challenges traffic that looks like known bots, on the whole domain. WAF custom rules can't skip it, so it may also stop your own API clients, mobile app and uptime monitors. Super Bot Fight Mode (Pro and up) can be skipped per path, and Bot Management with scores is Enterprise.</p>
+<blockquote>⚠️ Production tip: start new WAF and rate limiting rules with a Log or challenge action where your plan allows it, watch Security Events for a day, then switch to Block. A rule that blocks your payment provider's webhooks is an outage you wrote yourself. Plan limits above are from Cloudflare's docs at the time of writing; check the current table before you design around them.</blockquote>
+<p>That's every part of the door. Let's hang it on a real site.</p>`,
+          `<p>לכל חוק ב-Cloudflare יש אותה צורה: ביטוי שמתאים בקשות, ופעולה. הביטוי יכול להסתכל על שדות כמו <code>http.host</code>, <code>http.request.uri.path</code>, <code>ip.src.country</code> או <code>cf.client.bot</code>. לפני הרשימה, הנה שלושה חוקים אמיתיים. נסה להגיד במילים מה כל אחד עושה:</p>
 <pre>WAF custom rule   "block admin from abroad"
   (starts_with(http.request.uri.path, "/admin") and ip.src.country ne "IL")  -&gt;  Block
 
@@ -207,31 +231,42 @@ Rate limiting     "login brute force"
 Redirect rule     "www to apex"
   (http.host eq "www.example.com")
   -&gt;  301  concat("https://example.com", http.request.uri.path)   preserve query string</pre>
-<blockquote>⚠️ טיפ לפרודקשן: חוקי WAF ו-rate limiting חדשים מתחילים עם פעולת Log או challenge, כשהתוכנית מאפשרת, צופים יום ב-Security Events, ורק אז עוברים ל-Block. חוק שחוסם את ה-webhooks של ספק התשלומים הוא תקלה שכתבת בעצמך. מגבלות התוכניות כאן לקוחות מהתיעוד של Cloudflare בזמן הכתיבה; בדוק את הטבלה העדכנית לפני שאתה מתכנן סביבן.</blockquote>`
+<p>החוקים רצים בשלבים, בערך בסדר הזה: redirect rules ← URL rewrites ← WAF custom rules ← rate limiting ← managed rules ← cache ← origin ← transforms על ה-headers של התשובה. לכן בקשה שחוק custom חוסם לא מגיעה אף פעם ל-cache או לשרת שלך. אלה הסוגים שתשתמש בהם, עם מה שכל תוכנית כוללת:</p>
+<ul><li><strong>Redirect rules (Single Redirects)</strong>: מ-<code>www</code> ל-apex, או מנתיבים ישנים לחדשים, עם סטטוס 301, 302, 307 או 308 ואפשרות לשמור את ה-query string. לרשימות ארוכות יש Bulk Redirects.</li>
+<li><strong>Transform rules</strong> משכתבים את ה-URL שה-origin רואה, מוסיפים או מורידים request headers, ומגדירים <strong>response headers</strong>. ככה מוסיפים HSTS או CSP ל-host שלא יכול לשלוח אותם, כמו GitHub Pages.</li>
+<li><strong>WAF custom rules</strong> הם שלך: Block, Managed Challenge, JS Challenge, Skip ועוד. ב-Free יש 5 חוקים, ב-Pro יש 20, ב-Business יש 100, וב-Enterprise יש 1,000.</li>
+<li><strong>Managed rules</strong> נכתבים על ידי Cloudflare. ה-Free Managed Ruleset (חולשות CVE בעלות השפעה גבוהה שמנוצלות בהמון מקומות) נמצא בכל התוכניות. ה-Cloudflare Managed Ruleset וה-OWASP Core Ruleset מתחילים ב-Pro.</li>
+<li><strong>Rate limiting rules</strong> סופרים בקשות לפי IP לאורך פרק זמן. ב-Free: חוק אחד, תקופה של 10 שניות. ב-Pro: שני חוקים, עד דקה. ב-Business: חמישה חוקים, עד 10 דקות, וגם IP עם תמיכה ב-NAT. ספירה לפי header, cookie, ASN או path דורשת Advanced Rate Limiting של Enterprise.</li></ul>
+<p>על <strong>bots</strong> צריך אזהרה נפרדת. Bot Fight Mode (ב-Free) מציג challenge לתעבורה שנראית כמו bots מוכרים, על כל הדומיין. WAF custom rules לא יכולים לדלג עליו, ולכן הוא עלול לעצור גם את ה-API clients שלך, את אפליקציית המובייל ואת ה-uptime monitors. ב-Super Bot Fight Mode (מ-Pro ומעלה) אפשר לדלג לפי path, ו-Bot Management עם ציונים הוא Enterprise.</p>
+<blockquote>⚠️ טיפ לפרודקשן: חוקי WAF ו-rate limiting חדשים מתחילים עם פעולת Log או challenge, כשהתוכנית מאפשרת, צופים יום ב-Security Events, ורק אז עוברים ל-Block. חוק שחוסם את ה-webhooks של ספק התשלומים הוא תקלה שכתבת בעצמך. מגבלות התוכניות כאן לקוחות מהתיעוד של Cloudflare בזמן הכתיבה. בדוק את הטבלה העדכנית לפני שאתה מתכנן סביבן.</blockquote>
+<p>אלה כל חלקי הדלת. בוא נתלה אותה על אתר אמיתי.</p>`
         )
       },
       {
-        h: T("Worked example: Cloudflare in front of a GitHub Pages site", "דוגמה מלאה: Cloudflare לפני אתר ב-GitHub Pages"),
+        h: T("The whole setup: Cloudflare in front of a GitHub Pages site", "כל ההקמה: Cloudflare לפני אתר ב-GitHub Pages"),
         body: T(
-          `<p>Goal: keep GitHub Pages as the origin (lesson <code>gh-pages-deep</code>) and get what it can't give you: security headers, longer caching, WAF. The order matters because GitHub must see your DNS pointing at it to issue its Let's Encrypt certificate.</p>
-<ol><li>Add the zone to Cloudflare, switch nameservers, and recreate the records <strong>DNS-only (grey)</strong> first:
+          `<p>We'll take a site hosted on GitHub Pages and give it what Pages can't: security headers, longer caching and a WAF. (<a href="#/lesson/gh-pages-deep">GitHub Pages in depth</a> explains what's missing.) The order of the steps matters, because GitHub must see your DNS pointing at it in order to issue its own Let's Encrypt certificate. So we start grey and turn orange only at the end:</p>
+<ol><li>Add the zone to Cloudflare, switch the nameservers, and recreate the records as <strong>DNS-only (grey)</strong> first:
 <pre>example.com      A      185.199.108.153   DNS only
 example.com      A      185.199.109.153   DNS only
 example.com      A      185.199.110.153   DNS only
 example.com      A      185.199.111.153   DNS only
 www              CNAME  my-user.github.io DNS only
 _github-pages-challenge-my-user  TXT  "&lt;code&gt;"   (always DNS only)</pre></li>
-<li>In the repo, set the custom domain, wait for the certificate, tick <strong>Enforce HTTPS</strong>.</li>
-<li>Set the SSL mode to <strong>Full (strict)</strong>: GitHub now has a valid certificate for your name. Never Flexible: Enforce HTTPS + Flexible is the redirect loop.</li>
-<li>Switch the A and CNAME records to <strong>proxied</strong>. <code>dig</code> now returns Cloudflare IPs and responses carry <code>server: cloudflare</code> and <code>cf-cache-status</code>.</li>
-<li>Add a response-header Transform Rule (HSTS, CSP <code>frame-ancestors</code>, <code>X-Content-Type-Options</code>), a Cache Rule if you want HTML cached at the edge, and purge after each deploy from the workflow.</li></ol>
-<p><strong>The renewal gotcha</strong>: GitHub's docs don't cover proxies in front of Pages. Operators commonly report that while the records are proxied, GitHub's DNS check sees Cloudflare IPs, and certificate issuance or renewal can stall. The symptom shows up weeks later as <strong>526</strong> in Full (strict) when the origin certificate expires. The fix is to grey-cloud for a moment, remove and re-add the custom domain in the repo so GitHub re-issues, then orange-cloud again; monitor the origin cert's expiry so you see it coming.</p>
-<p><strong>The CAA gotcha</strong>: CAA authorizes a CA, not a customer. GitHub needs <code>letsencrypt.org</code>; Cloudflare's Universal SSL silently adds its own CAs (currently including Let's Encrypt and Google Trust Services) whenever you have any CAA record. If you lock CAA to a single CA that isn't Let's Encrypt, Cloudflare's edge cert may still renew while GitHub's origin cert silently can't.</p>
+<li>In the repo, set the custom domain, wait for the certificate, and tick <strong>Enforce HTTPS</strong>.</li>
+<li>Set the SSL mode to <strong>Full (strict)</strong>, since GitHub now has a valid certificate for your name. Never Flexible: Enforce HTTPS + Flexible is exactly the loop from the opening.</li>
+<li>Switch the A and CNAME records to <strong>proxied</strong>. Now <code>dig</code> returns Cloudflare IPs, and responses carry <code>server: cloudflare</code> and <code>cf-cache-status</code>.</li>
+<li>Add a response-header Transform Rule (HSTS, CSP <code>frame-ancestors</code>, <code>X-Content-Type-Options</code>), a Cache Rule if you want HTML cached at the edge, and a purge after each deploy.</li></ol>
+<p>The site works, and two problems can still show up weeks later. The first is <strong>certificate renewal</strong>. GitHub's docs don't cover proxies in front of Pages, but operators commonly report that while the records are proxied, GitHub's DNS check sees Cloudflare IPs, and issuing or renewing can stall. When the origin certificate expires, Full (strict) answers <strong>526</strong>.</p>
+<p>To fix it, turn the records grey for a moment, remove and re-add the custom domain in the repo so that GitHub issues again, and then return to orange. Better still, monitor the origin certificate's expiry and see it coming.</p>
+<p>The second is <strong>CAA</strong>, the DNS record that says which certificate authorities may issue for you. It authorizes a CA, not a customer, and here two parties need certificates. GitHub needs <code>letsencrypt.org</code>. Cloudflare's Universal SSL quietly adds its own CAs (currently including Let's Encrypt and Google Trust Services) whenever you have any CAA record. This is what you want to see:</p>
 <pre>$ dig +short CAA example.com
 0 issue "letsencrypt.org"
 0 issue "pki.goog; cansignhttpexchanges=yes"
-...</pre>`,
-          `<p>המטרה: להשאיר את GitHub Pages בתור ה-origin (השיעור <code>gh-pages-deep</code>) ולקבל את מה שהוא לא יכול לתת: security headers, cache ארוך יותר ו-WAF. הסדר חשוב, כי GitHub צריך לראות שה-DNS שלך מצביע עליו כדי להנפיק את תעודת ה-Let's Encrypt שלו.</p>
+...</pre>
+<p>If you lock CAA to a single CA that isn't Let's Encrypt, Cloudflare's edge certificate may still renew, while GitHub's origin certificate silently can't.</p>
+<p>So the loop from the opening was one setting out of five, and now you know the others too. Orange hides the server, Full (strict) protects the second connection, the origin accepts only your zone, HTML is cached only when you ask, and rules start in Log. If you own the server, the next step is to close its inbound port completely, with <a href="#/lesson/cloudflare-tunnel-access">Cloudflare Tunnel and Access</a>.</p>`,
+          `<p>ניקח אתר שיושב על GitHub Pages וניתן לו את מה ש-Pages לא יכול: security headers, cache ארוך יותר ו-WAF. (השיעור על <a href="#/lesson/gh-pages-deep">GitHub Pages לעומק</a> מסביר מה חסר.) סדר השלבים חשוב, כי GitHub צריך לראות שה-DNS שלך מצביע עליו כדי להנפיק תעודת Let's Encrypt משלו. לכן מתחילים באפור ועוברים לכתום רק בסוף:</p>
 <ol><li>מוסיפים את ה-zone ל-Cloudflare, מחליפים nameservers, ויוצרים מחדש את הרשומות, קודם במצב <strong>DNS-only</strong> (ענן אפור):
 <pre>example.com      A      185.199.108.153   DNS only
 example.com      A      185.199.109.153   DNS only
@@ -240,15 +275,18 @@ example.com      A      185.199.111.153   DNS only
 www              CNAME  my-user.github.io DNS only
 _github-pages-challenge-my-user  TXT  "&lt;code&gt;"   (always DNS only)</pre></li>
 <li>ב-repo מגדירים את הדומיין, מחכים לתעודה ומסמנים <strong>Enforce HTTPS</strong>.</li>
-<li>מגדירים את מצב ה-SSL ל-<strong>Full (strict)</strong>: עכשיו ל-GitHub יש תעודה תקפה לשם שלך. אף פעם לא Flexible: השילוב של Enforce HTTPS עם Flexible הוא לולאת ה-redirect.</li>
+<li>מגדירים את מצב ה-SSL ל-<strong>Full (strict)</strong>, כי עכשיו ל-GitHub יש תעודה תקפה לשם שלך. אף פעם לא Flexible: השילוב של Enforce HTTPS עם Flexible הוא בדיוק הלולאה מהפתיחה.</li>
 <li>מעבירים את רשומות ה-A וה-CNAME ל-<strong>proxied</strong>. עכשיו <code>dig</code> מחזיר כתובות של Cloudflare, ובתשובות יש <code>server: cloudflare</code> ו-<code>cf-cache-status</code>.</li>
-<li>מוסיפים Transform Rule שמוסיף לתשובות את ה-header של HSTS, את ה-CSP עם <code>frame-ancestors</code> ואת <code>X-Content-Type-Options</code>. אם רוצים HTML ב-cache של ה-edge, מוסיפים גם Cache Rule, ואחרי כל deploy עושים purge מתוך ה-workflow.</li></ol>
-<p><strong>מלכודת החידוש</strong>: התיעוד של GitHub לא מתייחס ל-proxy לפני Pages. אנשי תפעול מדווחים הרבה שכשהרשומות עוברות דרך ה-proxy, בדיקת ה-DNS של GitHub רואה כתובות של Cloudflare, והנפקה או חידוש של התעודה יכולים להיתקע. הסימפטום מופיע אחרי שבועות כשגיאה <strong>526</strong> במצב Full (strict), כשהתעודה של ה-origin פגה. הפתרון: להעביר לרגע לענן אפור, להסיר ולהוסיף מחדש את הדומיין ב-repo כדי ש-GitHub ינפיק שוב, ואז לחזור לענן כתום. תנטר את תאריך התפוגה של תעודת ה-origin כדי לראות את זה מגיע.</p>
-<p><strong>מלכודת ה-CAA</strong>: רשומת CAA מרשה CA, לא לקוח. GitHub צריך את <code>letsencrypt.org</code>; ה-Universal SSL של Cloudflare מוסיף בשקט את ה-CAs שלו (כרגע כולל Let's Encrypt ו-Google Trust Services) ברגע שיש לך רשומת CAA כלשהי. אם תנעל את ה-CAA ל-CA יחיד שהוא לא Let's Encrypt, ייתכן שתעודת ה-edge של Cloudflare עדיין תתחדש, בזמן שתעודת ה-origin של GitHub תיכשל בשקט.</p>
+<li>מוסיפים Transform Rule שמוסיף לתשובות את ה-header של HSTS, את ה-CSP עם <code>frame-ancestors</code> ואת <code>X-Content-Type-Options</code>. אם רוצים HTML ב-cache של ה-edge, מוסיפים גם Cache Rule, ועושים purge אחרי כל deploy.</li></ol>
+<p>האתר עובד, ועדיין שתי בעיות יכולות להופיע אחרי שבועות. הראשונה היא <strong>חידוש התעודה</strong>. התיעוד של GitHub לא מתייחס ל-proxy לפני Pages, אבל אנשי תפעול מדווחים הרבה שכשהרשומות עוברות דרך ה-proxy, בדיקת ה-DNS של GitHub רואה כתובות של Cloudflare, וההנפקה או החידוש יכולים להיתקע. כשהתעודה של ה-origin פגה, מצב Full (strict) עונה בשגיאה <strong>526</strong>.</p>
+<p>כדי לתקן, מעבירים את הרשומות לרגע לאפור, מסירים ומוסיפים מחדש את הדומיין ב-repo כדי ש-GitHub ינפיק שוב, ואז חוזרים לכתום. עדיף עוד יותר לנטר את תאריך התפוגה של תעודת ה-origin ולראות את זה מגיע.</p>
+<p>השנייה היא <strong>CAA</strong>, רשומת ה-DNS שאומרת אילו רשויות תעודה (CA) רשאיות להנפיק בשבילך. היא מרשה CA, לא לקוח, וכאן שני צדדים צריכים תעודות. GitHub צריך את <code>letsencrypt.org</code>. ה-Universal SSL של Cloudflare מוסיף בשקט את ה-CAs שלו (כרגע כולל Let's Encrypt ו-Google Trust Services) ברגע שיש לך רשומת CAA כלשהי. זה מה שאתה רוצה לראות:</p>
 <pre>$ dig +short CAA example.com
 0 issue "letsencrypt.org"
 0 issue "pki.goog; cansignhttpexchanges=yes"
-...</pre>`
+...</pre>
+<p>אם תנעל את ה-CAA ל-CA יחיד שהוא לא Let's Encrypt, ייתכן שתעודת ה-edge של Cloudflare עדיין תתחדש, בזמן שתעודת ה-origin של GitHub תיכשל בשקט.</p>
+<p>אז הלולאה מהפתיחה הייתה הגדרה אחת מתוך חמש, ועכשיו אתה מכיר גם את האחרות. כתום מסתיר את השרת, Full (strict) מגן על החיבור השני, ה-origin מקבל רק את ה-zone שלך, HTML נשמר ב-cache רק כשמבקשים, וחוקים מתחילים ב-Log. אם השרת שלך, הצעד הבא הוא לסגור לגמרי את הפורט הנכנס שלו, עם <a href="#/lesson/cloudflare-tunnel-access">Cloudflare Tunnel ו-Access</a>.</p>`
         )
       }
     ],
@@ -324,46 +362,55 @@ _github-pages-challenge-my-user  TXT  "&lt;code&gt;"   (always DNS only)</pre></
       "cloudflared runs next to your app and dials out to Cloudflare (four connections, port 7844), so the origin needs zero inbound ports. Cloudflare Access then sits in front of the hostname: every request must pass an identity provider login and a policy, or present a service token, before it ever reaches the tunnel, and the origin double-checks the signed Cf-Access-Jwt-Assertion header. It replaces a VPN or bastion for web apps, SSH and private ranges, but only if the app is not also reachable some other way.",
       "ה-cloudflared רץ ליד האפליקציה ומחייג החוצה ל-Cloudflare (ארבעה חיבורים, פורט 7844), כך שה-origin צריך אפס פורטים נכנסים. אחר כך Cloudflare Access יושב לפני ה-hostname: כל בקשה חייבת לעבור התחברות מול identity provider ו-policy, או להציג service token, לפני שהיא בכלל מגיעה ל-tunnel, וה-origin בודק שוב את ה-header החתום Cf-Access-Jwt-Assertion. זה מחליף VPN או bastion לאפליקציות web, ל-SSH ולטווחים פרטיים, אבל רק אם אי אפשר להגיע לאפליקציה גם בדרך אחרת."
     ),
+    intro: T(
+      `<p>The team has a Grafana that everyone needs, including people who work from home. It started with port 3000 open to a list of home IPs. Then someone's IP changed, someone travelled, and the list grew. Now the choice on the table is a VPN, which gives every contractor a path into the whole network just to look at one dashboard.</p>
+<p>There's a third way. The server opens no port at all: it calls out to Cloudflare, and Cloudflare checks who the visitor is before passing anything back. In this lesson we'll publish that Grafana through a Cloudflare Tunnel, put a login in front of it with Access, and keep it running when a machine dies. You'll also know how to prove that there's no other way in, and when a VPN is still the right tool.</p>`,
+      `<p>לצוות יש Grafana שכולם צריכים, כולל מי שעובד מהבית. זה התחיל בפורט 3000 פתוח לרשימה של כתובות IP ביתיות. אחר כך למישהו השתנה ה-IP, מישהו נסע לחו"ל, והרשימה גדלה. עכשיו מדברים על VPN, שנותן לכל קבלן מסלול לכל הרשת רק כדי להסתכל על dashboard אחד.</p>
+<p>יש דרך שלישית. השרת לא פותח שום פורט: הוא מתקשר החוצה ל-Cloudflare, ו-Cloudflare בודק מי המבקר לפני שהוא מעביר משהו פנימה. בשיעור הזה נפרסם את ה-Grafana הזה דרך Cloudflare Tunnel, נשים לפניו login עם Access, ונדאג שימשיך לעבוד כשמכונה נופלת. תדע גם איך להוכיח שאין דרך אחרת להיכנס, ומתי VPN הוא עדיין הכלי הנכון.</p>`
+    ),
     analogy: T(
       "A VPN gives a visitor a key to the building. A Tunnel plus Access is a building with no street door at all: the staff inside keep a private line open to a guarded reception desk across town. Visitors go to that desk, show ID, and the guard checks a list for the one room they asked about. Only then is the call put through, with a stamped pass the room checks again. If someone later knocks a hole in the building's wall (a public port), the whole reception desk was for nothing.",
       "VPN נותן למבקר מפתח לבניין. Tunnel עם Access הוא בניין בלי דלת לרחוב בכלל: הצוות בפנים מחזיק קו פרטי פתוח לדלפק קבלה שמור בצד השני של העיר. המבקרים הולכים לדלפק, מציגים תעודה, והשומר בודק ברשימה את החדר האחד שהם ביקשו. רק אז השיחה עוברת, עם אישור חתום שהחדר בודק שוב. ואם מישהו פותח אחר כך חור בקיר הבניין (פורט ציבורי), כל דלפק הקבלה היה לשווא."
     ),
     sections: [
       {
-        h: T("How a Tunnel works: outbound only", "איך Tunnel עובד: רק חיבורים יוצאים"),
+        h: T("No open port: the server calls out", "בלי פורט פתוח: השרת מתקשר החוצה"),
         body: T(
-          `<p>A <strong>tunnel</strong> is a persistent object with a UUID. A <strong>connector</strong> is a running <code>cloudflared</code> process that belongs to it. Each connector opens <strong>four outbound connections</strong> to at least <strong>two distinct Cloudflare data centers</strong>, over QUIC (UDP) or HTTP/2 (TCP) on port <strong>7844</strong>. Once up, traffic flows both ways over those connections.</p>
-<ul><li>The firewall needs <em>egress</em> to <code>region1.v2.argotunnel.com</code> and <code>region2.v2.argotunnel.com</code> on 7844 TCP and UDP. Port 443 out is optional (update checks, some features).</li>
-<li><strong>Ingress: nothing.</strong> No security-group rule, no port forward, no public IP. The origin can sit in a private subnet behind NAT.</li>
-<li>A proxied DNS record (<code>CNAME app → &lt;UUID&gt;.cfargotunnel.com</code>) sends visitors to the edge, which hands requests down the nearest connector.</li></ul>
-<p>Two ways to manage it:</p>
+          `<p>Normally a server listens and visitors connect to it, so a port has to be open. A tunnel turns this around. You run a small process called <code>cloudflared</code> next to the application. It opens connections <em>outward</em> to Cloudflare and keeps them open, and requests come back through them.</p>
+<p>Two words will repeat. The <strong>tunnel</strong> is a persistent object in your account, with a UUID. A <strong>connector</strong> is a running <code>cloudflared</code> process that belongs to it. Each connector opens <strong>four outbound connections</strong> to at least <strong>two distinct Cloudflare data centers</strong>, over QUIC (UDP) or HTTP/2 (TCP), on port <strong>7844</strong>.</p>
+<p>That makes the firewall simple. Going out, it needs <code>region1.v2.argotunnel.com</code> and <code>region2.v2.argotunnel.com</code> on 7844, TCP and UDP. (Port 443 out is optional, for update checks and some features.) Coming in, it needs <strong>nothing</strong>: no security-group rule, no port forward, no public IP. The server can sit in a private subnet behind NAT.</p>
+<p>How does a visitor find it? A proxied DNS record (<code>CNAME app → &lt;UUID&gt;.cfargotunnel.com</code>) brings them to Cloudflare's edge, and the edge hands the request to the nearest connector.</p>
+<p>Before you create one, decide where its settings will live. There are two ways:</p>
 <table><tr><th></th><th>Remotely managed</th><th>Locally managed</th></tr>
 <tr><td>Config lives</td><td>Dashboard / API / Terraform</td><td><code>config.yml</code> on the host</td></tr>
 <tr><td>Connector gets</td><td>A single token: <code>cloudflared tunnel run --token ...</code></td><td><code>cert.pem</code> + <code>&lt;UUID&gt;.json</code> credentials</td></tr>
 <tr><td>Good for</td><td>Most setups, Kubernetes, fleets</td><td>GitOps of the ingress rules on the box, labs</td></tr></table>
-<blockquote>💡 Real world: Tunnel is the strongest form of origin cloaking from lesson <code>net-ddos-edge</code>. There is no IP to find in DNS history and no port to scan, because the origin never listens on the internet.</blockquote>`,
-          `<p><strong>Tunnel</strong> הוא אובייקט קבוע עם UUID. <strong>Connector</strong> הוא תהליך <code>cloudflared</code> רץ ששייך אליו. כל connector פותח <strong>ארבעה חיבורים יוצאים</strong> לפחות ל-<strong>שני data centers שונים</strong> של Cloudflare, ב-QUIC (UDP) או ב-HTTP/2 (TCP) על פורט <strong>7844</strong>. ברגע שהם למעלה, התעבורה זורמת בשני הכיוונים על החיבורים האלה.</p>
-<ul><li>ה-firewall צריך <em>egress</em> ל-<code>region1.v2.argotunnel.com</code> ול-<code>region2.v2.argotunnel.com</code> על 7844 ב-TCP וב-UDP. פורט 443 יוצא הוא אופציונלי (בדיקת עדכונים ועוד כמה פיצ'רים).</li>
-<li><strong>Ingress: כלום.</strong> בלי חוק ב-security group, בלי port forward, בלי IP ציבורי. ה-origin יכול לשבת ב-subnet פרטי מאחורי NAT.</li>
-<li>רשומת DNS שעוברת דרך ה-proxy (<code>CNAME app → &lt;UUID&gt;.cfargotunnel.com</code>) שולחת מבקרים ל-edge, וה-edge מעביר את הבקשות ל-connector הקרוב.</li></ul>
-<p>שתי דרכים לנהל את זה:</p>
+<p>For most setups the remote way is simpler, since the machine holds only a token. We'll use the local way here, because you can see every setting in one file.</p>
+<blockquote>💡 Real world: Tunnel is the strongest form of origin cloaking from <a href="#/lesson/net-ddos-edge">DDoS and the edge</a>. There is no IP to find in DNS history and no port to scan, because the origin never listens on the internet.</blockquote>`,
+          `<p>בדרך כלל שרת מאזין והמבקרים מתחברים אליו, ולכן פורט חייב להיות פתוח. Tunnel הופך את זה. מריצים ליד האפליקציה תהליך קטן בשם <code>cloudflared</code>. הוא פותח חיבורים <em>החוצה</em> ל-Cloudflare ומשאיר אותם פתוחים, והבקשות חוזרות דרכם.</p>
+<p>שתי מילים יחזרו כאן. <strong>Tunnel</strong> הוא אובייקט קבוע בחשבון שלך, עם UUID. <strong>Connector</strong> הוא תהליך <code>cloudflared</code> רץ ששייך אליו. כל connector פותח <strong>ארבעה חיבורים יוצאים</strong> לפחות ל-<strong>שני data centers שונים</strong> של Cloudflare, ב-QUIC (UDP) או ב-HTTP/2 (TCP), על פורט <strong>7844</strong>.</p>
+<p>לכן ה-firewall פשוט. החוצה, הוא צריך את <code>region1.v2.argotunnel.com</code> ואת <code>region2.v2.argotunnel.com</code> על 7844, ב-TCP וב-UDP. (פורט 443 יוצא הוא אופציונלי, לבדיקת עדכונים ולעוד כמה פיצ'רים.) פנימה, הוא לא צריך <strong>כלום</strong>: בלי חוק ב-security group, בלי port forward, בלי IP ציבורי. השרת יכול לשבת ב-subnet פרטי מאחורי NAT.</p>
+<p>איך מבקר מוצא אותו? רשומת DNS שעוברת דרך ה-proxy (<code>CNAME app → &lt;UUID&gt;.cfargotunnel.com</code>) מביאה אותו ל-edge של Cloudflare, וה-edge מעביר את הבקשה ל-connector הקרוב.</p>
+<p>לפני שיוצרים אחד, מחליטים איפה ההגדרות שלו יישבו. יש שתי דרכים:</p>
 <table><tr><th></th><th>Remotely managed</th><th>Locally managed</th></tr>
 <tr><td>איפה ההגדרות</td><td>בדשבורד, ב-API או ב-Terraform</td><td><code>config.yml</code> על המכונה</td></tr>
 <tr><td>מה ה-connector מקבל</td><td>טוקן אחד: <code>cloudflared tunnel run --token ...</code></td><td><code>cert.pem</code> וקובץ credentials בשם <code>&lt;UUID&gt;.json</code></td></tr>
 <tr><td>מתאים ל</td><td>רוב ההתקנות, Kubernetes, ציים של מכונות</td><td>GitOps של חוקי ה-ingress על המכונה, מעבדות</td></tr></table>
-<blockquote>💡 מהשטח: Tunnel הוא הצורה החזקה ביותר של origin cloaking מהשיעור <code>net-ddos-edge</code>. אין IP למצוא בהיסטוריית DNS ואין פורט לסרוק, כי ה-origin אף פעם לא מאזין לאינטרנט.</blockquote>`
+<p>ברוב ההתקנות הדרך המרוחקת פשוטה יותר, כי המכונה מחזיקה רק טוקן. כאן נשתמש בדרך המקומית, כי בה רואים כל הגדרה בקובץ אחד.</p>
+<blockquote>💡 מהשטח: Tunnel הוא הצורה החזקה ביותר של origin cloaking מהשיעור על <a href="#/lesson/net-ddos-edge">DDoS וה-edge</a>. אין IP למצוא בהיסטוריית DNS ואין פורט לסרוק, כי ה-origin אף פעם לא מאזין לאינטרנט.</blockquote>`
         )
       },
       {
-        h: T("Setting one up: create, route, ingress rules, run as a service", "הקמה: create, route, חוקי ingress, והרצה כ-service"),
+        h: T("Publishing Grafana: create, route, ingress rules", "לפרסם את Grafana: ליצור, לנתב, ולכתוב חוקי ingress"),
         body: T(
-          `<pre>cloudflared tunnel login                      # browser login, writes ~/.cloudflared/cert.pem
+          `<p>We need a tunnel, DNS names that lead to it, and a process that runs it. The commands do it in that order. Notice that the first two write files to disk, which we'll talk about at the end of the section:</p>
+<pre>cloudflared tunnel login                      # browser login, writes ~/.cloudflared/cert.pem
 cloudflared tunnel create internal-tools      # writes ~/.cloudflared/&lt;UUID&gt;.json
 cloudflared tunnel route dns internal-tools grafana.example.com
 cloudflared tunnel route dns internal-tools ssh.example.com
 cloudflared tunnel run internal-tools         # foreground, for testing
 sudo cloudflared service install              # systemd unit using /etc/cloudflared/config.yml</pre>
-<p>The ingress rules map hostnames to local services. They are evaluated top to bottom, and the file <strong>must end with a catch-all</strong> rule:</p>
+<p>The tunnel now receives requests for <code>grafana.example.com</code>, but it doesn't know what to do with them. The <strong>ingress rules</strong> in <code>config.yml</code> map each hostname to a local service. They are checked from top to bottom, so look at the last one too:</p>
 <pre># /etc/cloudflared/config.yml
 tunnel: 6ff42ae2-765d-4adf-8112-31c55c1551ef
 credentials-file: /etc/cloudflared/6ff42ae2-765d-4adf-8112-31c55c1551ef.json
@@ -379,15 +426,18 @@ ingress:
     originRequest:
       connectTimeout: 10s
   - service: http_status:404          # catch-all, required</pre>
-<p>Check it before you restart: <code>cloudflared tunnel ingress validate</code> and <code>cloudflared tunnel ingress rule https://grafana.example.com</code> (which rule matches). <code>cloudflared tunnel info internal-tools</code> lists connectors and the data centers they hold connections to.</p>
-<blockquote>⚠️ Production tip: the credentials JSON and a remote-managed token are full keys to the tunnel: anyone with them can run a connector and receive your traffic. Store them as secrets, never in the repo, and rotate them when someone who had them leaves (for a locally managed tunnel: delete and recreate it).</blockquote>`,
-          `<pre>cloudflared tunnel login                      # browser login, writes ~/.cloudflared/cert.pem
+<p>Grafana still listens on <code>localhost:3000</code> and doesn't know that anything changed. The last rule has no hostname, so it catches whatever the others didn't, and answers 404. The file <strong>must end with such a catch-all</strong>, or <code>cloudflared</code> won't accept it.</p>
+<p>Check the file before you restart: <code>cloudflared tunnel ingress validate</code> looks for mistakes, and <code>cloudflared tunnel ingress rule https://grafana.example.com</code> tells you which rule matches an address. Once it runs, <code>cloudflared tunnel info internal-tools</code> lists the connectors and the data centers they are connected to.</p>
+<blockquote>⚠️ Production tip: the credentials JSON and a remote-managed token are full keys to the tunnel: anyone with them can run a connector and receive your traffic. Store them as secrets, never in the repo, and rotate them when someone who had them leaves (for a locally managed tunnel: delete and recreate it).</blockquote>
+<p>Everyone can reach Grafana now. If this one machine restarts, though, nobody can.</p>`,
+          `<p>אנחנו צריכים tunnel, שמות DNS שמובילים אליו, ותהליך שמריץ אותו. הפקודות עושות את זה לפי הסדר. שים לב ששתי הראשונות כותבות קבצים לדיסק, ונדבר עליהם בסוף החלק:</p>
+<pre>cloudflared tunnel login                      # browser login, writes ~/.cloudflared/cert.pem
 cloudflared tunnel create internal-tools      # writes ~/.cloudflared/&lt;UUID&gt;.json
 cloudflared tunnel route dns internal-tools grafana.example.com
 cloudflared tunnel route dns internal-tools ssh.example.com
 cloudflared tunnel run internal-tools         # foreground, for testing
 sudo cloudflared service install              # systemd unit using /etc/cloudflared/config.yml</pre>
-<p>חוקי ה-ingress ממפים hostnames לשירותים מקומיים. הם נבדקים מלמעלה למטה, והקובץ <strong>חייב להסתיים בחוק catch-all</strong>:</p>
+<p>ה-tunnel מקבל עכשיו בקשות ל-<code>grafana.example.com</code>, אבל לא יודע מה לעשות איתן. <strong>חוקי ה-ingress</strong> ב-<code>config.yml</code> ממפים כל hostname לשירות מקומי. הם נבדקים מלמעלה למטה, אז הסתכל גם על האחרון:</p>
 <pre># /etc/cloudflared/config.yml
 tunnel: 6ff42ae2-765d-4adf-8112-31c55c1551ef
 credentials-file: /etc/cloudflared/6ff42ae2-765d-4adf-8112-31c55c1551ef.json
@@ -403,14 +453,18 @@ ingress:
     originRequest:
       connectTimeout: 10s
   - service: http_status:404          # catch-all, required</pre>
-<p>בודקים לפני restart: <code>cloudflared tunnel ingress validate</code>, ו-<code>cloudflared tunnel ingress rule https://grafana.example.com</code> כדי לראות איזה חוק תופס. הפקודה <code>cloudflared tunnel info internal-tools</code> מציגה את ה-connectors ואת ה-data centers שהם מחוברים אליהם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: קובץ ה-credentials וטוקן של tunnel מנוהל מרחוק הם מפתח מלא ל-tunnel: מי שמחזיק בהם יכול להריץ connector ולקבל את התעבורה שלך. שמור אותם כ-secrets, אף פעם לא ב-repo, והחלף אותם כשמישהו שהחזיק בהם עוזב (ב-tunnel מנוהל מקומית: למחוק אותו וליצור מחדש).</blockquote>`
+<p>Grafana עדיין מאזין ב-<code>localhost:3000</code> ולא יודע שמשהו השתנה. לחוק האחרון אין hostname, ולכן הוא תופס את כל מה שהאחרים לא תפסו ועונה 404. הקובץ <strong>חייב להסתיים ב-catch-all</strong> כזה, אחרת <code>cloudflared</code> לא יקבל אותו.</p>
+<p>בדוק את הקובץ לפני restart: הפקודה <code>cloudflared tunnel ingress validate</code> מחפשת טעויות, והפקודה <code>cloudflared tunnel ingress rule https://grafana.example.com</code> מראה איזה חוק תופס כתובת מסוימת. כשהוא כבר רץ, <code>cloudflared tunnel info internal-tools</code> מציגה את ה-connectors ואת ה-data centers שהם מחוברים אליהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: קובץ ה-credentials וטוקן של tunnel מנוהל מרחוק הם מפתח מלא ל-tunnel: מי שמחזיק בהם יכול להריץ connector ולקבל את התעבורה שלך. שמור אותם כ-secrets, אף פעם לא ב-repo, והחלף אותם כשמישהו שהחזיק בהם עוזב (ב-tunnel מנוהל מקומית: למחוק אותו וליצור מחדש).</blockquote>
+<p>עכשיו כולם יכולים להגיע ל-Grafana. אבל אם המכונה האחת הזאת עושה restart, אף אחד לא יכול.</p>`
         )
       },
       {
-        h: T("In production: replicas, Kubernetes and health", "בפרודקשן: replicas, Kubernetes ו-health"),
+        h: T("When the connector dies: replicas and Kubernetes", "כשה-connector נופל: replicas ו-Kubernetes"),
         body: T(
-          `<p>One connector is a single point of failure. Run the same tunnel from two or more places (two VMs, or a Deployment with <code>replicas: 2</code>); each replica adds four more connections. Replicas give <strong>failover, not load balancing</strong>: Cloudflare sends each request to the geographically closest replica and retries others if that connection fails. For real traffic steering across origins, use a Cloudflare Load Balancer.</p>
+          `<p>One connector is a single point of failure for every tool behind it. The solution is to run the same tunnel from two or more places, for example two VMs or two Pods. Each copy is called a replica, and it adds four more connections.</p>
+<p>Replicas give you <strong>failover, not load balancing</strong>. Cloudflare sends each request to the geographically closest replica, and tries others if that connection fails. If you want to divide traffic between origins on purpose, use a Cloudflare Load Balancer.</p>
+<p>In Kubernetes this is an ordinary Deployment. Three details are worth finding: <code>replicas</code>, where the token comes from, and what the <code>livenessProbe</code> asks:</p>
 <pre>apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -423,7 +477,7 @@ spec:
     spec:
       containers:
         - name: cloudflared
-          image: cloudflare/cloudflared:2025.11.1     # pin a version, don't run :latest in prod
+          image: cloudflare/cloudflared:2026.12.2     # pin a version, don't run :latest in prod
           command: ["cloudflared", "tunnel", "--no-autoupdate", "--loglevel", "info",
                     "--metrics", "0.0.0.0:2000", "run"]
           env:
@@ -434,9 +488,13 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 1</pre>
-<p>In the cluster, ingress rules point at Service DNS names (<code>http://grafana.monitoring.svc.cluster.local:3000</code>), so <code>cloudflared</code> needs a NetworkPolicy that allows it to reach exactly those Services and nothing else. Scrape <code>:2000/metrics</code> for connection counts and request errors.</p>
-<blockquote>💡 Real world: spread the replicas across nodes and zones (topology spread or anti-affinity) and add a PodDisruptionBudget. Two replicas on the same node during a node drain is the same as one. The image tag above is an example; check the current release.</blockquote>`,
-          `<p>Connector אחד הוא single point of failure, ואם הוא נופל, כל הכלים נופלים איתו. מריצים את אותו tunnel משני מקומות או יותר (שני VMs, או Deployment עם <code>replicas: 2</code>), וכל replica מוסיף עוד ארבעה חיבורים. Replicas נותנים <strong>failover, לא load balancing</strong>: ה-Cloudflare שולח כל בקשה ל-replica הקרוב גיאוגרפית, ומנסה אחרים אם החיבור הזה נכשל. בשביל חלוקת תעבורה אמיתית בין origins משתמשים ב-Load Balancer של Cloudflare.</p>
+<p>The token comes from a Secret, so this tunnel is remotely managed. <code>/ready</code> returns 200 only while the process is connected to Cloudflare, so Kubernetes restarts a Pod that lost its connections. The version is pinned; the tag is an example, so check the current release.</p>
+<p>Inside the cluster, the ingress rules point at Service DNS names, such as <code>http://grafana.monitoring.svc.cluster.local:3000</code>. That means <code>cloudflared</code> can reach things in your network, so give it a NetworkPolicy that allows exactly those Services and nothing else. For monitoring, scrape <code>:2000/metrics</code>, which has connection counts and request errors.</p>
+<blockquote>💡 Real world: spread the replicas across nodes and zones (topology spread or anti-affinity) and add a PodDisruptionBudget. Two replicas on the same node during a node drain is the same as one.</blockquote>
+<p>Our Grafana is now stable, and open to the entire internet. We haven't asked anyone for a name yet.</p>`,
+          `<p>Connector אחד הוא single point of failure לכל הכלים שמאחוריו. הפתרון הוא להריץ את אותו tunnel משני מקומות או יותר, למשל שני VMs או שני Pods. כל עותק נקרא replica, והוא מוסיף עוד ארבעה חיבורים.</p>
+<p>Replicas נותנים <strong>failover, לא load balancing</strong>. Cloudflare שולח כל בקשה ל-replica הקרוב גיאוגרפית, ומנסה אחרים אם החיבור הזה נכשל. אם אתה רוצה לחלק תעבורה בין origins בכוונה, השתמש ב-Load Balancer של Cloudflare.</p>
+<p>ב-Kubernetes זה Deployment רגיל. שלושה פרטים שכדאי למצוא: <code>replicas</code>, מאיפה מגיע הטוקן, ומה ה-<code>livenessProbe</code> שואל:</p>
 <pre>apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -449,7 +507,7 @@ spec:
     spec:
       containers:
         - name: cloudflared
-          image: cloudflare/cloudflared:2025.11.1     # pin a version, don't run :latest in prod
+          image: cloudflare/cloudflared:2026.12.2     # pin a version, don't run :latest in prod
           command: ["cloudflared", "tunnel", "--no-autoupdate", "--loglevel", "info",
                     "--metrics", "0.0.0.0:2000", "run"]
           env:
@@ -460,17 +518,18 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 1</pre>
-<p>בתוך ה-cluster, חוקי ה-ingress מצביעים על שמות DNS של Services (<code>http://grafana.monitoring.svc.cluster.local:3000</code>), אז ה-<code>cloudflared</code> צריך NetworkPolicy שמרשה לו להגיע בדיוק ל-Services האלה ולא לשום דבר אחר. אוספים את <code>:2000/metrics</code> בשביל מספר החיבורים ושגיאות הבקשות.</p>
-<blockquote>💡 מהשטח: פזר את ה-replicas על פני nodes ו-zones (topology spread או anti-affinity) והוסף PodDisruptionBudget. שני replicas על אותו node בזמן drain זה כמו אחד. ה-tag של ה-image למעלה הוא דוגמה; בדוק את הגרסה העדכנית.</blockquote>`
+<p>הטוקן מגיע מ-Secret, כלומר זה tunnel שמנוהל מרחוק. הנתיב <code>/ready</code> מחזיר 200 רק כל עוד התהליך מחובר ל-Cloudflare, ולכן Kubernetes עושה restart ל-Pod שאיבד את החיבורים שלו. הגרסה קבועה. ה-tag הוא דוגמה, אז בדוק את הגרסה העדכנית.</p>
+<p>בתוך ה-cluster, חוקי ה-ingress מצביעים על שמות DNS של Services, למשל <code>http://grafana.monitoring.svc.cluster.local:3000</code>. כלומר <code>cloudflared</code> יכול להגיע לדברים ברשת שלך, אז תן לו NetworkPolicy שמרשה בדיוק את ה-Services האלה ולא שום דבר אחר. בשביל ניטור אוספים את <code>:2000/metrics</code>, עם מספר החיבורים ושגיאות הבקשות.</p>
+<blockquote>💡 מהשטח: פזר את ה-replicas על פני nodes ו-zones (topology spread או anti-affinity) והוסף PodDisruptionBudget. שני replicas על אותו node בזמן drain זה כמו אחד.</blockquote>
+<p>ה-Grafana שלנו יציב עכשיו, ופתוח לכל האינטרנט. עוד לא שאלנו אף אחד איך קוראים לו.</p>`
         )
       },
       {
-        h: T("Access: an identity check before the request reaches the tunnel", "Access: בדיקת זהות לפני שהבקשה מגיעה ל-tunnel"),
+        h: T("Who are you? Access asks before the tunnel", "מי אתה? Access שואל לפני ה-tunnel"),
         body: T(
-          `<p>A tunnel alone publishes Grafana to the whole internet. <strong>Cloudflare Access</strong> (part of Cloudflare One / Zero Trust) adds an <strong>Access application</strong> on the hostname: requests without a valid session are sent to a login page and never reach the tunnel.</p>
-<ul><li><strong>Identity providers</strong>: Microsoft Entra ID, Okta, Google Workspace, GitHub, any SAML or OIDC IdP, or a one-time PIN by email for contractors.</li>
-<li><strong>Policies</strong> with actions <strong>Allow</strong>, <strong>Block</strong>, <strong>Bypass</strong> (no check, for public paths like a health endpoint) and <strong>Service Auth</strong> (machines only). Rules combine Include (OR), Require (AND) and Exclude (NOT): emails, IdP groups, country, device posture (WARP running, disk encrypted, managed device), IP ranges.</li>
-<li><strong>Session duration</strong> per application (for example 24 h for a wiki, 1 h for a production admin panel).</li></ul>
+          `<p>A tunnel is only transport. The check is done by <strong>Cloudflare Access</strong>, part of Cloudflare One (Zero Trust). You define an <strong>Access application</strong> on the hostname, and from then on a request without a valid session is sent to a login page and never reaches the tunnel.</p>
+<p>Access doesn't keep passwords of its own. It sends the user to your <strong>identity provider</strong>: Microsoft Entra ID, Okta, Google Workspace, GitHub, or any SAML or OIDC IdP. A contractor who isn't in your directory can get a one-time PIN by email.</p>
+<p>What happens after the login is decided by <strong>policies</strong>. Each one has an action: <strong>Allow</strong>, <strong>Block</strong>, <strong>Bypass</strong> (no check, for public paths like a health endpoint) or <strong>Service Auth</strong> (machines only). It also has rules of three kinds: Include (OR), Require (AND) and Exclude (NOT). Here is the application for our Grafana; read the first policy as a sentence:</p>
 <pre>Application: grafana.example.com          (self-hosted)
   Policy "sre"      Allow
     Include: IdP group  "sre"   (Entra ID)
@@ -478,15 +537,17 @@ spec:
     Require: Device posture = "managed-laptop"
   Policy "ci"       Service Auth
     Include: Service token "github-actions-dashboards"</pre>
-<p><strong>Service tokens</strong> are for machines: a Client ID and Secret (default lifetime one year) sent as two headers. The policy action must be Service Auth, or Access answers with a login redirect that a script can't follow.</p>
+<p>"Someone in the sre group, who logged in with MFA, from a managed laptop." Rules can also look at emails, countries, IP ranges and other device posture checks, such as disk encryption. You also set a session duration per application: perhaps 24 h for a wiki, and 1 h for a production admin panel.</p>
+<p>The second policy is for a CI job, which can't type a password. It uses a <strong>service token</strong>, a Client ID and Secret that live one year by default and are sent as two headers:</p>
 <pre>curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \\
      -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \\
      https://grafana.example.com/api/health</pre>
-<p>For SSH, the user runs <code>cloudflared access ssh</code> as a ProxyCommand (or uses browser-rendered SSH), and the server's sshd stays bound to localhost behind the tunnel. Cloudflare's Zero Trust free plan covers small teams (up to 50 users at the time of writing; check current pricing).</p>`,
-          `<p>Tunnel לבד מפרסם את ה-Grafana לכל האינטרנט. <strong>Cloudflare Access</strong> (חלק מ-Cloudflare One, כלומר Zero Trust) מוסיף <strong>Access application</strong> על ה-hostname: בקשות בלי session תקף נשלחות לדף התחברות ולא מגיעות ל-tunnel בכלל.</p>
-<ul><li><strong>Identity providers</strong>: Microsoft Entra ID, Okta, Google Workspace, GitHub, כל IdP של SAML או OIDC, או one-time PIN במייל בשביל קבלנים.</li>
-<li><strong>Policies</strong> עם הפעולות <strong>Allow</strong>, <strong>Block</strong>, <strong>Bypass</strong> (בלי בדיקה, לנתיבים ציבוריים כמו health endpoint) ו-<strong>Service Auth</strong> (רק מכונות). החוקים משלבים Include (או), Require (וגם) ו-Exclude (לא): כתובות מייל, קבוצות ב-IdP, מדינה, device posture (WARP רץ, דיסק מוצפן, מכשיר מנוהל) וטווחי IP.</li>
-<li><strong>משך session</strong> לכל אפליקציה (למשל 24 שעות לוויקי, ושעה אחת לפאנל ניהול של פרודקשן).</li></ul>
+<p>The action of that policy must be Service Auth. With Allow, Access answers the script with a redirect to the login page, and the script can't follow it.</p>
+<p>SSH works the same way. The user runs <code>cloudflared access ssh</code> as a ProxyCommand, or opens SSH in the browser, and the server's sshd listens only on localhost behind the tunnel. As for the price, Cloudflare's free Zero Trust plan covers small teams (up to 50 users at the time of writing; check current pricing).</p>
+<p>All of this protects the path through Cloudflare. What if a request arrives some other way?</p>`,
+          `<p>Tunnel הוא רק תעבורה. את הבדיקה עושה <strong>Cloudflare Access</strong>, חלק מ-Cloudflare One (כלומר Zero Trust). מגדירים <strong>Access application</strong> על ה-hostname, ומאותו רגע בקשה בלי session תקף נשלחת לדף התחברות ולא מגיעה ל-tunnel בכלל.</p>
+<p>Access לא שומר סיסמאות משלו. הוא שולח את המשתמש ל-<strong>identity provider</strong> שלך: Microsoft Entra ID, Okta, Google Workspace, GitHub, או כל IdP של SAML או OIDC. קבלן שלא נמצא ב-directory שלך יכול לקבל one-time PIN במייל.</p>
+<p>מה קורה אחרי ההתחברות נקבע ב-<strong>policies</strong>. לכל אחת יש פעולה: <strong>Allow</strong>, <strong>Block</strong>, <strong>Bypass</strong> (בלי בדיקה, לנתיבים ציבוריים כמו health endpoint) או <strong>Service Auth</strong> (רק מכונות). יש לה גם חוקים משלושה סוגים: Include (או), Require (וגם) ו-Exclude (לא). הנה האפליקציה ל-Grafana שלנו. קרא את ה-policy הראשון כמו משפט:</p>
 <pre>Application: grafana.example.com          (self-hosted)
   Policy "sre"      Allow
     Include: IdP group  "sre"   (Entra ID)
@@ -494,17 +555,21 @@ spec:
     Require: Device posture = "managed-laptop"
   Policy "ci"       Service Auth
     Include: Service token "github-actions-dashboards"</pre>
-<p><strong>Service tokens</strong> הם בשביל מכונות: Client ID ו-Secret (תוקף ברירת מחדל של שנה) שנשלחים בשני headers. הפעולה ב-policy חייבת להיות Service Auth, אחרת Access עונה עם redirect לדף התחברות ש-script לא יכול לעבור.</p>
+<p>"מישהו מקבוצת sre, שהתחבר עם MFA, ממחשב מנוהל." החוקים יכולים להסתכל גם על כתובות מייל, על מדינה, על טווחי IP ועל בדיקות נוספות של המכשיר (device posture), למשל דיסק מוצפן. קובעים גם משך session לכל אפליקציה: אולי 24 שעות לוויקי, ושעה אחת לפאנל ניהול של פרודקשן.</p>
+<p>ה-policy השני מיועד ל-job ב-CI, שלא יכול להקליד סיסמה. הוא משתמש ב-<strong>service token</strong>, כלומר Client ID ו-Secret שתקפים שנה כברירת מחדל ונשלחים בשני headers:</p>
 <pre>curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \\
      -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \\
      https://grafana.example.com/api/health</pre>
-<p>ב-SSH, המשתמש מריץ את <code>cloudflared access ssh</code> בתור ProxyCommand (או משתמש ב-SSH שמוצג בדפדפן), וה-sshd בשרת נשאר מאזין רק ל-localhost מאחורי ה-tunnel. התוכנית החינמית של Zero Trust מכסה צוותים קטנים (עד 50 משתמשים בזמן הכתיבה; בדוק את המחירון העדכני).</p>`
+<p>הפעולה של ה-policy הזה חייבת להיות Service Auth. עם Allow, השירות עונה ל-script עם redirect לדף התחברות, וה-script לא יכול לעבור אותו.</p>
+<p>SSH עובד באותה דרך. המשתמש מריץ את <code>cloudflared access ssh</code> בתור ProxyCommand, או פותח SSH בדפדפן, וה-sshd בשרת מאזין רק ל-localhost מאחורי ה-tunnel. ולגבי המחיר, התוכנית החינמית של Zero Trust מכסה צוותים קטנים (עד 50 משתמשים בזמן הכתיבה, בדוק את המחירון העדכני).</p>
+<p>כל זה מגן על המסלול שעובר דרך Cloudflare. ומה אם בקשה מגיעה בדרך אחרת?</p>`
         )
       },
       {
-        h: T("Trust, then verify: the JWT at the origin, and WARP for private networks", "לסמוך ולבדוק: ה-JWT ב-origin, ו-WARP לרשתות פרטיות"),
+        h: T("The origin checks too, and private networks without a hostname", "גם ה-origin בודק, ורשתות פרטיות בלי hostname"),
         body: T(
-          `<p>Access forwards every allowed request with a signed JWT in the <code>Cf-Access-Jwt-Assertion</code> header (also in the <code>CF_Authorization</code> cookie, which is not guaranteed). The origin should validate it, so that a request that somehow skipped Access (a misrouted hostname, a forgotten port, a teammate's <code>kubectl port-forward</code>) is still refused.</p>
+          `<p>Suppose someone leaves a port open, routes a hostname to the wrong place, or runs <code>kubectl port-forward</code>. The request reaches the application without passing Access. To be able to refuse it, the application needs proof that Access was there.</p>
+<p>That proof comes with every allowed request: a signed JWT in the <code>Cf-Access-Jwt-Assertion</code> header. (It's also in the <code>CF_Authorization</code> cookie, but the cookie isn't guaranteed, so use the header.) Validating it takes a few lines. Look at the arguments of the last call:</p>
 <pre># Python + PyJWT: verify the Access token on every request
 import jwt
 TEAM = "https://myteam.cloudflareaccess.com"
@@ -515,13 +580,15 @@ def verify(token: str) -&gt; dict:
     key = jwks.get_signing_key_from_jwt(token).key      # picks the key by kid; keys rotate
     return jwt.decode(token, key, algorithms=["RS256"],
                       audience=AUD, issuer=TEAM)        # checks aud, iss, exp, nbf</pre>
-<p>Check <code>iss</code> equals your team domain, <code>aud</code> contains this application's AUD tag (a token for another app must fail), and <code>exp</code>/<code>nbf</code>. The email claim then gives you the user for audit logs, without your app implementing login.</p>
-<p><strong>Private networks with WARP</strong>: for things that are not HTTP hostnames (an RDP box, a database on <code>10.20.5.7:5432</code>, a whole VPC), route a CIDR into the tunnel and let users reach it through the WARP client enrolled in your organization:</p>
+<p>The signature alone isn't enough. <code>iss</code> must equal your team domain. <code>aud</code> must contain this application's AUD tag, so that a token for another app fails. <code>exp</code> and <code>nbf</code> make sure it's valid now. In return you get the user's email from the claims, for audit logs, without writing any login code.</p>
+<p>Some things don't have an HTTP hostname at all: an RDP box, a database on <code>10.20.5.7:5432</code>, a whole VPC. For those you route a CIDR into the tunnel, and users reach it through the Cloudflare One Client (formerly <strong>WARP</strong>), installed on their laptop and enrolled in your organization:</p>
 <pre>cloudflared tunnel route ip add 10.20.0.0/16 internal-tools
 cloudflared tunnel route ip show</pre>
-<p>WARP's default Split Tunnels configuration excludes RFC 1918 ranges, so remove <code>10.0.0.0/8</code> (or the specific range) from the exclude list, and write Gateway network policies so "connected to WARP" doesn't mean "reaches all of 10.20.0.0/16". Without those policies you rebuilt a VPN.</p>
-<blockquote>⚠️ Production tip: the single biggest Access mistake is an origin that is <em>also</em> reachable directly: a public IP with port 3000 open, a LoadBalancer Service, an old DNS record. Access only protects the path through Cloudflare. Close every other path, and keep JWT validation as the last line.</blockquote>`,
-          `<p>Access מעביר כל בקשה מאושרת עם JWT חתום ב-header בשם <code>Cf-Access-Jwt-Assertion</code> (וגם ב-cookie בשם <code>CF_Authorization</code>, שלא תמיד מגיע). ה-origin צריך לאמת אותו, כדי שבקשה שאיכשהו דילגה על Access (hostname שנותב לא נכון, פורט שנשכח, <code>kubectl port-forward</code> של חבר צוות) עדיין תידחה.</p>
+<p>Two settings usually need attention. By default, WARP's Split Tunnels exclude the private RFC 1918 ranges, so the traffic never enters it: remove <code>10.0.0.0/8</code> (or the specific range) from the exclude list. Then write Gateway network policies, so that "connected to WARP" doesn't mean "reaches all of 10.20.0.0/16". Without them you rebuilt a VPN.</p>
+<blockquote>⚠️ Production tip: the single biggest Access mistake is an origin that is <em>also</em> reachable directly: a public IP with port 3000 open, a LoadBalancer Service, an old DNS record. Access only protects the path through Cloudflare. Close every other path, and keep JWT validation as the last line.</blockquote>
+<p>So is this better than a VPN? Let's compare them honestly.</p>`,
+          `<p>נניח שמישהו משאיר פורט פתוח, מנתב hostname למקום הלא נכון, או מריץ <code>kubectl port-forward</code>. הבקשה מגיעה לאפליקציה בלי לעבור ב-Access. כדי שהאפליקציה תוכל לדחות אותה, היא צריכה הוכחה ש-Access היה שם.</p>
+<p>ההוכחה מגיעה עם כל בקשה מאושרת: JWT חתום ב-header בשם <code>Cf-Access-Jwt-Assertion</code>. (הוא נמצא גם ב-cookie בשם <code>CF_Authorization</code>, אבל ה-cookie לא תמיד מגיע, אז השתמש ב-header.) האימות הוא כמה שורות. הסתכל על הארגומנטים של הקריאה האחרונה:</p>
 <pre># Python + PyJWT: verify the Access token on every request
 import jwt
 TEAM = "https://myteam.cloudflareaccess.com"
@@ -532,41 +599,50 @@ def verify(token: str) -&gt; dict:
     key = jwks.get_signing_key_from_jwt(token).key      # picks the key by kid; keys rotate
     return jwt.decode(token, key, algorithms=["RS256"],
                       audience=AUD, issuer=TEAM)        # checks aud, iss, exp, nbf</pre>
-<p>בודקים ש-<code>iss</code> שווה ל-team domain שלך, ש-<code>aud</code> מכיל את ה-AUD tag של האפליקציה הזו (טוקן של אפליקציה אחרת חייב להיכשל), וגם את <code>exp</code> ו-<code>nbf</code>. ה-claim של המייל נותן לך את המשתמש ל-audit logs, בלי שהאפליקציה שלך תממש התחברות.</p>
-<p><strong>רשתות פרטיות עם WARP</strong>: לדברים שהם לא hostnames של HTTP, כמו VPC שלם, מכונת RDP או מסד נתונים בכתובת <code>10.20.5.7:5432</code>, מנתבים CIDR לתוך ה-tunnel, והמשתמשים מגיעים אליו דרך WARP client שרשום בארגון שלך:</p>
+<p>החתימה לבדה לא מספיקה. <code>iss</code> חייב להיות שווה ל-team domain שלך. <code>aud</code> חייב להכיל את ה-AUD tag של האפליקציה הזו, כדי שטוקן של אפליקציה אחרת ייכשל. <code>exp</code> ו-<code>nbf</code> מוודאים שהוא תקף עכשיו. בתמורה אתה מקבל מה-claims את המייל של המשתמש ל-audit logs, בלי לכתוב שום קוד של התחברות.</p>
+<p>יש דברים שאין להם hostname של HTTP בכלל: VPC שלם, מכונת RDP, או מסד נתונים בכתובת <code>10.20.5.7:5432</code>. בשבילם מנתבים CIDR לתוך ה-tunnel, והמשתמשים מגיעים אליו דרך Cloudflare One Client (לשעבר <strong>WARP</strong>), שמותקן על הלפטופ ורשום בארגון שלך:</p>
 <pre>cloudflared tunnel route ip add 10.20.0.0/16 internal-tools
 cloudflared tunnel route ip show</pre>
-<p>ברירת המחדל של Split Tunnels ב-WARP מחריגה את טווחי RFC 1918, אז צריך להוציא את <code>10.0.0.0/8</code> (או את הטווח הספציפי) מרשימת ה-exclude, ולכתוב Gateway network policies כדי שמחובר ל-WARP לא יהיה שווה ערך לגישה לכל 10.20.0.0/16. בלי ה-policies האלה פשוט בנית מחדש VPN.</p>
-<blockquote>⚠️ טיפ לפרודקשן: הטעות הכי גדולה עם Access היא origin שאפשר להגיע אליו <em>גם</em> ישירות: IP ציבורי עם פורט 3000 פתוח, Service מסוג LoadBalancer, רשומת DNS ישנה. Access מגן רק על המסלול שעובר דרך Cloudflare. סגור כל מסלול אחר, והשאר את אימות ה-JWT כקו ההגנה האחרון.</blockquote>`
+<p>שתי הגדרות דורשות בדרך כלל תשומת לב. כברירת מחדל, ה-Split Tunnels של WARP מחריגים את הטווחים הפרטיים של RFC 1918, ולכן התעבורה בכלל לא נכנסת אליו: הוצא את <code>10.0.0.0/8</code> (או את הטווח הספציפי) מרשימת ה-exclude. אחר כך כתוב Gateway network policies, כדי שמי שמחובר ל-WARP לא יקבל אוטומטית גישה לכל 10.20.0.0/16. בלעדיהן בנית מחדש VPN.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הטעות הכי גדולה עם Access היא origin שאפשר להגיע אליו <em>גם</em> ישירות: IP ציבורי עם פורט 3000 פתוח, Service מסוג LoadBalancer, רשומת DNS ישנה. Access מגן רק על המסלול שעובר דרך Cloudflare. סגור כל מסלול אחר, והשאר את אימות ה-JWT כקו ההגנה האחרון.</blockquote>
+<p>אז זה עדיף על VPN? בוא נשווה ביניהם ביושר.</p>`
         )
       },
       {
-        h: T("Tunnel + Access vs VPN, bastion and IP allow lists, and when not to use it", "Tunnel עם Access מול VPN, bastion ו-IP allow list, ומתי לא להשתמש בזה"),
+        h: T("Compared with a VPN, and when not to use it", "בהשוואה ל-VPN, ומתי לא להשתמש בזה"),
         body: T(
-          `<table><tr><th></th><th>Open port + IP allow list</th><th>Bastion host</th><th>VPN</th><th>Tunnel + Access</th></tr>
+          `<p>Here are the four ways our team could have given access to Grafana. The row that matters most is "Blast radius after login": if one account is stolen, how far does the thief get?</p>
+<table><tr><th></th><th>Open port + IP allow list</th><th>Bastion host</th><th>VPN</th><th>Tunnel + Access</th></tr>
 <tr><td>Inbound ports</td><td>App port, to listed IPs</td><td>22 on the bastion</td><td>VPN port (e.g. 51820/udp, 443)</td><td>None</td></tr>
 <tr><td>Who decides</td><td>Source IP</td><td>SSH keys on the bastion</td><td>VPN credentials, then routing</td><td>IdP identity + MFA + device, per app</td></tr>
 <tr><td>Blast radius after login</td><td>The app</td><td>Everything the bastion can reach</td><td>Everything routed (often the whole VPC)</td><td>The one app or the allowed CIDRs/ports</td></tr>
 <tr><td>Audit</td><td>Firewall logs (IPs)</td><td>sshd logs, if kept</td><td>Connection logs</td><td>Per-request logs with the user's email</td></tr>
 <tr><td>Breaks when</td><td>Home IPs change, CGNAT, travel</td><td>Keys leak, bastion unpatched</td><td>Client issues, split-DNS</td><td>Cloudflare or the IdP is down</td></tr></table>
-<p><strong>When NOT to use it:</strong></p>
-<ul><li><strong>High-volume service-to-service traffic</strong> inside one cloud: use private networking, PrivateLink or a mesh (lesson <code>iso-6-l7-and-identity</code>). Hairpinning through an edge adds latency and a dependency.</li>
+<p>With a VPN or a bastion, a login opens a network. With Access it opens one application, and every request is logged with the user's email. The last row is the price: you now depend on Cloudflare and on the IdP.</p>
+<p>That price, and a few technical limits, make some cases a bad fit:</p>
+<ul><li><strong>High-volume service-to-service traffic</strong> inside one cloud. Going out to an edge and back adds latency and a dependency, so use private networking, PrivateLink or a mesh (<a href="#/lesson/iso-6-l7-and-identity">identity between services</a>).</li>
 <li><strong>Protocols the edge doesn't carry well</strong>: large non-HTTP UDP flows, multicast, very long-lived high-throughput streams. Test before you commit.</li>
-<li><strong>Data residency or vendor rules</strong> that forbid TLS termination by a third party: Cloudflare decrypts HTTP traffic at its edge.</li>
-<li><strong>Your break-glass path</strong>: if Cloudflare or your IdP is the thing that's down, you still need a way in (an SSM session, a console, a tightly scoped emergency path), documented and tested.</li></ul>
-<blockquote>💡 Real world: a common migration is "VPN for everyone" → Access apps for the 20 web tools people actually use (wikis, Grafana, Argo CD, admin panels) → WARP private routes only for the few engineers who need raw network access. Most people never need a network-level path again.</blockquote>`,
-          `<table><tr><th></th><th>פורט פתוח ו-IP allow list</th><th>Bastion host</th><th>VPN</th><th>Tunnel עם Access</th></tr>
+<li><strong>Data residency or vendor rules</strong> that forbid TLS termination by a third party, because Cloudflare decrypts HTTP traffic at its edge.</li>
+<li><strong>Your break-glass path.</strong> If Cloudflare or your IdP is the thing that's down, you still need a way in (an SSM session, a console, a tightly scoped emergency path), documented and tested.</li></ul>
+<blockquote>💡 Real world: a common migration is "VPN for everyone" → Access apps for the 20 web tools people actually use (wikis, Grafana, Argo CD, admin panels) → WARP private routes only for the few engineers who need raw network access. Most people never need a network-level path again.</blockquote>
+<p>Back to the Grafana from the opening. The list of home IPs is gone, port 3000 is closed, and a contractor gets one dashboard and not the network. Remember the three parts, because each one alone is incomplete: the tunnel removes the open port, Access asks who you are, and the origin checks the signed proof. Then scan the server from outside, to be sure there's no fourth way in.</p>
+<p>If the site is meant for the public and not for the team, you want <a href="#/lesson/cloudflare-front-door">Cloudflare as a front door</a>. To give engineers access to the cloud itself, continue with <a href="#/lesson/cloud-engineer-access">engineer access to cloud environments</a>.</p>`,
+          `<p>הנה ארבע הדרכים שבהן הצוות שלנו היה יכול לתת גישה ל-Grafana. השורה החשובה ביותר היא "רדיוס הנזק אחרי התחברות": אם גונבים חשבון אחד, כמה רחוק הגנב מגיע?</p>
+<table><tr><th></th><th>פורט פתוח ו-IP allow list</th><th>Bastion host</th><th>VPN</th><th>Tunnel עם Access</th></tr>
 <tr><td>פורטים נכנסים</td><td>הפורט של האפליקציה, לכתובות ברשימה</td><td>22 על ה-bastion</td><td>פורט ה-VPN (למשל 51820/udp או 443)</td><td>אין</td></tr>
 <tr><td>מי מחליט</td><td>כתובת המקור</td><td>מפתחות SSH על ה-bastion</td><td>פרטי התחברות ל-VPN, ואז routing</td><td>זהות ב-IdP, MFA ומכשיר, לכל אפליקציה</td></tr>
 <tr><td>רדיוס הנזק אחרי התחברות</td><td>האפליקציה</td><td>כל מה שה-bastion מגיע אליו</td><td>כל מה שמנותב (הרבה פעמים כל ה-VPC)</td><td>האפליקציה האחת, או ה-CIDRs והפורטים המותרים</td></tr>
 <tr><td>Audit</td><td>לוגים של ה-firewall (כתובות IP)</td><td>לוגים של sshd, אם שומרים אותם</td><td>לוגים של חיבורים</td><td>לוג לכל בקשה עם המייל של המשתמש</td></tr>
 <tr><td>נשבר כש</td><td>כתובות בבית משתנות, CGNAT, נסיעות</td><td>מפתחות דולפים, bastion לא מעודכן</td><td>בעיות ב-client, ו-split DNS</td><td>Cloudflare או ה-IdP למטה</td></tr></table>
-<p><strong>מתי לא להשתמש בזה:</strong></p>
-<ul><li><strong>תעבורה כבדה בין שירותים</strong> בתוך אותו ענן: משתמשים ברשת פרטית, ב-PrivateLink או ב-mesh (השיעור <code>iso-6-l7-and-identity</code>). לעבור דרך ה-edge ובחזרה מוסיף latency ותלות.</li>
-<li><strong>פרוטוקולים שה-edge לא מעביר טוב</strong>: זרמי UDP גדולים שאינם HTTP, תעבורת multicast, וגם streams ארוכים מאוד עם throughput גבוה. תבדוק לפני שאתה מתחייב.</li>
-<li><strong>דרישות של data residency או של ספק</strong> שאוסרות TLS termination אצל צד שלישי: Cloudflare מפענח את תעבורת ה-HTTP ב-edge שלו.</li>
-<li><strong>המסלול ל-break-glass</strong>: אם Cloudflare או ה-IdP הם מה שנפל, עדיין צריך דרך להיכנס (session של SSM, קונסולה, מסלול חירום מצומצם), מתועדת ונבדקת.</li></ul>
-<blockquote>💡 מהשטח: מיגרציה נפוצה היא מ-VPN לכולם ← אפליקציות Access ל-20 כלי ה-web שאנשים באמת משתמשים בהם (ויקי, Grafana, Argo CD, פאנלי ניהול) ← נתיבים פרטיים ב-WARP רק לכמה מהנדסים שצריכים גישה ברמת הרשת. רוב האנשים לא צריכים יותר אף פעם מסלול ברמת הרשת.</blockquote>`
+<p>עם VPN או bastion, התחברות פותחת רשת. עם Access היא פותחת אפליקציה אחת, וכל בקשה נרשמת עם המייל של המשתמש. השורה האחרונה היא המחיר: עכשיו אתה תלוי ב-Cloudflare וב-IdP.</p>
+<p>בגלל המחיר הזה, ובגלל כמה מגבלות טכניות, יש מקרים שבהם זה לא מתאים:</p>
+<ul><li><strong>תעבורה כבדה בין שירותים</strong> בתוך אותו ענן. לצאת ל-edge ולחזור מוסיף latency ותלות, אז משתמשים ברשת פרטית, ב-PrivateLink או ב-mesh (השיעור על <a href="#/lesson/iso-6-l7-and-identity">זהות בין שירותים</a>).</li>
+<li><strong>פרוטוקולים שה-edge לא מעביר טוב</strong>: זרמי UDP גדולים שאינם HTTP, תעבורת multicast, וגם streams ארוכים מאוד עם throughput גבוה. בדוק לפני שאתה מתחייב.</li>
+<li><strong>דרישות של data residency או של ספק</strong> שאוסרות TLS termination אצל צד שלישי, כי Cloudflare מפענח את תעבורת ה-HTTP ב-edge שלו.</li>
+<li><strong>המסלול ל-break-glass.</strong> אם Cloudflare או ה-IdP הם מה שנפל, עדיין צריך דרך להיכנס (session של SSM, קונסולה, מסלול חירום מצומצם), מתועדת ונבדקת.</li></ul>
+<blockquote>💡 מהשטח: מיגרציה נפוצה היא מ-VPN לכולם ← אפליקציות Access ל-20 כלי ה-web שאנשים באמת משתמשים בהם (ויקי, Grafana, Argo CD, פאנלי ניהול) ← נתיבים פרטיים ב-WARP רק לכמה מהנדסים שצריכים גישה ברמת הרשת. רוב האנשים לא צריכים יותר אף פעם מסלול ברמת הרשת.</blockquote>
+<p>נחזור ל-Grafana מהפתיחה. הרשימה של כתובות ה-IP מהבית נעלמה, פורט 3000 סגור, וקבלן מקבל dashboard אחד ולא את הרשת. זכור את שלושת החלקים, כי כל אחד לבדו לא שלם: ה-tunnel מבטל את הפורט הפתוח, Access שואל מי אתה, וה-origin בודק את ההוכחה החתומה. ואז סרוק את השרת מבחוץ, כדי לוודא שאין דרך רביעית להיכנס.</p>
+<p>אם האתר מיועד לציבור ולא לצוות, אתה צריך את <a href="#/lesson/cloudflare-front-door">Cloudflare כדלת הכניסה</a>. כדי לתת למהנדסים גישה לענן עצמו, המשך לשיעור על <a href="#/lesson/cloud-engineer-access">גישת מהנדסים לסביבות ענן</a>.</p>`
         )
       }
     ],
