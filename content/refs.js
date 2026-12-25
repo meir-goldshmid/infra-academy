@@ -3278,7 +3278,8 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "gps-time-servers": [
     {"t":"GPS.gov: GPS and Telling Time","u":"https://www.gps.gov/gps-and-telling-time"},
     {"t":"chrony documentation","u":"https://chrony-project.org/documentation.html"},
-    {"t":"AWS docs: Set the time reference on your EC2 instance","u":"https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/set-time.html"}
+    {"t":"AWS docs: Set the time reference on your EC2 instance","u":"https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/set-time.html"},
+    {"t":"BIPM: CGPM 2026 Resolution 5 (UTC without leap seconds from 2027)","u":"https://www.bipm.org/en/cgpm-2026/resolution-5"}
   ],
   "location-platform-scale": [
     {"t":"H3 documentation","u":"https://h3geo.org/docs/"},
