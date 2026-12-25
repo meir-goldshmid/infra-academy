@@ -106,7 +106,7 @@ ${INDEXES}
       `<p>אינדקס. ב-SQL וב-MongoDB יוצרים אותו בשביל השאילתה שיש לך. ב-Elasticsearch בוחרים סוג לכל שדה, והסוג קובע איך השדה מאונדקס. שים לב לסדר של שתי העמודות:</p>
 ${INDEXES}
 <p>הכלל לסדר הזה עובד גם ב-SQL וגם ב-MongoDB: <strong>שוויון, מיון, טווח</strong>. קודם השדות שמשווים עם <code>=</code>, אחר כך שדה המיון, ובסוף הטווחים. כאן המיון והטווח הם אותו שדה, ולכן שתי עמודות מספיקות. הסדר קובע גם אילו שאילתות אחרות יכולות להשתמש באינדקס:</p>
-<table><tr><th>שאילתה</th><th>משתמשת באינדקס (status, created_at)?</th></tr><tr><td>status = וגם created_at &gt;</td><td>כן, במלואו</td></tr><tr><td>רק status =</td><td>כן</td></tr><tr><td>רק created_at &gt;</td><td>גרוע או בכלל לא: העמודה הראשונה חסרה</td></tr></table>
+<table><tr><th>שאילתה</th><th>משתמשת באינדקס (status, created_at)?</th></tr><tr><td><code>status =</code> וגם <code>created_at &gt;</code></td><td>כן, במלואו</td></tr><tr><td>רק <code>status =</code></td><td>כן</td></tr><tr><td>רק <code>created_at &gt;</code></td><td>גרוע או בכלל לא: העמודה הראשונה חסרה</td></tr></table>
 <p>זה כמו ספר טלפונים: הוא ממוין לפי שם משפחה, ולא עוזר למצוא שם פרטי. לא מנחשים אם השאילתה השתמשה באינדקס. שואלים את ה-DB:</p>
 <table><tr><th></th><th>איך רואים מה קרה</th><th>סימן רע</th></tr><tr><td>Postgres</td><td><code>EXPLAIN (ANALYZE, BUFFERS)</code></td><td>Seq Scan על טבלה גדולה בשביל כמה שורות</td></tr><tr><td>MongoDB</td><td><code>.explain("executionStats")</code></td><td>COLLSCAN, או docsExamined הרבה מעל nReturned</td></tr><tr><td>Elasticsearch</td><td><code>"profile": true</code></td><td>wildcard בהתחלה, כמו <code>*abc</code></td></tr></table>
 <p>זה מכסה את הבקשה הראשונה. את השנייה, ההזמנה האחרונה של <em>כל</em> לקוח, אי אפשר לפתור עם מיון ומגבלה.</p>`),

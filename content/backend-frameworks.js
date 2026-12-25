@@ -1231,7 +1231,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "1. Can it start and stop without losing requests?", he: "1. האם הוא עולה ונעצר בלי לאבד בקשות?" },
+      h: { en: "Can it start and stop without losing requests?", he: "האם הוא עולה ונעצר בלי לאבד בקשות?" },
       body: {
         en: `<p>Kubernetes asks your service two questions all the time, and they are easy to confuse. <strong>Liveness</strong> (<code>/healthz</code>) asks "can this process answer at all?". If not, the container is restarted, so the check must not depend on anything outside. <strong>Readiness</strong> (<code>/readyz</code>) asks "should I get traffic now?". It may check the database, with a timeout of 1 s, and it returns 503 while the service is starting or stopping. A slow starter such as a JVM also gets a <strong>startup probe</strong>, which holds back the other two until the boot is over.</p>
 <p>The second half is stopping. In every deploy each old Pod receives SIGTERM, and a clean stop, called <strong>draining</strong>, has a fixed order:</p>
@@ -1286,7 +1286,7 @@ livenessProbe:  { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 10, fa
       }
     },
     {
-      h: { en: "2. What happens when something is slow?", he: "2. מה קורה כשמשהו איטי?" },
+      h: { en: "What happens when something is slow?", he: "מה קורה כשמשהו איטי?" },
       body: {
         en: `<p>Every wait needs a limit, but there are two kinds of limits with opposite rules, and they are often confused.</p>
 <p><strong>Request timeouts get shorter as you go in.</strong> Each inner layer gives up <em>before</em> the one around it. The error is then created where the details are known, resources are released, and nobody keeps working for a client that already left. <strong>Idle (keep-alive) timeouts get longer as you go in.</strong> The server keeps a quiet connection open <em>longer</em> than the proxy in front of it. The proxy therefore always closes first, and doesn't send a request into a connection that is closing, which would end in a 502.</p>
@@ -1335,7 +1335,7 @@ client / mobile app   timeout 15 s              ALB idle timeout           60 s
       }
     },
     {
-      h: { en: "3. Can you find one customer's request?", he: "3. האם אפשר למצוא בקשה של לקוח אחד?" },
+      h: { en: "Can you find one customer's request?", he: "האם אפשר למצוא בקשה של לקוח אחד?" },
       body: {
         en: `<p>Start with the logs. Write <strong>structured JSON to stdout</strong>, one line per event, and never to local files, which disappear with the Pod. Every language has a common tool for it: pino in Node, structlog or python-json-logger in Python, and <code>log/slog</code> in Go 1.21+. Java has the JSON encoder of Logback, or <code>logging.structured.format.console=ecs</code> in Spring Boot 3.4+. In .NET use Serilog or the built-in JSON console.</p>
 <p>Then connect the lines that belong together. Accept a <strong>request ID</strong> in <code>X-Request-ID</code> or generate a UUID, add it to every log line, return it in the response, and pass it to the services that you call. The W3C <code>traceparent</code> header from OpenTelemetry is even better, because logs and traces then share the same <code>trace_id</code>.</p>
@@ -1390,7 +1390,7 @@ env:
       }
     },
     {
-      h: { en: "4. What do you accept, and what do you give away?", he: "4. מה אתה מקבל, ומה אתה חושף?" },
+      h: { en: "What do you accept, and what do you give away?", he: "מה אתה מקבל, ומה אתה חושף?" },
       body: {
         en: `<p>First, <strong>configuration comes from the environment</strong>, an idea from the 12-factor app. The same image runs in dev, staging and prod, and only environment variables or mounted files change. Check the configuration at startup and crash at once if a value is missing. It's better than finding out at the first request. The tools are pydantic-settings, <code>@ConfigurationProperties</code> with <code>@Validated</code>, zod on <code>process.env</code>, and <code>IOptions</code> with <code>ValidateOnStart()</code>.</p>
 <p><strong>Secrets</strong> come from a secret manager, through External Secrets, a CSI driver or the cloud SDK. They are never in the image, in Git or in the logs. Where you can, use workload identity (IRSA, Workload Identity) and have no static cloud keys at all.</p>
@@ -1435,7 +1435,7 @@ env:
       }
     },
     {
-      h: { en: "5. Can you release it, and will it hold?", he: "5. האם אפשר לשחרר אותו, והאם הוא יחזיק?" },
+      h: { en: "Can you release it, and will it hold?", he: "האם אפשר לשחרר אותו, והאם הוא יחזיק?" },
       body: {
         en: `<p>Three things travel with a release besides the code. The first is <strong>static files</strong>. Build them with a hash in the name (<code>app.3f9a1c.js</code>), upload them to object storage, and serve them through a CDN with <code>Cache-Control: public, max-age=31536000, immutable</code>. An app worker shouldn't be busy sending a 2 MB bundle while requests wait.</p>
 <p>The second is <strong>migrations</strong>, which run as a separate step, once, before the new version. Use a Kubernetes Job, a Helm <code>pre-upgrade</code> hook or an Argo CD <code>PreSync</code> hook. The tool depends on your stack: Flyway/Liquibase, Alembic, Django migrate, EF Core migration bundles, Prisma <code>migrate deploy</code> or golang-migrate.</p>

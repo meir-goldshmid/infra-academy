@@ -2392,7 +2392,7 @@ INFRA.lessons.push({
   },
   sections: [
     {
-      h: { en: "1. What are you promising, and about what?", he: "1. מה אתה מבטיח, ועל מה?" },
+      h: { en: "What are you promising, and about what?", he: "מה אתה מבטיח, ועל מה?" },
       body: {
         en: `<p>"99.95%" of what? Users never experience "the auth service" or "the Kafka cluster". They experience <strong>journeys</strong>: I sent a message and got a tick, I opened the app and saw my chats, I uploaded a photo. So that's where the numbers belong.</p>
 <p>Two terms first. An <strong>SLI</strong> is what you measure, for example the share of messages acknowledged within a second. An <strong>SLO</strong> is the target you set for it internally. Measure as close to the user as you can, from the app itself or from the logs at the edge, and only then derive the targets for each service. The other direction doesn't work, because green services can add up to a broken journey.</p>
@@ -2424,7 +2424,7 @@ INFRA.lessons.push({
 <tr><td>Dashboards של admin ו-analytics</td><td>זמינות בשעות העבודה</td><td>95%</td><td>3</td></tr></table>
 <p>לחיפוש מותר להיכשל פי עשרים יותר משליחה, ואף אחד לא יעזוב בגלל זה. ההבדל הזה שווה הרבה כסף בהמשך, כשמחליטים איפה לשלם על region שני.</p>
 <p>ה-<strong>SLA</strong> הוא משהו אחר. זה מספר בחוזה, עם קנס כשמפספסים אותו. ארבעה הרגלים הופכים אותו לבטוח לחתימה:</p>
-<p><strong>מבטיחים פחות מהיעד.</strong> הסדר הוא SLA &lt; SLO &lt; מה שמשיגים בפועל. עם SLO פנימי של 99.95% מבטיחים 99.9%. הפער מכסה חודש רע וויכוחים על המדידה.</p>
+<p><strong>מבטיחים פחות מהיעד.</strong> ה-SLA נמוך מה-SLO, וה-SLO נמוך ממה שמשיגים בפועל. עם SLO פנימי של 99.95% מבטיחים 99.9%. הפער מכסה חודש רע וויכוחים על המדידה.</p>
 <p><strong>מגדירים downtime במדויק.</strong> למשל: סופרים לפי דקות, כשה-error rate מעל X%, לפי מדידה ב-edge שלך, בלי תחזוקה שהוכרזה 72 שעות מראש ובלי שגיאות שהלקוח גרם להן.</p>
 <p><strong>מציעים credits ולא החזר כספי.</strong> סולם טיפוסי מחזיר 10% מהתשלום החודשי מתחת ל-99.9%, מחזיר 25% מתחת ל-99%, ובין 50% ל-100% מתחת ל-95%. ה-credit אף פעם לא עובר את התשלום, ובדרך כלל הלקוח צריך לתבוע אותו תוך 30 יום.</p>
 <p><strong>מתכננים לפי ההבטחה המחמירה ביותר שתחתום עליה.</strong> לאפליקציות צרכניות אין לרוב SLA רשמי, אבל tier ארגוני, כמו ה-API העסקי של WhatsApp, יצטרך אחד.</p>
@@ -2433,7 +2433,7 @@ INFRA.lessons.push({
       }
     },
     {
-      h: { en: "2. The math your promise has to survive", he: "2. החשבון שההבטחה שלך צריכה לשרוד" },
+      h: { en: "The math your promise has to survive", he: "החשבון שההבטחה שלך צריכה לשרוד" },
       body: {
         en: `<p>You can check it on a napkin. When a request has to pass through every component, one after another, <strong>their availabilities multiply</strong>. Here is the path of a sent message. Guess the result before you read the last lines:</p>
 <pre>Load balancer     99.99%
@@ -2510,7 +2510,7 @@ The failover mechanism (DNS, health checks, runbook) becomes the weak link.</pre
       }
     },
     {
-      h: { en: "3. Tiers: who gets the expensive protection?", he: "3. Tiers: מי מקבל את ההגנה היקרה?" },
+      h: { en: "Tiers: who gets the expensive protection?", he: "Tiers: מי מקבל את ההגנה היקרה?" },
       body: {
         en: `<p>Not all of them, and the way to say so without an argument per service is a <strong>tier</strong>. Every service and every data store gets one in the service catalog. It's a decision that product and engineering sign together, and it settles several things at once: RPO (how much data you may lose), RTO (how long recovery may take), the disaster recovery strategy, the level of on-call, and the budget.</p>
 <p>Read the table from left to right and watch the last column. That's what each promise costs:</p>
@@ -2575,7 +2575,7 @@ metadata:
       }
     },
     {
-      h: { en: "4. What can break? A failure table for a messaging product", he: "4. מה יכול להישבר? טבלת כשלים למוצר הודעות" },
+      h: { en: "What can break? A failure table for a messaging product", he: "מה יכול להישבר? טבלת כשלים למוצר הודעות" },
       body: {
         en: `<p>For that you build a table in the design review, called FMEA, failure mode and effects analysis. For every component you write <em>how</em> it fails, how far the damage spreads, how you'd know within minutes, what limits the damage, and which team owns it. A row without an owner, or without a way to detect it, is a task for tomorrow.</p>
 <p>Here it is for our messaging product. Don't read it like a novel. Pick a row that has happened to you, compare it with what you had in place, and then go over the rest:</p>
@@ -2618,7 +2618,7 @@ metadata:
       }
     },
     {
-      h: { en: "5. Prove the numbers before your users do", he: "5. להוכיח את המספרים לפני שהמשתמשים יעשו את זה" },
+      h: { en: "Prove the numbers before your users do", he: "להוכיח את המספרים לפני שהמשתמשים יעשו את זה" },
       body: {
         en: `<p>Everything so far, the composite, the RTOs, the mitigations, is a hypothesis until a test has measured it. So the plan ends with tests, and each one is there to check a specific number. Below is a plan for launching a messaging product with 20M users. The "Pass criteria" column is the important one, because a test that can't fail proves nothing:</p>
 <table><tr><th>Test</th><th>What it proves</th><th>Pass criteria (example)</th><th>Cadence</th></tr>
