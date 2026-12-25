@@ -1327,7 +1327,7 @@ CloudTrail (role/gha-api-deploy):
         data: `Workflow: pr-preview.yml   event: pull_request_target   PR #4812 "fix typo in README" from fork  octo-helper/api
 permissions: write-all          id-token: write
 steps:
-  - uses: actions/checkout@v4
+  - uses: actions/checkout@v7
     with: { ref: \${{ github.event.pull_request.head.sha }} }
   - run: npm ci && npm run build:preview
   - run: aws s3 sync dist/ s3://acme-previews/pr-4812

@@ -785,7 +785,7 @@ jobs:
   redteam:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: npx promptfoo@latest redteam eval -c redteam/smoke.yaml -o results.json
         env:
           RT_TOKEN: \${{ secrets.STAGING_RT_TOKEN }}
@@ -815,7 +815,7 @@ jobs:
   redteam:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: npx promptfoo@latest redteam eval -c redteam/smoke.yaml -o results.json
         env:
           RT_TOKEN: \${{ secrets.STAGING_RT_TOKEN }}

@@ -1128,7 +1128,7 @@ jobs:
   compat:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }     # we need main to compare with
       - name: Schema compatibility vs production registry
         run: |
@@ -1159,7 +1159,7 @@ jobs:
   compat:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }     # we need main to compare with
       - name: Schema compatibility vs production registry
         run: |

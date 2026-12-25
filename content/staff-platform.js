@@ -978,7 +978,7 @@ const SC_SIGN = `<pre># .github/workflows/release.yml: keyless signing, SBOM + p
 permissions: { id-token: write, contents: read, packages: write, attestations: write }
 steps:
 - id: build
-  uses: docker/build-push-action@v6
+  uses: docker/build-push-action@v7
   with: { push: true, tags: "ghcr.io/acme/api:\${{ github.ref_name }}" }
 - uses: sigstore/cosign-installer@v3
 - run: |
@@ -1036,7 +1036,7 @@ spec:
         .startsWith('https://github.com/acme/')).all(e, e)</pre>`;
 
 const SC_PIN = `<pre># Dockerfile: base image pinned by digest (tag kept as a comment for humans/Renovate)
-FROM golang:1.25@sha256:2c8b...a91f AS build
+FROM golang:1.27@sha256:2c8b...a91f AS build
 FROM gcr.io/distroless/static-debian13@sha256:7e5c...0d3a
 
 # GitHub Actions: pin third-party actions to a full commit SHA (tags are mutable)

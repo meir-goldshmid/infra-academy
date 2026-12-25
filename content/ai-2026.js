@@ -1411,7 +1411,7 @@ jobs:
   evals:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pip install -r evals/requirements.txt
       - run: python -m evals.run --suite support --dataset evals/golden_v9.jsonl
                --baseline main --trials 3 --out report.json
@@ -1436,7 +1436,7 @@ jobs:
   evals:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pip install -r evals/requirements.txt
       - run: python -m evals.run --suite support --dataset evals/golden_v9.jsonl
                --baseline main --trials 3 --out report.json

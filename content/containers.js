@@ -301,7 +301,7 @@ USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]</pre>
 <p>Only the last stage becomes your image. The compilers, the source code and the dev dependencies stay behind in the first one. A typical result is a build image of ~1.1 GB and a runtime image of <strong>~200 MB</strong>.</p>
-<p>In Go the difference is even bigger, because the result of the build is a single static binary. You build with <code>golang:1.23</code>, and then <code>COPY --from=build /out/app /app</code> into <code>gcr.io/distroless/static</code> or <code>scratch</code>. The final image is <strong>~10–20 MB</strong>.</p>
+<p>In Go the difference is even bigger, because the result of the build is a single static binary. You build with <code>golang:1.27</code>, and then <code>COPY --from=build /out/app /app</code> into <code>gcr.io/distroless/static</code> or <code>scratch</code>. The final image is <strong>~10–20 MB</strong>.</p>
 <p>You may have noticed that the two stages start from different versions of the same base image. That choice deserves a closer look.</p>`,
         he: `<p>בעיקר כלים. כדי לבנות את האפליקציה צריך קומפיילרים, devDependencies, TypeScript או Maven. כדי להריץ אותה לא צריך אף אחד מהם. הם רק תופסים מקום, וכל binary מיותר הוא עוד משהו שתוקף יכול להשתמש בו.</p>
 <p>multi-stage build פותר את זה עם שתי שורות <code>FROM</code> באותו קובץ. ב-stage הראשון יש את כל הכלים, ושם נעשית העבודה. ה-stage השני מתחיל מ-base רזה ומעתיק רק את התוצרים. בדוגמה הבאה חפש את <code>--from=build</code>, המקום שבו הקבצים עוברים מצד לצד:</p>
@@ -326,7 +326,7 @@ USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]</pre>
 <p>רק ה-stage האחרון הופך ל-image שלך. הקומפיילרים, קוד המקור וה-devDependencies נשארים מאחור, בראשון. תוצאה טיפוסית היא image של build ב-~1.1 GB ו-image של runtime ב-<strong>~200 MB</strong>.</p>
-<p>ב-Go ההבדל גדול עוד יותר, כי התוצר של ה-build הוא binary סטטי אחד. בונים עם <code>golang:1.23</code>, ואז עושים <code>COPY --from=build /out/app /app</code> לתוך <code>gcr.io/distroless/static</code> או <code>scratch</code>. ה-image הסופי שוקל <strong>~10–20 MB</strong>.</p>
+<p>ב-Go ההבדל גדול עוד יותר, כי התוצר של ה-build הוא binary סטטי אחד. בונים עם <code>golang:1.27</code>, ואז עושים <code>COPY --from=build /out/app /app</code> לתוך <code>gcr.io/distroless/static</code> או <code>scratch</code>. ה-image הסופי שוקל <strong>~10–20 MB</strong>.</p>
 <p>אולי שמת לב ששני ה-stages מתחילים מגרסאות שונות של אותו base image. הבחירה הזו שווה מבט קרוב יותר.</p>`
       }
     },

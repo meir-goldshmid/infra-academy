@@ -141,7 +141,7 @@ git maintenance start           # background prefetch / commit-graph / increment
 <p>The last commands turn on the features that keep a big repo fast over time: a file watcher (fsmonitor), a commit-graph, and maintenance in the background.</p>
 <p>In CI there's a trap. <code>actions/checkout</code> in GitHub Actions uses <code>fetch-depth: 1</code> by default. There's no merge-base in a history of one commit, so <code>nx affected --base=origin/main</code> breaks. This brings the history back without paying for all of it:</p>
 <pre>
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with:
     fetch-depth: 0          # full history (simple, slower on huge repos)
     filter: blob:none       # ...but no old file contents: still fast
@@ -169,7 +169,7 @@ git maintenance start           # background prefetch / commit-graph / increment
 <p>הפקודות האחרונות מדליקות את מה ששומר על repo גדול מהיר לאורך זמן: מעקב אחרי קבצים (fsmonitor), commit-graph, ותחזוקה ברקע.</p>
 <p>ב-CI יש מלכודת. <code>actions/checkout</code> ב-GitHub Actions משתמש ב-<code>fetch-depth: 1</code> כברירת מחדל. בהיסטוריה של commit אחד אין merge-base, ולכן <code>nx affected --base=origin/main</code> נשבר. ככה מחזירים את ההיסטוריה בלי לשלם על כולה:</p>
 <pre>
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with:
     fetch-depth: 0          # full history (simple, slower on huge repos)
     filter: blob:none       # ...but no old file contents: still fast

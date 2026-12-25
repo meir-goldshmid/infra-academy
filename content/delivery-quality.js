@@ -1254,7 +1254,7 @@ COPY . .                                   # source changes don't invalidate the
 RUN pnpm build
 
 # workflow step
-- uses: docker/build-push-action@v6
+- uses: docker/build-push-action@v7
   with:
     push: true
     tags: registry.internal/shop/api:\${{ github.sha }}
@@ -1277,7 +1277,7 @@ COPY . .                                   # source changes don't invalidate the
 RUN pnpm build
 
 # workflow step
-- uses: docker/build-push-action@v6
+- uses: docker/build-push-action@v7
   with:
     push: true
     tags: registry.internal/shop/api:\${{ github.sha }}
@@ -1302,7 +1302,7 @@ RUN pnpm build
     fail-fast: false
     matrix: { shard: [1, 2, 3, 4] }
   steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
     - run: npm ci
     - run: npx playwright test --shard=\${{ matrix.shard }}/4</pre>
 <p>Four shards don't make it four times faster, because every shard pays a fixed cost for starting the runner, checkout and install, often 1-3 minutes. With 20 minutes of tests and 2 minutes of setup you get 7 minutes on 4 shards and 4.5 on 8, and the 8-shard version uses more minutes in total. This is Amdahl's law: the part you can't split limits the gain. Balance the shards by <em>recorded duration</em>, not by number of files, or the one shard with the slow tests sets the time for all.</p>
@@ -1321,7 +1321,7 @@ bazel test //...                                 # with a remote cache, unaffect
     fail-fast: false
     matrix: { shard: [1, 2, 3, 4] }
   steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
     - run: npm ci
     - run: npx playwright test --shard=\${{ matrix.shard }}/4</pre>
 <p>ארבעה shards לא מאיצים פי ארבעה, כי כל shard משלם מחיר קבוע על עליית ה-runner, על checkout ועל התקנה, הרבה פעמים 1-3 דקות. עם 20 דקות של בדיקות ו-2 דקות הכנה מקבלים 7 דקות על 4 shards ו-4.5 על 8, והגרסה עם 8 צורכת יותר דקות בסך הכול. זה חוק Amdahl: החלק שאי אפשר לפצל מגביל את הרווח. אזן את ה-shards לפי <em>משך שנמדד</em>, לא לפי מספר קבצים, אחרת ה-shard עם הבדיקות האיטיות קובע את הזמן לכולם.</p>
@@ -1606,8 +1606,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5                    # pin to a commit SHA in real repos
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7                    # pin to a commit SHA in real repos
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci &amp;&amp; npm test
 
@@ -1616,11 +1616,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-ecr-push", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with: { push: true, tags: "\${{ env.IMAGE }}:\${{ github.sha }}" }
 
   deploy-staging:
@@ -1628,7 +1628,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-staging", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-staging
@@ -1639,7 +1639,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production        # required reviewers on this environment = the approval gate
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-prod", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-prod
@@ -1660,8 +1660,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5                    # pin to a commit SHA in real repos
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7                    # pin to a commit SHA in real repos
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci &amp;&amp; npm test
 
@@ -1670,11 +1670,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-ecr-push", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with: { push: true, tags: "\${{ env.IMAGE }}:\${{ github.sha }}" }
 
   deploy-staging:
@@ -1682,7 +1682,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-staging", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-staging
@@ -1693,7 +1693,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production        # required reviewers on this environment = the approval gate
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-prod", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-prod

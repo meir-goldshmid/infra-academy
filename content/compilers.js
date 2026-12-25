@@ -630,7 +630,7 @@ $ find dist -name '*.map' -delete</pre>
 <li>Infrastructure too: CDK and Pulumi "synthesize" TypeScript or Python into CloudFormation or Terraform-like plans; Jsonnet, CUE and Helm templates generate YAML.</li></ul>
 <p>Each of these steps takes time, and in a frontend build most of the time goes to <code>npm install</code> and to transpiling packages that didn't change. So the pipeline <strong>caches</strong> both. Notice that the type-check has its own line:</p>
 <pre># GitHub Actions
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@v7
   with: { node-version-file: .nvmrc, cache: npm }   # caches ~/.npm keyed on package-lock.json
 - run: npm ci                                        # exact lockfile, fails if it drifts
 - run: npx tsc --noEmit                              # type-check job
@@ -650,7 +650,7 @@ $ find dist -name '*.map' -delete</pre>
 <li>גם בתשתיות: CDK ו-Pulumi עושים "synthesize" מ-TypeScript או Python לתוכניות בסגנון CloudFormation או Terraform; templates של Jsonnet, CUE ו-Helm מייצרים YAML.</li></ul>
 <p>כל שלב כזה לוקח זמן, וב-build של frontend רוב הזמן הולך על <code>npm install</code> ועל transpile מחדש של חבילות שלא השתנו. לכן ה-pipeline שומר את שניהם ב-<strong>cache</strong>. שים לב שלבדיקת הטיפוסים יש שורה משלה:</p>
 <pre># GitHub Actions
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@v7
   with: { node-version-file: .nvmrc, cache: npm }   # caches ~/.npm keyed on package-lock.json
 - run: npm ci                                        # exact lockfile, fails if it drifts
 - run: npx tsc --noEmit                              # type-check job

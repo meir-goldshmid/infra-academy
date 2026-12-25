@@ -1069,7 +1069,7 @@ jobs:
   matrix:
     runs-on: [self-hosted, prod-network]       # must reach the API server and the VPCs
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/login@v2
         with:
           client-id: \${{ vars.AZ_CLIENT_ID }}
@@ -1078,7 +1078,7 @@ jobs:
       - run: az aks get-credentials -g rg-app -n aks-prod-weu --overwrite-existing
       - run: ./ci/run-matrix.sh matrix.yaml
       - run: ./ci/run-cloud-paths.sh matrix.yaml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: isolation-junit, path: junit.xml }</pre>
 <p>The job needs a self-hosted runner, because it must be able to reach the API server and the VPCs. The results are uploaded with <code>if: always()</code>, so you have them also when the suite fails, which is when you need them.</p>
@@ -1108,7 +1108,7 @@ jobs:
   matrix:
     runs-on: [self-hosted, prod-network]       # must reach the API server and the VPCs
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/login@v2
         with:
           client-id: \${{ vars.AZ_CLIENT_ID }}
@@ -1117,7 +1117,7 @@ jobs:
       - run: az aks get-credentials -g rg-app -n aks-prod-weu --overwrite-existing
       - run: ./ci/run-matrix.sh matrix.yaml
       - run: ./ci/run-cloud-paths.sh matrix.yaml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: isolation-junit, path: junit.xml }</pre>
 <p>ה-job צריך runner בניהול עצמי, כי הוא חייב להגיע ל-API server ול-VPCs. התוצאות עולות עם <code>if: always()</code>, כך שהן אצלך גם כשהחבילה נכשלת, ואז בדיוק צריך אותן.</p>

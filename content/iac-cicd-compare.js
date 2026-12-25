@@ -863,7 +863,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_version: "~1.14.0", terraform_wrapper: false }
       - uses: aws-actions/configure-aws-credentials@v4
@@ -873,7 +873,7 @@ jobs:
       - run: terraform -chdir=$DIR init -input=false
       - run: terraform -chdir=$DIR plan -input=false -lock-timeout=5m -out=tfplan
       - run: terraform -chdir=$DIR show -json tfplan &gt; plan.json &amp;&amp; conftest test plan.json -p policy/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: tfplan, path: "\${{ env.DIR }}/tfplan", retention-days: 5 }
   apply:
     if: github.event_name == 'push'
@@ -881,12 +881,12 @@ jobs:
     environment: prod                     # required reviewers see the plan output first
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_version: "~1.14.0" }
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/tf-apply-prod", aws-region: eu-west-1 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: tfplan, path: "\${{ env.DIR }}" }
       - run: terraform -chdir=$DIR init -input=false &amp;&amp; terraform -chdir=$DIR apply -input=false tfplan</pre>
 <p>The plan job uploads <code>tfplan</code>. The apply job stops at <code>environment: prod</code> until a required reviewer approves, then downloads the file and applies it. If the state changed in between, Terraform refuses with <em>Saved plan is stale</em>. That's a feature: Friday's story would have ended there.</p>
@@ -914,7 +914,7 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_version: "~1.14.0", terraform_wrapper: false }
       - uses: aws-actions/configure-aws-credentials@v4
@@ -924,7 +924,7 @@ jobs:
       - run: terraform -chdir=$DIR init -input=false
       - run: terraform -chdir=$DIR plan -input=false -lock-timeout=5m -out=tfplan
       - run: terraform -chdir=$DIR show -json tfplan &gt; plan.json &amp;&amp; conftest test plan.json -p policy/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: tfplan, path: "\${{ env.DIR }}/tfplan", retention-days: 5 }
   apply:
     if: github.event_name == 'push'
@@ -932,12 +932,12 @@ jobs:
     environment: prod                     # required reviewers see the plan output first
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: { terraform_version: "~1.14.0" }
       - uses: aws-actions/configure-aws-credentials@v4
         with: { role-to-assume: "arn:aws:iam::111122223333:role/tf-apply-prod", aws-region: eu-west-1 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: tfplan, path: "\${{ env.DIR }}" }
       - run: terraform -chdir=$DIR init -input=false &amp;&amp; terraform -chdir=$DIR apply -input=false tfplan</pre>
 <p>ה-job של ה-plan מעלה את <code>tfplan</code>. ה-job של ה-apply נעצר ב-<code>environment: prod</code> עד ש-reviewer מאשר, ואז מוריד את הקובץ ומריץ אותו. אם ה-state השתנה בינתיים, Terraform מסרב עם השגיאה <em>Saved plan is stale</em>. זה פיצ'ר: הסיפור של יום שישי היה נגמר כאן.</p>
@@ -1252,11 +1252,11 @@ INFRA.lessons.push({
     runs-on: ubuntu-latest
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make lint test                                  # unit tests, linters
       - run: hadolint Dockerfile
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
         with: { push: false, load: true, tags: "web:pr", cache-from: "type=gha" }
       - run: trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed web:pr
       - run: helm template chart/ -f chart/values-prod.yaml | kubeconform -strict -summary</pre>
@@ -1269,11 +1269,11 @@ INFRA.lessons.push({
     runs-on: ubuntu-latest
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make lint test                                  # unit tests, linters
       - run: hadolint Dockerfile
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
         with: { push: false, load: true, tags: "web:pr", cache-from: "type=gha" }
       - run: trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed web:pr
       - run: helm template chart/ -f chart/values-prod.yaml | kubeconform -strict -summary</pre>
@@ -1295,13 +1295,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs: { digest: "\${{ steps.build.outputs.digest }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4       # pin third-party actions by SHA in real life
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-shop-web-ecr", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           push: true
           tags: "\${{ env.IMAGE }}:\${{ github.sha }}"         # immutable, traceable to a commit
@@ -1347,13 +1347,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs: { digest: "\${{ steps.build.outputs.digest }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v4       # pin third-party actions by SHA in real life
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-shop-web-ecr", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           push: true
           tags: "\${{ env.IMAGE }}:\${{ github.sha }}"         # immutable, traceable to a commit
@@ -1460,7 +1460,7 @@ resource "aws_ecr_registry_scanning_configuration" "this" {
       - id: app-token
         uses: actions/create-github-app-token@v1                  # short-lived, scoped to the gitops repo
         with: { app-id: "\${{ vars.GITOPS_APP_ID }}", private-key: "\${{ secrets.GITOPS_APP_KEY }}", repositories: shop-gitops }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: org/shop-gitops, token: "\${{ steps.app-token.outputs.token }}" }
       - run: |
           cd envs/dev/web
@@ -1518,7 +1518,7 @@ spec:
       - id: app-token
         uses: actions/create-github-app-token@v1                  # short-lived, scoped to the gitops repo
         with: { app-id: "\${{ vars.GITOPS_APP_ID }}", private-key: "\${{ secrets.GITOPS_APP_KEY }}", repositories: shop-gitops }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { repository: org/shop-gitops, token: "\${{ steps.app-token.outputs.token }}" }
       - run: |
           cd envs/dev/web
