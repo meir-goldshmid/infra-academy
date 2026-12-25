@@ -18,6 +18,14 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       "An EDR agent hooks into the OS (kernel callbacks, minifilters and ETW on Windows; eBPF, fanotify and audit on Linux; Endpoint Security on macOS), streams process, file, network and login telemetry to a cloud backend that runs detections, and can block, kill, quarantine or isolate a host. It runs with the highest privilege on every machine, so its own updates, content included, need the same staged rollout as code: July 19, 2024 proved it.",
       "סוכן EDR מתחבר למערכת ההפעלה (kernel callbacks, minifilters ו-ETW ב-Windows; eBPF, fanotify ו-audit ב-Linux; Endpoint Security ב-macOS), שולח telemetry של תהליכים, קבצים, רשת וכניסות ל-backend בענן שמריץ detections, ויכול לחסום, להרוג תהליך, להעביר קובץ להסגר או לבודד מכונה. הוא רץ עם ההרשאה הכי גבוהה על כל מכונה, ולכן כל עדכון שלו, כולל עדכוני תוכן, צריך staged rollout בדיוק כמו קוד. ה-19 ביולי 2024 הוכיח את זה."
     ),
+    intro: T(
+      `<p>The security team asks you to install an EDR agent on every server, Kubernetes nodes included. The database team objects: "the last agent made our disks crawl". Somebody else remembers July 19, 2024, when an update to exactly this kind of agent crashed millions of Windows machines in one morning. Both have a point, and so does the security team.</p>
+<p>EDR stands for Endpoint Detection and Response. An endpoint is any machine that runs code: a laptop, a VM, a cluster node. To decide where to put the agent and how to run it, you need to know what it hooks into, what it sends out, what it costs, and what happens when it breaks.</p>
+<p>By the end you'll be able to answer both objections, and to roll the agent out without becoming the next July 19.</p>`,
+      `<p>צוות האבטחה מבקש ממך להתקין סוכן EDR על כל שרת, כולל ה-nodes של Kubernetes. צוות ה-DB מתנגד: "הסוכן הקודם גרם לדיסקים שלנו לזחול". מישהו אחר נזכר ב-19 ביולי 2024, כשעדכון לסוכן בדיוק מהסוג הזה הפיל מיליוני מכונות Windows בבוקר אחד. שניהם צודקים, וגם צוות האבטחה.</p>
+<p>EDR הוא קיצור של Endpoint Detection and Response. המילה endpoint מתארת כל מכונה שמריצה קוד: לפטופ, VM או node ב-cluster. כדי להחליט איפה לשים את הסוכן ואיך להפעיל אותו, צריך לדעת לאן הוא מתחבר, מה הוא שולח, כמה הוא עולה ומה קורה כשהוא נשבר.</p>
+<p>בסוף השיעור תוכל לענות על שתי ההתנגדויות, ולפרוס את הסוכן בלי להפוך ל-19 ביולי הבא.</p>`
+    ),
     analogy: T(
       "Old antivirus is a bouncer with a list of banned faces: if you're not on the list, you walk in. EDR is the building's CCTV system plus a security control room: cameras in every corridor (sensors) record who opened which door and when, the recordings stream to a control room (cloud analytics) where analysts and software look for suspicious patterns, and the control room can lock a floor remotely (host isolation). The catch: the cameras are wired into the building's electrical panel. Install one faulty camera firmware in every building at once and you black out the whole city.",
       "אנטי-וירוס קלאסי הוא סלקטור עם רשימה של פרצופים אסורים: אם אתה לא ברשימה, אתה נכנס. EDR הוא מערך מצלמות האבטחה של הבניין יחד עם חדר בקרה: מצלמות בכל מסדרון (sensors) מתעדות מי פתח איזו דלת ומתי, ההקלטות זורמות לחדר הבקרה (analytics בענן) שבו אנשים ותוכנה מחפשים דפוסים חשודים, וחדר הבקרה יכול לנעול קומה מרחוק (בידוד מכונה). הבעיה: המצלמות מחוברות ללוח החשמל של הבניין. תתקין firmware פגום במצלמות של כל הבניינים בבת אחת, ותחשיך עיר שלמה."
@@ -26,7 +34,8 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       {
         h: T("Sensors: where the agent plugs into each OS", "Sensors: איפה הסוכן מתחבר לכל מערכת הפעלה"),
         body: T(
-          `<p>An EDR is only as good as what it can see. Every vendor uses the same small set of OS hooks:</p>
+          `<p>An EDR is only as good as what it can see, so start with its eyes. The part of the agent that watches the machine is called the <strong>sensor</strong>. It doesn't poll a process list. It registers with the operating system and gets called when something happens, and every vendor uses the same small set of hooks.</p>
+<p>In the table, look at the last column. Some hooks only report an event, and others can also stop it before it happens:</p>
 <table>
 <tr><th>OS</th><th>Hook</th><th>What it sees / can do</th></tr>
 <tr><td>Windows</td><td>Kernel callbacks: <code>PsSetCreateProcessNotifyRoutineEx</code>, <code>PsSetLoadImageNotifyRoutine</code>, <code>ObRegisterCallbacks</code>, <code>CmRegisterCallbackEx</code></td><td>every process start (can deny it), DLL/driver load, handle opens to <code>lsass.exe</code> (credential theft), registry writes</td></tr>
@@ -37,9 +46,12 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>Linux</td><td>fanotify (with permission events), auditd / audit netlink</td><td>file open/exec with allow/deny; syscall audit trail</td></tr>
 <tr><td>macOS</td><td>Endpoint Security framework (system extension), Network Extension</td><td>AUTH events (allow/deny exec, open) and NOTIFY events; kexts are deprecated</td></tr>
 </table>
-<p>Two families: <strong>kernel-mode drivers</strong> (Windows, legacy Linux modules) are powerful and fast but a bug there crashes the whole machine. <strong>User-space sensors on top of an OS-provided API</strong> (eBPF with the in-kernel verifier, macOS Endpoint Security) are safer: a crash kills the agent, not the host.</p>
-<blockquote>💡 Real world: see the eBPF lessons for why the verifier matters: an eBPF program that would read out of bounds is rejected at load time instead of panicking the kernel at 3 AM.</blockquote>`,
-          `<p>EDR טוב בדיוק כמו מה שהוא מסוגל לראות. כל היצרנים משתמשים באותה קבוצה קטנה של hooks במערכת ההפעלה:</p>
+<p>Behind the names there are two families, and the difference between them matters more than the vendor's logo. <strong>Kernel-mode drivers</strong> (Windows, and legacy modules on Linux) are powerful and fast, but they run inside the kernel, so a bug there crashes the whole machine.</p>
+<p><strong>User-space sensors on top of an API that the OS provides</strong> are safer. That's the case with macOS Endpoint Security, and with eBPF, where the kernel's own verifier checks each small program before it runs. When such a sensor crashes, you lose the agent and keep the host.</p>
+<blockquote>💡 Real world: <a href="#/lesson/ebpf-fundamentals">the eBPF lessons</a> show why the verifier matters. An eBPF program that would read out of bounds is rejected at load time, instead of panicking the kernel at 3 AM.</blockquote>
+<p>Remember these two families, we'll need them on July 19. First, what does the agent do with everything it sees?</p>`,
+          `<p>EDR טוב בדיוק כמו מה שהוא מסוגל לראות, אז נתחיל מהעיניים שלו. החלק של הסוכן שמסתכל על המכונה נקרא <strong>sensor</strong>. הוא לא סורק את רשימת התהליכים כל כמה שניות. הוא נרשם אצל מערכת ההפעלה, והיא קוראת לו כשמשהו קורה. כל היצרנים משתמשים באותה קבוצה קטנה של hooks.</p>
+<p>בטבלה, הסתכל על העמודה האחרונה. חלק מה-hooks רק מדווחים על אירוע, ואחרים יכולים גם לעצור אותו לפני שהוא קורה:</p>
 <table>
 <tr><th>מערכת</th><th>Hook</th><th>מה הוא רואה / יכול לעשות</th></tr>
 <tr><td>Windows</td><td>Kernel callbacks: <code>PsSetCreateProcessNotifyRoutineEx</code>, <code>PsSetLoadImageNotifyRoutine</code>, <code>ObRegisterCallbacks</code>, <code>CmRegisterCallbackEx</code></td><td>כל הפעלת תהליך (ויכול לחסום אותה), טעינת DLL או driver, פתיחת handle ל-<code>lsass.exe</code> (גניבת credentials), כתיבות ל-registry</td></tr>
@@ -50,20 +62,24 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>Linux</td><td>fanotify (עם permission events), auditd / audit netlink</td><td>פתיחה והרצה של קבצים עם אישור או חסימה; תיעוד של syscalls</td></tr>
 <tr><td>macOS</td><td>Endpoint Security framework (system extension), Network Extension</td><td>אירועי AUTH (אישור או חסימה של exec ו-open) ואירועי NOTIFY; kexts יצאו משימוש</td></tr>
 </table>
-<p>יש שתי משפחות. <strong>Drivers במצב kernel</strong> (Windows, ומודולים ישנים ב-Linux) חזקים ומהירים, אבל באג שם מפיל את כל המכונה. <strong>Sensors ב-user space מעל API שמערכת ההפעלה נותנת</strong> (eBPF עם ה-verifier שבתוך ה-kernel, Endpoint Security ב-macOS) בטוחים יותר: קריסה הורגת את הסוכן, לא את המכונה.</p>
-<blockquote>💡 מהשטח: בשיעורי ה-eBPF תראה למה ה-verifier כל כך חשוב: תוכנית eBPF שהייתה קוראת מחוץ לגבולות נדחית כבר בטעינה, במקום להפיל את ה-kernel בשלוש בלילה.</blockquote>`
+<p>מאחורי השמות יש שתי משפחות, וההבדל ביניהן חשוב יותר מהלוגו של היצרן. <strong>Drivers במצב kernel</strong> (ב-Windows, ומודולים ישנים ב-Linux) הם חזקים ומהירים, אבל הם רצים בתוך ה-kernel, ולכן באג שם מפיל את כל המכונה.</p>
+<p><strong>Sensors ב-user space, מעל API שמערכת ההפעלה נותנת</strong>, בטוחים יותר. כך עובד Endpoint Security ב-macOS, וכך עובד גם eBPF, שבו ה-verifier של ה-kernel בודק כל תוכנית קטנה לפני שהיא רצה. כש-sensor כזה קורס אתה מאבד את הסוכן, והמכונה ממשיכה לעבוד.</p>
+<blockquote>💡 מהשטח: <a href="#/lesson/ebpf-fundamentals">בשיעורי ה-eBPF</a> תראה למה ה-verifier כל כך חשוב. תוכנית eBPF שהייתה קוראת מחוץ לגבולות נדחית כבר בטעינה, במקום להפיל את ה-kernel בשלוש בלילה.</blockquote>
+<p>זכור את שתי המשפחות האלה, נחזור אליהן ב-19 ביולי. קודם כול, מה הסוכן עושה עם כל מה שהוא רואה?</p>`
         )
       },
       {
-        h: T("The pipeline: telemetry, cloud analytics, detection, response", "ה-pipeline: telemetry, analytics בענן, detection ותגובה"),
+        h: T("From an event to an alert, and from an alert to a response", "מאירוע ל-alert, ומ-alert לתגובה"),
         body: T(
-          `<p>The sensor is the small part. The product is the loop around it:</p>
+          `<p>The sensor is the small part. The product is the loop around it. Say someone opens a document in Word, and Word starts PowerShell with an encoded command. Follow that one event through four steps:</p>
 <ol>
-<li><strong>Collect</strong>: every process start with its parent, command line, user, hash and signer; file writes; DNS and network connections; logons. A busy server easily produces tens of thousands of events per hour; agents filter and compress before sending.</li>
-<li><strong>Local prevention</strong>: on-host ML models, signatures and behavior rules decide in milliseconds, before the cloud sees anything ("block <code>winword.exe</code> spawning <code>powershell.exe -enc</code>").</li>
-<li><strong>Cloud analytics</strong>: the backend joins events across hosts and time (the same hash on 40 machines, a login from a new country followed by a new service install) and raises an <strong>alert</strong> with a process tree.</li>
-<li><strong>Response</strong>: kill a process, quarantine a file, roll back changes (some vendors), collect a forensic package, open a remote shell (Live Response / RTR), or <strong>network-isolate</strong> the host: all traffic is dropped except the channel to the EDR cloud, so analysts can still investigate.</li>
+<li><strong>Collect.</strong> The agent records every process start with its parent, command line, user, hash and signer, and also file writes, DNS and network connections, and logons. A busy server easily produces tens of thousands of events per hour, so the agent filters and compresses before it sends.</li>
+<li><strong>Prevent locally.</strong> ML models, signatures and behavior rules on the host decide in milliseconds, before the cloud has seen anything. This is where <code>winword.exe</code> spawning <code>powershell.exe -enc</code> can be blocked on the spot.</li>
+<li><strong>Analyze in the cloud.</strong> The backend joins events across hosts and time: the same hash on 40 machines, or a login from a new country followed by a new service install. When the pattern looks bad it raises an <strong>alert</strong> with the process tree.</li>
+<li><strong>Respond.</strong> An analyst can kill the process, quarantine the file, collect a forensic package or open a remote shell (Live Response or RTR, depending on the vendor). Some products can also roll back changes.</li>
 </ol>
+<p>The strongest response is to <strong>network-isolate</strong> the host. All its traffic is dropped except the channel to the EDR cloud, so the attacker loses the machine and the analysts can still investigate it.</p>
+<p>The market sells pieces of this loop under similar names. The table goes from the narrowest to the widest, and notice that the last row isn't a product at all:</p>
 <table>
 <tr><th>Term</th><th>Meaning</th></tr>
 <tr><td>AV / EPP</td><td>prevent known-bad on the endpoint: signatures, reputation, ML on files</td></tr>
@@ -71,14 +87,17 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>XDR</td><td>EDR plus other sources from the same vendor (email, identity, cloud, network) correlated in one console</td></tr>
 <tr><td>MDR</td><td>a service: an outside team watches your EDR/XDR 24/7 and responds for you</td></tr>
 </table>
-<blockquote>⚠️ Production tip: isolation is the most useful button and the most dangerous one on servers. Isolating a domain controller or a database primary is an outage. Agree in advance, per asset class, who may isolate what (see the SOC lesson).</blockquote>`,
-          `<p>ה-sensor הוא החלק הקטן. המוצר הוא הלולאה שמסביבו:</p>
+<blockquote>⚠️ Production tip: isolation is the most useful button and, on servers, also the most dangerous one. Isolating a domain controller or a database primary is an outage. Agree in advance, per asset class, who may isolate what (see <a href="#/lesson/sec-soc-operations">the SOC lesson</a>).</blockquote>
+<p>All of this assumes that there's an agent on the machine. On servers and clusters, that's often the missing part.</p>`,
+          `<p>ה-sensor הוא החלק הקטן. המוצר הוא הלולאה שמסביבו. נניח שמישהו פותח מסמך ב-Word, ו-Word מפעיל PowerShell עם פקודה מקודדת. עקוב אחרי האירוע הזה לאורך ארבעה צעדים:</p>
 <ol>
-<li><strong>איסוף</strong>: כל הפעלת תהליך עם ה-parent, ה-command line, המשתמש, ה-hash והחותם; כתיבות לקבצים; DNS וחיבורי רשת; כניסות משתמשים. שרת עמוס מייצר בקלות עשרות אלפי אירועים בשעה, והסוכנים מסננים ודוחסים לפני השליחה.</li>
-<li><strong>מניעה מקומית</strong>: מודלי ML, חתימות וחוקי התנהגות על המכונה עצמה מחליטים תוך מילישניות, עוד לפני שהענן רואה משהו (למשל לחסום <code>winword.exe</code> שמפעיל <code>powershell.exe -enc</code>).</li>
-<li><strong>Analytics בענן</strong>: ה-backend מחבר אירועים בין מכונות ולאורך זמן (אותו hash על 40 מכונות, כניסה ממדינה חדשה ואחריה התקנת service חדש) ומעלה <strong>alert</strong> עם עץ תהליכים.</li>
-<li><strong>תגובה</strong>: להרוג תהליך, להעביר קובץ להסגר, לגלגל אחורה שינויים (אצל חלק מהיצרנים), לאסוף חבילה פורנזית, לפתוח shell מרוחק (Live Response או RTR), או <strong>לבודד את המכונה מהרשת</strong>: כל התעבורה נחסמת חוץ מהערוץ לענן של ה-EDR, כך שאנליסטים עדיין יכולים לחקור.</li>
+<li><strong>איסוף.</strong> הסוכן מתעד כל הפעלת תהליך עם ה-parent, ה-command line, המשתמש, ה-hash והחותם, וגם כתיבות לקבצים, DNS, חיבורי רשת וכניסות משתמשים. שרת עמוס מייצר בקלות עשרות אלפי אירועים בשעה, ולכן הסוכן מסנן ודוחס לפני השליחה.</li>
+<li><strong>מניעה מקומית.</strong> מודלי ML, חתימות וחוקי התנהגות על המכונה עצמה מחליטים תוך מילישניות, עוד לפני שהענן ראה משהו. כאן אפשר לחסום במקום את <code>winword.exe</code> שמפעיל <code>powershell.exe -enc</code>.</li>
+<li><strong>ניתוח בענן.</strong> ה-backend מחבר אירועים בין מכונות ולאורך זמן: אותו hash על 40 מכונות, או כניסה ממדינה חדשה ואחריה התקנת service חדש. כשהדפוס נראה רע הוא מעלה <strong>alert</strong> עם עץ התהליכים.</li>
+<li><strong>תגובה.</strong> אנליסט יכול להרוג את התהליך, להעביר את הקובץ להסגר, לאסוף חבילה פורנזית או לפתוח shell מרוחק (Live Response או RTR, לפי היצרן). חלק מהמוצרים יודעים גם לגלגל אחורה שינויים.</li>
 </ol>
+<p>התגובה החזקה ביותר היא <strong>לבודד את המכונה מהרשת</strong>. כל התעבורה שלה נחסמת חוץ מהערוץ לענן של ה-EDR, כך שהתוקף מאבד את המכונה, והאנליסטים עדיין יכולים לחקור אותה.</p>
+<p>השוק מוכר חלקים מהלולאה הזאת בשמות דומים. הטבלה הולכת מהצר לרחב, ושים לב שהשורה האחרונה היא בכלל לא מוצר:</p>
 <table>
 <tr><th>מונח</th><th>משמעות</th></tr>
 <tr><td>AV / EPP</td><td>מניעה של קוד זדוני מוכר על ה-endpoint: חתימות, מוניטין, ML על קבצים</td></tr>
@@ -86,19 +105,19 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>XDR</td><td>EDR ועוד מקורות של אותו יצרן (מייל, זהות, ענן, רשת) עם קורלציה בקונסולה אחת</td></tr>
 <tr><td>MDR</td><td>שירות: צוות חיצוני מנטר את ה-EDR או ה-XDR שלך 24/7 ומגיב בשבילך</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: בידוד הוא הכפתור הכי שימושי והכי מסוכן על שרתים. בידוד של domain controller או של primary של DB הוא תקלה לכל דבר. סכם מראש, לכל סוג נכס, מי מורשה לבודד מה (ראה את השיעור על ה-SOC).</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: בידוד הוא הכפתור הכי שימושי, ובשרתים גם הכי מסוכן. בידוד של domain controller או של primary של DB הוא השבתה לכל דבר. סכם מראש, לכל סוג נכס, מי מורשה לבודד מה (ראה את <a href="#/lesson/sec-soc-operations">השיעור על ה-SOC</a>).</blockquote>
+<p>כל זה מניח שיש סוכן על המכונה. בשרתים וב-clusters זה בדיוק מה שחסר לעתים קרובות.</p>`
         )
       },
       {
         h: T("Servers, containers and Kubernetes nodes", "שרתים, קונטיינרים ו-nodes של Kubernetes"),
         body: T(
-          `<p>Laptops get EDR by default. Servers and clusters are where teams cut corners, and where attackers live longest.</p>
-<ul>
-<li><strong>VMs</strong>: the same agent as laptops, usually installed by the golden image or a cloud extension (Defender for Servers, the CrowdStrike Falcon sensor, SentinelOne agent). Prevention policies are tuned less aggressively for servers.</li>
-<li><strong>Kubernetes nodes</strong>: one agent per node as a <strong>DaemonSet</strong> (or on the host). It must understand containers: a process event is useful only with the Pod, namespace, image and container ID attached. Commercial examples: Defender for Containers sensor, Falcon container/node sensor, SentinelOne for Kubernetes.</li>
-<li><strong>Open-source runtime detection</strong>: <strong>Falco</strong> (CNCF graduated) reads syscalls through eBPF and matches YAML rules; <strong>Tetragon</strong> (Cilium) uses eBPF with in-kernel filtering and can even kill a process synchronously. They detect; they don't give you a managed backend, a SOC console or a 24/7 team.</li>
-<li><strong>Serverless / Fargate</strong>: no host for you to install on; vendors offer sidecars or rely on the cloud provider's threat detection (GuardDuty runtime monitoring, Defender for Containers).</li>
-</ul>
+          `<p>Laptops get EDR by default. Servers and clusters are where teams cut corners, and where attackers live longest. How you cover them depends on who owns the host.</p>
+<p>On <strong>VMs</strong> it's the same agent as on laptops, usually installed by the golden image or by a cloud extension: Defender for Servers, the CrowdStrike Falcon sensor, the SentinelOne agent. Only the prevention policy differs, and on servers it's tuned to be less aggressive.</p>
+<p>On <strong>Kubernetes nodes</strong> you run one agent per node, as a <strong>DaemonSet</strong> or directly on the host. Here the agent must understand containers. "bash started" tells you nothing when a node runs dozens of Pods, so the event is useful only with the Pod, namespace, image and container ID attached. Commercial examples are the Defender for Containers sensor, the Falcon sensors for nodes and containers, and SentinelOne for Kubernetes.</p>
+<p>On <strong>serverless and Fargate</strong> there is no host for you to install on. Vendors offer a sidecar, or you rely on the threat detection of the cloud provider (GuardDuty Runtime Monitoring, Defender for Containers).</p>
+<p>There is also an open-source route. <strong>Falco</strong>, a graduated CNCF project, reads syscalls through eBPF and matches them against YAML rules. <strong>Tetragon</strong>, from the Cilium project, filters inside the kernel and can even kill a process synchronously. Both detect well, but you don't get a managed backend, a SOC console or a 24/7 team with them.</p>
+<p>A Falco rule shows how a detection reads. The <code>condition</code> asks three things: was a process started, is it in a container, and is it a shell attached to a terminal? In <code>output</code>, look for the container context we just asked for:</p>
 <pre># Falco rule: interactive shell inside a container
 - rule: Shell in container
   desc: A shell was spawned inside a container
@@ -111,14 +130,15 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
     ns=%k8s.ns.name image=%container.image.repository cmd=%proc.cmdline)
   priority: WARNING
   tags: [container, shell, mitre_execution]</pre>
-<blockquote>💡 Real world: on immutable container workloads, "a shell started in a production Pod" or "a binary that was not in the image ran" are among the highest-signal detections you can have. Containers are supposed to be boring.</blockquote>`,
-          `<p>לפטופים מקבלים EDR כברירת מחדל. בשרתים וב-clusters צוותים חוסכים, ושם תוקפים מסתובבים הכי הרבה זמן.</p>
-<ul>
-<li><strong>VMs</strong>: אותו סוכן כמו בלפטופים, בדרך כלל מותקן דרך ה-golden image או extension של הענן (Defender for Servers, ה-sensor של CrowdStrike Falcon, הסוכן של SentinelOne). את מדיניות המניעה מכווננים בשרתים פחות אגרסיבית.</li>
-<li><strong>Nodes של Kubernetes</strong>: סוכן אחד לכל node בתור <strong>DaemonSet</strong> (או ישירות על ה-host). הוא חייב להבין קונטיינרים: אירוע תהליך שווה משהו רק כשמוצמדים אליו ה-Pod, ה-namespace, ה-image וה-container ID. דוגמאות מסחריות: ה-sensor של Defender for Containers, ה-sensor של Falcon ל-nodes ולקונטיינרים, SentinelOne ל-Kubernetes.</li>
-<li><strong>Runtime detection בקוד פתוח</strong>: <strong>Falco</strong> (פרויקט graduated ב-CNCF) קורא syscalls דרך eBPF ומתאים אותם לחוקי YAML; <strong>Tetragon</strong> (של Cilium) משתמש ב-eBPF עם סינון בתוך ה-kernel ויכול אפילו להרוג תהליך באופן סינכרוני. הם מזהים, אבל לא נותנים לך backend מנוהל, קונסולת SOC או צוות 24/7.</li>
-<li><strong>Serverless / Fargate</strong>: אין לך host להתקין עליו; היצרנים מציעים sidecars, או שנשענים על ה-threat detection של ספק הענן (GuardDuty runtime monitoring, Defender for Containers) במקום סוכן על ה-host.</li>
-</ul>
+<p>When it fires, the line already names the Pod, the namespace and the image, so nobody has to translate a process ID into a workload at night.</p>
+<blockquote>💡 Real world: when containers are immutable, "a shell started in a production Pod" and "a binary that was not in the image ran" are among the highest-signal detections you can have. Containers are supposed to be boring.</blockquote>
+<p>So the agent belongs on every node, and on the database server too. That brings back the first objection: what does it do to the disks?</p>`,
+          `<p>לפטופים מקבלים EDR כברירת מחדל. בשרתים וב-clusters צוותים מוותרים, ושם תוקפים מסתובבים הכי הרבה זמן. הדרך לכסות אותם תלויה בשאלה של מי ה-host.</p>
+<p>ב-<strong>VMs</strong> זה אותו סוכן כמו בלפטופים, ובדרך כלל הוא מותקן דרך ה-golden image או דרך extension של הענן: Defender for Servers, ה-sensor של CrowdStrike Falcon או הסוכן של SentinelOne. רק מדיניות המניעה שונה, ובשרתים מכווננים אותה להיות פחות אגרסיבית.</p>
+<p>ב-<strong>nodes של Kubernetes</strong> מריצים סוכן אחד לכל node, בתור <strong>DaemonSet</strong> או ישירות על ה-host. כאן הסוכן חייב להבין קונטיינרים. "הופעל bash" לא אומר כלום כשעל ה-node רצים עשרות Pod-ים, ולכן האירוע שווה משהו רק כשמוצמדים אליו ה-Pod, ה-namespace, ה-image וה-container ID. דוגמאות מסחריות הן ה-sensor של Defender for Containers, ה-sensors של Falcon ל-nodes ולקונטיינרים, ו-SentinelOne ל-Kubernetes.</p>
+<p>ב-<strong>serverless וב-Fargate</strong> אין לך host להתקין עליו. היצרנים מציעים sidecar, או שנשענים על ה-threat detection של ספק הענן (GuardDuty Runtime Monitoring או Defender for Containers).</p>
+<p>יש גם מסלול בקוד פתוח. <strong>Falco</strong>, פרויקט graduated ב-CNCF, קורא syscalls דרך eBPF ומשווה אותם לחוקי YAML. <strong>Tetragon</strong>, מהפרויקט של Cilium, מסנן בתוך ה-kernel ויכול אפילו להרוג תהליך באופן סינכרוני. שניהם מזהים היטב, אבל לא מקבלים איתם backend מנוהל, קונסולת SOC או צוות 24/7.</p>
+<p>חוק של Falco מראה איך detection נראה. ה-<code>condition</code> שואל שלושה דברים: האם הופעל תהליך, האם הוא בתוך קונטיינר, והאם זה shell שמחובר לטרמינל? ב-<code>output</code> חפש את ההקשר של הקונטיינר שביקשנו קודם:</p>
 <pre># Falco rule: interactive shell inside a container
 - rule: Shell in container
   desc: A shell was spawned inside a container
@@ -131,13 +151,16 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
     ns=%k8s.ns.name image=%container.image.repository cmd=%proc.cmdline)
   priority: WARNING
   tags: [container, shell, mitre_execution]</pre>
-<blockquote>💡 מהשטח: בעומסי עבודה של קונטיינרים immutable, "shell נפתח בתוך Pod של פרודקשן" או "רץ binary שלא היה ב-image" הם מה-detections עם הסיגנל הכי גבוה שיש. קונטיינרים אמורים להיות משעממים.</blockquote>`
+<p>כשהחוק נדלק, השורה כבר מכילה את ה-Pod, את ה-namespace ואת ה-image, כך שאף אחד לא צריך לתרגם process ID ל-workload באמצע הלילה.</p>
+<blockquote>💡 מהשטח: כשהקונטיינרים immutable, "נפתח shell ב-Pod של פרודקשן" ו"רץ binary שלא היה ב-image" הם מה-detections עם הסיגנל הכי גבוה שיש. קונטיינרים אמורים להיות משעממים.</blockquote>
+<p>אז הסוכן צריך להיות על כל node, וגם על שרת ה-DB. זה מחזיר אותנו להתנגדות הראשונה: מה הוא עושה לדיסקים?</p>`
         )
       },
       {
         h: T("Performance and exclusions done right", "ביצועים ו-exclusions בצורה נכונה"),
         body: T(
-          `<p>A file-scanning sensor sits in the I/O path. On a database, build server or log shipper, that can mean real latency: every <code>open()</code> waits for a verdict. The fix is <strong>narrow, documented exclusions</strong>, not turning the agent off.</p>
+          `<p>The database team isn't imagining it. A sensor that scans files sits in the I/O path, so every <code>open()</code> waits for a verdict. On a database, a build server or a log shipper that can mean real latency.</p>
+<p>Turning the agent off isn't the answer. The answer is an <strong>exclusion</strong>, a path that the scanner skips, and it has to be narrow and documented. Each row of the table shows the same need solved well and solved badly:</p>
 <table>
 <tr><th>Do</th><th>Don't</th></tr>
 <tr><td>Exclude a specific data path from <em>on-access file scanning</em>: <code>/var/lib/postgresql/16/main</code>, <code>*.mdf</code> in the SQL data folder</td><td>Exclude <code>/</code>, <code>/tmp</code>, <code>C:\\Users</code> or <code>*.exe</code></td></tr>
@@ -145,14 +168,19 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <tr><td>Keep behavior monitoring (EDR telemetry) on, even where AV scanning is excluded</td><td>Use one global "exclude everything noisy" policy for all servers</td></tr>
 <tr><td>Keep exclusions in Git, reviewed, with an owner and an expiry date</td><td>Add them by hand in the console during an incident and forget them</td></tr>
 </table>
+<p>The row about behavior monitoring is the one that settles the argument. The antivirus part stops reading each data file, so the latency goes away, and the EDR part still sees which processes run on the server and whom they talk to.</p>
+<p>Here is how it looks with Microsoft Defender on Linux. The order matters: the last command shows which processes cause the most scans, and you want that answer before you exclude anything:</p>
 <pre># Microsoft Defender for Endpoint on Linux
 mdatp health --field real_time_protection_enabled
 mdatp exclusion folder add --path /var/lib/postgresql/16/main/
 mdatp exclusion list
 # see which processes cause the most scans before you exclude anything
 mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
-<blockquote>⚠️ Production tip: attackers read the vendor docs too. Malware that drops itself into a common exclusion folder (a build cache, a backup directory) runs unscanned. Measure first, exclude the minimum, and alert on new executables written into excluded paths.</blockquote>`,
-          `<p>Sensor שסורק קבצים יושב בתוך מסלול ה-I/O. על DB, שרת build או log shipper זה יכול להיות latency אמיתי: כל <code>open()</code> מחכה להחלטה. הפתרון הוא <strong>exclusions צרים ומתועדים</strong>, לא לכבות את הסוכן.</p>
+<p>Now you have a measured reason, one excluded folder and a list you can compare with what's in Git.</p>
+<blockquote>⚠️ Production tip: attackers read the vendor docs too. Malware that drops itself into a commonly excluded folder (a build cache, a backup directory) runs unscanned. Measure first, exclude the minimum, and alert on new executables written into excluded paths.</blockquote>
+<p>That takes care of slow disks. The second objection was worse: what if the agent takes down the machine?</p>`,
+          `<p>צוות ה-DB לא מדמיין. Sensor שסורק קבצים יושב בתוך מסלול ה-I/O, ולכן כל <code>open()</code> מחכה להחלטה שלו. על DB, על שרת build או על log shipper זה יכול להיות latency אמיתי.</p>
+<p>לכבות את הסוכן זו לא התשובה. התשובה היא <strong>exclusion</strong>, נתיב שהסורק מדלג עליו, והוא חייב להיות צר ומתועד. כל שורה בטבלה מראה את אותו צורך, פעם עם פתרון טוב ופעם עם פתרון רע:</p>
 <table>
 <tr><th>כן</th><th>לא</th></tr>
 <tr><td>להחריג נתיב data ספציפי מ<em>סריקת קבצים בזמן גישה</em>: <code>/var/lib/postgresql/16/main</code>, קבצי <code>*.mdf</code> בתיקיית ה-data של SQL</td><td>להחריג את <code>/</code>, את <code>/tmp</code>, את <code>C:\\Users</code> או את <code>*.exe</code></td></tr>
@@ -160,38 +188,50 @@ mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
 <tr><td>להשאיר את ניטור ההתנהגות (ה-telemetry של ה-EDR) פעיל גם כשסריקת ה-AV מוחרגת</td><td>להשתמש במדיניות גלובלית אחת של "תחריג כל מה שרועש" לכל השרתים</td></tr>
 <tr><td>לשמור את ה-exclusions ב-Git, עם review, בעלים ותאריך תפוגה</td><td>להוסיף אותם ידנית בקונסולה באמצע תקלה ולשכוח מהם</td></tr>
 </table>
+<p>השורה על ניטור ההתנהגות היא זאת שסוגרת את הוויכוח. חלק ה-antivirus מפסיק לקרוא כל קובץ data, אז ה-latency נעלם, וחלק ה-EDR עדיין רואה אילו תהליכים רצים על השרת ועם מי הם מדברים.</p>
+<p>כך זה נראה עם Microsoft Defender על Linux. הסדר חשוב: הפקודה האחרונה מראה אילו תהליכים גורמים להכי הרבה סריקות, ואת התשובה הזאת רוצים לפני שמחריגים משהו:</p>
 <pre># Microsoft Defender for Endpoint on Linux
 mdatp health --field real_time_protection_enabled
 mdatp exclusion folder add --path /var/lib/postgresql/16/main/
 mdatp exclusion list
 # see which processes cause the most scans before you exclude anything
 mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
-<blockquote>⚠️ טיפ לפרודקשן: גם תוקפים קוראים את התיעוד של היצרן. Malware שמניח את עצמו בתיקייה מוחרגת נפוצה (cache של build, תיקיית גיבוי) רץ בלי סריקה. קודם מודדים, מחריגים את המינימום, ומתריעים על כל קובץ הרצה חדש שנכתב לנתיב מוחרג.</blockquote>`
+<p>עכשיו יש לך סיבה מדודה, תיקייה מוחרגת אחת ורשימה שאפשר להשוות למה שכתוב ב-Git.</p>
+<blockquote>⚠️ טיפ לפרודקשן: גם תוקפים קוראים את התיעוד של היצרן. Malware שמניח את עצמו בתיקייה שנהוג להחריג (cache של build, תיקיית גיבוי) רץ בלי סריקה. קודם מודדים, מחריגים את המינימום, ומתריעים על כל קובץ הרצה חדש שנכתב לנתיב מוחרג.</blockquote>
+<p>זה פותר את הדיסקים האיטיים. ההתנגדות השנייה הייתה חמורה יותר: מה אם הסוכן מפיל את המכונה?</p>`
         )
       },
       {
         h: T("July 19, 2024: a content update that crashed ~8.5 million hosts", "19 ביולי 2024: עדכון תוכן שהפיל כ-8.5 מיליון מכונות"),
         body: T(
-          `<p>At 04:09 UTC CrowdStrike shipped a <strong>Rapid Response Content</strong> update, Channel File 291, to Falcon sensors on Windows. It was not new code: it was data (detection templates) read by the existing kernel driver. The new template defined 21 input fields while the sensor code supplied 20; the content validator passed it, and the driver did an <strong>out-of-bounds memory read</strong> in kernel mode. Result: BSOD, and because the driver loads at boot, a boot loop. The file was reverted at 05:27 UTC, 78 minutes later, but machines that had already crashed could not boot far enough to receive the fix. Microsoft estimated ~8.5 million Windows devices were affected; macOS and Linux hosts were not.</p>
-<p>Recovery was manual, per machine: boot into Safe Mode or WinRE, delete <code>C-00000291*.sys</code> under <code>%WINDIR%\\System32\\drivers\\CrowdStrike</code>, reboot. With BitLocker that first needed the recovery key, which many companies stored... on servers that were also down. In the cloud, the trick was to detach the OS disk, attach it to a healthy rescue VM, delete the file, and reattach.</p>
-<p><strong>Lessons for any team that runs agents, config or policy at fleet scale</strong> (see the lesson on safe config changes):</p>
+          `<p>It happened, and the details explain why. At 04:09 UTC CrowdStrike shipped a <strong>Rapid Response Content</strong> update called Channel File 291 to Falcon sensors on Windows. It wasn't new code. It was data, detection templates that the existing kernel driver reads.</p>
+<p>The new template defined 21 input fields, while the sensor code supplied 20. The content validator passed it, and the driver did an <strong>out-of-bounds memory read</strong> in kernel mode. This is the first family from the beginning of the lesson: a bug in the kernel takes the machine with it. The result was a blue screen, and because the driver loads at boot, a boot loop.</p>
+<p>The file was reverted at 05:27 UTC, 78 minutes later, but a machine that had already crashed couldn't boot far enough to receive the fix. Microsoft estimated that about 8.5 million Windows devices were affected. macOS and Linux hosts were not.</p>
+<p>Recovery was manual, one machine at a time: boot into Safe Mode or WinRE, delete <code>C-00000291*.sys</code> under <code>%WINDIR%\\System32\\drivers\\CrowdStrike</code>, reboot. With BitLocker you first needed the recovery key, which many companies kept on servers that were also down. In the cloud, the trick was to detach the OS disk, attach it to a healthy rescue VM, delete the file and reattach.</p>
+<p>If you run agents, config or policy across a fleet, take five lessons from that day (<a href="#/lesson/rel-safe-config-changes">safe config changes</a> goes deeper into the first):</p>
 <ul>
-<li><strong>Content and config are code.</strong> Same canary rings, same bake time, same automatic halt on crash signals. CrowdStrike afterwards added staged rings for content and gave customers control over when content arrives.</li>
-<li><strong>Parsers must reject bad input, not crash on it</strong>, especially in the kernel.</li>
-<li><strong>Prefer user-space sensors where possible.</strong> Microsoft has since been working on letting security vendors run more of their logic outside the Windows kernel; on Linux, eBPF already gives you a verifier.</li>
-<li><strong>Your own blast radius</strong>: use the vendor's update-policy controls to put a small "canary" group of servers on N, and critical tiers on N-1.</li>
-<li><strong>Recovery prerequisites</strong>: BitLocker keys reachable when everything is down, documented rescue-VM procedure, out-of-band console access.</li>
-</ul>`,
-          `<p>ב-04:09 UTC שחררה CrowdStrike עדכון <strong>Rapid Response Content</strong>, ה-Channel File 291, ל-sensors של Falcon ב-Windows. זה לא היה קוד חדש: זה היה data (תבניות detection) שה-driver הקיים ב-kernel קורא. התבנית החדשה הגדירה 21 שדות קלט, בזמן שקוד ה-sensor סיפק 20. ה-content validator אישר אותה, וה-driver ביצע <strong>קריאת זיכרון מחוץ לגבולות</strong> במצב kernel. התוצאה: מסך כחול, ומכיוון שה-driver נטען בזמן ה-boot, גם לולאת אתחול. הקובץ הוחלף ב-05:27 UTC, 78 דקות אחר כך, אבל מכונות שכבר קרסו לא עלו מספיק כדי לקבל את התיקון. לפי הערכת Microsoft נפגעו כ-8.5 מיליון מכשירי Windows; מכונות macOS ו-Linux לא נפגעו.</p>
-<p>ההתאוששות הייתה ידנית, מכונה אחרי מכונה: לעלות ל-Safe Mode או ל-WinRE, למחוק את <code>C-00000291*.sys</code> מתוך <code>%WINDIR%\\System32\\drivers\\CrowdStrike</code>, ולאתחל. עם BitLocker היה צריך קודם את מפתח השחזור, שהרבה חברות שמרו... על שרתים שגם הם היו למטה. בענן הטריק היה לנתק את דיסק מערכת ההפעלה, לחבר אותו ל-VM תקין לחילוץ, למחוק את הקובץ ולחבר אותו חזרה.</p>
-<p><strong>לקחים לכל צוות שמפעיל סוכנים, קונפיגורציה או policy בקנה מידה של צי</strong> (ראה את השיעור על שינויי קונפיגורציה בטוחים):</p>
+<li><strong>Content and config are code.</strong> They need the same canary rings, the same bake time and the same automatic halt on crash signals. CrowdStrike later added staged rings for content, and gave customers control over when it arrives.</li>
+<li><strong>A parser must reject bad input, not crash on it</strong>, especially in the kernel.</li>
+<li><strong>Prefer user-space sensors where you can.</strong> Microsoft has since been working on letting security vendors run more of their logic outside the Windows kernel, and on Linux eBPF already gives you a verifier.</li>
+<li><strong>Limit your own blast radius.</strong> Use the vendor's update policy to keep a small canary group of servers on the newest version (N) and the critical tiers one version behind (N-1).</li>
+<li><strong>Prepare the recovery in advance:</strong> BitLocker keys you can reach when everything is down, a documented rescue-VM procedure and out-of-band console access.</li>
+</ul>
+<p>Back to your meeting. The security team gets its agent on every server, because that's where attackers stay longest. The database team gets one narrow scanning exclusion, with behavior monitoring still on. And the agent's updates, content included, go to a canary group first.</p>
+<p>What to remember: the sensors see, the cloud spots, the agent stops, and the agent itself is software with the highest privilege you have. To see who sits at the other end of the alerts, continue with <a href="#/lesson/sec-soc-operations">how a SOC actually runs</a>. To write the rules yourself, go to <a href="#/lesson/sec-detection-engineering">detection engineering</a>.</p>`,
+          `<p>זה כבר קרה, והפרטים מסבירים למה. ב-04:09 UTC שחררה CrowdStrike עדכון <strong>Rapid Response Content</strong> בשם Channel File 291, ל-sensors של Falcon ב-Windows. זה לא היה קוד חדש. זה היה data, תבניות detection שה-driver הקיים ב-kernel קורא.</p>
+<p>התבנית החדשה הגדירה 21 שדות קלט, בזמן שקוד ה-sensor סיפק 20. ה-content validator אישר אותה, וה-driver ביצע <strong>קריאת זיכרון מחוץ לגבולות</strong> במצב kernel. זו המשפחה הראשונה מתחילת השיעור: באג ב-kernel לוקח איתו את כל המכונה. התוצאה הייתה מסך כחול, ומכיוון שה-driver נטען בזמן ה-boot, גם לולאת אתחול.</p>
+<p>הקובץ הוחלף ב-05:27 UTC, 78 דקות אחר כך, אבל מכונה שכבר קרסה לא עלתה מספיק כדי לקבל את התיקון. לפי הערכת Microsoft נפגעו כ-8.5 מיליון מכשירי Windows. מכונות macOS ו-Linux לא נפגעו.</p>
+<p>ההתאוששות הייתה ידנית, מכונה אחרי מכונה: לעלות ל-Safe Mode או ל-WinRE, למחוק את <code>C-00000291*.sys</code> מתוך <code>%WINDIR%\\System32\\drivers\\CrowdStrike</code>, ולאתחל. עם BitLocker היה צריך קודם את מפתח השחזור, והרבה חברות שמרו אותו על שרתים שגם הם היו למטה. בענן הטריק היה לנתק את דיסק מערכת ההפעלה, לחבר אותו ל-VM תקין לחילוץ, למחוק את הקובץ ולחבר אותו חזרה.</p>
+<p>אם אתה מפעיל סוכנים, קונפיגורציה או policy על צי שלם, קח מהיום הזה חמישה לקחים (השיעור על <a href="#/lesson/rel-safe-config-changes">שינויי קונפיגורציה בטוחים</a> מעמיק בראשון):</p>
 <ul>
-<li><strong>תוכן וקונפיגורציה הם קוד.</strong> אותן טבעות canary, אותו זמן המתנה, אותה עצירה אוטומטית כשמופיעים סימני קריסה. אחרי האירוע CrowdStrike הוסיפה טבעות הדרגתיות גם לתוכן ונתנה ללקוחות שליטה מתי התוכן מגיע.</li>
+<li><strong>תוכן וקונפיגורציה הם קוד.</strong> הם צריכים אותן טבעות canary, אותו זמן המתנה ואותה עצירה אוטומטית כשמופיעים סימני קריסה. אחרי האירוע CrowdStrike הוסיפה טבעות הדרגתיות גם לתוכן, ונתנה ללקוחות שליטה מתי הוא מגיע.</li>
 <li><strong>Parser חייב לדחות קלט פגום, לא לקרוס עליו</strong>, ובטח שלא ב-kernel.</li>
-<li><strong>עדיף sensors ב-user space כשאפשר.</strong> מאז Microsoft עובדת על כך שיצרני אבטחה יוכלו להריץ יותר מהלוגיקה שלהם מחוץ ל-kernel של Windows; ב-Linux ה-eBPF כבר נותן לך verifier.</li>
-<li><strong>ה-blast radius שלך</strong>: השתמש בבקרות מדיניות העדכון של היצרן כדי לשים קבוצת שרתים קטנה כ-canary על N, ואת השכבות הקריטיות על N-1.</li>
-<li><strong>תנאים מוקדמים להתאוששות</strong>: מפתחות BitLocker נגישים גם כשהכול למטה, נוהל מתועד ל-VM חילוץ, גישת console מחוץ לרשת הרגילה.</li>
-</ul>`
+<li><strong>עדיף sensors ב-user space כשאפשר.</strong> מאז Microsoft עובדת על כך שיצרני אבטחה יוכלו להריץ יותר מהלוגיקה שלהם מחוץ ל-kernel של Windows, וב-Linux כבר יש לך verifier עם eBPF.</li>
+<li><strong>הגבל את ה-blast radius שלך.</strong> השתמש במדיניות העדכון של היצרן כדי להחזיק קבוצת canary קטנה של שרתים על הגרסה החדשה ביותר (N), ואת השכבות הקריטיות גרסה אחת אחורה (N-1).</li>
+<li><strong>הכן את ההתאוששות מראש:</strong> מפתחות BitLocker שאפשר להגיע אליהם כשהכול למטה, נוהל מתועד ל-VM חילוץ, וגישת console מחוץ לרשת הרגילה.</li>
+</ul>
+<p>בחזרה לפגישה שלך. צוות האבטחה מקבל סוכן על כל שרת, כי שם תוקפים נשארים הכי הרבה זמן. צוות ה-DB מקבל exclusion אחד צר מהסריקה, וניטור ההתנהגות נשאר פעיל. והעדכונים של הסוכן, כולל עדכוני תוכן, מגיעים קודם לקבוצת canary.</p>
+<p>מה לזכור: ה-sensors רואים, הענן מזהה, הסוכן עוצר, והסוכן עצמו הוא תוכנה עם ההרשאה הכי גבוהה שיש לך. כדי לראות מי יושב בצד השני של ה-alerts, המשך אל <a href="#/lesson/sec-soc-operations">איך SOC באמת עובד</a>. כדי לכתוב את החוקים בעצמך, עבור אל <a href="#/lesson/sec-detection-engineering">detection engineering</a>.</p>`
         )
       }
     ],
@@ -273,15 +313,24 @@ mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
       "A SOC is a 24/7 pipeline: log sources feed a SIEM, detections create alerts, L1 triages, L2 investigates, L3 hunts and handles incident response, and SOAR playbooks automate the boring steps. It lives or dies on false-positive rate, MTTD/MTTR and on infra teams giving it clean logs, an asset inventory and a real on-call contact.",
       "SOC הוא pipeline שעובד 24/7: מקורות לוגים מזינים SIEM, ה-detections יוצרים alerts, L1 עושה triage, L2 חוקר, L3 עושה threat hunting ו-incident response, ו-playbooks של SOAR עושים אוטומציה לצעדים המשעממים. הוא חי או מת לפי שיעור ה-false positives, לפי MTTD ו-MTTR, ולפי זה שצוותי התשתית נותנים לו לוגים נקיים, רשימת נכסים ואיש קשר on-call אמיתי."
     ),
+    intro: T(
+      `<p>At 02:40 your phone rings. Someone from the SOC, the Security Operations Center, asks: "What is <code>10.42.7.19</code>, and can I cut it off the network?" You open three consoles to find out what the machine is. Meanwhile a possible attacker is working on it.</p>
+<p>From the infra side, the SOC is often a voice on the phone or a ticket with no context. Inside, it's a production line with inputs, stages, automation and metrics, and it depends on your team more than most people expect.</p>
+<p>After this lesson you'll be able to follow an alert from the raw log to the closed case, calculate why a "very accurate" rule can drown a team, and prepare a one-line answer for that phone call.</p>`,
+      `<p>ב-02:40 הטלפון מצלצל. מישהו מה-SOC, מרכז תפעול האבטחה (Security Operations Center), שואל: "מה זה <code>10.42.7.19</code>, ומותר לי לנתק אותו מהרשת?" אתה פותח שלוש קונסולות כדי להבין מה המכונה הזאת. בינתיים ייתכן שתוקף עובד עליה.</p>
+<p>מהצד של התשתית, ה-SOC הוא לא פעם קול בטלפון או טיקט בלי הקשר. מבפנים זה פס ייצור עם קלט, שלבים, אוטומציה ומדדים, והוא תלוי בצוות שלך יותר ממה שרוב האנשים חושבים.</p>
+<p>אחרי השיעור תוכל לעקוב אחרי alert מהלוג הגולמי ועד סגירת התיק, לחשב למה חוק "מדויק מאוד" יכול להטביע צוות שלם, ולהכין תשובה של שורה אחת לשיחה הזאת.</p>`
+    ),
     analogy: T(
       "A hospital emergency room. The triage nurse (L1) sees everyone who walks in and decides in two minutes: send home, or a doctor now. The ER doctor (L2) runs tests and diagnoses. Specialists (L3) take the hard cases and look for an outbreak before patients show up. The monitors on every bed are the SIEM, and the standing orders that let a nurse give oxygen without calling a doctor are SOAR playbooks. If the monitors beep for every patient all night, the staff stop listening, and that is alert fatigue.",
       "חדר מיון. האחות בטריאז' (L1) רואה כל מי שנכנס ומחליטה תוך שתי דקות: הביתה, או לרופא עכשיו. רופא המיון (L2) מזמין בדיקות ומאבחן. המומחים (L3) לוקחים את המקרים הקשים ומחפשים התפרצות עוד לפני שמגיעים חולים. המוניטורים ליד כל מיטה הם ה-SIEM, וההוראות הקבועות שמאפשרות לאחות לתת חמצן בלי להתקשר לרופא הן playbooks של SOAR. אם המוניטורים מצפצפים על כל חולה כל הלילה, הצוות מפסיק להקשיב, וזה alert fatigue."
     ),
     sections: [
       {
-        h: T("Who does what: L1, L2, L3 and IR", "מי עושה מה: L1, L2, L3 ו-IR"),
+        h: T("Who picks up the alert: L1, L2, L3 and IR", "מי מרים את ה-alert: L1, L2, L3 ו-IR"),
         body: T(
-          `<table>
+          `<p>The person who called you has a place in a chain. A SOC splits the work into tiers so that the many simple alerts don't block the few serious ones. Read the table by its last column: each tier exists because its work takes a different amount of time.</p>
+<table>
 <tr><th>Tier</th><th>Job</th><th>Typical decision</th><th>Time budget</th></tr>
 <tr><td>L1 triage</td><td>work the alert queue, enrich, close false positives, escalate</td><td>benign / suspicious / confirmed</td><td>minutes per alert</td></tr>
 <tr><td>L2 investigation</td><td>scope the incident: which hosts, users, data; contain</td><td>isolate host, disable user, declare incident</td><td>hours</td></tr>
@@ -289,9 +338,12 @@ mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
 <tr><td>Incident response (IR)</td><td>run major incidents end to end: containment, eradication, recovery, lessons</td><td>rebuild, rotate secrets, notify regulators</td><td>days to weeks</td></tr>
 <tr><td>Detection engineering</td><td>write, test and tune rules (next lesson)</td><td>ship / tune / retire a rule</td><td>continuous</td></tr>
 </table>
-<p>The incident lifecycle most SOCs follow is NIST's (SP 800-61; Rev. 3 from 2025 maps it to the CSF 2.0 functions): <strong>prepare, detect and analyze, contain, eradicate, recover, learn</strong>. A <strong>case</strong> moves through states such as <code>New</code> → <code>Triaged</code> → <code>Investigating</code> → <code>Contained</code> → <code>Closed</code>, with a closing classification (true positive, benign true positive, false positive) that feeds back into tuning.</p>
-<blockquote>💡 Real world: "benign true positive" matters. The rule fired correctly (someone really ran <code>mimikatz</code>) but it was the authorized red team. Tracking it separately keeps you from "tuning away" a rule that works.</blockquote>`,
-          `<table>
+<p>An incident also has a lifecycle. Most SOCs follow the one from NIST (SP 800-61, whose Rev. 3 from 2025 maps it to the CSF 2.0 functions): <strong>prepare, detect and analyze, contain, eradicate, recover, learn</strong>. In the tool it appears as a <strong>case</strong> that moves through states such as <code>New</code> → <code>Triaged</code> → <code>Investigating</code> → <code>Contained</code> → <code>Closed</code>.</p>
+<p>A case closes with a classification: true positive, benign true positive or false positive. That label isn't paperwork, because it goes back to the people who tune the rules.</p>
+<blockquote>💡 Real world: "benign true positive" matters. The rule fired correctly (someone really ran <code>mimikatz</code>), but it was the authorized red team. Tracking it separately keeps you from "tuning away" a rule that works.</blockquote>
+<p>L1 works from a queue of alerts. Where do they come from?</p>`,
+          `<p>למי שהתקשר אליך יש מקום בשרשרת. SOC מחלק את העבודה ל-tiers, כדי שהרבה alerts פשוטים לא יחסמו את המעטים הרציניים. קרא את הטבלה לפי העמודה האחרונה: כל tier קיים כי העבודה שלו לוקחת פרק זמן אחר.</p>
+<table>
 <tr><th>Tier</th><th>תפקיד</th><th>החלטה טיפוסית</th><th>תקציב זמן</th></tr>
 <tr><td>L1 triage</td><td>עובד על תור ה-alerts, מעשיר, סוגר false positives, מסלים</td><td>תקין / חשוד / מאומת</td><td>דקות לכל alert</td></tr>
 <tr><td>L2 חקירה</td><td>תוחם את האירוע: אילו מכונות, משתמשים ו-data; מכיל</td><td>בידוד מכונה, נטרול משתמש, הכרזה על אירוע</td><td>שעות</td></tr>
@@ -299,14 +351,18 @@ mdatp diagnostic real-time-protection-statistics --output json | head -40</pre>
 <tr><td>Incident response (IR)</td><td>מנהל אירועים גדולים מתחילתם ועד סופם: הכלה, ניקוי, התאוששות, לקחים</td><td>בנייה מחדש, החלפת סודות, דיווח לרגולטור</td><td>ימים עד שבועות</td></tr>
 <tr><td>Detection engineering</td><td>כותב, בודק ומכוונן חוקים (השיעור הבא)</td><td>לשחרר / לכוונן / להוציא חוק משימוש</td><td>רציף</td></tr>
 </table>
-<p>מחזור החיים של אירוע שרוב ה-SOC-ים עובדים לפיו הוא של NIST (SP 800-61; ה-Rev. 3 מ-2025 ממפה אותו לפונקציות של CSF 2.0): <strong>הכנה, זיהוי וניתוח, הכלה, ניקוי, התאוששות, הפקת לקחים</strong>. <strong>Case</strong> עובר בין מצבים כמו <code>New</code> ← <code>Triaged</code> ← <code>Investigating</code> ← <code>Contained</code> ← <code>Closed</code>, ונסגר עם סיווג (true positive, benign true positive, false positive) שמוזן חזרה לכיוונון.</p>
-<blockquote>💡 מהשטח: "benign true positive" חשוב. החוק עבד נכון (מישהו באמת הריץ <code>mimikatz</code>), אבל זה היה ה-red team המורשה. כשסופרים את זה בנפרד, לא "מכווננים החוצה" חוק שעובד.</blockquote>`
+<p>גם לאירוע יש מחזור חיים. רוב ה-SOC-ים עובדים לפי זה של NIST (המסמך SP 800-61, שגרסת ה-Rev. 3 שלו מ-2025 ממפה אותו לפונקציות של CSF 2.0): <strong>הכנה, זיהוי וניתוח, הכלה, ניקוי, התאוששות, הפקת לקחים</strong>. בכלי זה נראה כמו <strong>case</strong>, תיק שעובר בין מצבים כמו <code>New</code> ← <code>Triaged</code> ← <code>Investigating</code> ← <code>Contained</code> ← <code>Closed</code>.</p>
+<p>התיק נסגר עם סיווג: true positive, benign true positive או false positive. הסיווג הזה הוא לא ניירת, כי הוא חוזר אל מי שמכוונן את החוקים.</p>
+<blockquote>💡 מהשטח: "benign true positive" חשוב. החוק עבד נכון (מישהו באמת הריץ <code>mimikatz</code>), אבל זה היה ה-red team המורשה. כשסופרים את זה בנפרד, לא "מכווננים החוצה" חוק שעובד.</blockquote>
+<p>L1 עובד מתוך תור של alerts. מאיפה הם מגיעים?</p>`
         )
       },
       {
         h: T("SIEM: where every log lands, and a real query", "SIEM: לאן כל לוג מגיע, ושאילתה אמיתית"),
         body: T(
-          `<p>The SIEM stores security-relevant logs, normalizes them, runs scheduled and streaming detections, and gives analysts a query language. Examples: Microsoft Sentinel (KQL on Log Analytics), Splunk (SPL), Elastic Security (ES|QL, EQL), Google SecOps / Chronicle (YARA-L). The design choices are the same everywhere: <strong>what to ingest, how long to keep it hot, and what it costs per GB</strong>. See the detection-platform design lesson for how such a system is built.</p>
+          `<p>They come from the SIEM (Security Information and Event Management), the system that stores security-relevant logs. It normalizes them to common fields, runs detections on a schedule or on the stream, and gives analysts a query language.</p>
+<p>You'll meet it under several names: Microsoft Sentinel (KQL on Log Analytics), Splunk (SPL), Elastic Security (ES|QL, EQL) and Google SecOps, formerly Chronicle (YARA-L). The design choices are the same everywhere: <strong>what to ingest, how long to keep it hot, and what it costs per GB</strong>. The design of <a href="#/lesson/sec-detection-platform">a detection platform</a> shows how such a system is built.</p>
+<p>Here is a detection you could run today. A <em>password spray</em> tries a few common passwords against many accounts, so no single account gets locked. In the query, look for what gives it away: one IP address and many different users.</p>
 <pre>// Sentinel KQL: password spray, one IP failing against many users
 SigninLogs
 | where TimeGenerated &gt; ago(1h)
@@ -317,9 +373,23 @@ SigninLogs
             by IPAddress
 | where Users &gt;= 15 and Failures &gt;= 30
 | order by Users desc</pre>
-<p>Typical "must have" sources, in order of value: identity provider sign-ins (Entra ID, Okta), EDR telemetry, cloud control plane (CloudTrail, Azure Activity, GCP Audit Logs), Kubernetes audit logs, VPN/ZTNA, email security, firewall/DNS, critical app logs.</p>
-<blockquote>⚠️ Production tip: ingest cost scales with GB, not with value. Verbose firewall "allow" logs and debug app logs can be 70% of the bill and 1% of detections. Route them to cheap storage tiers (Sentinel Basic/Auxiliary logs, object storage) and keep the hot tier for sources detections actually query.</blockquote>`,
-          `<p>ה-SIEM שומר לוגים רלוונטיים לאבטחה, מנרמל אותם, מריץ detections מתוזמנים וב-streaming, ונותן לאנליסטים שפת שאילתות. דוגמאות: Microsoft Sentinel (KQL על Log Analytics), Splunk (SPL), Elastic Security (ES|QL, EQL), Google SecOps / Chronicle (YARA-L). ההחלטות התכנוניות זהות בכולם: <strong>מה להכניס, כמה זמן להחזיק חם, וכמה זה עולה לכל GB</strong>. בשיעור על תכנון פלטפורמת detection תראה איך מערכת כזו נבנית.</p>
+<p>The <code>summarize</code> line folds an hour of failed sign-ins into one row per IP. The threshold then asks for both signs together, at least 15 users and at least 30 failures. One person who forgot a password produces failures, but only for one user.</p>
+<p>The query works only if the sign-in log is there. These are the typical "must have" sources, in order of value:</p>
+<ol>
+<li>sign-ins from the identity provider (Entra ID, Okta)</li>
+<li>EDR telemetry</li>
+<li>the cloud control plane (CloudTrail, Azure Activity, GCP Audit Logs)</li>
+<li>Kubernetes audit logs</li>
+<li>VPN or ZTNA</li>
+<li>email security</li>
+<li>firewall and DNS</li>
+<li>logs of critical applications</li>
+</ol>
+<blockquote>⚠️ Production tip: ingest cost scales with GB, not with value. Verbose firewall "allow" logs and debug app logs can be 70% of the bill and 1% of the detections. Route them to a cheap tier (the data lake tier or Basic logs in Sentinel, object storage elsewhere) and keep the hot tier for sources that detections actually query.</blockquote>
+<p>The alert exists now. Before a human opens it, a lot of the work can already be done.</p>`,
+          `<p>הם מגיעים מה-SIEM (Security Information and Event Management), המערכת ששומרת את הלוגים שרלוונטיים לאבטחה. היא מנרמלת אותם לשדות משותפים, מריצה detections לפי לוח זמנים או על ה-stream, ונותנת לאנליסטים שפת שאילתות.</p>
+<p>תפגוש אותה בכמה שמות: Microsoft Sentinel (KQL על Log Analytics), Splunk (SPL), Elastic Security (ES|QL ו-EQL) ו-Google SecOps, שנקרא קודם Chronicle (YARA-L). ההחלטות התכנוניות זהות בכולם: <strong>מה להכניס, כמה זמן להחזיק חם, וכמה זה עולה לכל GB</strong>. התכנון של <a href="#/lesson/sec-detection-platform">פלטפורמת detection</a> מראה איך מערכת כזאת נבנית.</p>
+<p>הנה detection שאפשר להריץ כבר היום. <em>Password spray</em> מנסה כמה סיסמאות נפוצות מול הרבה חשבונות, כך שאף חשבון לא ננעל. בשאילתה, חפש את מה שמסגיר אותו: כתובת IP אחת והרבה משתמשים שונים.</p>
 <pre>// Sentinel KQL: password spray, one IP failing against many users
 SigninLogs
 | where TimeGenerated &gt; ago(1h)
@@ -330,14 +400,28 @@ SigninLogs
             by IPAddress
 | where Users &gt;= 15 and Failures &gt;= 30
 | order by Users desc</pre>
-<p>מקורות "חובה" טיפוסיים, לפי סדר הערך שלהם: כניסות מה-identity provider (Entra ID, Okta), ה-telemetry של ה-EDR, ה-control plane של הענן (CloudTrail, Azure Activity, GCP Audit Logs), ה-audit logs של Kubernetes, VPN או ZTNA, אבטחת מייל, firewall ו-DNS, ולוגים של אפליקציות קריטיות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: עלות ה-ingest גדלה לפי GB, לא לפי ערך. לוגי "allow" מפורטים של ה-firewall ולוגי debug של אפליקציות יכולים להיות 70% מהחשבון ו-1% מה-detections. נתב אותם לשכבות אחסון זולות (Basic/Auxiliary logs ב-Sentinel, object storage) ושמור את השכבה החמה למקורות שה-detections באמת שואלים.</blockquote>`
+<p>השורה של <code>summarize</code> מקפלת שעה של כניסות שנכשלו לשורה אחת לכל IP. אחריה הסף דורש את שני הסימנים ביחד, לפחות 15 משתמשים ולפחות 30 כישלונות. אדם אחד ששכח סיסמה מייצר כישלונות, אבל רק על משתמש אחד.</p>
+<p>השאילתה עובדת רק אם הלוג של הכניסות נמצא שם. אלה מקורות ה"חובה" הטיפוסיים, לפי סדר הערך שלהם:</p>
+<ol>
+<li>כניסות מה-identity provider (Entra ID או Okta)</li>
+<li>ה-telemetry של ה-EDR</li>
+<li>ה-control plane של הענן (CloudTrail, Azure Activity, GCP Audit Logs)</li>
+<li>ה-audit logs של Kubernetes</li>
+<li>VPN או ZTNA</li>
+<li>אבטחת מייל</li>
+<li>firewall ו-DNS</li>
+<li>לוגים של אפליקציות קריטיות</li>
+</ol>
+<blockquote>⚠️ טיפ לפרודקשן: עלות ה-ingest גדלה לפי GB, לא לפי ערך. לוגי "allow" מפורטים של ה-firewall ולוגי debug של אפליקציות יכולים להיות 70% מהחשבון ו-1% מה-detections. נתב אותם לשכבה זולה (ב-Sentinel זה ה-data lake tier או Basic logs, ובמקומות אחרים object storage), ושמור את השכבה החמה למקורות שה-detections באמת שואלים.</blockquote>
+<p>עכשיו יש alert. עוד לפני שבן אדם פותח אותו, אפשר כבר לסיים חלק גדול מהעבודה.</p>`
         )
       },
       {
         h: T("SOAR: playbooks that do the first ten minutes", "SOAR: playbooks שעושים את עשר הדקות הראשונות"),
         body: T(
-          `<p>SOAR (Security Orchestration, Automation and Response) runs playbooks when an alert or incident is created: enrich, decide, act, notify. Examples: Sentinel playbooks (Logic Apps) and automation rules, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, Tines, Torq. Rule of thumb: <strong>automate enrichment fully, automate containment only for high-confidence cases, and put a human approval step before anything destructive.</strong></p>
+          `<p>The first ten minutes of every alert look the same: who is this user, what is this IP, has it happened before? SOAR (Security Orchestration, Automation and Response) runs those steps as a <strong>playbook</strong> the moment an alert or incident is created. Examples are Sentinel playbooks (built on Logic Apps) and automation rules, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, Tines and Torq.</p>
+<p>How far should the automation go? A good rule of thumb: <strong>automate enrichment fully, automate containment only for high-confidence cases, and put a human approval before anything destructive.</strong></p>
+<p>This playbook handles a suspicious sign-in on a user whose device also has an EDR alert. Read it with the rule in mind, and find the one line where it stops and asks a person:</p>
 <pre># Playbook outline: "Suspicious sign-in + EDR alert on the same user"
 trigger:  incident created, severity &gt;= Medium, entity type = Account
 enrich:
@@ -353,9 +437,13 @@ decide:
   - else: add comment with enrichment, set severity, assign to L2
 notify:  post to #soc-incidents with a link, page L2 if contained
 record:  every action written back to the case timeline</pre>
-<p>What usually gets automated first: phishing mailbox triage (detonate URL, search and purge the same email from all mailboxes), impossible-travel enrichment, blocking known-bad hashes across the fleet, and opening a ticket to the owning team with the asset's details.</p>
-<blockquote>💡 Real world: the biggest SOAR win is rarely "auto-remediate". It's that L1 opens an alert that already has user, device, IP reputation and history attached, so triage takes 3 minutes instead of 15.</blockquote>`,
-          `<p>מערכת SOAR (Security Orchestration, Automation and Response) מריצה playbooks כשנוצר alert או אירוע: מעשירה, מחליטה, פועלת, מודיעה. דוגמאות: playbooks של Sentinel (מבוססי Logic Apps) ו-automation rules, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, Tines, Torq. כלל אצבע: <strong>אוטומציה מלאה להעשרה, אוטומציה של הכלה רק במקרים עם ודאות גבוהה, ושלב אישור אנושי לפני כל פעולה הרסנית.</strong></p>
+<p>Enrichment always runs, because it only reads. Containment runs only when a second strong sign exists, a known-bad IP or a High alert on the device. And isolation is automatic only for laptops. For servers the playbook asks the on-call first, which is exactly the call you got at 02:40.</p>
+<p>What usually gets automated first is work that is frequent and dull. The phishing mailbox leads: open the URL in a sandbox, then find and purge the same email from all mailboxes. After it come enrichment for "impossible travel" alerts, blocking known-bad hashes across the fleet, and opening a ticket to the owning team with the asset's details.</p>
+<blockquote>💡 Real world: the biggest SOAR win is rarely "auto-remediate". It's that L1 opens an alert that already has the user, device, IP reputation and history attached, so triage takes 3 minutes instead of 15.</blockquote>
+<p>Faster triage helps, until you count the alerts.</p>`,
+          `<p>עשר הדקות הראשונות של כל alert נראות אותו דבר: מי המשתמש הזה, מה ה-IP הזה, והאם זה כבר קרה? SOAR (Security Orchestration, Automation and Response) מריץ את הצעדים האלה בתור <strong>playbook</strong> ברגע שנוצר alert או אירוע. דוגמאות: playbooks של Sentinel (מבוססי Logic Apps) ו-automation rules, Splunk SOAR, Cortex XSOAR, Google SecOps SOAR, Tines ו-Torq.</p>
+<p>עד לאן האוטומציה צריכה להגיע? כלל אצבע טוב: <strong>אוטומציה מלאה להעשרה, אוטומציה של הכלה רק במקרים עם ודאות גבוהה, ואישור אנושי לפני כל פעולה הרסנית.</strong></p>
+<p>ה-playbook הזה מטפל בכניסה חשודה של משתמש שגם על המכשיר שלו יש alert של EDR. קרא אותו עם הכלל בראש, ומצא את השורה היחידה שבה הוא עוצר ושואל בן אדם:</p>
 <pre># Playbook outline: "Suspicious sign-in + EDR alert on the same user"
 trigger:  incident created, severity &gt;= Medium, entity type = Account
 enrich:
@@ -371,64 +459,78 @@ decide:
   - else: add comment with enrichment, set severity, assign to L2
 notify:  post to #soc-incidents with a link, page L2 if contained
 record:  every action written back to the case timeline</pre>
-<p>מה בדרך כלל עובר לאוטומציה קודם: triage של תיבת דיווחי ה-phishing (פיצוץ ה-URL בסביבה מבודדת, חיפוש ומחיקה של אותו מייל מכל התיבות), העשרה של impossible travel, חסימת hashes זדוניים מוכרים בכל הצי, ופתיחת טיקט לצוות הבעלים עם פרטי הנכס.</p>
-<blockquote>💡 מהשטח: הרווח הכי גדול מ-SOAR הוא כמעט אף פעם לא "תיקון אוטומטי". הוא בזה ש-L1 פותח alert שכבר מגיע עם המשתמש, המכשיר, המוניטין של ה-IP וההיסטוריה, וה-triage לוקח 3 דקות במקום 15.</blockquote>`
+<p>ההעשרה רצה תמיד, כי היא רק קוראת. ההכלה רצה רק כשיש סימן חזק נוסף, IP שידוע כזדוני או alert ברמת High על המכשיר. והבידוד אוטומטי רק בלפטופים. בשרתים ה-playbook שואל קודם את ה-on-call, וזאת בדיוק השיחה שקיבלת ב-02:40.</p>
+<p>הדברים הראשונים שעוברים לאוטומציה הם עבודה תכופה ומשעממת. בראש הרשימה תיבת הדיווחים על phishing: פותחים את ה-URL בסביבה מבודדת, ואז מוצאים ומוחקים את אותו מייל מכל התיבות. אחריה באים העשרה ל-alerts של impossible travel, חסימת hashes זדוניים מוכרים בכל הצי, ופתיחת טיקט לצוות הבעלים עם פרטי הנכס.</p>
+<blockquote>💡 מהשטח: הרווח הכי גדול מ-SOAR הוא כמעט אף פעם לא "תיקון אוטומטי". הוא בזה ש-L1 פותח alert שכבר מגיע עם המשתמש, המכשיר, המוניטין של ה-IP וההיסטוריה, וה-triage לוקח 3 דקות במקום 15.</blockquote>
+<p>Triage מהיר יותר עוזר, עד שסופרים את ה-alerts.</p>`
         )
       },
       {
-        h: T("Metrics and the false-positive math", "מדדים והמתמטיקה של false positives"),
+        h: T("Metrics, and why accurate rules still drown a team", "מדדים, ולמה גם חוקים מדויקים מטביעים צוות"),
         body: T(
-          `<table>
+          `<p>A SOC measures itself mostly with clocks. The names sound alike, so in the table look at when each clock starts:</p>
+<table>
 <tr><th>Metric</th><th>Clock starts</th><th>Clock stops</th></tr>
 <tr><td>MTTD (detect)</td><td>malicious activity begins (known later, from the investigation)</td><td>first alert or detection</td></tr>
 <tr><td>MTTA (acknowledge)</td><td>alert created</td><td>an analyst picks it up</td></tr>
 <tr><td>MTTC / MTTR (contain / respond)</td><td>alert or incident declared</td><td>threat contained / resolved</td></tr>
 <tr><td>False-positive rate</td><td>per rule: FP alerts / all closed alerts</td><td>review the worst 10 rules weekly</td></tr>
 </table>
-<p>Why alert fatigue happens, in numbers. A rule looks at <strong>10 million</strong> process events a day and wrongly matches <strong>0.01%</strong> of benign ones. That is <strong>1,000 false alerts a day</strong>. If a real attack hits that rule once a week, the precision is about 1 in 7,000. At 10 minutes per alert that one rule needs ~170 analyst-hours a day. Nobody does that, so people bulk-close, and the real one gets bulk-closed too.</p>
+<p>The last row is where teams break. Try to guess before you read on: a rule looks at <strong>10 million</strong> process events a day and is wrong on only <strong>0.01%</strong> of the benign ones. Is that a good rule?</p>
 <pre>alerts/day   = events/day x FP rate          = 10,000,000 x 0.0001 = 1,000
 precision    = TP / (TP + FP)                = (1/7) / (1/7 + 1000) ~ 0.014%
 analyst load = 1,000 x 10 min                = ~167 hours/day</pre>
-<p>Fixes: tighter conditions and allowlists (from the detection-engineering lesson), <strong>risk-based alerting</strong> (low-confidence signals add risk points to a user or host; only a total above a threshold creates an alert), and dropping rules nobody acts on.</p>
-<blockquote>⚠️ Production tip: never measure analysts by "alerts closed per hour". You get exactly what you measure: fast closes, not correct ones. Measure quality by sampling closed cases.</blockquote>`,
-          `<table>
+<p>It produces <strong>1,000 false alerts a day</strong>. If a real attack hits the rule once a week, only about 1 alert in 7,000 is real, and at 10 minutes per alert this single rule needs about 170 analyst-hours a day. Nobody does that. People bulk-close, and the real one gets bulk-closed too. That's alert fatigue, and it comes from arithmetic, not from lazy analysts.</p>
+<p>There are three ways out. Tighten the conditions and add allowlists, which is the subject of <a href="#/lesson/sec-detection-engineering">detection engineering</a>. Move weak signals to <strong>risk-based alerting</strong>, where each one adds points to a user or a host and only a total above a threshold creates an alert. And drop the rules nobody acts on.</p>
+<blockquote>⚠️ Production tip: never measure analysts by "alerts closed per hour". You get exactly what you measure: fast closes, not correct ones. Measure quality by sampling closed cases.</blockquote>
+<p>So a healthy SOC has few alerts, each with context. Much of that context is in your hands.</p>`,
+          `<p>SOC מודד את עצמו בעיקר עם שעונים. השמות נשמעים דומים, אז בטבלה הסתכל מתי כל שעון מתחיל:</p>
+<table>
 <tr><th>מדד</th><th>השעון מתחיל</th><th>השעון עוצר</th></tr>
 <tr><td>MTTD (זיהוי)</td><td>הפעילות הזדונית מתחילה (יודעים את זה מאוחר יותר, מהחקירה)</td><td>ה-alert או ה-detection הראשון</td></tr>
 <tr><td>MTTA (אישור קבלה)</td><td>ה-alert נוצר</td><td>אנליסט לוקח אותו</td></tr>
 <tr><td>MTTC / MTTR (הכלה / תגובה)</td><td>ה-alert נוצר או הוכרז אירוע</td><td>האיום הוכל או נפתר</td></tr>
 <tr><td>שיעור false positives</td><td>לכל חוק: alerts שגויים חלקי כל ה-alerts שנסגרו</td><td>עוברים כל שבוע על 10 החוקים הגרועים</td></tr>
 </table>
-<p>למה alert fatigue קורה, במספרים. חוק בודק <strong>10 מיליון</strong> אירועי תהליך ביום ומתאים בטעות ל-<strong>0.01%</strong> מהאירועים התקינים. זה <strong>1,000 התראות שווא ביום</strong>. אם מתקפה אמיתית מפעילה את החוק פעם בשבוע, ה-precision הוא בערך 1 ל-7,000. ב-10 דקות לכל alert, החוק הזה לבד צריך כ-170 שעות אנליסט ביום. אף אחד לא עושה את זה, אז סוגרים בכמויות, וגם האמיתי נסגר בכמות.</p>
+<p>בשורה האחרונה צוותים נשברים. נסה לנחש לפני שאתה ממשיך: חוק בודק <strong>10 מיליון</strong> אירועי תהליך ביום, וטועה רק ב-<strong>0.01%</strong> מהאירועים התקינים. זה חוק טוב?</p>
 <pre>alerts/day   = events/day x FP rate          = 10,000,000 x 0.0001 = 1,000
 precision    = TP / (TP + FP)                = (1/7) / (1/7 + 1000) ~ 0.014%
 analyst load = 1,000 x 10 min                = ~167 hours/day</pre>
-<p>הפתרונות: תנאים הדוקים יותר ו-allowlists (מהשיעור על detection engineering), <strong>risk-based alerting</strong> (סיגנלים חלשים מוסיפים נקודות סיכון למשתמש או למכונה, ורק סכום מעל סף יוצר alert), והורדה של חוקים שאף אחד לא פועל לפיהם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תמדוד אנליסטים לפי "alerts שנסגרו בשעה". תקבל בדיוק את מה שאתה מודד: סגירות מהירות, לא נכונות. מודדים איכות על ידי דגימה של cases סגורים.</blockquote>`
+<p>הוא מייצר <strong>1,000 התראות שווא ביום</strong>. אם מתקפה אמיתית מפעילה את החוק פעם בשבוע, רק alert אחד מתוך כ-7,000 הוא אמיתי, וב-10 דקות לכל alert החוק הזה לבדו דורש כ-170 שעות אנליסט ביום. אף אחד לא עושה את זה. סוגרים בכמויות, וגם האמיתי נסגר איתם. זה alert fatigue, והוא נובע מחשבון פשוט, לא מאנליסטים עצלנים.</p>
+<p>יש שלוש דרכים החוצה. להדק את התנאים ולהוסיף allowlists, וזה הנושא של <a href="#/lesson/sec-detection-engineering">detection engineering</a>. להעביר סיגנלים חלשים ל-<strong>risk-based alerting</strong>, שבו כל סיגנל מוסיף נקודות למשתמש או למכונה, ורק סכום מעל סף יוצר alert. ולהוריד חוקים שאף אחד לא פועל לפיהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תמדוד אנליסטים לפי "alerts שנסגרו בשעה". תקבל בדיוק את מה שאתה מודד: סגירות מהירות, לא נכונות. מודדים איכות על ידי דגימה של cases סגורים.</blockquote>
+<p>אז ב-SOC בריא יש מעט alerts, וכל אחד מגיע עם הקשר. חלק גדול מההקשר הזה נמצא אצלך.</p>`
         )
       },
       {
         h: T("In-house vs MDR, handover, and how infra teams plug in", "SOC פנימי מול MDR, החלפת משמרות, ואיך צוותי תשתית מתחברים"),
         body: T(
-          `<p><strong>24/7 coverage needs about 5 to 6 people per seat</strong> once you count three shifts, weekends, vacations and sickness. That is why many companies buy MDR for nights and L1, and keep a small in-house team for L2/L3, detection engineering and knowledge of the business. MDR knows attackers; it doesn't know that <code>batch-07</code> runs a weird script every Sunday. You have to tell it.</p>
-<p><strong>Shift handover</strong> is written, not verbal: open incidents with current state and next action, containment actions in effect (isolated hosts, disabled users), noisy rules muted and until when, and pending asks to other teams.</p>
-<p><strong>What the SOC needs from infra / SRE teams</strong> (this is where most SOCs are blind):</p>
+          `<p>First, who is awake at 02:40? <strong>One seat covered 24/7 needs about 5 to 6 people</strong>, once you count three shifts, weekends, vacations and sickness. That's why many companies buy MDR (Managed Detection and Response, an outside team) for nights and L1. They keep a small in-house team for L2, L3, detection engineering and knowledge of the business.</p>
+<p>An MDR knows attackers. It doesn't know that <code>batch-07</code> runs a weird script every Sunday, unless you tell it.</p>
+<p>Shifts also mean <strong>handover</strong>, and it has to be written. It lists open incidents with their state and next action, containment that is still in effect (isolated hosts, disabled users), noisy rules that were muted and until when, and open requests to other teams.</p>
+<p>Now your part. Most SOCs are blind in the places where the infra or SRE team didn't connect them, and five things close the gap:</p>
 <ul>
-<li><strong>Log source onboarding</strong>: every new account, cluster or SaaS ships its audit logs to the SIEM before go-live. Put it in the platform's "definition of done" and in Terraform modules.</li>
-<li><strong>Asset inventory with owners</strong>: the SOC must answer in seconds "what is <code>10.42.7.19</code>, who owns it, is it prod, can I isolate it?" Tags on cloud resources (<code>owner</code>, <code>env</code>, <code>data-class</code>) feed this.</li>
-<li><strong>A real on-call contact per service</strong>, reachable through the same paging tool, and a pre-agreed list of what the SOC may do alone (isolate a laptop: yes; isolate a payment DB node: call first).</li>
-<li><strong>Heads-up on planned weird activity</strong>: pen tests, mass credential rotations, migration scripts that look like exfiltration.</li>
-<li><strong>Logs that never stop silently</strong>: alert on "no events from source X for 30 minutes". A dead log pipeline looks exactly like a quiet night.</li>
-</ul>`,
-          `<p><strong>כיסוי 24/7 דורש בערך 5 עד 6 אנשים לכל עמדה</strong>, כשסופרים שלוש משמרות, סופי שבוע, חופשות ומחלות. בגלל זה הרבה חברות קונות MDR ללילות ול-L1, ומשאירות צוות פנימי קטן ל-L2/L3, ל-detection engineering ולהיכרות עם העסק. ה-MDR מכיר תוקפים; הוא לא יודע ש-<code>batch-07</code> מריץ סקריפט מוזר כל יום ראשון. אתה צריך להגיד לו.</p>
-<p><strong>החלפת משמרת</strong> נעשית בכתב, לא בעל פה: אירועים פתוחים עם המצב הנוכחי והצעד הבא, פעולות הכלה שבתוקף (מכונות מבודדות, משתמשים מנוטרלים), חוקים רועשים שהושתקו ועד מתי, ובקשות פתוחות לצוותים אחרים.</p>
-<p><strong>מה ה-SOC צריך מצוותי התשתית וה-SRE</strong> (כאן רוב ה-SOC-ים עיוורים):</p>
+<li><strong>Log sources, connected before go-live.</strong> Every new account, cluster or SaaS ships its audit logs to the SIEM. Put it in the platform's "definition of done" and in the Terraform modules.</li>
+<li><strong>An asset inventory with owners.</strong> The SOC must answer in seconds: what is <code>10.42.7.19</code>, who owns it, is it prod, can I isolate it? Tags on cloud resources (<code>owner</code>, <code>env</code>, <code>data-class</code>) feed this.</li>
+<li><strong>A real on-call contact per service</strong>, reachable through the same paging tool, with a list agreed in advance of what the SOC may do alone. Isolating a laptop: yes. Isolating a payment DB node: call first.</li>
+<li><strong>A heads-up on planned weird activity</strong>: pen tests, mass credential rotations, migration scripts that look like exfiltration.</li>
+<li><strong>Logs that never stop silently.</strong> Alert on "no events from source X for 30 minutes". A dead log pipeline looks exactly like a quiet night.</li>
+</ul>
+<p>Now replay the 02:40 call with this in place. The alert already says that <code>10.42.7.19</code> is a payments database in prod, who its owner is, and that the SOC must call before isolating it. Your phone still rings, but the conversation is about the decision.</p>
+<p>What to remember: logs become alerts, alerts become cases, and a rule that is wrong 0.01% of the time can still sink the team. Next, <a href="#/lesson/sec-detection-engineering">learn to write rules that don't</a>, or see how the SOC works with its neighbours in <a href="#/lesson/ops-noc-soc-sre">NOC vs SOC vs SRE</a>.</p>`,
+          `<p>קודם כול, מי ער ב-02:40? <strong>עמדה אחת שמאוישת 24/7 דורשת בערך 5 עד 6 אנשים</strong>, כשסופרים שלוש משמרות, סופי שבוע, חופשות ומחלות. בגלל זה הרבה חברות קונות MDR (קיצור של Managed Detection and Response, צוות חיצוני) ללילות ול-L1. הן משאירות צוות פנימי קטן ל-L2 ול-L3, ל-detection engineering ולהיכרות עם העסק.</p>
+<p>ה-MDR מכיר תוקפים. הוא לא יודע ש-<code>batch-07</code> מריץ סקריפט מוזר כל יום ראשון, אלא אם תגיד לו.</p>
+<p>כשיש משמרות יש גם <strong>handover</strong>, והוא חייב להיות בכתב. רושמים בו אירועים פתוחים עם המצב והצעד הבא, פעולות הכלה שעדיין בתוקף (מכונות מבודדות, משתמשים מנוטרלים), חוקים רועשים שהושתקו ועד מתי, ובקשות פתוחות לצוותים אחרים.</p>
+<p>עכשיו החלק שלך. רוב ה-SOC-ים עיוורים במקומות שבהם צוות התשתית או ה-SRE לא חיבר אותם, וחמישה דברים סוגרים את הפער:</p>
 <ul>
-<li><strong>חיבור מקורות לוגים</strong>: כל account, cluster או SaaS חדש שולח את ה-audit logs שלו ל-SIEM לפני העלייה לאוויר. שים את זה ב-"definition of done" של הפלטפורמה ובמודולי ה-Terraform.</li>
-<li><strong>רשימת נכסים עם בעלים</strong>: ה-SOC חייב לענות תוך שניות "מה זה <code>10.42.7.19</code>, של מי זה, האם זה prod, מותר לי לבודד?". תגיות על משאבי הענן (<code>owner</code>, <code>env</code>, <code>data-class</code>) מזינות את זה.</li>
-<li><strong>איש קשר on-call אמיתי לכל שירות</strong>, זמין דרך אותו כלי paging, ורשימה מוסכמת מראש של מה ה-SOC רשאי לעשות לבד (לבודד לפטופ: כן; לבודד node של DB התשלומים: קודם מתקשרים).</li>
+<li><strong>מקורות לוגים שמחוברים לפני העלייה לאוויר.</strong> כל account, cluster או SaaS חדש שולח את ה-audit logs שלו ל-SIEM. שים את זה ב-"definition of done" של הפלטפורמה ובמודולי ה-Terraform.</li>
+<li><strong>רשימת נכסים עם בעלים.</strong> ה-SOC חייב לענות תוך שניות: מה זה <code>10.42.7.19</code>, של מי זה, האם זה prod, ומותר לי לבודד? תגיות על משאבי הענן (<code>owner</code>, <code>env</code>, <code>data-class</code>) מזינות את הרשימה.</li>
+<li><strong>איש קשר on-call אמיתי לכל שירות</strong>, שזמין דרך אותו כלי paging, ורשימה מוסכמת מראש של מה ה-SOC רשאי לעשות לבד. לבודד לפטופ: כן. לבודד node של DB התשלומים: קודם מתקשרים.</li>
 <li><strong>עדכון מראש על פעילות מוזרה מתוכננת</strong>: מבדקי חדירה, החלפה המונית של credentials, סקריפטים של מיגרציה שנראים כמו הוצאת מידע.</li>
-<li><strong>לוגים שלא נעצרים בשקט</strong>: התראה על "אין אירועים ממקור X כבר 30 דקות". Pipeline לוגים מת נראה בדיוק כמו לילה שקט.</li>
-</ul>`
+<li><strong>לוגים שלא נעצרים בשקט.</strong> הגדר התראה על "אין אירועים ממקור X כבר 30 דקות". Pipeline לוגים מת נראה בדיוק כמו לילה שקט.</li>
+</ul>
+<p>עכשיו דמיין שוב את השיחה ב-02:40, כשכל זה קיים. ב-alert כבר כתוב ש-<code>10.42.7.19</code> הוא DB תשלומים ב-prod, מי הבעלים שלו, ושה-SOC חייב להתקשר לפני בידוד. הטלפון שלך עדיין מצלצל, אבל השיחה היא על ההחלטה עצמה.</p>
+<p>מה לזכור: לוגים הופכים ל-alerts, ה-alerts הופכים לתיקים, וגם חוק שטועה רק ב-0.01% מהמקרים יכול להטביע את הצוות. מכאן אפשר <a href="#/lesson/sec-detection-engineering">ללמוד לכתוב חוקים שלא עושים את זה</a>, או לראות איך ה-SOC עובד עם השכנים שלו בשיעור <a href="#/lesson/ops-noc-soc-sre">NOC מול SOC מול SRE</a>.</p>`
         )
       }
     ],
@@ -511,6 +613,14 @@ analyst load = 1,000 x 10 min                = ~167 hours/day</pre>
       "Treat detections like software: start from an ATT&CK technique and the data source it needs, write the rule once in Sigma, convert it to your SIEM's language, prove it fires with an Atomic Red Team test and stays quiet on a week of real data, ship it through CI, and keep measuring precision and coverage.",
       "מתייחסים ל-detections כמו לתוכנה: מתחילים מטכניקה של ATT&CK ומה-data source שהיא צריכה, כותבים את החוק פעם אחת ב-Sigma, ממירים אותו לשפה של ה-SIEM שלך, מוכיחים שהוא נדלק עם בדיקת Atomic Red Team ונשאר שקט על שבוע של data אמיתי, משחררים דרך CI, וממשיכים למדוד precision וכיסוי."
     ),
+    intro: T(
+      `<p>A red team spent two weeks in your network, and their report ends with one sentence: "We ran encoded PowerShell on eleven servers, and nobody called." You open the SIEM. There is a rule for exactly that, it's enabled, and it has never fired.</p>
+<p>So what does "we have a rule" mean? Nothing yet. A detection is code: it depends on input that may be missing, it can be wrong, and it can break when something around it changes. Detection engineering treats it that way, with tests, reviews, a pipeline and metrics.</p>
+<p>We'll take that PowerShell rule from an idea to production. By the end you'll be able to say which of your rules work, and prove it.</p>`,
+      `<p>Red team הסתובב שבועיים ברשת שלך, והדוח שלו נגמר במשפט אחד: "הרצנו PowerShell מקודד על אחד עשר שרתים, ואף אחד לא התקשר". אתה פותח את ה-SIEM. יש שם חוק בדיוק למקרה הזה, הוא פעיל, והוא לא נדלק אף פעם.</p>
+<p>אז מה המשמעות של "יש לנו חוק"? בינתיים כלום. Detection הוא קוד: הוא תלוי בקלט שאולי חסר, הוא יכול להיות שגוי, והוא יכול להישבר כשמשהו סביבו משתנה. Detection engineering מתייחס אליו ככה, עם בדיקות, reviews, pipeline ומדדים.</p>
+<p>ניקח את חוק ה-PowerShell הזה מהרעיון ועד פרודקשן. בסוף תוכל להגיד אילו מהחוקים שלך עובדים, ולהוכיח את זה.</p>`
+    ),
     analogy: T(
       "A smoke detector company. ATT&CK is the catalog of ways fires start (kitchen grease, electrical, cigarettes). Sigma is the design of a detector written once and manufactured for any ceiling brand. Atomic Red Team is the can of test smoke you spray at the detector to prove it beeps. CI is the factory line that tests every unit before it ships. And tuning is moving the detector away from the toaster so it stops screaming every breakfast, without making it blind to real fires.",
       "חברה שמייצרת גלאי עשן. ATT&CK הוא הקטלוג של הדרכים שבהן שריפות מתחילות (שמן במטבח, חשמל, סיגריות). Sigma הוא תכנון של גלאי שנכתב פעם אחת ומיוצר לכל סוג תקרה. ה-Atomic Red Team הוא תרסיס עשן הבדיקה שמרססים על הגלאי כדי להוכיח שהוא מצפצף. ה-CI הוא פס הייצור שבודק כל יחידה לפני שהיא יוצאת. והכיוונון הוא להזיז את הגלאי רחוק מהטוסטר כדי שיפסיק לצרוח כל בוקר, בלי שיתעוור לשריפות אמיתיות."
@@ -519,13 +629,11 @@ analyst load = 1,000 x 10 min                = ~167 hours/day</pre>
       {
         h: T("Start from ATT&CK and the data source, not from a cool query", "מתחילים מ-ATT&CK ומה-data source, לא משאילתה מגניבה"),
         body: T(
-          `<p>MITRE ATT&amp;CK organizes attacker behavior into <strong>tactics</strong> (the why: Initial Access, Execution, Persistence, Privilege Escalation, Defense Evasion, Credential Access, Discovery, Lateral Movement, Collection, Command and Control, Exfiltration, Impact, plus Reconnaissance and Resource Development) and <strong>techniques</strong> (the how: <code>T1059.001</code> PowerShell, <code>T1003.001</code> LSASS memory, <code>T1078</code> Valid Accounts). Every technique page lists how to detect it and which telemetry you need.</p>
-<p>The workflow of a detection engineer:</p>
-<ol>
-<li><strong>Pick a technique</strong> that matters to your threat model (threat intel, a recent incident, a red-team finding).</li>
-<li><strong>Check the data</strong>: do you actually collect the events? This is where most ideas die.</li>
-<li><strong>Write, test, ship, tune</strong> (the rest of this lesson).</li>
-</ol>
+          `<p>It's tempting to start by writing a clever query. Start instead from what attackers do. MITRE ATT&amp;CK is a public catalog of attacker behavior, in two levels.</p>
+<p>A <strong>tactic</strong> is the why: Reconnaissance, Resource Development, Initial Access, Execution, Persistence, Privilege Escalation, Stealth, Defense Impairment, Credential Access, Discovery, Lateral Movement, Collection, Command and Control, Exfiltration and Impact. (Older material shows Defense Evasion. Version 19, from April 2026, split it into Stealth and Defense Impairment.)</p>
+<p>A <strong>technique</strong> is the how: <code>T1059.001</code> is PowerShell, <code>T1003.001</code> is reading LSASS memory, <code>T1078</code> is Valid Accounts. Every technique page explains how to detect it and which telemetry you need.</p>
+<p>From there the work has three steps. <strong>Pick a technique</strong> that matters to your threat model, because of threat intel, a recent incident or a red-team finding like ours. Then <strong>check the data</strong>: do you collect those events at all? Only then <strong>write, test, ship and tune</strong>.</p>
+<p>The second step is where most ideas die. In the table, compare what each detection needs with the reason it's often not there:</p>
 <table>
 <tr><th>Technique</th><th>Data source you need</th><th>Often missing because</th></tr>
 <tr><td>T1059.001 PowerShell</td><td>process creation with command line (Sysmon 1 or Security 4688), Script Block Logging 4104</td><td>4688 command-line auditing and 4104 are off by default</td></tr>
@@ -533,14 +641,14 @@ analyst load = 1,000 x 10 min                = ~167 hours/day</pre>
 <tr><td>T1530 data from cloud storage</td><td>S3 object-level <em>data events</em> in CloudTrail</td><td>data events are optional and cost extra</td></tr>
 <tr><td>T1609 container admin command</td><td>Kubernetes audit log for <code>pods/exec</code></td><td>audit policy logs Metadata only, or not at all</td></tr>
 </table>
-<blockquote>💡 Real world: a coverage heatmap with every ATT&amp;CK cell green is a red flag, not a win. "We have a rule for it" is not the same as "we tested that it fires on our data and someone acts on it".</blockquote>`,
-          `<p>MITRE ATT&amp;CK מארגן התנהגות של תוקפים ל-<strong>tactics</strong> (ה"למה": Initial Access, Execution, Persistence, Privilege Escalation, Defense Evasion, Credential Access, Discovery, Lateral Movement, Collection, Command and Control, Exfiltration, Impact, ועוד Reconnaissance ו-Resource Development) ול-<strong>techniques</strong> (ה"איך": <code>T1059.001</code> PowerShell, <code>T1003.001</code> זיכרון של LSASS, <code>T1078</code> Valid Accounts). בכל עמוד של טכניקה יש הסבר איך לזהות אותה ואיזה telemetry צריך.</p>
-<p>סדר העבודה של detection engineer:</p>
-<ol>
-<li><strong>בוחרים טכניקה</strong> שרלוונטית ל-threat model שלך (מודיעין, אירוע אחרון, ממצא של red team).</li>
-<li><strong>בודקים את ה-data</strong>: אתה בכלל אוסף את האירועים האלה? כאן רוב הרעיונות מתים.</li>
-<li><strong>כותבים, בודקים, משחררים ומכווננים</strong> (שאר השיעור).</li>
-</ol>
+<p>The first row could be our silent rule. If command-line auditing is off, the rule waits for a field that is always empty, and no logic can fix that.</p>
+<blockquote>💡 Real world: a coverage heatmap with every ATT&amp;CK cell green is a red flag, not a win. "We have a rule for it" is not the same as "we tested that it fires on our data and someone acts on it".</blockquote>
+<p>Say the data is there. Now the rule itself, preferably one that survives a change of SIEM.</p>`,
+          `<p>מפתה להתחיל מכתיבת שאילתה חכמה. עדיף להתחיל ממה שתוקפים עושים. MITRE ATT&amp;CK הוא קטלוג ציבורי של התנהגות תוקפים, בשתי רמות.</p>
+<p><strong>Tactic</strong> הוא ה"למה": Reconnaissance, Resource Development, Initial Access, Execution, Persistence, Privilege Escalation, Stealth, Defense Impairment, Credential Access, Discovery, Lateral Movement, Collection, Command and Control, Exfiltration ו-Impact. (בחומרים ישנים מופיע Defense Evasion. גרסה 19 מאפריל 2026 פיצלה אותו ל-Stealth ול-Defense Impairment.)</p>
+<p><strong>Technique</strong> הוא ה"איך": <code>T1059.001</code> הוא PowerShell, <code>T1003.001</code> הוא קריאת הזיכרון של LSASS, ו-<code>T1078</code> הוא Valid Accounts. בכל עמוד של טכניקה יש הסבר איך לזהות אותה ואיזה telemetry צריך.</p>
+<p>מכאן יש שלושה צעדים. <strong>בוחרים טכניקה</strong> שרלוונטית ל-threat model שלך, בגלל מודיעין, אירוע אחרון או ממצא של red team כמו שלנו. אחר כך <strong>בודקים את ה-data</strong>: אתה בכלל אוסף את האירועים האלה? ורק אז <strong>כותבים, בודקים, משחררים ומכווננים</strong>.</p>
+<p>בצעד השני רוב הרעיונות מתים. בטבלה, השווה בין מה שכל detection צריך לבין הסיבה שזה חסר בדרך כלל:</p>
 <table>
 <tr><th>טכניקה</th><th>ה-data source שצריך</th><th>למה הוא חסר בדרך כלל</th></tr>
 <tr><td>T1059.001 PowerShell</td><td>יצירת תהליכים עם command line (Sysmon 1 או Security 4688), Script Block Logging 4104</td><td>תיעוד ה-command line ב-4688 ו-4104 כבויים כברירת מחדל</td></tr>
@@ -548,13 +656,16 @@ analyst load = 1,000 x 10 min                = ~167 hours/day</pre>
 <tr><td>T1530 data מאחסון בענן</td><td><em>data events</em> ברמת האובייקט של S3 ב-CloudTrail</td><td>data events הם אופציונליים ועולים כסף</td></tr>
 <tr><td>T1609 פקודת ניהול בקונטיינר</td><td>Audit log של Kubernetes עבור <code>pods/exec</code></td><td>ה-audit policy רושם רק Metadata, או לא רושם בכלל</td></tr>
 </table>
-<blockquote>💡 מהשטח: heatmap של כיסוי שבו כל תא ב-ATT&amp;CK ירוק הוא דגל אדום, לא הישג. "יש לנו חוק לזה" זה לא כמו "בדקנו שהוא נדלק על ה-data שלנו ושמישהו פועל לפיו".</blockquote>`
+<p>ייתכן שהשורה הראשונה היא החוק השקט שלנו. אם תיעוד ה-command line כבוי, החוק מחכה לשדה שתמיד ריק, ושום לוגיקה לא תתקן את זה.</p>
+<blockquote>💡 מהשטח: heatmap של כיסוי שבו כל תא ב-ATT&amp;CK ירוק הוא דגל אדום, לא הישג. "יש לנו חוק לזה" זה לא כמו "בדקנו שהוא נדלק על ה-data שלנו ושמישהו פועל לפיו".</blockquote>
+<p>נניח שה-data קיים. עכשיו החוק עצמו, ורצוי כזה ששורד החלפה של SIEM.</p>`
         )
       },
       {
         h: T("Write it once in Sigma", "כותבים את זה פעם אחת ב-Sigma"),
         body: T(
-          `<p>Sigma is the vendor-neutral YAML rule format (the detection-platform lesson shows a minimal one). A production-grade rule has an ID, ATT&amp;CK tags, named selections, explicit filters and documented false positives:</p>
+          `<p>Sigma is a YAML format for detection rules that doesn't belong to any vendor. You write the rule once, and a tool converts it to the query language you use. (The <a href="#/lesson/sec-detection-platform">detection-platform design</a> has a minimal example.)</p>
+<p>Here is our rule at production grade. Skip the metadata at first and read <code>detection</code> from the bottom up. The <code>condition</code> line says: all the selections must match, and none of the filters.</p>
 <pre>title: PowerShell Started With an Encoded Command
 id: 5b1f0a9e-3c4d-4a51-9a7e-2f6c1d8e7b10
 status: test
@@ -566,7 +677,7 @@ date: 2026-11-30
 tags:
   - attack.execution
   - attack.t1059.001
-  - attack.defense-evasion
+  - attack.stealth
   - attack.t1027
 logsource:
   category: process_creation
@@ -589,13 +700,12 @@ detection:
 falsepositives:
   - Some management agents and installers pass encoded commands
 level: high</pre>
-<ul>
-<li><code>OriginalFileName</code> catches a renamed <code>powershell.exe</code>, a classic evasion.</li>
-<li><code>|windash</code> also matches <code>/enc</code> and Unicode dash variants attackers use to dodge string matches.</li>
-<li>Filters are named and explicit, so reviewers see exactly what was allowlisted and why.</li>
-</ul>
-<blockquote>⚠️ Production tip: field values are matched case-insensitively by default in Sigma, but the <em>backend</em> decides how that is implemented. Always look at the converted query once before trusting it.</blockquote>`,
-          `<p>Sigma הוא פורמט חוקים ב-YAML שלא תלוי ביצרן (בשיעור על פלטפורמת ה-detection יש דוגמה מינימלית). לחוק ברמת פרודקשן יש ID, תגיות ATT&amp;CK, selections עם שמות, filters מפורשים ותיעוד של false positives:</p>
+<p>Two details stop common evasions. <code>OriginalFileName</code> is stored inside the binary, so it still catches a <code>powershell.exe</code> that somebody renamed. And <code>|windash</code> also matches <code>/enc</code> and the Unicode dashes that attackers use to dodge a string match.</p>
+<p>The filter has a name and stands on its own, so a reviewer sees exactly what was allowlisted and why. The metadata earns its place too: the tags connect the rule to ATT&amp;CK, and <code>falsepositives</code> tells the analyst what a harmless match looks like.</p>
+<blockquote>⚠️ Production tip: field values are matched case-insensitively by default in Sigma, but the <em>backend</em> decides how that is implemented. Always look at the converted query once before trusting it.</blockquote>
+<p>A YAML file doesn't detect anything yet. It has to become a query, and the query has to fire.</p>`,
+          `<p>Sigma הוא פורמט YAML לחוקי detection שלא שייך לאף יצרן. כותבים את החוק פעם אחת, וכלי ממיר אותו לשפת השאילתות שלך. (בתכנון של <a href="#/lesson/sec-detection-platform">פלטפורמת ה-detection</a> יש דוגמה מינימלית.)</p>
+<p>הנה החוק שלנו ברמת פרודקשן. דלג בהתחלה על ה-metadata, וקרא את <code>detection</code> מלמטה למעלה. השורה <code>condition</code> אומרת: כל ה-selections חייבים להתאים, ואף אחד מה-filters לא.</p>
 <pre>title: PowerShell Started With an Encoded Command
 id: 5b1f0a9e-3c4d-4a51-9a7e-2f6c1d8e7b10
 status: test
@@ -607,7 +717,7 @@ date: 2026-11-30
 tags:
   - attack.execution
   - attack.t1059.001
-  - attack.defense-evasion
+  - attack.stealth
   - attack.t1027
 logsource:
   category: process_creation
@@ -630,51 +740,55 @@ detection:
 falsepositives:
   - Some management agents and installers pass encoded commands
 level: high</pre>
-<ul>
-<li><code>OriginalFileName</code> תופס <code>powershell.exe</code> ששינו לו את השם, טריק התחמקות קלאסי.</li>
-<li><code>|windash</code> תופס גם <code>/enc</code> וגרסאות של מקף ב-Unicode שתוקפים משתמשים בהן כדי לעקוף התאמת מחרוזות.</li>
-<li>ה-filters מקבלים שם ומוגדרים במפורש, כך שמי שעושה review רואה בדיוק מה הוכנס ל-allowlist ולמה.</li>
-</ul>
-<blockquote>⚠️ טיפ לפרודקשן: ב-Sigma ערכי שדות מותאמים כברירת מחדל בלי תלות באותיות גדולות וקטנות, אבל ה-<em>backend</em> מחליט איך לממש את זה. תמיד תסתכל פעם אחת על השאילתה המומרת לפני שאתה סומך עליה.</blockquote>`
+<p>שני פרטים עוצרים טריקי התחמקות נפוצים. <code>OriginalFileName</code> שמור בתוך ה-binary, ולכן הוא תופס גם <code>powershell.exe</code> שמישהו שינה לו את השם. ו-<code>|windash</code> תופס גם <code>/enc</code> וגם את המקפים מ-Unicode שתוקפים משתמשים בהם כדי לעקוף התאמת מחרוזות.</p>
+<p>ל-filter יש שם והוא עומד בפני עצמו, כך שמי שעושה review רואה בדיוק מה נכנס ל-allowlist ולמה. גם ה-metadata שווה את המקום שלו: התגיות מחברות את החוק ל-ATT&amp;CK, ו-<code>falsepositives</code> אומר לאנליסט איך נראית התאמה לא מזיקה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-Sigma ערכי שדות מותאמים כברירת מחדל בלי תלות באותיות גדולות וקטנות, אבל ה-<em>backend</em> מחליט איך לממש את זה. תמיד תסתכל פעם אחת על השאילתה המומרת לפני שאתה סומך עליה.</blockquote>
+<p>קובץ YAML עוד לא מזהה כלום. הוא צריך להפוך לשאילתה, והשאילתה צריכה להידלק.</p>`
         )
       },
       {
         h: T("Convert with sigma-cli, prove it with Atomic Red Team", "ממירים עם sigma-cli, ובודקים עם Atomic Red Team שזה עובד"),
         body: T(
-          `<p><strong>sigma-cli</strong> (built on the pySigma library) converts rules with a <strong>backend</strong> (target query language) and a <strong>processing pipeline</strong> (field-name mapping for your data, e.g. Sysmon fields vs Defender tables):</p>
+          `<p><strong>sigma-cli</strong>, built on the pySigma library, does the conversion with two plugins. The <strong>backend</strong> is the target query language. The <strong>processing pipeline</strong> maps field names to the way your data is stored, for example Sysmon fields or Defender tables. In the commands, <code>-t</code> picks the first and <code>-p</code> the second:</p>
 <pre>pip install sigma-cli
 sigma plugin install splunk
 sigma plugin install kusto
+sigma plugin install sysmon                         # the -p sysmon pipeline is its own plugin
 sigma check rules/                                  # lint: schema, tags, ids
 sigma convert -t splunk -p sysmon rules/windows/proc_creation_ps_encoded.yml
 sigma convert -t kusto  -p microsoft_xdr rules/windows/   # Defender / Sentinel tables</pre>
-<p>Then <strong>prove it fires</strong>. Atomic Red Team is a library of small, safe-ish tests, one per ATT&amp;CK technique, runnable with the Invoke-AtomicRedTeam PowerShell module. Run them on a <em>lab</em> VM that ships telemetry to a test SIEM workspace:</p>
+<p>The same rule file produced a Splunk query and a Kusto query. What you still don't know is whether either of them fires.</p>
+<p><strong>Atomic Red Team</strong> answers that. It's a library of small, safe-ish tests mapped to ATT&amp;CK techniques, and you run them with a PowerShell module called Invoke-AtomicRedTeam. Use a <em>lab</em> VM that ships its telemetry to a test SIEM workspace. The order is always the same: list, check the prerequisites, execute, clean up.</p>
 <pre>Invoke-AtomicTest T1059.001 -ShowDetailsBrief          # list tests for the technique
 Invoke-AtomicTest T1059.001 -TestNumbers 1 -CheckPrereqs
 Invoke-AtomicTest T1059.001 -TestNumbers 1             # execute
 Invoke-AtomicTest T1059.001 -TestNumbers 1 -Cleanup    # undo</pre>
-<p>Pass criteria: within N minutes, the converted rule produced exactly one alert with the right host and user. Fail means one of three things: no telemetry (fix collection), field mapping wrong (fix the pipeline), or logic wrong (fix the rule). Each is useful to know.</p>
-<blockquote>⚠️ Production tip: Atomic tests do real things (dump credentials, add users, change registry). Never run them on production or on a machine that syncs to your real identity provider, and tell the SOC before you run them, or you'll get a very real incident.</blockquote>`,
-          `<p><strong>sigma-cli</strong> (שבנוי על ספריית pySigma) ממיר חוקים בעזרת <strong>backend</strong> (שפת השאילתות של היעד) ו-<strong>processing pipeline</strong> (מיפוי שמות שדות ל-data שלך, למשל שדות של Sysmon מול הטבלאות של Defender):</p>
+<p>The test passes if within N minutes the converted rule produced exactly one alert, with the right host and user. If it failed, you've still learned something, because there are only three reasons. No telemetry arrived (fix the collection), the field mapping is wrong (fix the pipeline), or the logic is wrong (fix the rule).</p>
+<blockquote>⚠️ Production tip: Atomic tests do real things (dump credentials, add users, change the registry). Never run them on production or on a machine that syncs to your real identity provider, and tell the SOC before you run them, or you'll get a very real incident.</blockquote>
+<p>Now one rule works today. How do you keep two hundred of them working?</p>`,
+          `<p><strong>sigma-cli</strong>, שבנוי על ספריית pySigma, עושה את ההמרה עם שני plugins. ה-<strong>backend</strong> הוא שפת השאילתות של היעד. ה-<strong>processing pipeline</strong> ממפה שמות שדות לאופן שבו ה-data שלך שמור, למשל שדות של Sysmon או טבלאות של Defender. בפקודות, <code>-t</code> בוחר את הראשון ו-<code>-p</code> את השני:</p>
 <pre>pip install sigma-cli
 sigma plugin install splunk
 sigma plugin install kusto
+sigma plugin install sysmon                         # the -p sysmon pipeline is its own plugin
 sigma check rules/                                  # lint: schema, tags, ids
 sigma convert -t splunk -p sysmon rules/windows/proc_creation_ps_encoded.yml
 sigma convert -t kusto  -p microsoft_xdr rules/windows/   # Defender / Sentinel tables</pre>
-<p>אחר כך <strong>מוכיחים שהוא נדלק</strong>. ספריית Atomic Red Team היא אוסף של בדיקות קטנות ובטוחות יחסית, אחת לכל טכניקה של ATT&amp;CK, שמריצים עם מודול ה-PowerShell שנקרא Invoke-AtomicRedTeam. מריצים אותן על VM של <em>מעבדה</em> ששולח telemetry ל-workspace של SIEM לבדיקות:</p>
+<p>אותו קובץ חוק ייצר שאילתה ל-Splunk ושאילתה ל-Kusto. מה שעוד לא ידוע הוא אם אחת מהן נדלקת.</p>
+<p>על זה עונה <strong>Atomic Red Team</strong>, ספרייה של בדיקות קטנות ובטוחות יחסית שממופות לטכניקות של ATT&amp;CK. מריצים אותן עם מודול PowerShell שנקרא Invoke-AtomicRedTeam, על VM של <em>מעבדה</em> ששולח telemetry ל-workspace של SIEM לבדיקות. הסדר תמיד זהה: להציג, לבדוק תנאים מוקדמים, להריץ, לנקות.</p>
 <pre>Invoke-AtomicTest T1059.001 -ShowDetailsBrief          # list tests for the technique
 Invoke-AtomicTest T1059.001 -TestNumbers 1 -CheckPrereqs
 Invoke-AtomicTest T1059.001 -TestNumbers 1             # execute
 Invoke-AtomicTest T1059.001 -TestNumbers 1 -Cleanup    # undo</pre>
-<p>תנאי ההצלחה: תוך N דקות, החוק המומר יצר alert אחד בדיוק, עם המכונה והמשתמש הנכונים. כישלון אומר אחד משלושה דברים: אין telemetry (מתקנים את האיסוף), מיפוי השדות שגוי (מתקנים את ה-pipeline), או שהלוגיקה שגויה (מתקנים את החוק). כל אחד מהם שווה לדעת.</p>
-<blockquote>⚠️ טיפ לפרודקשן: בדיקות Atomic עושות דברים אמיתיים (שולפות credentials, מוסיפות משתמשים, משנות registry). אף פעם אל תריץ אותן על פרודקשן או על מכונה שמסונכרנת ל-identity provider האמיתי שלך, ותעדכן את ה-SOC לפני שאתה מריץ, אחרת תקבל אירוע אמיתי לגמרי.</blockquote>`
+<p>הבדיקה עברה אם תוך N דקות החוק המומר יצר alert אחד בדיוק, עם המכונה והמשתמש הנכונים. גם מכישלון לומדים, כי יש לו רק שלוש סיבות. לא הגיע telemetry (מתקנים את האיסוף), מיפוי השדות שגוי (מתקנים את ה-pipeline), או שהלוגיקה שגויה (מתקנים את החוק).</p>
+<blockquote>⚠️ טיפ לפרודקשן: בדיקות Atomic עושות דברים אמיתיים (שולפות credentials, מוסיפות משתמשים, משנות את ה-registry). אף פעם אל תריץ אותן על פרודקשן או על מכונה שמסונכרנת ל-identity provider האמיתי שלך, ותעדכן את ה-SOC לפני שאתה מריץ, אחרת תקבל אירוע אמיתי לגמרי.</blockquote>
+<p>עכשיו חוק אחד עובד היום. איך שומרים על מאתיים כאלה שימשיכו לעבוד?</p>`
         )
       },
       {
         h: T("CI for detections, tuning and the lifecycle", "CI ל-detections, כיוונון ומחזור החיים"),
         body: T(
-          `<p>A detection repo looks like any service repo: rules, test events, pipelines and a deploy job.</p>
+          `<p>The same way you keep any code working. A detection repo looks like a service repo: rules, test events, pipelines and a deploy job. In this workflow, look at the two checks that a normal service doesn't have, the match and no-match events for each rule and the <strong>backtest</strong> on real data:</p>
 <pre># .github/workflows/detections.yml (essentials)
 on: [pull_request, push]
 jobs:
@@ -693,9 +807,12 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: test
     # deploy via the SIEM API or Terraform (e.g. azurerm_sentinel_alert_rule_scheduled)</pre>
-<p><strong>Lifecycle states</strong>: <code>experimental</code> (runs silently, results go to a dashboard) → <code>test</code> (alerts to the detection team only) → <code>stable</code> (alerts to the SOC queue). Promotion requires a passing Atomic test and a backtest under the alert budget.</p>
-<p><strong>Tuning without going blind</strong>: allowlist the narrowest stable attribute (signed binary path + parent, a specific service account), not a broad field (<code>User contains "admin"</code>). Every filter has a comment, an owner and a review date. When a filter grows past a few entries, the rule is probably wrong, not the environment.</p>`,
-          `<p>Repo של detections נראה כמו repo של כל שירות: חוקים, אירועי בדיקה, pipelines ו-job של deploy.</p>
+<p>The unit tests prove that the logic is right. The backtest answers the question the SOC cares about: how many alerts would this rule have produced last week? Above 20 a day, the pull request fails before an analyst ever suffers from it.</p>
+<p>A merged rule still doesn't go straight to the SOC. It moves through three states: <code>experimental</code> (runs silently, results go to a dashboard) → <code>test</code> (alerts only the detection team) → <code>stable</code> (alerts go to the SOC queue). To be promoted, it needs a passing Atomic test and a backtest under the alert budget.</p>
+<p>Then comes tuning, where it's easy to go blind. When a rule is noisy, allowlist the narrowest stable attribute, such as a signed binary path together with its parent, or one specific service account. A broad condition like <code>User contains "admin"</code> also hides the attacker who lands on such a user.</p>
+<p>Give every filter a comment, an owner and a review date. If a filter grows past a few entries, the rule is probably wrong, not the environment.</p>
+<p>With a pipeline like this, the question from the start returns at a larger scale: how well are we covered?</p>`,
+          `<p>באותה דרך שבה שומרים על כל קוד. Repo של detections נראה כמו repo של שירות: חוקים, אירועי בדיקה, pipelines ו-job של deploy. ב-workflow הזה, חפש את שתי הבדיקות שאין בשירות רגיל: אירועי match ו-nomatch לכל חוק, ו-<strong>backtest</strong> על data אמיתי:</p>
 <pre># .github/workflows/detections.yml (essentials)
 on: [pull_request, push]
 jobs:
@@ -714,14 +831,18 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: test
     # deploy via the SIEM API or Terraform (e.g. azurerm_sentinel_alert_rule_scheduled)</pre>
-<p><strong>מצבי מחזור החיים</strong>: <code>experimental</code> (רץ בשקט, התוצאות הולכות ל-dashboard) ← <code>test</code> (התראות רק לצוות ה-detection) ← <code>stable</code> (התראות לתור של ה-SOC). קידום דורש בדיקת Atomic שעוברת ו-backtest מתחת לתקציב ההתראות.</p>
-<p><strong>כיוונון בלי להתעוור</strong>: מכניסים ל-allowlist את המאפיין היציב והצר ביותר (נתיב של binary חתום יחד עם ה-parent, service account ספציפי), לא שדה רחב (<code>User contains "admin"</code>). לכל filter יש הערה, בעלים ותאריך לבדיקה חוזרת. כש-filter גדל מעבר לכמה ערכים, כנראה שהחוק שגוי, לא הסביבה.</p>`
+<p>ה-unit tests מוכיחים שהלוגיקה נכונה. ה-backtest עונה על השאלה שמעניינת את ה-SOC: כמה alerts החוק הזה היה מייצר בשבוע שעבר? מעל 20 ביום, ה-pull request נכשל עוד לפני שאנליסט סובל ממנו.</p>
+<p>גם חוק שעבר merge לא מגיע ישר ל-SOC. הוא עובר שלושה מצבים: <code>experimental</code> (רץ בשקט, והתוצאות הולכות ל-dashboard) ← <code>test</code> (מתריע רק לצוות ה-detection) ← <code>stable</code> (ההתראות מגיעות לתור של ה-SOC). כדי להתקדם הוא צריך בדיקת Atomic שעוברת ו-backtest מתחת לתקציב ההתראות.</p>
+<p>אחר כך מגיע הכיוונון, ובו קל להתעוור. כשחוק רועש, הכנס ל-allowlist את המאפיין היציב והצר ביותר, למשל נתיב של binary חתום יחד עם ה-parent שלו, או service account אחד ספציפי. תנאי רחב כמו <code>User contains "admin"</code> מסתיר גם את התוקף שנכנס בתור משתמש כזה.</p>
+<p>תן לכל filter הערה, בעלים ותאריך לבדיקה חוזרת. אם filter גדל מעבר לכמה ערכים, כנראה שהחוק שגוי, לא הסביבה.</p>
+<p>עם pipeline כזה, השאלה מההתחלה חוזרת בקנה מידה גדול יותר: כמה טוב אנחנו מכוסים?</p>`
         )
       },
       {
         h: T("Coverage metrics that mean something", "מדדי כיסוי שבאמת אומרים משהו"),
         body: T(
-          `<table>
+          `<p>Counting rules won't answer that, and you've seen why: the silent PowerShell rule was also counted. These five metrics are harder to fool. For each one, the right column says what it protects you from:</p>
+<table>
 <tr><th>Metric</th><th>Why it's honest</th></tr>
 <tr><td><strong>Tested coverage</strong>: priority techniques with at least one rule that passed an Atomic/purple-team test in the last 90 days</td><td>counts only what is proven to fire on your data</td></tr>
 <tr><td><strong>Data-source coverage</strong>: % of assets sending each required source (Sysmon/EDR, 4104, CloudTrail data events, K8s audit)</td><td>a rule on 40% of hosts is 40% of a rule</td></tr>
@@ -729,7 +850,7 @@ jobs:
 <tr><td><strong>Intel-to-detection time</strong>: new technique or advisory to stable rule</td><td>measures the engineering loop speed</td></tr>
 <tr><td><strong>Detection test pass rate</strong> in a scheduled regression run</td><td>catches rules silently broken by agent or schema changes</td></tr>
 </table>
-<p>Data you will need to turn on, typically:</p>
+<p>Data-source coverage usually shows that some logs have to be switched on first. Kubernetes is a common case. An audit policy decides, per request, how much to record, and the first matching rule wins. Here the noisy <code>events</code> are dropped, and <code>pods/exec</code> and RBAC changes are recorded in full:</p>
 <pre># Kubernetes audit policy: keep volume sane, catch the dangerous verbs
 apiVersion: audit.k8s.io/v1
 kind: Policy
@@ -743,8 +864,12 @@ rules:
   - level: Metadata
     resources: [{ group: "", resources: ["secrets", "configmaps"] }]   # never log secret bodies
   - level: Metadata</pre>
-<blockquote>💡 Real world: run the whole Atomic regression suite on a schedule, not just at rule creation. EDR agent updates, a renamed log table or a changed parser silently break rules more often than attackers evade them.</blockquote>`,
-          `<table>
+<p>Look at the comment on <code>secrets</code>. Their level is <code>Metadata</code>, so the log says who read a secret without writing the secret itself into the SIEM.</p>
+<blockquote>💡 Real world: run the whole Atomic regression suite on a schedule, not just when a rule is created. EDR agent updates, a renamed log table or a changed parser silently break rules more often than attackers evade them.</blockquote>
+<p>So what would you write back to the red team? Not "we have a rule for that", but: the command-line field now arrives from the servers, the rule passed an Atomic test in the lab, the backtest stays under budget, and the test runs again on a schedule.</p>
+<p>What to remember: technique, telemetry, test, tune, in that order. From here, see <a href="#/lesson/k8s-events-audit">Kubernetes events and audit logs</a> for the policy above, or go back to <a href="#/lesson/sec-soc-operations">how a SOC runs</a> to see who receives your alerts.</p>`,
+          `<p>ספירת חוקים לא תענה על זה, וכבר ראית למה: גם חוק ה-PowerShell השקט נספר. קשה יותר לעבוד על חמשת המדדים האלה. העמודה השנייה אומרת, לכל אחד, ממה הוא מגן עליך:</p>
+<table>
 <tr><th>מדד</th><th>למה הוא כן</th></tr>
 <tr><td><strong>כיסוי שנבדק</strong>: טכניקות בעדיפות גבוהה שיש להן לפחות חוק אחד שעבר בדיקת Atomic או purple team ב-90 הימים האחרונים</td><td>סופר רק את מה שהוכח שנדלק על ה-data שלך</td></tr>
 <tr><td><strong>כיסוי data sources</strong>: אחוז הנכסים ששולחים כל מקור נדרש (Sysmon או EDR, 4104, data events של CloudTrail, audit של K8s)</td><td>חוק שרץ על 40% מהמכונות הוא 40% של חוק</td></tr>
@@ -752,7 +877,7 @@ rules:
 <tr><td><strong>זמן ממודיעין ל-detection</strong>: מטכניקה חדשה או advisory ועד חוק stable</td><td>מודד את המהירות של הלולאה ההנדסית</td></tr>
 <tr><td><strong>שיעור הצלחה של בדיקות detection</strong> בהרצת regression מתוזמנת</td><td>תופס חוקים שנשברו בשקט בגלל שינויים בסוכן או ב-schema</td></tr>
 </table>
-<p>ה-data שבדרך כלל תצטרך להדליק:</p>
+<p>כיסוי data sources מגלה בדרך כלל שקודם צריך להדליק כמה לוגים. Kubernetes הוא מקרה נפוץ. ה-audit policy מחליט לכל בקשה כמה לרשום, והחוק הראשון שמתאים קובע. כאן זורקים את ה-<code>events</code> הרועשים, ורושמים במלואם את <code>pods/exec</code> ואת השינויים ב-RBAC:</p>
 <pre># Kubernetes audit policy: keep volume sane, catch the dangerous verbs
 apiVersion: audit.k8s.io/v1
 kind: Policy
@@ -766,7 +891,10 @@ rules:
   - level: Metadata
     resources: [{ group: "", resources: ["secrets", "configmaps"] }]   # never log secret bodies
   - level: Metadata</pre>
-<blockquote>💡 מהשטח: תריץ את כל חבילת ה-regression של Atomic באופן מתוזמן, לא רק כשנוצר חוק. עדכוני סוכן EDR, טבלת לוגים ששינתה שם או parser שהשתנה שוברים חוקים בשקט יותר פעמים ממה שתוקפים מתחמקים מהם.</blockquote>`
+<p>שים לב להערה על <code>secrets</code>. הרמה שלהם היא <code>Metadata</code>, כך שהלוג אומר מי קרא secret, בלי לכתוב את ה-secret עצמו לתוך ה-SIEM.</p>
+<blockquote>💡 מהשטח: תריץ את כל חבילת ה-regression של Atomic באופן מתוזמן, לא רק כשנוצר חוק. עדכוני סוכן EDR, טבלת לוגים ששינתה שם או parser שהשתנה שוברים חוקים בשקט יותר פעמים ממה שתוקפים מתחמקים מהם.</blockquote>
+<p>אז מה תענה ל-red team? לא "יש לנו חוק לזה", אלא: השדה של ה-command line מגיע עכשיו מהשרתים, החוק עבר בדיקת Atomic במעבדה, ה-backtest נשאר מתחת לתקציב, והבדיקה רצה שוב לפי לוח זמנים.</p>
+<p>מה לזכור: טכניקה, telemetry, בדיקה, כיוונון, בסדר הזה. מכאן אפשר להמשיך אל <a href="#/lesson/k8s-events-audit">events ו-audit logs ב-Kubernetes</a>, שמסביר את ה-policy שלמעלה, או לחזור אל <a href="#/lesson/sec-soc-operations">איך SOC עובד</a> כדי לראות מי מקבל את ה-alerts שלך.</p>`
         )
       }
     ],
@@ -787,7 +915,7 @@ rules:
         └──────────────────────────── tune / retire ◀───────────────────┘`,
     handsOn: [
       { cmd: "pip install sigma-cli && sigma plugin list", what: T("Install sigma-cli and see the available backends (Splunk, Kusto, Elasticsearch, and more) and pipelines.", "מתקין את sigma-cli ומראה את ה-backends הזמינים (Splunk, Kusto, Elasticsearch ועוד) ואת ה-pipelines.") },
-      { cmd: "git clone --depth 1 https://github.com/SigmaHQ/sigma && sigma plugin install splunk && sigma convert -t splunk -p sysmon sigma/rules/windows/process_creation/proc_creation_win_powershell_base64_encoded_cmd.yml", what: T("Convert a real community rule to SPL and read the output. If the file name changed upstream, pick any rule under rules/windows/process_creation.", "ממיר חוק אמיתי מהקהילה ל-SPL ומאפשר לקרוא את הפלט. אם שם הקובץ השתנה, בחר כל חוק תחת rules/windows/process_creation.") },
+      { cmd: "git clone --depth 1 https://github.com/SigmaHQ/sigma && sigma plugin install splunk && sigma plugin install sysmon && sigma convert -t splunk -p sysmon sigma/rules/windows/process_creation/proc_creation_win_powershell_base64_encoded_cmd.yml", what: T("Convert a real community rule to SPL and read the output. If the file name changed upstream, pick any rule under rules/windows/process_creation.", "ממיר חוק אמיתי מהקהילה ל-SPL ומאפשר לקרוא את הפלט. אם שם הקובץ השתנה, בחר כל חוק תחת rules/windows/process_creation.") },
       { cmd: "Invoke-AtomicTest T1059.001 -ShowDetailsBrief", what: T("On a lab Windows VM with Invoke-AtomicRedTeam installed: list the PowerShell technique tests before running any of them.", "על VM של Windows במעבדה עם Invoke-AtomicRedTeam מותקן: מציג את הבדיקות של טכניקת ה-PowerShell לפני שמריצים אחת מהן.") },
       { cmd: "aws cloudtrail get-event-selectors --trail-name org-trail", what: T("Check whether S3 data events are enabled on your trail: without them, detections for data theft from buckets have nothing to read.", "בודק אם data events של S3 מופעלים ב-trail שלך. בלעדיהם ל-detections של גניבת data מ-buckets אין מה לקרוא.") }
     ],
@@ -853,15 +981,24 @@ rules:
       "You will always have thousands of open CVEs; the job is to fix the few that matter fast and the rest on a schedule. Rank by exploitation (KEV, EPSS) times exposure times asset criticality, not by CVSS alone; fix most findings by rebuilding images and rolling node/OS images through an automated pipeline; track exceptions with expiry; and measure time-to-remediate and SLA compliance.",
       "תמיד יהיו לך אלפי CVEs פתוחים; התפקיד הוא לתקן מהר את המעטים שחשובים, ואת השאר לפי לוח זמנים. מדרגים לפי ניצול בפועל (KEV, EPSS) כפול חשיפה כפול קריטיות הנכס, ולא לפי CVSS לבד; מתקנים את רוב הממצאים על ידי בנייה מחדש של images והחלפה של images של nodes ומערכות הפעלה דרך pipeline אוטומטי; מנהלים חריגות עם תאריך תפוגה; ומודדים זמן תיקון ועמידה ב-SLA."
     ),
+    intro: T(
+      `<p>Someone connected a scanner to the container registry, and on Monday the report arrived: 40,000 open findings, 3,000 of them "critical". The manager asks when it will be zero. A developer asks which one to start with. Both questions deserve an answer, and "sort by score" isn't one.</p>
+<p>It will never be zero. New vulnerabilities are published every day, many of them for software you built last month. The work is to find the few that somebody will really use against you, fix those fast, and let a pipeline take care of the rest.</p>
+<p>By the end you'll be able to rank that report with a formula you can defend, shrink it by rebuilding images, and show progress with numbers that mean something.</p>`,
+      `<p>מישהו חיבר סורק ל-registry של הקונטיינרים, וביום שני הגיע הדוח: 40,000 ממצאים פתוחים, ומתוכם 3,000 "קריטיים". המנהל שואל מתי זה יהיה אפס. מפתח שואל עם איזה להתחיל. שתי השאלות ראויות לתשובה, ו"נמיין לפי הציון" היא לא תשובה.</p>
+<p>אפס לא יהיה. פגיעויות חדשות מתפרסמות כל יום, וחלק גדול מהן בתוכנה שבנית בחודש שעבר. העבודה היא למצוא את המעטות שמישהו באמת ישתמש בהן נגדך, לתקן אותן מהר, ולתת ל-pipeline לטפל בשאר.</p>
+<p>בסוף תוכל לדרג את הדוח הזה עם נוסחה שאפשר להגן עליה, לכווץ אותו בעזרת בנייה מחדש של images, ולהראות התקדמות עם מספרים שאומרים משהו.</p>`
+    ),
     analogy: T(
       "A city's building inspection department. CVSS is how bad a defect could be in theory (a cracked load-bearing wall scores high). EPSS is the weather forecast: how likely a storm hits that kind of crack this month. KEV is the list of buildings that have already collapsed from this exact defect somewhere. Asset criticality is whether the building is a hospital or a shed. A good inspector sends crews to the cracked hospital in storm season first, not to every shed with a high theoretical score.",
       "מחלקת הפיקוח על בניינים בעירייה. CVSS אומר כמה ליקוי יכול להיות חמור בתיאוריה (סדק בקיר נושא מקבל ציון גבוה). EPSS הוא תחזית מזג האוויר: מה הסיכוי שסערה תפגע בסדק מהסוג הזה החודש. KEV היא רשימת הבניינים שכבר קרסו בגלל הליקוי הזה בדיוק, איפשהו. קריטיות הנכס היא השאלה אם זה בית חולים או מחסן. מפקח טוב שולח צוותים קודם לבית החולים הסדוק בעונת הסערות, ולא לכל מחסן עם ציון תיאורטי גבוה."
     ),
     sections: [
       {
-        h: T("CVSS v3.1 vs v4.0: what changed and what it still isn't", "CVSS v3.1 מול v4.0: מה השתנה ומה הוא עדיין לא"),
+        h: T("CVSS: a severity score, not a risk score", "CVSS: ציון של חומרה, לא של סיכון"),
         body: T(
-          `<p>CVSS measures <strong>severity</strong> of a vulnerability in isolation. It is not risk. Version 4.0 (FIRST, November 2023) fixed some v3.1 pain points:</p>
+          `<p>The word "critical" in the report comes from CVSS, the Common Vulnerability Scoring System. A CVE is one published vulnerability with an ID, and CVSS gives it a score from 0 to 10. It measures the <strong>severity</strong> of the vulnerability on its own, as if it sat in an empty room.</p>
+<p>You'll meet two versions. Version 4.0, published by FIRST in November 2023, fixed some of the pain in v3.1. The long strings in the first row are <em>vectors</em>, the list of answers from which the score is calculated. Compare what each version asks:</p>
 <table>
 <tr><th>Area</th><th>v3.1</th><th>v4.0</th></tr>
 <tr><td>Typical critical vector</td><td><code>AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</code> = 9.8</td><td><code>AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N</code> = 9.3</td></tr>
@@ -871,9 +1008,11 @@ rules:
 <tr><td>Threat</td><td>Temporal metrics, rarely used</td><td><strong>Exploit Maturity</strong> (Attacked / POC / Unreported); names make it explicit: CVSS-B, CVSS-BT, CVSS-BE, CVSS-BTE</td></tr>
 <tr><td>Extras</td><td>none</td><td>Supplemental metrics (Safety, Automatable, Recovery, ...) that don't change the score</td></tr>
 </table>
-<p>What both versions still miss: whether anyone is exploiting it, whether the vulnerable code is reachable in <em>your</em> deployment, and whether the asset matters. Most scanners show the vendor's or NVD's <strong>base</strong> score (CVSS-B), which is the worst-case number.</p>
-<blockquote>💡 Real world: the CVE pipeline itself is fragile. NVD has had an enrichment backlog since 2024, and in April 2025 the contract funding MITRE's CVE program nearly lapsed before a last-minute extension. Mature programs pull from several sources (vendor advisories, OSV, GitHub Advisories, distro trackers), not NVD alone.</blockquote>`,
-          `<p>CVSS מודד את <strong>החומרה</strong> של פגיעות בפני עצמה. זה לא סיכון. גרסה 4.0 (של FIRST, נובמבר 2023) תיקנה כמה כאבים של v3.1:</p>
+<p>Three things are still missing in both: is anyone exploiting it, can the vulnerable code be reached in <em>your</em> deployment, and does the asset matter? Most scanners show the <strong>base</strong> score from the vendor or from NVD (the US National Vulnerability Database), which is the number for the worst case. That's how you get 3,000 criticals.</p>
+<blockquote>💡 Real world: the CVE pipeline itself is fragile. NVD has had an enrichment backlog since 2024, and since April 2026 it adds details first to CVEs that are in KEV, used by the US government or in critical software. In April 2025 the contract funding MITRE's CVE program nearly lapsed before a last-minute extension. Mature programs pull from several sources (vendor advisories, OSV, GitHub Advisories, distro trackers), not NVD alone.</blockquote>
+<p>If severity isn't enough, which signals do change the order?</p>`,
+          `<p>המילה "קריטי" בדוח מגיעה מ-CVSS, קיצור של Common Vulnerability Scoring System. CVE הוא פגיעות אחת שפורסמה וקיבלה מזהה, ו-CVSS נותן לה ציון בין 0 ל-10. הוא מודד את <strong>החומרה</strong> של הפגיעות בפני עצמה, כאילו היא נמצאת בחדר ריק.</p>
+<p>תפגוש שתי גרסאות. גרסה 4.0, שפרסם ארגון FIRST בנובמבר 2023, תיקנה כמה כאבים של v3.1. המחרוזות הארוכות בשורה הראשונה הן <em>וקטורים</em>, רשימת התשובות שממנה מחשבים את הציון. השווה מה כל גרסה שואלת:</p>
 <table>
 <tr><th>תחום</th><th>v3.1</th><th>v4.0</th></tr>
 <tr><td>וקטור critical טיפוסי</td><td><code>AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</code> = 9.8</td><td><code>AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N</code> = 9.3</td></tr>
@@ -883,19 +1022,20 @@ rules:
 <tr><td>איום</td><td>Temporal metrics, כמעט לא בשימוש</td><td><strong>Exploit Maturity</strong> (Attacked / POC / Unreported); השמות מבהירים מה נכלל: CVSS-B, CVSS-BT, CVSS-BE, CVSS-BTE</td></tr>
 <tr><td>תוספות</td><td>אין</td><td>Supplemental metrics (Safety, Automatable, Recovery ועוד) שלא משנים את הציון</td></tr>
 </table>
-<p>מה ששתי הגרסאות עדיין לא אומרות: האם מישהו מנצל את זה, האם הקוד הפגיע נגיש בפריסה <em>שלך</em>, והאם הנכס חשוב. רוב הסורקים מציגים את ציון ה-<strong>base</strong> של היצרן או של NVD (CVSS-B), שהוא המספר של התרחיש הגרוע.</p>
-<blockquote>💡 מהשטח: גם ה-pipeline של ה-CVEs עצמו שביר. ל-NVD יש backlog בהעשרה מאז 2024, ובאפריל 2025 החוזה שמממן את תוכנית ה-CVE של MITRE כמעט פקע עד שהוארך ברגע האחרון. תוכניות בשלות מושכות מכמה מקורות (advisories של יצרנים, OSV, GitHub Advisories, trackers של ההפצות), ולא רק מ-NVD.</blockquote>`
+<p>בשתיהן עדיין חסרים שלושה דברים: האם מישהו מנצל את זה, האם אפשר להגיע לקוד הפגיע בפריסה <em>שלך</em>, והאם הנכס חשוב? רוב הסורקים מציגים את ציון ה-<strong>base</strong> של היצרן או של NVD (מאגר הפגיעויות הלאומי של ארה"ב), שהוא המספר של התרחיש הגרוע. ככה מגיעים ל-3,000 קריטיים.</p>
+<blockquote>💡 מהשטח: גם ה-pipeline של ה-CVEs עצמו שביר. ל-NVD יש backlog בהעשרה מאז 2024, ומאפריל 2026 הוא מוסיף פרטים קודם ל-CVEs שנמצאים ב-KEV, שבשימוש הממשל האמריקאי או שבתוכנה קריטית. באפריל 2025 החוזה שמממן את תוכנית ה-CVE של MITRE כמעט פקע, עד שהוארך ברגע האחרון. תוכניות בשלות מושכות מכמה מקורות (advisories של יצרנים, OSV, GitHub Advisories, trackers של ההפצות), ולא רק מ-NVD.</blockquote>
+<p>אם חומרה לא מספיקה, אילו סיגנלים כן משנים את הסדר?</p>`
         )
       },
       {
         h: T("EPSS, KEV and reachability: the signals that change the order", "EPSS, KEV ו-reachability: הסיגנלים שמשנים את הסדר"),
         body: T(
-          `<ul>
-<li><strong>EPSS</strong> (FIRST): a daily, data-driven probability (0 to 1) that a CVE sees exploitation activity in the next 30 days, plus a percentile. The large majority of CVEs score below 0.01; a small tail scores very high.</li>
-<li><strong>CISA KEV</strong>: a curated catalog of CVEs with confirmed exploitation in the wild, about 1,800 entries by late 2026, each with <code>dateAdded</code>, a <code>dueDate</code> (US federal agencies must remediate by it) and <code>knownRansomwareCampaignUse</code>. Small enough that "zero KEV CVEs on internet-facing assets" is an achievable goal.</li>
-<li><strong>Reachability</strong>: is the vulnerable package loaded at runtime, is the vulnerable function called, is the port exposed? Answered by SCA call-graph analysis, runtime (eBPF) "package in use" data, and network exposure from your cloud inventory.</li>
-<li><strong>VEX</strong> (Vulnerability Exploitability eXchange): a machine-readable statement "CVE-X is <code>not_affected</code> in product Y because the vulnerable code is not present". Scanners like Trivy can consume it, so a justified "not affected" stops reappearing in every scan.</li>
-</ul>
+          `<p>Each of the missing questions has a source that answers it.</p>
+<p><strong>Is it already being exploited?</strong> CISA, the US cybersecurity agency, keeps the <strong>KEV</strong> catalog (Known Exploited Vulnerabilities), with CVEs whose exploitation in the wild is confirmed. In December 2026 it had almost 1,900 entries, each with <code>dateAdded</code>, a <code>dueDate</code> by which US federal agencies must remediate, and <code>knownRansomwareCampaignUse</code>. It's small enough that "zero KEV CVEs on internet-facing assets" is an achievable goal.</p>
+<p><strong>Is it likely to be exploited soon?</strong> <strong>EPSS</strong>, also from FIRST, is a probability from 0 to 1 that a CVE will see exploitation activity in the next 30 days. It's calculated from data every day and comes with a percentile. The large majority of CVEs score below 0.01, and a small tail scores very high.</p>
+<p><strong>Can it be reached in my system?</strong> That's <strong>reachability</strong>: is the package loaded at runtime, is the vulnerable function called, is the port exposed? The answers come from call-graph analysis in SCA tools (software composition analysis), from runtime data on packages in use (eBPF), and from the network exposure in your cloud inventory.</p>
+<p>And when the answer is no, <strong>VEX</strong> (Vulnerability Exploitability eXchange) lets you write it down for machines: CVE-X is <code>not_affected</code> in product Y, because the vulnerable code isn't present. Scanners like Trivy can read it, so a justified "not affected" doesn't return in every scan.</p>
+<p>EPSS and KEV are both open, and you can ask them from a terminal. Here is Log4Shell. Look for the <code>epss</code> value in the first answer and for the dates in the second:</p>
 <pre>$ curl -s "https://api.first.org/data/v1/epss?cve=CVE-2021-44228"
 {"status":"OK", ..., "data":[{"cve":"CVE-2021-44228","epss":"0.999990000",
   "percentile":"1.000000000","date":"2026-12-12"}]}
@@ -903,13 +1043,15 @@ rules:
 $ curl -s https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json \\
   | jq '.vulnerabilities[] | select(.cveID=="CVE-2021-44228") | {dateAdded, dueDate, knownRansomwareCampaignUse}'
 { "dateAdded": "2021-12-10", "dueDate": "2021-12-24", "knownRansomwareCampaignUse": "Known" }</pre>
-<blockquote>⚠️ Production tip: EPSS is a probability across the whole internet, not for your host. Use it to rank the long tail, never to dismiss a KEV entry or a CVE in a service you know is targeted.</blockquote>`,
-          `<ul>
-<li><strong>EPSS</strong> (של FIRST): הסתברות יומית מבוססת data (בין 0 ל-1) ש-CVE יראה פעילות ניצול ב-30 הימים הקרובים, ועוד אחוזון. הרוב הגדול של ה-CVEs מקבל פחות מ-0.01; זנב קטן מקבל ציון גבוה מאוד.</li>
-<li><strong>CISA KEV</strong>: קטלוג מנוהל של CVEs עם ניצול מאומת בשטח, כ-1,800 רשומות בסוף 2026, לכל אחת <code>dateAdded</code>, <code>dueDate</code> (סוכנויות פדרליות בארה"ב חייבות לתקן עד אליו) ו-<code>knownRansomwareCampaignUse</code>. הקטלוג קטן מספיק כדי ש"אפס CVEs מ-KEV על נכסים שפונים לאינטרנט" יהיה יעד בר השגה.</li>
-<li><strong>Reachability</strong>: האם החבילה הפגיעה נטענת בזמן ריצה, האם הפונקציה הפגיעה נקראת, האם ה-port חשוף? עונים על זה עם ניתוח call graph של SCA, עם data של "חבילה בשימוש" מזמן ריצה (eBPF), ועם החשיפה לרשת מתוך ה-inventory של הענן.</li>
-<li><strong>VEX</strong> (Vulnerability Exploitability eXchange): הצהרה קריאה למכונה בנוסח "CVE-X הוא <code>not_affected</code> במוצר Y כי הקוד הפגיע לא קיים בו". סורקים כמו Trivy יודעים לצרוך אותה, כך ש"לא מושפע" מנומק מפסיק לחזור בכל סריקה.</li>
-</ul>
+<p>EPSS is almost 1, and CISA added it on December 10, 2021 with two weeks to fix. Few findings in your report will look like this. Those are the ones to look for.</p>
+<blockquote>⚠️ Production tip: EPSS is a probability across the whole internet, not for your host. Use it to rank the long tail, never to dismiss a KEV entry or a CVE in a service you know is targeted.</blockquote>
+<p>Four signals and 40,000 rows: something has to combine them, and it shouldn't be a person.</p>`,
+          `<p>לכל אחת מהשאלות החסרות יש מקור שעונה עליה.</p>
+<p><strong>האם כבר מנצלים את זה?</strong> CISA, סוכנות הסייבר של ארה"ב, מנהלת את קטלוג <strong>KEV</strong> (קיצור של Known Exploited Vulnerabilities), עם CVEs שהניצול שלהם בשטח אומת. בדצמבר 2026 היו בו כמעט 1,900 רשומות, ולכל אחת <code>dateAdded</code>, <code>dueDate</code> שעד אליו סוכנויות פדרליות בארה"ב חייבות לתקן, ו-<code>knownRansomwareCampaignUse</code>. הקטלוג קטן מספיק כדי ש"אפס CVEs מ-KEV על נכסים שפונים לאינטרנט" יהיה יעד בר השגה.</p>
+<p><strong>האם סביר שינצלו את זה בקרוב?</strong> <strong>EPSS</strong>, גם הוא של FIRST, הוא הסתברות בין 0 ל-1 ש-CVE יראה פעילות ניצול ב-30 הימים הקרובים. הוא מחושב מ-data כל יום, ומגיע עם אחוזון. הרוב הגדול של ה-CVEs מקבל פחות מ-0.01, וזנב קטן מקבל ציון גבוה מאוד.</p>
+<p><strong>האם אפשר להגיע לזה אצלי?</strong> זה <strong>reachability</strong>: האם החבילה נטענת בזמן ריצה, האם הפונקציה הפגיעה נקראת, האם ה-port חשוף? התשובות מגיעות מניתוח call graph בכלי SCA (קיצור של software composition analysis), מ-data של זמן ריצה על חבילות בשימוש (eBPF), ומהחשיפה לרשת שרשומה ב-inventory של הענן.</p>
+<p>וכשהתשובה היא לא, <strong>VEX</strong> (קיצור של Vulnerability Exploitability eXchange) מאפשר לכתוב את זה למכונות: CVE-X הוא <code>not_affected</code> במוצר Y, כי הקוד הפגיע לא קיים בו. סורקים כמו Trivy יודעים לקרוא את זה, כך ש"לא מושפע" מנומק לא חוזר בכל סריקה.</p>
+<p>EPSS ו-KEV פתוחים לכולם, ואפשר לשאול אותם מהטרמינל. הנה Log4Shell. חפש את הערך של <code>epss</code> בתשובה הראשונה ואת התאריכים בשנייה:</p>
 <pre>$ curl -s "https://api.first.org/data/v1/epss?cve=CVE-2021-44228"
 {"status":"OK", ..., "data":[{"cve":"CVE-2021-44228","epss":"0.999990000",
   "percentile":"1.000000000","date":"2026-12-12"}]}
@@ -917,13 +1059,15 @@ $ curl -s https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnera
 $ curl -s https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json \\
   | jq '.vulnerabilities[] | select(.cveID=="CVE-2021-44228") | {dateAdded, dueDate, knownRansomwareCampaignUse}'
 { "dateAdded": "2021-12-10", "dueDate": "2021-12-24", "knownRansomwareCampaignUse": "Known" }</pre>
-<blockquote>⚠️ טיפ לפרודקשן: EPSS הוא הסתברות על פני כל האינטרנט, לא עבור המכונה שלך. השתמש בו כדי לדרג את הזנב הארוך, ואף פעם לא כדי לבטל רשומה מ-KEV או CVE בשירות שאתה יודע שמכוונים אליו.</blockquote>`
+<p>ה-EPSS הוא כמעט 1, ו-CISA הוסיפה אותו ב-10 בדצמבר 2021 ונתנה שבועיים לתקן. מעט ממצאים בדוח שלך ייראו כך, ואותם מחפשים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: EPSS הוא הסתברות על פני כל האינטרנט, לא עבור המכונה שלך. השתמש בו כדי לדרג את הזנב הארוך, ואף פעם לא כדי לבטל רשומה מ-KEV או CVE בשירות שאתה יודע שמכוונים אליו.</blockquote>
+<p>יש לך ארבעה סיגנלים ו-40,000 שורות. מישהו צריך לחבר ביניהם, ועדיף שזה לא יהיה בן אדם.</p>`
         )
       },
       {
         h: T("A prioritization formula and SLAs you can defend", "נוסחת תעדוף ו-SLAs שאפשר להגן עליהם"),
         body: T(
-          `<p>Make the ranking explicit and code it, so nobody argues CVE by CVE. One workable model:</p>
+          `<p>Write the ranking as code, so that nobody has to argue CVE by CVE. This is one model that works. Look at how the parts are combined: exploitation, exposure and asset are multiplied, so one low value pulls the whole result down, while severity can only move it by half.</p>
 <pre>exploit  = 1.0 if in KEV
            0.7 if EPSS &gt;= 0.10 or vendor says "exploited"
            0.4 if public PoC
@@ -933,6 +1077,8 @@ asset    = 1.0 crown jewels (payments, identity, CI signing) | 0.6 prod | 0.3 no
 severity = CVSS base / 10
 
 risk = exploit x exposure x asset x (0.5 + 0.5 x severity)</pre>
+<p>Try it on two findings. A CVSS 7.5 in KEV, on the internet-facing payment API, gets 1.0 × 1.0 × 1.0 × 0.875, about 0.88. A CVSS 9.8 with no exploitation signal, in an isolated non-prod job, gets 0.1 × 0.3 × 0.3 × 0.99, less than 0.01. The "more severe" one waits.</p>
+<p>The result falls into a bucket, and each bucket has an SLA:</p>
 <table>
 <tr><th>Bucket</th><th>Example</th><th>SLA (fix or mitigate)</th></tr>
 <tr><td>Emergency (risk ≥ 0.6)</td><td>KEV, internet-facing, prod</td><td>48-72 hours, page the owner</td></tr>
@@ -940,9 +1086,10 @@ risk = exploit x exposure x asset x (0.5 + 0.5 x severity)</pre>
 <tr><td>Medium (0.1 to 0.3)</td><td>critical CVSS, no exploitation signal</td><td>30-60 days</td></tr>
 <tr><td>Low (&lt; 0.1)</td><td>everything else</td><td>next scheduled image/OS refresh (≤ 90 days)</td></tr>
 </table>
-<p>Pair SLAs with a <strong>mitigation path</strong>: if a fix doesn't exist yet, a WAF rule, disabling the feature, a NetworkPolicy or removing internet exposure stops the clock with a documented compensating control (see the principal-level security-ops lesson for the simpler P0 to P3 version of this table).</p>
-<blockquote>💡 Real world: the numbers above are a starting point, not a standard. What matters is that the model is written down, versioned, applied by a script to every finding, and reviewed after each real incident.</blockquote>`,
-          `<p>תעשה את הדירוג מפורש ותכתוב אותו כקוד, כדי שאף אחד לא יתווכח על כל CVE בנפרד. מודל אחד שעובד:</p>
+<p>What if there is no fix yet? Pair the SLA with a <strong>mitigation path</strong>. A WAF rule, turning the feature off, a NetworkPolicy or removing the internet exposure stops the clock, as long as it's documented as a compensating control. (<a href="#/lesson/pr-security-ops">Security operations</a> has a simpler version of this table, P0 to P3.)</p>
+<blockquote>💡 Real world: the numbers above are a starting point, not a standard. What matters is that the model is written down, versioned, applied by a script to every finding, and reviewed after each real incident.</blockquote>
+<p>Now you know which findings are urgent. Most of the 40,000 aren't, and they need a cheaper answer.</p>`,
+          `<p>כתוב את הדירוג כקוד, כדי שאף אחד לא יצטרך להתווכח על כל CVE בנפרד. הנה מודל אחד שעובד. שים לב איך מחברים את החלקים: הניצול, החשיפה והנכס מוכפלים, ולכן ערך נמוך אחד מושך את כל התוצאה למטה, בזמן שהחומרה יכולה להזיז אותה רק בחצי.</p>
 <pre>exploit  = 1.0 if in KEV
            0.7 if EPSS &gt;= 0.10 or vendor says "exploited"
            0.4 if public PoC
@@ -952,6 +1099,8 @@ asset    = 1.0 crown jewels (payments, identity, CI signing) | 0.6 prod | 0.3 no
 severity = CVSS base / 10
 
 risk = exploit x exposure x asset x (0.5 + 0.5 x severity)</pre>
+<p>נסה אותו על שני ממצאים. CVSS של 7.5 שנמצא ב-KEV, על ה-API של התשלומים שפונה לאינטרנט, מקבל <code>1.0 × 1.0 × 1.0 × 0.875</code>, בערך 0.88. CVSS של 9.8 בלי סיגנל של ניצול, ב-job מבודד שהוא לא prod, מקבל <code>0.1 × 0.3 × 0.3 × 0.99</code>, פחות מ-0.01. ה"חמור יותר" מחכה.</p>
+<p>התוצאה נופלת לקטגוריה, ולכל קטגוריה יש SLA:</p>
 <table>
 <tr><th>קטגוריה</th><th>דוגמה</th><th>SLA (תיקון או מיטיגציה)</th></tr>
 <tr><td>חירום (risk ≥ 0.6)</td><td>ב-KEV, פונה לאינטרנט, prod</td><td>48-72 שעות, מקפיצים את הבעלים</td></tr>
@@ -959,19 +1108,21 @@ risk = exploit x exposure x asset x (0.5 + 0.5 x severity)</pre>
 <tr><td>בינוני (0.1 עד 0.3)</td><td>CVSS קריטי, בלי סיגנל של ניצול</td><td>30-60 יום</td></tr>
 <tr><td>נמוך (&lt; 0.1)</td><td>כל השאר</td><td>הרענון המתוזמן הבא של ה-image או מערכת ההפעלה (עד 90 יום)</td></tr>
 </table>
-<p>מצמידים ל-SLAs גם <strong>מסלול מיטיגציה</strong>: אם עדיין אין תיקון, חוק WAF, כיבוי הפיצ'ר, NetworkPolicy או הסרת החשיפה לאינטרנט עוצרים את השעון עם בקרה מפצה מתועדת (בשיעור ה-security ops ברמת principal יש גרסה פשוטה יותר של הטבלה, עם P0 עד P3).</p>
-<blockquote>💡 מהשטח: המספרים למעלה הם נקודת התחלה, לא תקן. מה שחשוב הוא שהמודל כתוב, מנוהל בגרסאות, מופעל על ידי סקריפט על כל ממצא, ונבדק מחדש אחרי כל אירוע אמיתי.</blockquote>`
+<p>ומה אם עדיין אין תיקון? הצמד ל-SLA גם <strong>מסלול מיטיגציה</strong>. חוק WAF, כיבוי הפיצ'ר, NetworkPolicy או הסרת החשיפה לאינטרנט עוצרים את השעון, בתנאי שהם מתועדים כבקרה מפצה. (בשיעור <a href="#/lesson/pr-security-ops">Security Operations</a> יש גרסה פשוטה יותר של הטבלה, עם P0 עד P3.)</p>
+<blockquote>💡 מהשטח: המספרים למעלה הם נקודת התחלה, לא תקן. מה שחשוב הוא שהמודל כתוב, מנוהל בגרסאות, מופעל על ידי סקריפט על כל ממצא, ונבדק מחדש אחרי כל אירוע אמיתי.</blockquote>
+<p>עכשיו אתה יודע אילו ממצאים דחופים. רוב ה-40,000 לא כאלה, והם צריכים תשובה זולה יותר.</p>`
         )
       },
       {
         h: T("Containers and OS: fix by rebuilding, through a pipeline", "קונטיינרים ומערכות הפעלה: מתקנים על ידי בנייה מחדש, דרך pipeline"),
         body: T(
-          `<p>At scale you almost never "patch a server". You <strong>rebuild the artifact and roll it out</strong>:</p>
-<ul>
-<li><strong>Container images</strong>: scan in CI and in the registry (new CVEs appear for images you built last month). Deduplicate findings by <strong>image digest</strong>, not by Pod: 300 Pods of one digest are one fix. Most findings live in the base image, so a minimal, frequently rebuilt base (distroless, Wolfi/Chainguard, slim) plus Renovate/Dependabot bumping the base tag removes the bulk.</li>
-<li><strong>Nodes and VMs</strong>: bake golden images (Packer, EC2 Image Builder, Azure Image Builder) on a weekly cadence; roll Kubernetes node pools to the new image (managed node image upgrades, Karpenter drift, AKS node OS auto-upgrade channels). For long-lived VMs: unattended-upgrades / dnf-automatic, AWS Systems Manager Patch Manager, Azure Update Manager, and a controlled reboot strategy (kured for Kubernetes nodes).</li>
-<li><strong>Language dependencies</strong>: lockfile bumps via bots, auto-merge for patch versions with green tests.</li>
-</ul>
+          `<p>At scale you almost never "patch a server". You <strong>rebuild the artifact and roll it out</strong>, and one rebuild closes many findings at once.</p>
+<p>Start by counting correctly. For <strong>container images</strong>, group the findings by <strong>image digest</strong> (the hash that identifies the exact image) and not by Pod: 300 Pods of one digest are one fix. Scan both in CI and in the registry, because new CVEs appear for images you built last month.</p>
+<p>Most of those findings live in the base image. A minimal base that is rebuilt often (distroless, Wolfi/Chainguard, slim), with Renovate or Dependabot bumping its tag, removes the bulk of them.</p>
+<p><strong>Nodes and VMs</strong> follow the same idea. Bake golden images weekly (Packer, EC2 Image Builder, Azure Image Builder) and roll the Kubernetes node pools to the new image, with managed node image upgrades, Karpenter drift or the AKS node OS auto-upgrade channels.</p>
+<p>VMs that live long still get patched in place: unattended-upgrades or dnf-automatic, AWS Systems Manager Patch Manager, Azure Update Manager. They need a controlled reboot strategy too (on Kubernetes nodes, kured does that).</p>
+<p>For <strong>language dependencies</strong>, bots bump the lockfile, and patch versions merge automatically when the tests are green.</p>
+<p>The last piece is the gate in CI. Look at the flags that decide when the build fails, and at the last command, which never fails it:</p>
 <pre># CI gate: fail only on what is fixable and serious
 trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \\
   --vex ./vex/openvex.json registry.internal/shop/checkout@sha256:4f1c...
@@ -981,13 +1132,16 @@ grype registry.internal/shop/checkout@sha256:4f1c... --only-fixed --fail-on high
 
 # full report (all severities) goes to the vuln platform, not to the developer's face
 trivy image --format json -o checkout.trivy.json registry.internal/shop/checkout@sha256:4f1c...</pre>
-<blockquote>⚠️ Production tip: a scanner on the registry finds the CVE; it doesn't tell you which clusters still run that digest. Join scan results with runtime inventory (what is actually deployed, where, exposed how) or you will prioritize images nobody runs.</blockquote>`,
-          `<p>בקנה מידה גדול כמעט אף פעם לא "מתקנים שרת". <strong>בונים מחדש את ה-artifact ומפיצים אותו</strong>:</p>
-<ul>
-<li><strong>Images של קונטיינרים</strong>: סורקים ב-CI וגם ב-registry (CVEs חדשים מתגלים ב-images שבנית לפני חודש). מאחדים ממצאים לפי <strong>image digest</strong>, לא לפי Pod: 300 Pod-ים של אותו digest הם תיקון אחד. רוב הממצאים יושבים ב-base image, אז base מינימלי שנבנה מחדש לעתים קרובות (distroless, Wolfi/Chainguard, slim), יחד עם Renovate או Dependabot שמקדמים את התג של ה-base, מורידים את רוב הכמות.</li>
-<li><strong>Nodes ו-VMs</strong>: אופים golden images (Packer, EC2 Image Builder, Azure Image Builder) בקצב שבועי; מחליפים את ה-node pools של Kubernetes ל-image החדש (שדרוגי node image מנוהלים, drift של Karpenter, ערוצי השדרוג האוטומטי של מערכת ההפעלה ב-AKS). ל-VMs ארוכי חיים: unattended-upgrades או dnf-automatic, AWS Systems Manager Patch Manager, Azure Update Manager, ואסטרטגיית reboot מבוקרת (kured ל-nodes של Kubernetes).</li>
-<li><strong>תלויות של שפות</strong>: קידום lockfiles דרך bots, עם auto-merge לגרסאות patch כשהבדיקות ירוקות.</li>
-</ul>
+<p>The developer is blocked only by something serious that has a fix. Everything else goes to the vulnerability platform, where your formula ranks it.</p>
+<blockquote>⚠️ Production tip: a scanner on the registry finds the CVE; it doesn't tell you which clusters still run that digest. Join scan results with runtime inventory (what is actually deployed, where, exposed how) or you will prioritize images nobody runs.</blockquote>
+<p>That leaves the findings that no rebuild can fix, and a manager who still wants a number.</p>`,
+          `<p>בקנה מידה גדול כמעט אף פעם לא "מתקנים שרת". <strong>בונים מחדש את ה-artifact ומפיצים אותו</strong>, ובנייה אחת סוגרת הרבה ממצאים בבת אחת.</p>
+<p>מתחילים מספירה נכונה. ב-<strong>images של קונטיינרים</strong>, אחד את הממצאים לפי <strong>image digest</strong> (ה-hash שמזהה את ה-image המדויק) ולא לפי Pod: 300 Pod-ים של אותו digest הם תיקון אחד. סרוק גם ב-CI וגם ב-registry, כי CVEs חדשים מתגלים ב-images שבנית לפני חודש.</p>
+<p>רוב הממצאים האלה יושבים ב-base image. Base מינימלי שנבנה מחדש לעתים קרובות (distroless, Wolfi/Chainguard, slim), עם Renovate או Dependabot שמקדמים את התג שלו, מוריד את רוב הכמות.</p>
+<p><strong>Nodes ו-VMs</strong> עובדים לפי אותו רעיון. אופים golden images כל שבוע (Packer, EC2 Image Builder, Azure Image Builder), ומעבירים את ה-node pools של Kubernetes ל-image החדש, עם שדרוגי node image מנוהלים, עם drift של Karpenter או עם ערוצי השדרוג האוטומטי של מערכת ההפעלה ב-AKS.</p>
+<p>VMs ארוכי חיים עדיין מקבלים patches במקום: unattended-upgrades או dnf-automatic, AWS Systems Manager Patch Manager, Azure Update Manager. הם צריכים גם אסטרטגיית reboot מבוקרת (ב-nodes של Kubernetes עושה את זה kured).</p>
+<p>ב-<strong>תלויות של שפות</strong>, bots מקדמים את ה-lockfile, וגרסאות patch נכנסות ב-auto-merge כשהבדיקות ירוקות.</p>
+<p>החלק האחרון הוא ה-gate ב-CI. הסתכל על ה-flags שקובעים מתי ה-build נכשל, ועל הפקודה האחרונה, שאף פעם לא מכשילה אותו:</p>
 <pre># CI gate: fail only on what is fixable and serious
 trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \\
   --vex ./vex/openvex.json registry.internal/shop/checkout@sha256:4f1c...
@@ -997,13 +1151,15 @@ grype registry.internal/shop/checkout@sha256:4f1c... --only-fixed --fail-on high
 
 # full report (all severities) goes to the vuln platform, not to the developer's face
 trivy image --format json -o checkout.trivy.json registry.internal/shop/checkout@sha256:4f1c...</pre>
-<blockquote>⚠️ טיפ לפרודקשן: סורק על ה-registry מוצא את ה-CVE; הוא לא אומר לך באילו clusters ה-digest הזה עדיין רץ. חבר את תוצאות הסריקה ל-inventory של זמן ריצה (מה באמת פרוס, איפה, ואיך הוא חשוף), אחרת תתעדף images שאף אחד לא מריץ.</blockquote>`
+<p>המפתח נחסם רק בגלל משהו חמור שיש לו תיקון. כל השאר הולך לפלטפורמת הפגיעויות, ושם הנוסחה שלך מדרגת אותו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: סורק על ה-registry מוצא את ה-CVE; הוא לא אומר לך באילו clusters ה-digest הזה עדיין רץ. חבר את תוצאות הסריקה ל-inventory של זמן ריצה (מה באמת פרוס, איפה, ואיך הוא חשוף), אחרת תתעדף images שאף אחד לא מריץ.</blockquote>
+<p>נשארו הממצאים ששום בנייה מחדש לא תתקן, ומנהל שעדיין רוצה מספר.</p>`
         )
       },
       {
         h: T("Exceptions, risk acceptance and the metrics", "חריגות, קבלת סיכון והמדדים"),
         body: T(
-          `<p>Some findings can't be fixed on time: no patch exists, the fix breaks a vendor appliance, the system is being decommissioned. Handle them as <strong>time-boxed exceptions</strong>, never as silent ignores:</p>
+          `<p>Some findings can't be fixed on time. There is no patch yet, or the fix breaks a vendor appliance, or the system is about to be shut down. Handle them as <strong>time-boxed exceptions</strong>, never as silent ignores. In this example, three fields do the work: who accepted the risk, what protects the asset meanwhile, and when the exception ends.</p>
 <pre># exceptions/CVE-2025-XXXXX-legacy-billing.yaml
 cve: CVE-2025-XXXXX
 asset: legacy-billing (vm group)
@@ -1014,6 +1170,7 @@ compensating_controls:
 risk_owner: director-of-payments     # a person who can accept business risk
 approved_by: security-risk-review
 expires: 2027-02-28                  # scanner re-opens the finding after this date</pre>
+<p>Now the manager's number. The total is a bad choice, and the table offers better ones. In the last column you see what to aim for:</p>
 <table>
 <tr><th>Metric</th><th>Definition</th><th>Healthy looks like</th></tr>
 <tr><td>MTTR (remediate) per bucket</td><td>median days from first detection to fixed, per risk bucket</td><td>emergency in days, not weeks</td></tr>
@@ -1023,8 +1180,10 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>Exceptions</td><td>count, and how many expired without renewal</td><td>small and shrinking</td></tr>
 <tr><td>Scan coverage</td><td>% of running images / hosts scanned in the last 24 h</td><td>near 100%; unscanned assets are invisible risk</td></tr>
 </table>
-<blockquote>💡 Real world: "number of open vulnerabilities" is the worst headline metric. It goes up every time you add a scanner or a CVE feed improves. Report remediation speed for what matters, and coverage.</blockquote>`,
-          `<p>חלק מהממצאים אי אפשר לתקן בזמן: אין עדיין patch, התיקון שובר appliance של יצרן, המערכת בדרך להיסגר. מטפלים בהם כ-<strong>חריגות מוגבלות בזמן</strong>, אף פעם לא כהתעלמות שקטה:</p>
+<blockquote>💡 Real world: "number of open vulnerabilities" is the worst headline metric. It goes up every time you add a scanner or a CVE feed improves. Report remediation speed for what matters, and coverage.</blockquote>
+<p>Back to Monday's report. Group the 40,000 findings by digest, and the list becomes a much shorter list of images. Run the formula, and a handful are left at the top: exploited, exposed, on assets that matter. The developer starts there. A weekly rebuild removes most of the rest, and the manager gets "KEV exposure is zero, and here is how fast we got there".</p>
+<p>What to remember: exploited, exposed, essential. Those come first, and the rest is a pipeline. Continue with <a href="#/lesson/container-slim-images">slim images</a> to shrink the list at its source, or with <a href="#/lesson/linux-patching-packages">patching Linux</a> for the machines that can't be rebuilt.</p>`,
+          `<p>חלק מהממצאים אי אפשר לתקן בזמן. עדיין אין patch, או שהתיקון שובר appliance של יצרן, או שהמערכת בדרך להיסגר. מטפלים בהם כ-<strong>חריגות מוגבלות בזמן</strong>, אף פעם לא כהתעלמות שקטה. בדוגמה הזאת שלושה שדות עושים את העבודה: מי קיבל על עצמו את הסיכון, מה מגן על הנכס בינתיים, ומתי החריגה נגמרת.</p>
 <pre># exceptions/CVE-2025-XXXXX-legacy-billing.yaml
 cve: CVE-2025-XXXXX
 asset: legacy-billing (vm group)
@@ -1035,6 +1194,7 @@ compensating_controls:
 risk_owner: director-of-payments     # a person who can accept business risk
 approved_by: security-risk-review
 expires: 2027-02-28                  # scanner re-opens the finding after this date</pre>
+<p>עכשיו המספר של המנהל. הסכום הכולל הוא בחירה גרועה, והטבלה מציעה טובות ממנו. בעמודה האחרונה רואים לאן לכוון:</p>
 <table>
 <tr><th>מדד</th><th>הגדרה</th><th>איך נראה מצב בריא</th></tr>
 <tr><td>MTTR (תיקון) לכל קטגוריה</td><td>חציון הימים מהזיהוי הראשון ועד התיקון, לכל קטגוריית סיכון</td><td>חירום בימים, לא בשבועות</td></tr>
@@ -1044,7 +1204,9 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>חריגות</td><td>כמה יש, וכמה פגו בלי חידוש</td><td>מעט, ומצטמצם</td></tr>
 <tr><td>כיסוי סריקה</td><td>אחוז ה-images וה-hosts שרצים ונסרקו ב-24 השעות האחרונות</td><td>קרוב ל-100%; נכסים שלא נסרקו הם סיכון בלתי נראה</td></tr>
 </table>
-<blockquote>💡 מהשטח: "מספר הפגיעויות הפתוחות" הוא מדד הכותרת הכי גרוע. הוא עולה בכל פעם שמוסיפים סורק או שפיד CVE משתפר. תדווח על מהירות התיקון של מה שחשוב, ועל כיסוי.</blockquote>`
+<blockquote>💡 מהשטח: "מספר הפגיעויות הפתוחות" הוא מדד הכותרת הכי גרוע. הוא עולה בכל פעם שמוסיפים סורק או שפיד CVE משתפר. תדווח על מהירות התיקון של מה שחשוב, ועל כיסוי.</blockquote>
+<p>בחזרה לדוח של יום שני. אחד את 40,000 הממצאים לפי digest, והרשימה הופכת לרשימה קצרה בהרבה של images. הרץ את הנוסחה, ובראש נשאר קומץ: מנוצלים, חשופים, ועל נכסים חשובים. שם המפתח מתחיל. בנייה מחדש כל שבוע מורידה את רוב השאר, והמנהל מקבל "החשיפה ל-KEV היא אפס, וככה מהר הגענו לזה".</p>
+<p>מה לזכור: מנוצל, חשוף, חיוני. אלה קודם, והשאר הוא pipeline. המשך אל <a href="#/lesson/container-slim-images">images רזים</a> כדי לכווץ את הרשימה במקור, או אל <a href="#/lesson/linux-patching-packages">עדכוני Linux</a> בשביל המכונות שאי אפשר לבנות מחדש.</p>`
         )
       }
     ],
@@ -1116,6 +1278,14 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
       "The help desk serves users, the NOC watches availability of networks and infrastructure, the SOC watches for attackers, and SRE engineers reliability into services and owns their on-call. They fail when escalation paths are vague; they work when each knows its signals, its runbooks, when to hand off, and who leads when an outage is also a security incident.",
       "ה-help desk משרת משתמשים, ה-NOC מסתכל על הזמינות של הרשת והתשתית, ה-SOC מחפש תוקפים, וה-SRE מהנדס אמינות לתוך השירותים ואחראי על ה-on-call שלהם. הם נכשלים כשמסלולי ההסלמה מעורפלים, ועובדים כשכל אחד מכיר את הסיגנלים שלו, את ה-runbooks שלו, מתי להעביר הלאה, ומי מוביל כשתקלה היא גם אירוע אבטחה."
     ),
+    intro: T(
+      `<p>The checkout page is down. The help desk has 30 new tickets, the NOC is following its runbook, an SRE is about to roll back, and someone from the SOC writes: "please don't touch anything yet". Four teams, all working hard, and two of them are about to undo each other's work.</p>
+<p>When you join a company, the names blur together. NOC, SOC and SRE all have dashboards, alerts and on-call phones. The difference shows in what each one watches, what it's allowed to change, and whom it calls when it's stuck.</p>
+<p>By the end of this lesson you'll know who should do what in that scene, how a good handoff looks, and who leads when an outage turns out to be an attack.</p>`,
+      `<p>דף ה-checkout למטה. ל-help desk יש 30 טיקטים חדשים, ה-NOC עובד לפי ה-runbook שלו, SRE אחד עומד לעשות rollback, ומישהו מה-SOC כותב: "בבקשה אל תיגעו בכלום בינתיים". ארבעה צוותים, כולם עובדים קשה, ושניים מהם עומדים לבטל אחד לשני את העבודה.</p>
+<p>כשמגיעים לחברה חדשה השמות מתערבבים. ל-NOC, ל-SOC ול-SRE יש dashboards, alerts וטלפון on-call. ההבדל הוא במה כל אחד מסתכל עליו, מה מותר לו לשנות, ולמי הוא מתקשר כשהוא נתקע.</p>
+<p>בסוף השיעור תדע מי צריך לעשות מה בסצנה הזאת, איך נראית העברה טובה בין צוותים, ומי מוביל כשמתברר שהתקלה היא מתקפה.</p>`
+    ),
     analogy: T(
       "A city's emergency services. The 106 municipal hotline (help desk) takes calls from residents about anything. The traffic control center (NOC) watches every junction camera and power line and dispatches crews when a light goes dark. The police (SOC) look for crime, and sometimes the dark traffic light is vandalism. The city engineers (SRE) redesign the junctions so they stop failing. When a bridge collapses during a riot, everyone shows up, and the first thing they agree on is who is in command.",
       "שירותי החירום של עיר. המוקד העירוני 106 (help desk) מקבל פניות מתושבים על כל דבר. מרכז בקרת התנועה (NOC) מסתכל על כל מצלמת צומת וכל קו חשמל, ושולח צוותים כשרמזור כבה. המשטרה (SOC) מחפשת פשיעה, ולפעמים הרמזור שכבה הוא ונדליזם. מהנדסי העירייה (SRE) מתכננים מחדש את הצמתים כדי שיפסיקו להתקלקל. כשגשר קורס באמצע מהומות, כולם מגיעים, והדבר הראשון שהם מסכמים הוא מי מפקד."
@@ -1124,7 +1294,9 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
       {
         h: T("Four centers, four questions", "ארבעה מרכזים, ארבע שאלות"),
         body: T(
-          `<table>
+          `<p>The easiest way to tell the teams apart is by the question each one is there to answer. The help desk asks whether this person can work. The NOC (Network Operations Center) asks whether the infrastructure is up. The SOC (Security Operations Center) asks whether someone is attacking us. And SRE (Site Reliability Engineering) asks whether the service meets its target, and how to make it fail less.</p>
+<p>Everything else follows from the question. Read the table row by row, and compare the NOC column with the SRE column, because those two get confused the most:</p>
+<table>
 <tr><th></th><th>Help desk / service desk</th><th>NOC</th><th>SOC</th><th>SRE</th></tr>
 <tr><td>Question</td><td>Can this person work?</td><td>Is the infrastructure up?</td><td>Is someone attacking us?</td><td>Is the service meeting its SLO, and how do we make it fail less?</td></tr>
 <tr><td>Watches</td><td>tickets, calls, chat</td><td>links, devices, circuits, hosts, ping/SNMP, synthetic checks, big dashboards</td><td>SIEM alerts, EDR, identity, cloud audit</td><td>SLIs, error budgets, latency/error dashboards, deploys</td></tr>
@@ -1133,8 +1305,11 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>Typical action</td><td>reset MFA, fix laptop, route ticket</td><td>follow runbook, restart, fail over link, call carrier, escalate</td><td>triage, isolate host, disable user, IR</td><td>roll back, scale, fix root cause, automate the runbook away</td></tr>
 <tr><td>Staffing</td><td>shifts, often outsourced L1</td><td>24/7 shifts, eyes on glass</td><td>24/7 shifts or MDR</td><td>engineers with on-call rotations, not shifts</td></tr>
 </table>
-<p>The key structural difference: NOC and SOC are <strong>shift-based operations centers</strong>; SRE is an <strong>engineering team that carries a pager</strong> for systems it can change. A NOC operator follows a runbook; an SRE is expected to rewrite it, or delete the need for it.</p>`,
-          `<table>
+<p>The last two rows hold the structural difference. NOC and SOC are <strong>shift-based operations centers</strong>, with somebody watching at every hour. SRE is an <strong>engineering team that carries a pager</strong> for systems it can change. A NOC operator follows a runbook. An SRE is expected to rewrite it, or to delete the need for it.</p>
+<p>In our scene, each team is answering its own question correctly. The trouble starts in the space between them.</p>`,
+          `<p>הדרך הקלה להבדיל בין הצוותים היא לפי השאלה שכל אחד נמצא שם כדי לענות עליה. ה-help desk שואל אם האדם הזה יכול לעבוד. ה-NOC (קיצור של Network Operations Center) שואל אם התשתית למעלה. ה-SOC (קיצור של Security Operations Center) שואל אם מישהו תוקף אותנו. ו-SRE (קיצור של Site Reliability Engineering) שואל אם השירות עומד ביעד שלו, ואיך גורמים לו להיכשל פחות.</p>
+<p>כל השאר נובע מהשאלה. קרא את הטבלה שורה אחרי שורה, והשווה בין העמודה של ה-NOC לעמודה של ה-SRE, כי את שני אלה מבלבלים הכי הרבה:</p>
+<table>
 <tr><th></th><th>Help desk / service desk</th><th>NOC</th><th>SOC</th><th>SRE</th></tr>
 <tr><td>השאלה</td><td>האם האדם הזה יכול לעבוד?</td><td>האם התשתית למעלה?</td><td>האם מישהו תוקף אותנו?</td><td>האם השירות עומד ב-SLO, ואיך גורמים לו להיכשל פחות?</td></tr>
 <tr><td>מסתכל על</td><td>טיקטים, שיחות, צ'אט</td><td>קווים, ציוד, מעגלים, hosts, ping ו-SNMP, בדיקות synthetic, מסכי ענק</td><td>alerts של ה-SIEM, EDR, זהות, audit של הענן</td><td>SLIs, error budgets, dashboards של latency ושגיאות, deploys</td></tr>
@@ -1143,13 +1318,14 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>פעולה טיפוסית</td><td>איפוס MFA, תיקון לפטופ, ניתוב טיקט</td><td>לפעול לפי runbook, restart, מעבר לקו גיבוי, להתקשר לספק, להסלים</td><td>triage, בידוד מכונה, נטרול משתמש, IR</td><td>rollback, scale, תיקון שורש הבעיה, אוטומציה שמעלימה את ה-runbook</td></tr>
 <tr><td>איוש</td><td>משמרות, הרבה פעמים L1 במיקור חוץ</td><td>משמרות 24/7, עיניים על המסכים</td><td>משמרות 24/7 או MDR</td><td>מהנדסים עם תורנויות on-call, לא משמרות</td></tr>
 </table>
-<p>ההבדל המבני העיקרי: NOC ו-SOC הם <strong>מרכזי תפעול מבוססי משמרות</strong>; SRE הוא <strong>צוות הנדסה שמחזיק pager</strong> למערכות שהוא יכול לשנות. מפעיל NOC פועל לפי runbook; מ-SRE מצפים לכתוב אותו מחדש, או לבטל את הצורך בו.</p>`
+<p>בשתי השורות האחרונות נמצא ההבדל המבני. NOC ו-SOC הם <strong>מרכזי תפעול מבוססי משמרות</strong>, שבהם מישהו מסתכל בכל שעה. SRE הוא <strong>צוות הנדסה שמחזיק pager</strong> למערכות שהוא יכול לשנות. מפעיל NOC פועל לפי runbook. מ-SRE מצפים לכתוב אותו מחדש, או לבטל את הצורך בו.</p>
+<p>בסצנה שלנו כל צוות עונה נכון על השאלה שלו. הבעיה מתחילה ברווח שביניהם.</p>`
         )
       },
       {
         h: T("Escalation paths: the handoffs that break", "מסלולי הסלמה: ההעברות שנשברות"),
         body: T(
-          `<p>Incidents cross centers all the time. Write the handoffs down, with a trigger and a channel:</p>
+          `<p>Incidents cross these borders all the time, and a handoff that lives only in people's heads fails at 3 AM. Write each one down with a trigger and a channel. In the table, notice how concrete the triggers are, "more than 5 tickets in 15 minutes" and not "many tickets":</p>
 <table>
 <tr><th>From</th><th>To</th><th>Trigger (example)</th><th>How</th></tr>
 <tr><td>Help desk</td><td>NOC / SRE</td><td>&gt; 5 tickets in 15 min about the same app or site</td><td>auto-correlation in ITSM opens a major-incident ticket and pages</td></tr>
@@ -1159,8 +1335,10 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>SOC</td><td>SRE / NOC</td><td>containment will cause impact: isolate a prod host, block an IP range, rotate a shared secret</td><td>call service on-call before acting, unless pre-approved</td></tr>
 <tr><td>SRE</td><td>SOC</td><td>unexplained crash after unusual process, unknown container image, data egress anomaly</td><td>open a security incident; preserve evidence first</td></tr>
 </table>
-<blockquote>⚠️ Production tip: the most expensive handoff failure is the "both sides think the other one has it" case. Every cross-team escalation gets an <strong>acknowledgement with a name</strong>, in the incident channel, within a set time (for example 10 minutes), or it escalates again.</blockquote>`,
-          `<p>אירועים חוצים מרכזים כל הזמן. תכתוב את ההעברות, עם טריגר וערוץ:</p>
+<p>Two rows would have changed our scene. The help desk's 30 tickets should have opened a major incident by themselves. And the row from the SOC to SRE says that containment which hurts production starts with a call to the service's on-call, not with a message in a channel.</p>
+<blockquote>⚠️ Production tip: the most expensive handoff failure is the "both sides think the other one has it" case. Every cross-team escalation gets an <strong>acknowledgement with a name</strong>, in the incident channel, within a set time (for example 10 minutes), or it escalates again.</blockquote>
+<p>A handoff also happens when nothing is wrong, every time a shift ends.</p>`,
+          `<p>אירועים חוצים את הגבולות האלה כל הזמן, והעברה שקיימת רק בראש של אנשים נכשלת בשלוש בלילה. כתוב כל אחת מהן, עם טריגר וערוץ. בטבלה, שים לב כמה הטריגרים קונקרטיים, "יותר מ-5 טיקטים ב-15 דקות" ולא "הרבה טיקטים":</p>
 <table>
 <tr><th>מ-</th><th>אל</th><th>טריגר (דוגמה)</th><th>איך</th></tr>
 <tr><td>Help desk</td><td>NOC / SRE</td><td>יותר מ-5 טיקטים ב-15 דקות על אותה אפליקציה או אתר</td><td>קורלציה אוטומטית במערכת ה-ITSM פותחת טיקט של major incident ומקפיצה</td></tr>
@@ -1170,14 +1348,17 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>SOC</td><td>SRE / NOC</td><td>ההכלה תגרום להשפעה: בידוד מכונת prod, חסימת טווח IP, החלפת סוד משותף</td><td>להתקשר ל-on-call של השירות לפני הפעולה, אלא אם זה אושר מראש</td></tr>
 <tr><td>SRE</td><td>SOC</td><td>קריסה לא מוסברת אחרי תהליך חריג, image לא מוכר, חריגה ביציאת data</td><td>לפתוח אירוע אבטחה; קודם לשמר ראיות</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: כשל ההעברה הכי יקר הוא המצב שבו "כל צד חושב שהשני מטפל". כל הסלמה בין צוותים מקבלת <strong>אישור קבלה עם שם</strong>, בערוץ האירוע, בתוך זמן מוגדר (למשל 10 דקות), אחרת היא מוסלמת שוב.</blockquote>`
+<p>שתי שורות היו משנות את הסצנה שלנו. 30 הטיקטים של ה-help desk היו צריכים לפתוח major incident לבד. והשורה מה-SOC אל ה-SRE אומרת שהכלה שפוגעת בפרודקשן מתחילה בשיחה עם ה-on-call של השירות, ולא בהודעה בערוץ.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כשל ההעברה הכי יקר הוא המצב שבו "כל צד חושב שהשני מטפל". כל הסלמה בין צוותים מקבלת <strong>אישור קבלה עם שם</strong>, בערוץ האירוע, בתוך זמן מוגדר (למשל 10 דקות), אחרת היא מוסלמת שוב.</blockquote>
+<p>העברה קורית גם כשהכול תקין, בכל פעם שמשמרת נגמרת.</p>`
         )
       },
       {
         h: T("Follow-the-sun and runbooks a NOC operator can run", "Follow-the-sun ו-runbooks שמפעיל NOC יכול להריץ"),
         body: T(
-          `<p><strong>Follow-the-sun</strong> means two or three teams in time zones roughly 8 hours apart (for example Israel, US West, APAC) each covering their daytime, so nobody is woken at 3 AM. It needs a written <strong>handover</strong> at each boundary (open incidents, mitigations in place, what to watch) and shared tooling. It fails for small teams: three sites of two people is six people with no depth and three cultures.</p>
-<p>A NOC runbook is not an SRE runbook. It must be executable by someone who doesn't know the system's internals, with explicit stop-and-escalate points:</p>
+          `<p>One way to avoid night shifts is <strong>follow-the-sun</strong>. Two or three teams in time zones roughly 8 hours apart (for example Israel, US West and APAC) each cover their own daytime, so nobody is woken at 3 AM.</p>
+<p>The price is a written <strong>handover</strong> at every boundary (open incidents, mitigations in place, what to watch) and shared tooling. It fails for small teams. Three sites of two people each are six people with no depth and three cultures.</p>
+<p>Whoever is on shift needs instructions they can execute. A NOC runbook is not an SRE runbook, because its reader doesn't know the system's internals. It needs safe steps and explicit points to stop and escalate. In this example, look for the one action the operator may take, and for the line that says STOP:</p>
 <pre>ALERT: edge-lb-01 health check failing (synthetic HTTPS from 3 regions)
 1. Confirm: open dashboard "Edge / LB health". Are &gt;= 2 regions red?
    - No  -&gt; likely probe issue. Ack, add note, re-check in 10 min.
@@ -1189,9 +1370,12 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 4. Verify within 5 min: error rate &lt; 1% on "Edge / 5xx".
    - Not recovered -&gt; STOP. Page SRE on-call (P1). Do not restart anything else.
 5. Record every action with timestamps in the incident ticket.</pre>
-<blockquote>💡 Real world: the best NOC runbooks have one or two <em>safe, idempotent</em> actions behind a button, and everything else is "escalate with this data". The worst ones say "investigate the logs".</blockquote>`,
-          `<p><strong>Follow-the-sun</strong> פירושו שניים או שלושה צוותים באזורי זמן שרחוקים בערך 8 שעות זה מזה (למשל ישראל, החוף המערבי בארה"ב, APAC), שכל אחד מהם מכסה את שעות היום שלו, כך שאף אחד לא מתעורר בשלוש בלילה. זה דורש <strong>handover</strong> כתוב בכל מעבר (אירועים פתוחים, מיטיגציות שבתוקף, על מה לשים עין) וכלים משותפים. זה נכשל בצוותים קטנים: שלושה אתרים של שני אנשים זה שישה אנשים בלי עומק ועם שלוש תרבויות.</p>
-<p>Runbook של NOC הוא לא runbook של SRE. הוא חייב להיות בר ביצוע על ידי מי שלא מכיר את הפנים של המערכת, עם נקודות מפורשות של "עצור והסלם":</p>
+<p>The operator makes no guesses. There is one button, it's idempotent (pressing it twice does no harm), and there is a measurable check after it. If the check fails, the SRE gets a page together with everything that was already tried.</p>
+<blockquote>💡 Real world: the best NOC runbooks have one or two <em>safe, idempotent</em> actions behind a button, and everything else is "escalate with this data". The worst ones say "investigate the logs".</blockquote>
+<p>If the runbook always ends in the same button, why does a person have to press it?</p>`,
+          `<p>דרך אחת להימנע ממשמרות לילה היא <strong>follow-the-sun</strong>. שניים או שלושה צוותים באזורי זמן שרחוקים בערך 8 שעות זה מזה (למשל ישראל, החוף המערבי בארה"ב ו-APAC) מכסים כל אחד את שעות היום שלו, כך שאף אחד לא מתעורר בשלוש בלילה.</p>
+<p>המחיר הוא <strong>handover</strong> כתוב בכל מעבר (אירועים פתוחים, מיטיגציות שבתוקף, על מה לשים עין) וכלים משותפים. בצוותים קטנים זה נכשל. שלושה אתרים של שני אנשים הם שישה אנשים בלי עומק ועם שלוש תרבויות.</p>
+<p>מי שנמצא במשמרת צריך הוראות שהוא יכול לבצע. Runbook של NOC הוא לא runbook של SRE, כי מי שקורא אותו לא מכיר את הפנים של המערכת. הוא צריך צעדים בטוחים ונקודות מפורשות של "עצור והסלם". בדוגמה הזאת, חפש את הפעולה היחידה שמותרת למפעיל, ואת השורה שאומרת STOP:</p>
 <pre>ALERT: edge-lb-01 health check failing (synthetic HTTPS from 3 regions)
 1. Confirm: open dashboard "Edge / LB health". Are &gt;= 2 regions red?
    - No  -&gt; likely probe issue. Ack, add note, re-check in 10 min.
@@ -1203,34 +1387,41 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 4. Verify within 5 min: error rate &lt; 1% on "Edge / 5xx".
    - Not recovered -&gt; STOP. Page SRE on-call (P1). Do not restart anything else.
 5. Record every action with timestamps in the incident ticket.</pre>
-<blockquote>💡 מהשטח: ב-runbooks הכי טובים של NOC יש פעולה בטוחה ו-idempotent אחת או שתיים מאחורי כפתור, וכל השאר הוא "הסלם עם ה-data הזה". הגרועים ביותר אומרים "תחקור את הלוגים".</blockquote>`
+<p>המפעיל לא מנחש כלום. יש כפתור אחד, הוא idempotent (לחיצה כפולה לא מזיקה), ואחריו בדיקה שאפשר למדוד. אם הבדיקה נכשלת, ה-SRE מקבל הקפצה יחד עם כל מה שכבר ניסו.</p>
+<blockquote>💡 מהשטח: ב-runbooks הכי טובים של NOC יש פעולה בטוחה ו-idempotent אחת או שתיים מאחורי כפתור, וכל השאר הוא "הסלם עם ה-data הזה". הגרועים ביותר אומרים "תחקור את הלוגים".</blockquote>
+<p>אם ה-runbook תמיד נגמר באותו כפתור, למה בן אדם צריך ללחוץ עליו?</p>`
         )
       },
       {
         h: T("Why many companies evolve NOC into SRE", "למה הרבה חברות הופכות את ה-NOC ל-SRE"),
         body: T(
-          `<p>Classic NOCs grew up watching physical networks where "restart, fail over, call the carrier" fixed most things. Modern systems change many times a day, and a human watching 40 dashboards misses what SLO-based alerting catches. The usual evolution:</p>
+          `<p>That question is how many NOCs change. Classic NOCs grew up watching physical networks, where "restart, fail over, call the carrier" fixed most things. Modern systems change many times a day, and a person watching 40 dashboards misses what SLO-based alerting catches. (An SLO is the reliability target a service promises to meet.)</p>
+<p>The change usually goes through four stages:</p>
 <ol>
-<li><strong>Alert on symptoms, not on every metric</strong>: SLO burn-rate alerts replace "CPU &gt; 80%" walls. Fewer, better pages go straight to the owning team.</li>
-<li><strong>Automate the runbook</strong>: if a NOC runbook always ends in the same safe action, make it a self-healing job or a ChatOps button. Google's SRE book caps operational work at 50% of an SRE's time; the rest goes to engineering that removes toil.</li>
-<li><strong>Move ownership to service teams</strong> ("you build it, you run it"), with SRE as the platform and practice owner.</li>
-<li><strong>Keep what a 24/7 center is genuinely good at</strong>: first response and acknowledgement, major-incident coordination and comms, carrier/vendor/datacenter escalations, change-window supervision, physical sites.</li>
+<li><strong>Alert on symptoms, not on every metric.</strong> SLO burn-rate alerts replace walls of "CPU &gt; 80%". Fewer and better pages go straight to the team that owns the service.</li>
+<li><strong>Automate the runbook.</strong> If it always ends in the same safe action, make it a self-healing job or a ChatOps button. Google's SRE book caps operational work at 50% of an SRE's time, and the rest goes to engineering that removes toil (repetitive manual work).</li>
+<li><strong>Move ownership to the service teams</strong> ("you build it, you run it"), with SRE as the owner of the platform and the practice.</li>
+<li><strong>Keep what a 24/7 center is really good at:</strong> first response and acknowledgement, coordination and comms in a major incident, escalations to carriers, vendors and datacenters, supervision of change windows, and physical sites.</li>
 </ol>
-<blockquote>💡 Real world: many companies end up with a small "command center" or "incident operations" function instead of a classic NOC. It runs the incident process and comms for everyone, while engineers fix. That is a NOC that stopped watching graphs and started running incidents.</blockquote>`,
-          `<p>NOC-ים קלאסיים גדלו על ניטור של רשתות פיזיות, שבהן "restart, מעבר לגיבוי, להתקשר לספק" פתרו את רוב הבעיות. מערכות מודרניות משתנות הרבה פעמים ביום, ובן אדם שמסתכל על 40 dashboards מפספס את מה ש-alerting מבוסס SLO תופס. האבולוציה הרגילה:</p>
+<blockquote>💡 Real world: many companies end up with a small "command center" or "incident operations" function instead of a classic NOC. It runs the incident process and comms for everyone, while engineers fix. That is a NOC that stopped watching graphs and started running incidents.</blockquote>
+<p>Someone who runs the incident is exactly what our scene is missing.</p>`,
+          `<p>מהשאלה הזאת מתחיל השינוי בהרבה NOC-ים. NOC-ים קלאסיים גדלו על ניטור של רשתות פיזיות, שבהן "restart, מעבר לגיבוי, להתקשר לספק" פתרו את רוב הבעיות. מערכות מודרניות משתנות הרבה פעמים ביום, ובן אדם שמסתכל על 40 dashboards מפספס את מה ש-alerting מבוסס SLO תופס. (SLO הוא יעד האמינות שהשירות מתחייב לעמוד בו.)</p>
+<p>השינוי עובר בדרך כלל בארבעה שלבים:</p>
 <ol>
-<li><strong>להתריע על סימפטומים, לא על כל מדד</strong>: alerts של burn rate על ה-SLO מחליפים קירות של "CPU מעל 80%". הקפצות מעטות וטובות יותר מגיעות ישר לצוות הבעלים.</li>
-<li><strong>לעשות אוטומציה ל-runbook</strong>: אם runbook של NOC תמיד נגמר באותה פעולה בטוחה, תהפוך אותו ל-job של self-healing או לכפתור ב-ChatOps. ספר ה-SRE של Google מגביל את העבודה התפעולית ל-50% מהזמן של SRE; השאר הולך להנדסה שמעלימה toil.</li>
-<li><strong>להעביר בעלות לצוותי השירות</strong> ("you build it, you run it"), כש-SRE הוא הבעלים של הפלטפורמה ושל הפרקטיקה.</li>
-<li><strong>לשמור את מה שמרכז 24/7 באמת טוב בו</strong>: תגובה ראשונה ואישור קבלה, תיאום ותקשורת של major incidents, הסלמה לספקי תקשורת, ליצרנים ולדאטה סנטר, פיקוח על חלונות שינויים, אתרים פיזיים.</li>
+<li><strong>מתריעים על סימפטומים, לא על כל מדד.</strong> Alerts של burn rate על ה-SLO מחליפים קירות של "CPU מעל 80%". מעט הקפצות, וטובות יותר, מגיעות ישר לצוות שהשירות שלו.</li>
+<li><strong>עושים אוטומציה ל-runbook.</strong> אם הוא תמיד נגמר באותה פעולה בטוחה, הפוך אותו ל-job של self-healing או לכפתור ב-ChatOps. ספר ה-SRE של Google מגביל את העבודה התפעולית ל-50% מהזמן של SRE, והשאר הולך להנדסה שמעלימה toil (עבודה ידנית שחוזרת על עצמה).</li>
+<li><strong>מעבירים בעלות לצוותי השירות</strong> ("you build it, you run it"), כש-SRE הוא הבעלים של הפלטפורמה ושל הפרקטיקה.</li>
+<li><strong>שומרים את מה שמרכז 24/7 באמת טוב בו:</strong> תגובה ראשונה ואישור קבלה, תיאום ותקשורת ב-major incident, הסלמה לספקי תקשורת, ליצרנים ולדאטה סנטר, פיקוח על חלונות שינויים, ואתרים פיזיים.</li>
 </ol>
-<blockquote>💡 מהשטח: הרבה חברות מגיעות בסוף לפונקציה קטנה של "command center" או "incident operations" במקום NOC קלאסי. היא מנהלת את תהליך האירוע והתקשורת בשביל כולם, בזמן שהמהנדסים מתקנים. זה NOC שהפסיק להסתכל על גרפים והתחיל לנהל אירועים.</blockquote>`
+<blockquote>💡 מהשטח: הרבה חברות מגיעות בסוף לפונקציה קטנה של "command center" או "incident operations" במקום NOC קלאסי. היא מנהלת את תהליך האירוע והתקשורת בשביל כולם, בזמן שהמהנדסים מתקנים. זה NOC שהפסיק להסתכל על גרפים והתחיל לנהל אירועים.</blockquote>
+<p>מישהו שמנהל את האירוע הוא בדיוק מה שחסר בסצנה שלנו.</p>`
         )
       },
       {
         h: T("RACI: an outage that is also a security incident", "RACI: תקלה שהיא גם אירוע אבטחה"),
         body: T(
-          `<p>Scenario: checkout is down, and the cause looks like an attacker who deployed a modified image through a compromised CI token. Restoring fast and preserving evidence now pull in opposite directions. Decide the roles <em>before</em> this happens. R = responsible (does it), A = accountable (one per row, decides), C = consulted, I = informed.</p>
+          `<p>Now we can say why the SOC asked everyone to stop. Checkout is down because an attacker, it seems, deployed a modified image through a compromised CI token. The SRE wants to restore fast. The SOC wants to keep the evidence. Both are right, and they pull in opposite directions.</p>
+<p>A RACI table settles such conflicts <em>before</em> they happen. For each activity, R is responsible (does it), A is accountable (decides, exactly one per row), C is consulted and I is informed. Follow the letter A down the table and see how it moves between the incident commander and the security lead:</p>
 <table>
 <tr><th>Activity</th><th>Incident Commander (SRE)</th><th>Security lead (SOC/IR)</th><th>Service owner</th><th>NOC / command center</th><th>Help desk</th><th>Comms / legal</th></tr>
 <tr><td>Declare incident, open bridge</td><td>A</td><td>C</td><td>I</td><td>R</td><td>I</td><td>I</td></tr>
@@ -1243,9 +1434,13 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>Regulator / customer breach notification decision</td><td>I</td><td>R</td><td>C</td><td>-</td><td>-</td><td>A</td></tr>
 <tr><td>Postmortem (blameless) and follow-ups</td><td>A</td><td>R</td><td>R</td><td>C</td><td>I</td><td>I</td></tr>
 </table>
-<p>Two rules make this work: <strong>one incident commander</strong> runs the bridge (the security lead runs the investigation track inside it, not a parallel bridge), and <strong>the security lead can veto destructive actions</strong> (wiping nodes, deleting the bad image) until evidence is captured, while the IC owns the clock and asks for a decision within minutes, not hours.</p>
-<blockquote>⚠️ Production tip: if you suspect the attacker can read your chat, move the security track to an out-of-band channel. Posting "we found their backdoor on node X" in a compromised Slack tells them to burn it.</blockquote>`,
-          `<p>התרחיש: ה-checkout למטה, והסיבה נראית כמו תוקף שפרס image מותאם דרך token של CI שנפרץ. שחזור מהיר ושימור ראיות מושכים עכשיו לכיוונים הפוכים. מחליטים על התפקידים <em>לפני</em> שזה קורה. R = responsible (מבצע), A = accountable (אחד לכל שורה, מחליט), C = consulted (מתייעצים איתו), I = informed (מעדכנים אותו).</p>
+<p>The security lead decides about evidence and containment, and the incident commander (IC) decides about restoring. Two rules make this work in practice.</p>
+<p>First, <strong>one incident commander</strong> runs the bridge, the shared call. The security lead runs the investigation as a track inside it, not on a parallel bridge. Second, <strong>the security lead can veto destructive actions</strong>, such as wiping nodes or deleting the bad image, until the evidence is captured. The IC owns the clock and asks for that decision within minutes, not hours.</p>
+<blockquote>⚠️ Production tip: if you suspect the attacker can read your chat, move the security track to an out-of-band channel. Posting "we found their backdoor on node X" in a compromised Slack tells them to burn it.</blockquote>
+<p>So here is the scene again, with roles. The NOC opens one bridge. The security lead asks for ten minutes to take snapshots and save the image digest, and the IC agrees. The CI token is revoked, the SRE rolls back to a known-good digest, and the help desk answers the 30 tickets with one message.</p>
+<p>What to remember: the help desk helps people, the NOC keeps it up, the SOC keeps them out, SRE makes it fail less, and in a crisis there is one bridge and one commander. Continue with <a href="#/lesson/rel-incident-management">incident management</a>, or look closer at the SOC side in <a href="#/lesson/sec-soc-operations">how a SOC actually runs</a>.</p>`,
+          `<p>עכשיו אפשר להגיד למה ה-SOC ביקש מכולם לעצור. ה-checkout למטה כי תוקף, כך זה נראה, פרס image ששונה דרך token של CI שנפרץ. ה-SRE רוצה לשחזר מהר. ה-SOC רוצה לשמור על הראיות. שניהם צודקים, והם מושכים לכיוונים הפוכים.</p>
+<p>טבלת RACI פותרת התנגשויות כאלה <em>לפני</em> שהן קורות. לכל פעילות, R הוא responsible (מבצע), A הוא accountable (מחליט, בדיוק אחד לכל שורה), C הוא consulted (מתייעצים איתו) ו-I הוא informed (מעדכנים אותו). עקוב אחרי האות A לאורך הטבלה, וראה איך היא עוברת בין ה-incident commander למוביל האבטחה:</p>
 <table>
 <tr><th>פעילות</th><th>Incident Commander (SRE)</th><th>מוביל אבטחה (SOC/IR)</th><th>בעל השירות</th><th>NOC / command center</th><th>Help desk</th><th>תקשורת / משפטי</th></tr>
 <tr><td>הכרזה על אירוע ופתיחת bridge</td><td>A</td><td>C</td><td>I</td><td>R</td><td>I</td><td>I</td></tr>
@@ -1258,8 +1453,11 @@ expires: 2027-02-28                  # scanner re-opens the finding after this d
 <tr><td>ההחלטה על דיווח דליפה לרגולטור וללקוחות</td><td>I</td><td>R</td><td>C</td><td>-</td><td>-</td><td>A</td></tr>
 <tr><td>Postmortem (בלי האשמות) ומשימות המשך</td><td>A</td><td>R</td><td>R</td><td>C</td><td>I</td><td>I</td></tr>
 </table>
-<p>שני כללים גורמים לזה לעבוד: <strong>incident commander אחד</strong> מנהל את ה-bridge (מוביל האבטחה מנהל את מסלול החקירה בתוכו, לא bridge מקביל), ו<strong>למוביל האבטחה יש וטו על פעולות הרסניות</strong> (מחיקת nodes, מחיקת ה-image הזדוני) עד שהראיות נשמרו, בזמן שה-IC אחראי על השעון ודורש החלטה תוך דקות, לא שעות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אם אתה חושד שהתוקף יכול לקרוא את הצ'אט שלך, תעביר את מסלול האבטחה לערוץ חיצוני. לכתוב "מצאנו את ה-backdoor שלהם על node X" ב-Slack פרוץ זה להגיד להם לשרוף אותו.</blockquote>`
+<p>מוביל האבטחה מחליט על הראיות ועל ההכלה, וה-incident commander (או בקיצור IC) מחליט על השחזור. שני כללים גורמים לזה לעבוד בפועל.</p>
+<p>הראשון: <strong>incident commander אחד</strong> מנהל את ה-bridge, השיחה המשותפת. מוביל האבטחה מנהל את החקירה כמסלול בתוכה, ולא ב-bridge מקביל. השני: <strong>למוביל האבטחה יש וטו על פעולות הרסניות</strong>, כמו מחיקת nodes או מחיקת ה-image הזדוני, עד שהראיות נשמרו. ה-IC אחראי על השעון ודורש את ההחלטה הזאת תוך דקות, לא שעות.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אם אתה חושד שהתוקף יכול לקרוא את הצ'אט שלך, תעביר את מסלול האבטחה לערוץ חיצוני. לכתוב "מצאנו את ה-backdoor שלהם על node X" ב-Slack פרוץ זה להגיד להם לשרוף אותו.</blockquote>
+<p>הנה הסצנה שוב, הפעם עם תפקידים. ה-NOC פותח bridge אחד. מוביל האבטחה מבקש עשר דקות כדי לקחת snapshots ולשמור את ה-digest של ה-image, וה-IC מסכים. מבטלים את ה-token של ה-CI, ה-SRE עושה rollback ל-digest תקין, וה-help desk עונה על 30 הטיקטים בהודעה אחת.</p>
+<p>מה לזכור: ה-help desk עוזר לאנשים, ה-NOC שומר שזה למעלה, ה-SOC שומר שהם בחוץ, ה-SRE גורם לזה להיכשל פחות, ובמשבר יש bridge אחד ומפקד אחד. המשך אל <a href="#/lesson/rel-incident-management">ניהול אירועים</a>, או הסתכל מקרוב על הצד של ה-SOC בשיעור <a href="#/lesson/sec-soc-operations">איך SOC באמת עובד</a>.</p>`
         )
       }
     ],
