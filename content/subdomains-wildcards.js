@@ -77,6 +77,10 @@ Set-Cookie: __Host-sid=7c1e; Path=/; Secure; HttpOnly; SameSite=Lax</pre>`;
       "Every dot adds a level, and each tool treats levels differently. A wildcard certificate covers exactly one level: *.example.com covers api.example.com, but not example.com and not api.prod.example.com. A wildcard DNS record can reach deeper, so a deep name may resolve and still fail TLS. Choose the name shape first, delegate a subdomain when another team or account owns it, and use per-name certificates unless you have a real reason for a wildcard.",
       "כל נקודה מוסיפה רמה, וכל כלי מתייחס לרמות אחרת. תעודת wildcard מכסה בדיוק רמה אחת: התעודה של *.example.com מכסה את api.example.com, אבל לא את example.com ולא את api.prod.example.com. רשומת wildcard ב-DNS יכולה להגיע עמוק יותר, ולכן שם עמוק יכול להיפתר ועדיין להיכשל ב-TLS. קודם בוחרים את מבנה השמות, עושים delegation לתת-דומיין כשצוות או account אחר אחראי עליו, ומשתמשים בתעודה לכל שם אלא אם יש סיבה אמיתית ל-wildcard."
     ),
+    intro: t(`<p>A new environment goes live today at <code>api.prod.example.com</code>. The DNS record works: <code>dig</code> returns the right address. The company has a wildcard certificate for <code>*.example.com</code>, valid for months. And still, every browser shows a certificate error.</p>
+<p>Nothing here is broken. Two systems read the same name and count its levels differently. By the end of this lesson you'll be able to say in advance which names a certificate or a DNS record covers, hand a branch of names to another team, and choose between a wildcard and a certificate per name.</p>`,
+      `<p>היום עולה סביבה חדשה בכתובת <code>api.prod.example.com</code>. רשומת ה-DNS עובדת: <code>dig</code> מחזיר את הכתובת הנכונה. לחברה יש תעודת wildcard של <code>*.example.com</code>, תקפה לעוד חודשים. ובכל זאת, כל דפדפן מראה שגיאת תעודה.</p>
+<p>שום דבר כאן לא התקלקל. שתי מערכות קוראות את אותו שם וסופרות את הרמות שלו אחרת. בסוף השיעור תדע להגיד מראש אילו שמות מכוסים בתעודה או ברשומת DNS, למסור ענף של שמות לצוות אחר, ולבחור בין wildcard לתעודה לכל שם.</p>`),
     analogy: t(
       "Think of an office building. The domain is the building, each subdomain is a floor, and a deeper name is a room on that floor. A wildcard certificate is a master key for the doors along one corridor: it opens every door on that corridor, but not the building's front entrance and not the rooms inside the offices. Delegation is renting a floor to another company: the lobby sign only says 'floor 3: ask their reception', and from then on they decide what is on every door there.",
       "תחשוב על בניין משרדים. הדומיין הוא הבניין, כל תת-דומיין הוא קומה, ושם עמוק יותר הוא חדר בתוך הקומה. תעודת wildcard היא מפתח מאסטר לדלתות של מסדרון אחד: היא פותחת כל דלת במסדרון, אבל לא את הכניסה הראשית לבניין ולא את החדרים שבתוך המשרדים. delegation זה להשכיר קומה לחברה אחרת: בשלט בלובי כתוב רק 'קומה 3: לשאול בקבלה שלהם', ומאותו רגע הם מחליטים מה כתוב על כל דלת שם."
@@ -85,7 +89,7 @@ Set-Cookie: __Host-sid=7c1e; Path=/; Secure; HttpOnly; SameSite=Lax</pre>`;
       {
         h: t("Count the levels, then choose a name shape", "סופרים רמות, ואז בוחרים מבנה לשמות"),
         body: t(
-`<p>Read a name from the <strong>right</strong>. Each part between dots is a <strong>label</strong>: up to 63 characters, and about 253 for the whole name.</p>
+`<p>Everything in this lesson starts with counting. Read a name from the <strong>right</strong>. Each part between dots is a <strong>label</strong>: up to 63 characters, and about 253 for the whole name.</p>
 <table><tr><th>Level</th><th>Name</th><th>Who controls it</th></tr>
 <tr><td>1</td><td><code>com</code></td><td>The registry</td></tr>
 <tr><td>2</td><td><code>example.com</code></td><td>You: the name you registered (the apex)</td></tr>
@@ -93,14 +97,16 @@ Set-Cookie: __Host-sid=7c1e; Path=/; Secure; HttpOnly; SameSite=Lax</pre>`;
 <tr><td>4</td><td><code>api.prod.example.com</code></td><td>You, or a team you delegated <code>prod</code> to</td></tr>
 <tr><td>5</td><td><code>api.eu.prod.example.com</code></td><td>Same, one step deeper</td></tr></table>
 <p>You never buy a subdomain, you just create a record. One exception in the counting: under <code>.co.il</code> or <code>.co.uk</code> the name you register, <code>example.co.il</code>, is already level 3.</p>
-<p>The real decision is <strong>flat or deep</strong>:</p>
+<p>So levels are free, and the real decision is how many to use. You can write the environment into the label (<strong>flat</strong>) or give it a level of its own (<strong>deep</strong>):</p>
 <table><tr><th></th><th>Flat: <code>api-prod.example.com</code></th><th>Deep: <code>api.prod.example.com</code></th></tr>
 <tr><td>Certificates</td><td>One <code>*.example.com</code> can cover everything</td><td>One certificate per branch: <code>*.prod.example.com</code></td></tr>
 <tr><td>Ownership</td><td>Everyone edits the same zone</td><td><code>prod</code> can be its own zone, account and permissions</td></tr>
 <tr><td>Isolation</td><td>One leaked wildcard key covers dev and prod</td><td>Dev and prod keys are separate</td></tr>
 <tr><td>Good for</td><td>Small teams, a CDN plan that covers one level</td><td>Several teams, accounts or regions</td></tr></table>
-<blockquote>💡 Real world: some platforms charge for depth. Cloudflare's free Universal SSL covers the apex and first-level names only, so <code>dev.www.example.com</code> behind its proxy needs a paid advanced certificate or your own. Check this before you design a 4-level scheme.</blockquote>`,
-`<p>קוראים שם <strong>מהסוף להתחלה</strong>. כל חלק בין נקודות נקרא <strong>label</strong>: עד 63 תווים, ובערך 253 לשם כולו.</p>
+<p>In short, flat is simpler and deep separates better. The team in our story chose deep without noticing that the certificate row changes too.</p>
+<blockquote>💡 Real world: some platforms charge for depth. Cloudflare's free Universal SSL covers the apex and first-level names only, so <code>dev.www.example.com</code> behind its proxy needs a paid advanced certificate or your own. Check this before you design a 4-level scheme.</blockquote>
+<p>The ownership row says that <code>prod</code> "can be its own zone". What does that mean in practice?</p>`,
+`<p>הכול בשיעור הזה מתחיל בספירה. קוראים שם <strong>מהסוף להתחלה</strong>. כל חלק בין נקודות נקרא <strong>label</strong>: עד 63 תווים, ובערך 253 לשם כולו.</p>
 <table><tr><th>רמה</th><th>שם</th><th>מי שולט בו</th></tr>
 <tr><td>1</td><td><code>com</code></td><td>ה-registry</td></tr>
 <tr><td>2</td><td><code>example.com</code></td><td>אתה: השם שרשמת (ה-apex)</td></tr>
@@ -108,66 +114,74 @@ Set-Cookie: __Host-sid=7c1e; Path=/; Secure; HttpOnly; SameSite=Lax</pre>`;
 <tr><td>4</td><td><code>api.prod.example.com</code></td><td>אתה, או צוות שקיבל ממך delegation על <code>prod</code></td></tr>
 <tr><td>5</td><td><code>api.eu.prod.example.com</code></td><td>אותו דבר, רמה אחת עמוק יותר</td></tr></table>
 <p>תת-דומיין לא קונים, פשוט יוצרים רשומה. יש יוצא דופן אחד בספירה: תחת <code>.co.il</code> או <code>.co.uk</code>, השם שאתה רושם, <code>example.co.il</code>, הוא כבר רמה 3.</p>
-<p>ההחלטה האמיתית היא <strong>שטוח או עמוק</strong>:</p>
+<p>כלומר רמות הן בחינם, וההחלטה האמיתית היא בכמה להשתמש. אפשר לכתוב את הסביבה בתוך ה-label (מבנה <strong>שטוח</strong>), או לתת לה רמה משלה (מבנה <strong>עמוק</strong>):</p>
 <table><tr><th></th><th>שטוח: <code>api-prod.example.com</code></th><th>עמוק: <code>api.prod.example.com</code></th></tr>
 <tr><td>תעודות</td><td>תעודה אחת של <code>*.example.com</code> יכולה לכסות הכול</td><td>תעודה לכל ענף: <code>*.prod.example.com</code></td></tr>
 <tr><td>בעלות</td><td>כולם עורכים את אותו zone</td><td>הענף <code>prod</code> יכול להיות zone נפרד, עם account והרשאות משלו</td></tr>
 <tr><td>בידוד</td><td>מפתח wildcard אחד שדלף מכסה גם dev וגם prod</td><td>המפתחות של dev ושל prod נפרדים</td></tr>
 <tr><td>למי זה מתאים</td><td>צוותים קטנים, או תוכנית CDN שמכסה רמה אחת</td><td>כמה צוותים, accounts או regions</td></tr></table>
-<blockquote>💡 מהשטח: יש פלטפורמות שגובות כסף על עומק. ה-Universal SSL החינמי של Cloudflare מכסה רק את ה-apex ואת הרמה הראשונה שמתחתיו, ולכן <code>dev.www.example.com</code> מאחורי ה-proxy שלהם צריך תעודה מתקדמת בתשלום או תעודה משלך. כדאי לבדוק את זה לפני שמתכננים שמות של 4 רמות.</blockquote>`)
+<p>בקיצור, שטוח פשוט יותר, ועמוק מפריד טוב יותר. הצוות בסיפור שלנו בחר בעמוק, ולא שם לב שגם השורה של התעודות משתנה.</p>
+<blockquote>💡 מהשטח: יש פלטפורמות שגובות כסף על עומק. ה-Universal SSL החינמי של Cloudflare מכסה רק את ה-apex ואת הרמה הראשונה שמתחתיו, ולכן <code>dev.www.example.com</code> מאחורי ה-proxy שלהם צריך תעודה מתקדמת בתשלום או תעודה משלך. כדאי לבדוק את זה לפני שמתכננים שמות של 4 רמות.</blockquote>
+<p>בשורת הבעלות כתוב ש-<code>prod</code> יכול להיות zone נפרד. מה זה אומר בפועל?</p>`)
       },
       {
         h: t("Delegation: give a subdomain to another team", "Delegation: מוסרים תת-דומיין לצוות אחר"),
         body: t(
-`<p>By default all your names, at any depth, live in one zone. <code>api.eu.prod.example.com</code> can be a single A record in the <code>example.com</code> zone. <strong>More levels don't require more zones.</strong></p>
-<p>You split off a child zone when someone else should control that branch: a prod account, a region, a team. The parent keeps only an <strong>NS record</strong> that says "for anything under <code>prod</code>, ask these servers".</p>
+`<p>A zone is the set of records that one owner manages together. By default all your names, at any depth, live in one zone, and <code>api.eu.prod.example.com</code> can be a single A record in the <code>example.com</code> zone. <strong>More levels don't require more zones.</strong></p>
+<p>You split off a child zone when someone else should control that branch: a prod account, a region, a team. The parent keeps only an <strong>NS record</strong> that says "for anything under <code>prod</code>, ask these servers". On Route 53 it takes three steps:</p>
 ${PRE_DELEGATE}
-<p>What changes from that moment:</p>
+<p>The four names in step 2 are exactly the ones that step 1 returned. That copy is the whole delegation. From that moment four things change:</p>
 <ul>
 <li><strong>The parent stops answering</strong> for everything under <code>prod.example.com</code>. Records left there are ignored, including a parent wildcard.</li>
 <li><strong>Permissions become simple.</strong> The prod pipeline can write to its own zone and can't touch the company's MX or login page.</li>
-<li><strong>CAA is still inherited.</strong> A CA climbs from the name upward and uses the first CAA set it finds. A child zone with its own CAA replaces the parent's set, it doesn't add to it.</li>
+<li><strong>CAA is still inherited.</strong> CAA records say which CA may issue for a name. A CA climbs from the name upward and uses the first CAA set it finds. A child zone with its own CAA replaces the parent's set, it doesn't add to it.</li>
 <li><strong>DNSSEC needs a link.</strong> If both zones are signed, the parent also holds a DS record for the child.</li>
 </ul>
-<blockquote>⚠️ Production tip: when you retire a child zone, delete the NS record in the parent <strong>first</strong>. An NS record that points at a deleted zone is worse than a dangling CNAME: whoever gets that zone controls every name under it, and can get valid certificates for them.</blockquote>`,
-`<p>כברירת מחדל כל השמות שלך, בכל עומק, יושבים ב-zone אחד. השם <code>api.eu.prod.example.com</code> יכול להיות רשומת A אחת בתוך ה-zone של <code>example.com</code>. <strong>יותר רמות לא מחייבות יותר zones.</strong></p>
-<p>מפצלים zone בן כשמישהו אחר צריך לשלוט בענף הזה: account של prod, region או צוות. ה-zone ההורה שומר רק <strong>רשומת NS</strong> שאומרת "על כל מה שתחת <code>prod</code>, תשאלו את השרתים האלה".</p>
+<blockquote>⚠️ Production tip: when you retire a child zone, delete the NS record in the parent <strong>first</strong>. An NS record that points at a deleted zone is worse than a dangling CNAME: whoever gets that zone controls every name under it, and can get valid certificates for them.</blockquote>
+<p>Now you know who answers for a name. Next comes the star, and with it the error from the beginning.</p>`,
+`<p>zone הוא אוסף הרשומות שבעלים אחד מנהל יחד. כברירת מחדל כל השמות שלך, בכל עומק, יושבים ב-zone אחד, והשם <code>api.eu.prod.example.com</code> יכול להיות רשומת A אחת בתוך ה-zone של <code>example.com</code>. <strong>יותר רמות לא מחייבות יותר zones.</strong></p>
+<p>מפצלים zone בן כשמישהו אחר צריך לשלוט בענף הזה: account של prod, region או צוות. ה-zone ההורה שומר רק <strong>רשומת NS</strong> שאומרת "על כל מה שתחת <code>prod</code>, תשאלו את השרתים האלה". ב-Route 53 זה לוקח שלושה צעדים:</p>
 ${PRE_DELEGATE}
-<p>מה משתנה מאותו רגע:</p>
+<p>ארבעת השמות בצעד 2 הם בדיוק אלה שצעד 1 החזיר. ההעתקה הזאת היא כל ה-delegation. מאותו רגע משתנים ארבעה דברים:</p>
 <ul>
 <li><strong>ההורה מפסיק לענות</strong> על כל מה שתחת <code>prod.example.com</code>. רשומות שנשארו שם לא נחשבות, כולל wildcard של ההורה.</li>
 <li><strong>ההרשאות נהיות פשוטות.</strong> ה-pipeline של prod כותב רק ל-zone שלו, ולא יכול לגעת ב-MX של החברה או בדף ה-login.</li>
-<li><strong>CAA עדיין עובר בירושה.</strong> ה-CA מטפס מהשם כלפי מעלה ומשתמש בסט ה-CAA הראשון שהוא מוצא. סט CAA ב-zone הבן מחליף את הסט של ההורה, ולא מתווסף אליו.</li>
+<li><strong>CAA עדיין עובר בירושה.</strong> רשומות CAA אומרות איזה CA רשאי להנפיק תעודה לשם. ה-CA מטפס מהשם כלפי מעלה ומשתמש בסט ה-CAA הראשון שהוא מוצא. סט CAA ב-zone הבן מחליף את הסט של ההורה, ולא מתווסף אליו.</li>
 <li><strong>DNSSEC צריך חיבור.</strong> אם שני ה-zones חתומים, ההורה מחזיק גם רשומת DS של הבן.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: כשמורידים zone בן, מוחקים <strong>קודם</strong> את רשומת ה-NS אצל ההורה. רשומת NS שמצביעה על zone שנמחק גרועה יותר מ-CNAME יתום: מי שמקבל את ה-zone הזה שולט בכל השמות שתחתיו, ויכול להוציא להם תעודות תקפות.</blockquote>`)
+<blockquote>⚠️ טיפ לפרודקשן: כשמורידים zone בן, מוחקים <strong>קודם</strong> את רשומת ה-NS אצל ההורה. רשומת NS שמצביעה על zone שנמחק גרועה יותר מ-CNAME יתום: מי שמקבל את ה-zone הזה שולט בכל השמות שתחתיו, ויכול להוציא להם תעודות תקפות.</blockquote>
+<p>עכשיו ברור מי עונה על כל שם. הבאה בתור היא הכוכבית, ואיתה השגיאה מההתחלה.</p>`)
       },
       {
         h: t("The star means two different things", "לכוכבית יש שתי משמעויות שונות"),
         body: t(
-`<p>The same text, <code>*.example.com</code>, follows one rule in a certificate and another in DNS.</p>
+`<p>The same text, <code>*.example.com</code>, follows one rule in a certificate and another in DNS. The last row of this table is our error:</p>
 <table><tr><th>Name</th><th>Certificate for <code>*.example.com</code></th><th>DNS record <code>*.example.com</code></th></tr>
 <tr><td><code>example.com</code></td><td>❌ Add it as a second name</td><td>❌ Needs its own record</td></tr>
 <tr><td><code>api.example.com</code></td><td>✅</td><td>✅ If <code>api</code> has no record of its own</td></tr>
 <tr><td><code>api.prod.example.com</code></td><td>❌ Two levels down</td><td>✅ Only if <code>prod.example.com</code> doesn't exist</td></tr></table>
-<p><strong>In a certificate</strong> the star replaces exactly one label, the leftmost one. <code>*.*.example.com</code> and <code>api.*.example.com</code> are not valid public certificates. For the fourth level you need <code>*.prod.example.com</code> or the exact name.</p>
+<p><strong>In a certificate</strong> the star replaces exactly one label, the leftmost one. <code>*.*.example.com</code> and <code>api.*.example.com</code> are not valid public certificates. For the fourth level you need <code>*.prod.example.com</code> or the exact name. You don't need a browser to check, because <code>openssl</code> can compare a certificate with any name:</p>
 ${PRE_CHECK}
-<p><strong>In DNS</strong> (RFC 4592) the star answers for names that <em>don't exist</em>, at any depth. But any existing name blocks it for everything below. Add a record for <code>db.prod.example.com</code>, and <code>prod.example.com</code> now "exists" even though it has no record. From then on <code>api.prod.example.com</code> returns NXDOMAIN instead of the wildcard's answer.</p>
-<blockquote>⚠️ Production tip: "it resolves, so the name is set up" is the trap. DNS, the certificate and the proxy's host routing are three separate checks. Test a new name with <code>curl -v https://name</code>, not with <code>dig</code> alone.</blockquote>`,
-`<p>אותו טקסט, <code>*.example.com</code>, עובד לפי כלל אחד בתעודה ולפי כלל אחר ב-DNS.</p>
+<p>The first command lists the names on the certificate, and the next two test one level and two levels. The last lines show how the same mismatch looks to a user.</p>
+<p><strong>In DNS</strong> (RFC 4592) the star answers for names that <em>don't exist</em>, at any depth. That's why <code>dig</code> was happy. But any existing name blocks the star for everything below. Add a record for <code>db.prod.example.com</code>, and <code>prod.example.com</code> now "exists" even though it has no record. From then on <code>api.prod.example.com</code> returns NXDOMAIN instead of the wildcard's answer.</p>
+<blockquote>⚠️ Production tip: "it resolves, so the name is set up" is the trap. DNS, the certificate and the proxy's host routing are three separate checks. Test a new name with <code>curl -v https://name</code>, not with <code>dig</code> alone.</blockquote>
+<p>So the new environment needs another certificate. Should it be a second wildcard, or one for the exact name?</p>`,
+`<p>אותו טקסט, <code>*.example.com</code>, עובד לפי כלל אחד בתעודה ולפי כלל אחר ב-DNS. השורה האחרונה בטבלה היא השגיאה שלנו:</p>
 <table><tr><th>שם</th><th>תעודה של <code>*.example.com</code></th><th>רשומת DNS של <code>*.example.com</code></th></tr>
 <tr><td><code>example.com</code></td><td>❌ מוסיפים אותו כשם נוסף</td><td>❌ צריך רשומה משלו</td></tr>
 <tr><td><code>api.example.com</code></td><td>✅</td><td>✅ אם אין לשם <code>api</code> רשומה משלו</td></tr>
 <tr><td><code>api.prod.example.com</code></td><td>❌ שתי רמות למטה</td><td>✅ רק אם <code>prod.example.com</code> לא קיים</td></tr></table>
-<p><strong>בתעודה</strong> הכוכבית מחליפה בדיוק label אחד, השמאלי ביותר. השמות <code>*.*.example.com</code> ו-<code>api.*.example.com</code> לא תקפים בתעודה ציבורית. לרמה הרביעית צריך <code>*.prod.example.com</code> או את השם המדויק.</p>
+<p><strong>בתעודה</strong> הכוכבית מחליפה בדיוק label אחד, השמאלי ביותר. השמות <code>*.*.example.com</code> ו-<code>api.*.example.com</code> לא תקפים בתעודה ציבורית. לרמה הרביעית צריך <code>*.prod.example.com</code> או את השם המדויק. לא צריך דפדפן כדי לבדוק, כי <code>openssl</code> יודע להשוות תעודה לכל שם:</p>
 ${PRE_CHECK}
-<p><strong>ב-DNS</strong> (לפי RFC 4592) הכוכבית עונה על שמות <em>שלא קיימים</em>, בכל עומק. אבל כל שם קיים חוסם אותה עבור כל מה שמתחתיו. הוסף רשומה של <code>db.prod.example.com</code>, ועכשיו גם <code>prod.example.com</code> "קיים", למרות שאין לו רשומה. מאותו רגע <code>api.prod.example.com</code> מחזיר NXDOMAIN במקום התשובה של ה-wildcard.</p>
-<blockquote>⚠️ טיפ לפרודקשן: המלכודת היא "השם נפתר, אז הוא מוגדר". ה-DNS, התעודה והניתוב לפי host ב-proxy הם שלוש בדיקות נפרדות. בדוק שם חדש עם <code>curl -v https://name</code>, ולא רק עם <code>dig</code>.</blockquote>`)
+<p>הפקודה הראשונה מציגה את השמות שבתעודה, ושתי הבאות בודקות רמה אחת ושתי רמות. השורות האחרונות מראות איך אותה אי-התאמה נראית למשתמש.</p>
+<p><strong>ב-DNS</strong> (לפי RFC 4592) הכוכבית עונה על שמות <em>שלא קיימים</em>, בכל עומק. לכן <code>dig</code> היה מרוצה. אבל כל שם קיים חוסם את הכוכבית עבור כל מה שמתחתיו. הוסף רשומה של <code>db.prod.example.com</code>, ועכשיו גם <code>prod.example.com</code> "קיים", למרות שאין לו רשומה. מאותו רגע <code>api.prod.example.com</code> מחזיר NXDOMAIN במקום התשובה של ה-wildcard.</p>
+<blockquote>⚠️ טיפ לפרודקשן: המלכודת היא "השם נפתר, אז הוא מוגדר". ה-DNS, התעודה והניתוב לפי host ב-proxy הם שלוש בדיקות נפרדות. בדוק שם חדש עם <code>curl -v https://name</code>, ולא רק עם <code>dig</code>.</blockquote>
+<p>אז הסביבה החדשה צריכה עוד תעודה. עוד wildcard, או תעודה לשם המדויק?</p>`)
       },
       {
         h: t("With a wildcard or without", "עם wildcard או בלי"),
         body: t(
-`<p>Both kinds encrypt equally well. The difference is how much one private key is worth and how many places hold it.</p>
+`<p>Both kinds encrypt equally well. The difference is how much one private key is worth and how many places hold it. As you read the table, notice that the wildcard saves work on normal days and costs more on bad ones:</p>
 <table><tr><th></th><th>Per-name certificate</th><th>Wildcard certificate</th></tr>
 <tr><td>Leaked key</td><td>Attacker can impersonate the names listed on it</td><td>Attacker can impersonate every name at that level, including ones you add later</td></tr>
 <tr><td>Failed renewal</td><td>One service down</td><td>Everything behind it down at the same minute</td></tr>
@@ -175,7 +189,7 @@ ${PRE_CHECK}
 <tr><td>Privacy</td><td>The hostname is public in CT logs</td><td>Only <code>*.example.com</code> is public</td></tr>
 <tr><td>Validation</td><td>HTTP-01, DNS-01 or TLS-ALPN-01</td><td>With ACME, DNS-01 only</td></tr>
 <tr><td>Rate limits</td><td>Let's Encrypt: 50 new certificates per registered domain per 7 days</td><td>One certificate for any number of names</td></tr></table>
-<p>A simple rule:</p>
+<p>For most teams this leads to a simple rule:</p>
 <ol>
 <li><strong>Default: a certificate per service</strong>, issued automatically (cert-manager, ACM, Caddy, your CDN).</li>
 <li><strong>Use a wildcard</strong> when names appear dynamically (<code>customer42.app.example.com</code>, preview environments), or when hostnames shouldn't be public.</li>
@@ -183,8 +197,9 @@ ${PRE_CHECK}
 <li><strong>Never share a wildcard between prod and dev.</strong> The weakest dev machine then holds prod's identity.</li>
 </ol>
 <p>A third option is one certificate with several exact names (a <strong>SAN</strong> list), up to 100 at Let's Encrypt. It's fine for <code>example.com</code> + <code>www</code>. For unrelated services it ties them together: one name that fails validation blocks the renewal for all of them.</p>
-<blockquote>💡 Real world: a browser may reuse one HTTP/2 connection for two hostnames that share a certificate and an IP. If they're served by different gateway configurations, requests reach the wrong one and you see odd 404s or <code>421 Misdirected Request</code>. Separate certificates avoid this.</blockquote>`,
-`<p>שני הסוגים מצפינים באותה רמה. ההבדל הוא כמה שווה מפתח פרטי אחד, ובכמה מקומות הוא נמצא.</p>
+<blockquote>💡 Real world: a browser may reuse one HTTP/2 connection for two hostnames that share a certificate and an IP. If they're served by different gateway configurations, requests reach the wrong one and you see odd 404s or <code>421 Misdirected Request</code>. Separate certificates avoid this.</blockquote>
+<p>Whichever you choose, the CA first wants proof that the name is yours, and for a deep name it's easy to put that proof in the wrong place.</p>`,
+`<p>שני הסוגים מצפינים באותה רמה. ההבדל הוא כמה שווה מפתח פרטי אחד, ובכמה מקומות הוא נמצא. בזמן הקריאה, שים לב שה-wildcard חוסך עבודה ביום רגיל, ועולה יותר ביום רע:</p>
 <table><tr><th></th><th>תעודה לכל שם</th><th>תעודת wildcard</th></tr>
 <tr><td>מפתח שדלף</td><td>התוקף יכול להתחזות לשמות שרשומים בתעודה</td><td>התוקף יכול להתחזות לכל שם באותה רמה, כולל שמות שתוסיף בעתיד</td></tr>
 <tr><td>חידוש שנכשל</td><td>שירות אחד נופל</td><td>כל מה שמאחוריה נופל באותה דקה</td></tr>
@@ -192,7 +207,7 @@ ${PRE_CHECK}
 <tr><td>פרטיות</td><td>ה-hostname גלוי לכולם ב-CT logs</td><td>רק <code>*.example.com</code> גלוי</td></tr>
 <tr><td>אימות</td><td>HTTP-01, DNS-01 או TLS-ALPN-01</td><td>ב-ACME, רק DNS-01</td></tr>
 <tr><td>מגבלות קצב</td><td>ב-Let's Encrypt: עד 50 תעודות חדשות לדומיין רשום ב-7 ימים</td><td>תעודה אחת לכל מספר של שמות</td></tr></table>
-<p>כלל פשוט:</p>
+<p>לרוב הצוותים זה מוביל לכלל פשוט:</p>
 <ol>
 <li><strong>ברירת מחדל: תעודה לכל שירות</strong>, בהנפקה אוטומטית (cert-manager, ACM, Caddy או ה-CDN שלך).</li>
 <li><strong>תעודת wildcard מתאימה</strong> כששמות נוצרים דינמית (<code>customer42.app.example.com</code>, סביבות preview), או כשאסור שה-hostnames יהיו פומביים.</li>
@@ -200,43 +215,50 @@ ${PRE_CHECK}
 <li><strong>לעולם לא wildcard משותף ל-prod ול-dev.</strong> אחרת מכונת ה-dev הכי חלשה מחזיקה את הזהות של prod.</li>
 </ol>
 <p>אפשרות שלישית היא תעודה אחת עם כמה שמות מדויקים (רשימת <strong>SAN</strong>), עד 100 ב-Let's Encrypt. זה מצוין ל-<code>example.com</code> ביחד עם <code>www</code>. בשירותים שלא קשורים זה לזה, זה כובל אותם יחד: שם אחד שנכשל באימות חוסם את החידוש של כולם.</p>
-<blockquote>💡 מהשטח: דפדפן יכול להשתמש באותו חיבור HTTP/2 לשני hostnames שחולקים תעודה ו-IP. אם הם מוגדרים ב-gateways שונים, בקשות מגיעות למקום הלא נכון, ורואים 404 מוזרים או <code>421 Misdirected Request</code>. תעודות נפרדות מונעות את זה.</blockquote>`)
+<blockquote>💡 מהשטח: דפדפן יכול להשתמש באותו חיבור HTTP/2 לשני hostnames שחולקים תעודה ו-IP. אם הם מוגדרים ב-gateways שונים, בקשות מגיעות למקום הלא נכון, ורואים 404 מוזרים או <code>421 Misdirected Request</code>. תעודות נפרדות מונעות את זה.</blockquote>
+<p>לא משנה במה תבחר, ה-CA רוצה קודם הוכחה שהשם שלך, ובשם עמוק קל לשים את ההוכחה במקום הלא נכון.</p>`)
       },
       {
         h: t("Issue and renew at every level", "מנפיקים ומחדשים בכל רמה"),
         body: t(
-`<p>Renewal is the same process as the first issue: prove control, get a certificate, deploy it, reload. What changes with depth is <strong>where the proof goes</strong>.</p>
+`<p>With DNS-01, the proof is a TXT record that you create and the CA looks up. Renewal is the same process as the first issue: prove control, get a certificate, deploy it, reload. What changes with depth is <strong>where the proof goes</strong>:</p>
 <table><tr><th>Certificate name</th><th>TXT record the CA looks up</th></tr>
 <tr><td><code>example.com</code></td><td><code>_acme-challenge.example.com</code></td></tr>
 <tr><td><code>*.example.com</code></td><td><code>_acme-challenge.example.com</code> (same name, second value)</td></tr>
 <tr><td><code>*.prod.example.com</code></td><td><code>_acme-challenge.prod.example.com</code></td></tr>
 <tr><td><code>api.prod.example.com</code></td><td><code>_acme-challenge.api.prod.example.com</code></td></tr></table>
 <p>If <code>prod</code> is delegated, the last two must be written to the <strong>child</strong> zone. A client that writes them to the parent reports success, and the CA still finds nothing. Check this first when a deep name gets stuck.</p>
+<p>In cert-manager you solve this with one solver per zone. Compare the two <code>hostedZoneID</code> values:</p>
 ${PRE_CM}
-<p>How each setup renews:</p>
+<p>For <code>*.prod.example.com</code> cert-manager picks the second solver, whose zone is the closer match, and uses the <code>role</code> to write in the prod account. The certificate lists <code>prod.example.com</code> as well, because the star doesn't cover it.</p>
+<p>The first certificate is usually issued with somebody watching. Renewals run alone, so know what each setup depends on:</p>
 <ul>
 <li><strong>Per name with HTTP-01:</strong> port 80 must stay reachable on <em>that</em> hostname. A new redirect or WAF rule breaks it quietly.</li>
 <li><strong>Wildcard with DNS-01:</strong> the DNS credentials must still work. Give them one zone only.</li>
 <li><strong>AWS ACM:</strong> renews by itself as long as the validation CNAME stays in DNS and the certificate is in use.</li>
 <li><strong>Uploaded by hand:</strong> nobody renews it. Since March 2026 new public certificates last at most 200 days, 100 from March 2027 and 47 from March 2029.</li>
 </ul>
-<blockquote>⚠️ Production tip: renewing isn't deploying. A wildcard used in five places needs five successful deployments. Probe <strong>every hostname</strong> from outside and alert on the days left in the certificate it actually serves. Monitoring only the apex misses the rest.</blockquote>`,
-`<p>חידוש הוא אותו תהליך כמו ההנפקה הראשונה: מוכיחים שליטה, מקבלים תעודה, פורסים אותה ועושים reload. מה שמשתנה עם העומק הוא <strong>איפה שמים את ההוכחה</strong>.</p>
+<blockquote>⚠️ Production tip: renewing isn't deploying. A wildcard used in five places needs five successful deployments. Probe <strong>every hostname</strong> from outside and alert on the days left in the certificate it actually serves. Monitoring only the apex misses the rest.</blockquote>
+<p>Names and certificates are now in order. One more thing travels down the levels, and it has nothing to do with TLS.</p>`,
+`<p>ב-DNS-01, ההוכחה היא רשומת TXT שאתה יוצר וה-CA מחפש. חידוש הוא אותו תהליך כמו ההנפקה הראשונה: מוכיחים שליטה, מקבלים תעודה, פורסים אותה ועושים reload. מה שמשתנה עם העומק הוא <strong>איפה שמים את ההוכחה</strong>:</p>
 <table><tr><th>השם בתעודה</th><th>רשומת ה-TXT שה-CA מחפש</th></tr>
 <tr><td><code>example.com</code></td><td><code>_acme-challenge.example.com</code></td></tr>
 <tr><td><code>*.example.com</code></td><td><code>_acme-challenge.example.com</code> (אותו שם, ערך שני)</td></tr>
 <tr><td><code>*.prod.example.com</code></td><td><code>_acme-challenge.prod.example.com</code></td></tr>
 <tr><td><code>api.prod.example.com</code></td><td><code>_acme-challenge.api.prod.example.com</code></td></tr></table>
 <p>אם יש delegation על <code>prod</code>, את שתי האחרונות חייבים לכתוב ב-zone <strong>הבן</strong>. אם ה-client כותב אותן אצל ההורה, הוא מדווח על הצלחה, וה-CA עדיין לא מוצא כלום. זה הדבר הראשון לבדוק כששם עמוק נתקע.</p>
+<p>ב-cert-manager פותרים את זה עם solver לכל zone. השווה את שני הערכים של <code>hostedZoneID</code>:</p>
 ${PRE_CM}
-<p>איך כל תצורה מתחדשת:</p>
+<p>בשביל <code>*.prod.example.com</code> הכלי cert-manager בוחר ב-solver השני, כי ה-zone שלו הוא ההתאמה הקרובה יותר, ומשתמש ב-<code>role</code> כדי לכתוב ב-account של prod. בתעודה רשום גם <code>prod.example.com</code>, כי הכוכבית לא מכסה אותו.</p>
+<p>את התעודה הראשונה מנפיקים בדרך כלל כשמישהו מסתכל. החידושים רצים לבד, אז כדאי לדעת במה כל תצורה תלויה:</p>
 <ul>
 <li><strong>תעודה לכל שם עם HTTP-01:</strong> פורט 80 חייב להישאר נגיש ב-hostname <em>הזה</em>. כלל redirect או WAF חדש שובר את זה בשקט.</li>
 <li><strong>תעודת wildcard עם DNS-01:</strong> ה-credentials של ה-DNS חייבים להמשיך לעבוד. תן להם גישה ל-zone אחד בלבד.</li>
 <li><strong>ACM של AWS:</strong> מתחדש לבד כל עוד ה-CNAME של האימות נשאר ב-DNS והתעודה בשימוש.</li>
 <li><strong>תעודה שהועלתה ידנית:</strong> אף אחד לא מחדש אותה. ממרץ 2026 תעודה ציבורית חדשה תקפה לכל היותר 200 יום, ממרץ 2027 עד 100 יום, וממרץ 2029 עד 47 יום.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: חידוש הוא לא פריסה. תעודת wildcard שנמצאת בחמישה מקומות צריכה חמש פריסות מוצלחות. בדוק <strong>כל hostname</strong> מבחוץ, והגדר התראה לפי הימים שנשארו בתעודה שהוא מגיש בפועל. ניטור של ה-apex בלבד מפספס את כל השאר.</blockquote>`)
+<blockquote>⚠️ טיפ לפרודקשן: חידוש הוא לא פריסה. תעודת wildcard שנמצאת בחמישה מקומות צריכה חמש פריסות מוצלחות. בדוק <strong>כל hostname</strong> מבחוץ, והגדר התראה לפי הימים שנשארו בתעודה שהוא מגיש בפועל. ניטור של ה-apex בלבד מפספס את כל השאר.</blockquote>
+<p>השמות והתעודות מסודרים. יש עוד דבר אחד שיורד ברמות, והוא לא קשור ל-TLS.</p>`)
       },
       {
         h: t("Subdomains trust each other more than you think", "תתי-דומיינים סומכים זה על זה יותר ממה שנראה"),
@@ -248,14 +270,17 @@ ${PRE_CM}
 <tr><td>HSTS with <code>includeSubDomains</code></td><td>Every subdomain, all levels</td></tr>
 <tr><td><code>SameSite</code> cookies</td><td>Don't block requests between subdomains of one site</td></tr>
 <tr><td>Wildcard certificate</td><td>One level only</td></tr></table>
+<p>The first two rows are one line of configuration apart. Compare these two headers:</p>
 ${PRE_COOKIE}
-<p>So a hacked marketing blog on <code>blog.example.com</code> receives every cookie scoped to <code>example.com</code>, and can also set cookies that <code>app.example.com</code> will read. The <code>__Host-</code> prefix blocks both.</p>
+<p>With the first header, a hacked marketing blog on <code>blog.example.com</code> receives every cookie scoped to <code>example.com</code>, and can also set cookies that <code>app.example.com</code> will read. The <code>__Host-</code> prefix blocks both.</p>
+<p>The same thinking leads to three habits:</p>
 <ul>
 <li>Put user-uploaded content and customer sites on a <strong>separate domain</strong>, not on a subdomain. That's why GitHub uses <code>github.io</code> and <code>githubusercontent.com</code>.</li>
 <li>If you host customers under <code>name.yourapp.com</code>, consider adding that domain to the <strong>Public Suffix List</strong>. Browsers then treat every customer as a separate site.</li>
 <li>Before you turn on <code>includeSubDomains</code>, list every subdomain. One internal tool on plain HTTP stops working, and browsers remember the setting for months.</li>
 </ul>
-<blockquote>⚠️ Production tip: a forgotten subdomain is an attack path into the main app, not a small separate risk. Review the list of names every quarter. Your DNS zones show what you created, and CT logs show names that got a certificate without you knowing.</blockquote>`,
+<blockquote>⚠️ Production tip: a forgotten subdomain is an attack path into the main app, not a small separate risk. Review the list of names every quarter. Your DNS zones show what you created, and CT logs show names that got a certificate without you knowing.</blockquote>
+<p>Back to <code>api.prod.example.com</code>. The fix is a certificate for that name, or for <code>*.prod.example.com</code> if more names are coming, with its proof in the zone that answers for <code>prod</code>. Remember it as one star, one level, while cookies and HSTS go all the way down. To see how the CA checks your proof, continue to <a href="#/lesson/tls-certs-acme-caa">public TLS certificates today</a>. To make sure that renewals never surprise you, read <a href="#/lesson/rel-cert-operations">certificate operations</a>.</p>`,
 `<p>מבחינת הדפדפן, <code>blog.example.com</code> ו-<code>app.example.com</code> הם origins שונים, אבל אותו <strong>site</strong>. זה נותן להם כמה כוחות משותפים, בכל עומק:</p>
 <table><tr><th>מנגנון</th><th>לאיזה עומק הוא מגיע</th></tr>
 <tr><td>Cookie עם <code>Domain=example.com</code></td><td>כל תת-דומיין, בכל הרמות</td></tr>
@@ -263,14 +288,17 @@ ${PRE_COOKIE}
 <tr><td>HSTS עם <code>includeSubDomains</code></td><td>כל תת-דומיין, בכל הרמות</td></tr>
 <tr><td>Cookies עם <code>SameSite</code></td><td>לא חוסמים בקשות בין תתי-דומיינים של אותו site</td></tr>
 <tr><td>תעודת wildcard</td><td>רמה אחת בלבד</td></tr></table>
+<p>בין שתי השורות הראשונות מפרידה הגדרה אחת. השווה את שני ה-headers האלה:</p>
 ${PRE_COOKIE}
-<p>כלומר, בלוג שיווקי שנפרץ ב-<code>blog.example.com</code> מקבל כל cookie שהוגדר על <code>example.com</code>, ויכול גם לשתול cookies שהשרת של <code>app.example.com</code> יקרא. הקידומת <code>__Host-</code> חוסמת את שני הדברים.</p>
+<p>עם ה-header הראשון, בלוג שיווקי שנפרץ ב-<code>blog.example.com</code> מקבל כל cookie שהוגדר על <code>example.com</code>, ויכול גם לשתול cookies שהשרת של <code>app.example.com</code> יקרא. הקידומת <code>__Host-</code> חוסמת את שני הדברים.</p>
+<p>מאותו היגיון יוצאים שלושה הרגלים:</p>
 <ul>
 <li>שים תוכן שמשתמשים מעלים ואתרים של לקוחות על <strong>דומיין נפרד</strong>, ולא על תת-דומיין. בגלל זה GitHub משתמשים ב-<code>github.io</code> וב-<code>githubusercontent.com</code>.</li>
 <li>אם אתה מארח לקוחות תחת <code>name.yourapp.com</code>, שקול להוסיף את הדומיין ל-<strong>Public Suffix List</strong>. אז הדפדפנים מתייחסים לכל לקוח כאל site נפרד.</li>
 <li>לפני שמפעילים <code>includeSubDomains</code>, עושים רשימה של כל תתי-הדומיינים. כלי פנימי אחד שעובד ב-HTTP רגיל יפסיק לעבוד, והדפדפנים זוכרים את ההגדרה חודשים.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: תת-דומיין שנשכח הוא דרך כניסה לאפליקציה הראשית, לא סיכון קטן בצד. עבור על רשימת השמות פעם ברבעון. ה-zones שלך מראים מה יצרת, וה-CT logs מראים שמות שקיבלו תעודה בלי שידעת.</blockquote>`)
+<blockquote>⚠️ טיפ לפרודקשן: תת-דומיין שנשכח הוא דרך כניסה לאפליקציה הראשית, לא סיכון קטן בצד. עבור על רשימת השמות פעם ברבעון. ה-zones שלך מראים מה יצרת, וה-CT logs מראים שמות שקיבלו תעודה בלי שידעת.</blockquote>
+<p>ונחזור ל-<code>api.prod.example.com</code>. התיקון הוא תעודה לשם הזה, או ל-<code>*.prod.example.com</code> אם יגיעו עוד שמות, כשההוכחה נכתבת ב-zone שעונה על <code>prod</code>. לזכור: כוכבית אחת היא רמה אחת, ו-cookies ו-HSTS יורדים עד הסוף. כדי לראות איך ה-CA בודק את ההוכחה, המשך לשיעור על <a href="#/lesson/tls-certs-acme-caa">תעודות TLS ציבוריות היום</a>. כדי שחידושים לא יפתיעו אותך, קרא את השיעור על <a href="#/lesson/rel-cert-operations">תפעול תעודות</a>.</p>`)
       }
     ],
     diagram: "level 1                         com\n                                 |\nlevel 2                     example.com ............ cert: example.com\n                            /    |    \\\nlevel 3                  www    api    prod ........ cert: *.example.com\n                                      /    \\\nlevel 4                            api      eu ..... cert: *.prod.example.com\n                                            |\nlevel 5                                    api ..... cert: *.eu.prod.example.com\n\none star = one row.  A cookie or HSTS on example.com = every row below it.",
