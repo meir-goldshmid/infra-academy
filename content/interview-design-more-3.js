@@ -62,8 +62,8 @@ window.INFRA.designs.push({
 <li><strong>אחסון</strong>: 500M משתמשים × ~2GB בממוצע ≈ <strong>1EB לוגי</strong>. Dedup (אותם installers, תמונות ששותפו לכמה תיקיות, chunks שלא השתנו בין גרסאות) חוסך ~25-30% ← בערך 0.7EB ייחודי. שמור עם erasure coding של ~1.5x ← <strong>~1.1EB דיסק גולמי</strong> ≈ 55,000 דיסקים של 20TB לפני מרווח למקום פנוי.</li>
 <li><strong>קצב שינויים</strong>: 100M DAU × ~20 שינויי קבצים ביום = 2 מיליארד שינויים ביום ≈ <strong>23K commits בשנייה בממוצע, ~70K בשנייה ב-peak</strong> על ה-metadata service.</li>
 <li><strong>רוחב פס של upload</strong>: בזכות delta sync שינוי ממוצע מעלה ~200KB של chunks חדשים ← 2B × 200KB = <strong>400TB ביום</strong> ≈ 4.6GB/s בממוצע, ~15GB/s ב-peak. בלי delta sync (מעלים מחדש קובץ שלם, ~3MB בממוצע) זה היה פי 15 בערך.</li>
-<li><strong>Chunk index</strong>: 0.7EB ÷ chunk ממוצע של ~2MB ≈ 3.5×10<sup>11</sup> chunks × ~64B (32B של SHA-256 + מיקום + refcount) ≈ <strong>22TB</strong> — זה KV store משורד, לא database אחד.</li>
-<li><strong>Metadata</strong>: ~2,000 קבצים למשתמש × 500M = 10<sup>12</sup> רשומות קבצים × ~500B ≈ <strong>500TB</strong> לפני replication — חייב sharding (לפי namespace id).</li>
+<li><strong>Chunk index</strong>: 0.7EB ÷ chunk ממוצע של ~2MB ≈ <bdi dir="ltr">3.5×10<sup>11</sup> chunks × ~64B</bdi> (32B של SHA-256 + מיקום + refcount) ≈ <strong>22TB</strong> — זה KV store משורד, לא database אחד.</li>
+<li><strong>Metadata</strong>: ~2,000 קבצים למשתמש <bdi dir="ltr">× 500M = 10<sup>12</sup></bdi> רשומות קבצים × ~500B ≈ <strong>500TB</strong> לפני replication — חייב sharding (לפי namespace id).</li>
 <li><strong>Notifications</strong>: ~300M מכשירים מחוברים ב-peak, כל אחד מחזיק long-poll או WebSocket אחד. בערך 500K חיבורים רדומים לשרת notifications ← <strong>~600 שרתים</strong>, מעגלים ל-~1,000 בשביל מרווח ונפילת AZ.</li>
 </ul>`
   },
@@ -432,7 +432,7 @@ window.INFRA.designs.push({
 <li><strong>קיבולת גולמית</strong>: 100PB לוגי עם <strong>erasure coding של 8+4</strong> = 1.5x ← 150PB, לעומת 300PB עם replication פי 3. ב-80% מילוי ← בערך 190PB גולמי ≈ <strong>9,400 דיסקים של 20TB</strong> ≈ 160 שרתים עם 60 דיסקים כל אחד (~1.2PB לשרת). Replication היה דורש פי 2: ההבדל הוא $10M+ של חומרה.</li>
 <li><strong>Metadata</strong>: טריליון objects × ~500B (key, גרסה, גודל, etag, placement, ACL) ≈ <strong>500TB</strong>, ×3 replicas ← 1.5PB על SSD. ה-metadata הוא store משורד ומשוכפל עם consensus, לא דיסקי הדאטה.</li>
 <li><strong>בקשות</strong>: 1M GET בשנייה + 200K PUT בשנייה. אם ~60% מה-GETs פוגעים בשכבת cache, 400K קריאות דיסק בשנייה ÷ ~150 random IOPS לדיסק HDD ≈ 2,700 דיסקים עסוקים — מתחת ל-9,400 שיש לנו, אבל objects קטנים חייבים להיות ארוזים כך ש-GET אחד = seek אחד.</li>
-<li><strong>חישוב עמידות</strong>: AFR של 1.5% לדיסק ← ההסתברות שדיסק ימות בחלון repair של שעה ≈ 0.015 ÷ 8,760 ≈ 1.7×10<sup>-6</sup>. stripe של 8+4 אובד רק אם 5 מתוך 12 fragments נעלמו: אחרי תקלה אחת, עוד 4 מתוך 11 האחרים בתוך החלון ≈ C(11,4)·p<sup>4</sup> ≈ 330 × 8×10<sup>-24</sup> ≈ 3×10<sup>-21</sup>. תקלות בלתי תלויות הן לא הסיכון — תקלות <strong>מתואמות</strong> (rack, באג ב-firmware, deploy רע) הן כן; לכן מפזרים fragments ב-4/4/4 על 3 AZs ומגלגלים תוכנה AZ אחרי AZ.</li>
+<li><strong>חישוב עמידות</strong>: AFR של 1.5% לדיסק ← ההסתברות שדיסק ימות בחלון repair של שעה ≈ <bdi dir="ltr">0.015 ÷ 8,760 ≈ 1.7×10<sup>-6</sup></bdi>. stripe של 8+4 אובד רק אם 5 מתוך 12 fragments נעלמו: אחרי תקלה אחת, עוד 4 מתוך 11 האחרים בתוך החלון <bdi dir="ltr">≈ C(11,4)·p<sup>4</sup> ≈ 330 × 8×10<sup>-24</sup> ≈ 3×10<sup>-21</sup></bdi>. תקלות בלתי תלויות הן לא הסיכון — תקלות <strong>מתואמות</strong> (rack, באג ב-firmware, deploy רע) הן כן; לכן מפזרים fragments ב-4/4/4 על 3 AZs ומגלגלים תוכנה AZ אחרי AZ.</li>
 <li><strong>תעבורת repair</strong>: 9,400 × 1.5% ≈ 140 דיסקים מתים בשנה (~3 בשבוע). Rebuild של 16TB דאטה מדיסק אחד קורא 8 fragments לכל fragment שאבד ← בערך 128TB של קריאות; מפוזר על מאות דיסקים ב-~50MB/s כל אחד זה נגמר תוך ~1-2 שעות.</li>
 </ul>`
   },
@@ -782,9 +782,9 @@ window.INFRA.designs.push({
 <li><strong>Segment allocation</strong>: DB ranges of 10,000 IDs per fetch; at 5K IDs/s per instance that's one DB round-trip every 2 s per instance — ~100 DB updates/s for 200 instances. Trivial.</li>
 </ul>`,
     he: `<ul>
-<li><strong>מבנה Snowflake (64 ביט)</strong>: ביט סימן אחד + 41 ביט של מילי-שניות מ-epoch מותאם (2<sup>41</sup> ms ≈ <strong>69.7 שנים</strong>) + 10 ביט של worker id (<strong>1,024 workers</strong>) + 12 ביט של sequence (<strong>4,096 מזהים למילי-שנייה לכל worker</strong> ≈ 4.1M בשנייה ל-worker).</li>
+<li><strong>מבנה Snowflake (64 ביט)</strong>: ביט סימן אחד + 41 ביט של מילי-שניות מ-epoch מותאם (<bdi dir="ltr">2<sup>41</sup> ms</bdi> ≈ <strong>69.7 שנים</strong>) + 10 ביט של worker id (<strong>1,024 workers</strong>) + 12 ביט של sequence (<strong>4,096 מזהים למילי-שנייה לכל worker</strong> ≈ 4.1M בשנייה ל-worker).</li>
 <li><strong>קיבולת</strong>: 1M מזהים בשנייה צריכים תיאורטית worker אחד; כשמפוזרים על ~200 instances של שירותים זה 5K בשנייה לכל אחד — בערך 5 למילי-שנייה, הרחק מתחת ל-4,096. המקסימום התיאורטי של ה-cluster: 1,024 × 4.1M ≈ 4.2 מיליארד מזהים בשנייה.</li>
-<li><strong>UUID v4</strong>: 122 ביט אקראיים. Birthday bound: סיכוי של 50% להתנגשות אחרי ~2.7×10<sup>18</sup> מזהים; ב-1M בשנייה זה בערך 86,000 שנה. הסיכון האמיתי הוא RNG שבור (snapshots משוכפלים של VM, seeding גרוע), לא המתמטיקה.</li>
+<li><strong>UUID v4</strong>: 122 ביט אקראיים. Birthday bound: סיכוי של 50% להתנגשות אחרי <bdi dir="ltr">~2.7×10<sup>18</sup></bdi> מזהים; ב-1M בשנייה זה בערך 86,000 שנה. הסיכון האמיתי הוא RNG שבור (snapshots משוכפלים של VM, seeding גרוע), לא המתמטיקה.</li>
 <li><strong>UUID v7</strong>: timestamp של 48 ביט במילי-שניות Unix + 4 ביט גרסה + 74 ביט אקראיים (+2 ביט variant). התנגשות דורשת ששני מזהים באותה מילי-שנייה יחלקו את כל 74 הביטים האקראיים — זניח גם במיליונים למילי-שנייה.</li>
 <li><strong>השפעה על אחסון</strong>: מיליארד שורות × (16B של UUID פחות 8B של BIGINT) = עוד 8GB לכל index שמכיל את המפתח — וכל secondary index ב-InnoDB שומר את ה-primary key, אז טבלה עם 4 secondary indexes משלמת את זה 5 פעמים (~40GB).</li>
 <li><strong>הקצאת segments</strong>: ranges של 10,000 מזהים לכל שליפה מה-DB; ב-5K מזהים בשנייה ל-instance זה round-trip אחד ל-DB כל 2 שניות לכל instance — בערך 100 עדכוני DB בשנייה ל-200 instances. זניח.</li>

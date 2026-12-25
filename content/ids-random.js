@@ -347,15 +347,15 @@ ${COLLISION_CODE}
 <blockquote>💡 Real world: a "UUID collision" is almost always a <strong>randomness bug</strong>, not bad luck. Typical causes are a polyfill built on <code>Math.random()</code>, a VM image cloned with the state of the userspace RNG inside it, forked workers that share one seeded PRNG, or someone who "shortened" UUIDs to 8 hex characters (32 bits, so a 50% chance of a collision after only ~77,000 IDs). The math holds only if the 122 bits come from a CSPRNG, the secure random generator of the operating system. <a href="#/lesson/random-numbers">Random Numbers for Engineers</a> explains what that is.</blockquote>
 <p>Collisions are off the list. The next question is how to store the thing, and there the byte order can surprise you.</p>`,
         he: `<p>זה פרדוקס יום ההולדת: בקבוצה של 23 אנשים יש כבר סיכוי של 50% ששניים נולדו באותו תאריך, למרות שבשנה יש 365 ימים. מה שקובע הוא מספר ה<em>זוגות</em>, והוא גדל הרבה יותר מהר ממספר האנשים. עם N ערכים אפשריים ו-n מזהים שנוצרו, הסיכוי ל<em>התנגשות כלשהי</em> הוא בערך <code>p ≈ 1 − e^(−n²/2N) ≈ n²/2N</code>.</p>
-<p>ב-v4 מתקיים N = 2<sup>122</sup> ≈ 5.3 × 10<sup>36</sup>. הקוד מציב את זה בנוסחה ושואל כמה מזהים צריך כדי להגיע לסיכוי של 50%:</p>
+<p>ב-v4 מתקיים <bdi dir="ltr">N = 2<sup>122</sup> ≈ 5.3 × 10<sup>36</sup></bdi>. הקוד מציב את זה בנוסחה ושואל כמה מזהים צריך כדי להגיע לסיכוי של 50%:</p>
 ${COLLISION_CODE}
 <p>אותן תוצאות בטבלה, מ"הרבה מזהים" ועד "יותר ממה שתיצור אי פעם":</p>
 <table><tr><th>מזהים שנוצרו</th><th>הסיכוי להתנגשות אחת לפחות</th></tr>
-<tr><td>טריליון (10<sup>12</sup>)</td><td>9.4 × 10<sup>-14</sup></td></tr>
-<tr><td>103 טריליון (1.03 × 10<sup>14</sup>)</td><td>אחד למיליארד</td></tr>
-<tr><td>מיליארד בשנייה במשך שנה (3.2 × 10<sup>16</sup>)</td><td>9.4 × 10<sup>-5</sup></td></tr>
-<tr><td>2.71 × 10<sup>18</sup> (מיליארד בשנייה במשך ~86 שנה)</td><td>50%</td></tr></table>
-<p>ב-v7 מתחרים רק 74 ה-bits האקראיים, ורק בין מזהים מ<em>אותה מילישנייה</em>. צריך בערך 1.6 × 10<sup>11</sup> מזהים במילישנייה אחת כדי להגיע ל-50%. במיליון מזהים למילישנייה הסיכוי הוא 2.65 × 10<sup>-11</sup> בכל אחת, וזה מספיק לכל מערכת אמיתית.</p>
+<tr><td>טריליון <bdi dir="ltr">(10<sup>12</sup>)</bdi></td><td><bdi dir="ltr">9.4 × 10<sup>-14</sup></bdi></td></tr>
+<tr><td>103 טריליון <bdi dir="ltr">(1.03 × 10<sup>14</sup>)</bdi></td><td>אחד למיליארד</td></tr>
+<tr><td>מיליארד בשנייה במשך שנה <bdi dir="ltr">(3.2 × 10<sup>16</sup>)</bdi></td><td><bdi dir="ltr">9.4 × 10<sup>-5</sup></bdi></td></tr>
+<tr><td><bdi dir="ltr">2.71 × 10<sup>18</sup></bdi> (מיליארד בשנייה במשך ~86 שנה)</td><td>50%</td></tr></table>
+<p>ב-v7 מתחרים רק 74 ה-bits האקראיים, ורק בין מזהים מ<em>אותה מילישנייה</em>. צריך בערך <bdi dir="ltr">1.6 × 10<sup>11</sup></bdi> מזהים במילישנייה אחת כדי להגיע ל-50%. במיליון מזהים למילישנייה הסיכוי הוא <bdi dir="ltr">2.65 × 10<sup>-11</sup></bdi> בכל אחת, וזה מספיק לכל מערכת אמיתית.</p>
 <p>המתמטיקה לצידך, כל עוד ה-bits באמת אקראיים. כשבכל זאת מופיעות כפילויות, חפש קודם שם:</p>
 <blockquote>💡 מהשטח: "התנגשות UUID" היא כמעט תמיד <strong>באג באקראיות</strong>, לא חוסר מזל. הסיבות האופייניות: polyfill שבנוי על <code>Math.random()</code>, image של VM ששוכפל עם ה-state של ה-RNG של userspace בפנים, workers אחרי fork שחולקים PRNG אחד עם אותו seed, או מישהו ש"קיצר" UUID-ים ל-8 תווי hex (32 bits, כלומר סיכוי של 50% להתנגשות אחרי ~77,000 מזהים בלבד). המתמטיקה מחזיקה רק אם 122 ה-bits מגיעים מ-CSPRNG, ה-generator האקראי המאובטח של מערכת ההפעלה. השיעור <a href="#/lesson/random-numbers">מספרים אקראיים למהנדסים</a> מסביר מה זה.</blockquote>
 <p>התנגשויות ירדו מהפרק. השאלה הבאה היא איך לשמור את המזהה, ושם סדר ה-bytes יכול להפתיע.</p>`
@@ -619,7 +619,7 @@ ${MT_CODE}
 <p>A good formula with a small or exposed state isn't enough. So where do we get numbers that nobody can compute?</p>`,
         he: `<p>כל PRNG עובד כך: <code>seed → state → (next state, output)</code>. אותו seed נותן אותו רצף, לנצח. הסוג הפשוט ביותר הוא LCG, או linear congruential generator. בדוגמה, עקוב אחרי מה שקורה כשפלט אחד דולף:</p>
 ${LCG_CODE}
-<p>כאן הפלט <em>הוא</em> ה-state, ולכן ערך אחד מספיק כדי לחשב את כל הבאים. generators אמיתיים מסתירים את ה-state טוב יותר. <strong>Mersenne Twister</strong> (או MT19937) עומד מאחורי <code>random</code> ב-Python, <code>mt_rand</code> ב-PHP, <code>rand</code> ב-Ruby וגם <code>std::mt19937</code> ב-C++. הוא חוזר על עצמו רק אחרי 2<sup>19937</sup>−1 ערכים, ומצליח מאוד במבחנים סטטיסטיים.</p>
+<p>כאן הפלט <em>הוא</em> ה-state, ולכן ערך אחד מספיק כדי לחשב את כל הבאים. generators אמיתיים מסתירים את ה-state טוב יותר. <strong>Mersenne Twister</strong> (או MT19937) עומד מאחורי <code>random</code> ב-Python, <code>mt_rand</code> ב-PHP, <code>rand</code> ב-Ruby וגם <code>std::mt19937</code> ב-C++. הוא חוזר על עצמו רק אחרי <bdi dir="ltr">2<sup>19937</sup>−1</bdi> ערכים, ומצליח מאוד במבחנים סטטיסטיים.</p>
 <p>ובכל זאת הוא צפוי. כל פלט הוא מילה אחת של 32 bits מה-state, אחרי "tempering", שלב ערבוב שאפשר להפוך. אחרי 624 פלטים רצופים יש לתוקף את כל ה-state. התוכנית הבאה עושה בדיוק את זה, ושתי השורות האחרונות שלה הן קוד האיפוס שלנו:</p>
 ${MT_CODE}
 <p>שני המספרים זהים. ה-generator של הקורבן אפילו קיבל seed ממערכת ההפעלה, וזה לא עזר, כי התוקף בכלל לא היה צריך את ה-seed. generators נפוצים אחרים נופלים בדרך דומה:</p>
@@ -682,7 +682,7 @@ ${LANG_CODE}
 <p>That settles the reset code. But what about the retry loop that nobody commented on?</p>`,
         he: `<p>בכל שפה יש שתי משפחות של פונקציות, ולמשפחה הלא מאובטחת יש בדרך כלל שם קצר יותר. מצא את השפה שלך, ושים לב לשורות "NOT":</p>
 ${LANG_CODE}
-<p>השאלה הבאה היא כמה bits לבקש. לכל דבר שאפשר לנחש אונליין, 128 bits (16 bytes) הם המינימום. ל-API keys ולטוקנים של איפוס, 256 bits (32 bytes) הם הבחירה הרגילה. לקוד חד-פעמי (OTP) של 6 ספרות יש רק 10<sup>6</sup> ערכים, ולכן הוא בטוח <em>רק</em> עם תוקף קצר והגבלת ניסיונות קשוחה, למשל 5 ניסיונות ואז ביטול.</p>
+<p>השאלה הבאה היא כמה bits לבקש. לכל דבר שאפשר לנחש אונליין, 128 bits (16 bytes) הם המינימום. ל-API keys ולטוקנים של איפוס, 256 bits (32 bytes) הם הבחירה הרגילה. לקוד חד-פעמי (OTP) של 6 ספרות יש רק <bdi dir="ltr">10<sup>6</sup></bdi> ערכים, ולכן הוא בטוח <em>רק</em> עם תוקף קצר והגבלת ניסיונות קשוחה, למשל 5 ניסיונות ואז ביטול.</p>
 <p>את הכללים האלה למדו בדרך הקשה. בארבעת האירועים הבאים אלגוריתמי ההצפנה עצמם היו תקינים, ורק האקראיות נכשלה:</p>
 <table><tr><th>אירוע</th><th>מה השתבש</th><th>הלקח</th></tr>
 <tr><td>OpenSSL של Debian, CVE-2008-0166</td><td>Patch מ-2006 שנועד להשתיק אזהרה של Valgrind הוריד את ערבוב האנטרופיה. ה-seed היחיד שנשאר היה ה-process ID (מקסימום 32,768). כל מפתח SSH או TLS שנוצר ב-Debian/Ubuntu במשך ~שנתיים הגיע מסט של ~32 אלף לכל סוג וגודל מפתח</td><td>לא "מתקנים" קוד קריפטו שלא מבינים. אחרי זה באו החלפת מפתחות המונית ו-blocklists</td></tr>

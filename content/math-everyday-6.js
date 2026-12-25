@@ -93,13 +93,13 @@ std err  = 1.04 / √16,384 = 1.04 / 128 = 0.81%
 1,000 true uniques: ±8 at 1σ</pre>
 <p>The error is <strong>relative</strong> and the memory is <strong>fixed</strong>: the same 12 KB counts 1,000 or 1 billion distinct items (Redis supports up to 2<sup>64</sup>). An exact set of 10M 16-byte ids would be hundreds of MB. For small counts Redis uses a sparse encoding that is much smaller than 12 KB and switches to the dense 12 KB form when it grows past <code>hll-sparse-max-bytes</code> (3000 bytes by default).</p>
 <p><strong>Capacity planning</strong> is per key: one HLL per page per day for 1M pages is up to 12 GB per day if every page goes dense, but most long-tail pages stay sparse at a few hundred bytes. Check real numbers with <code>MEMORY USAGE</code> on a sample of keys, and set a TTL on daily keys. If 0.81% is not enough, Redis has no knob for more registers; libraries and warehouses let you trade memory for accuracy (for example the precision argument of BigQuery's <code>HLL_COUNT.INIT</code>, or HLL++ libraries): each 4x more registers halves the error.</p>`,
-        he: `<p>ל-HyperLogLog עם m registers יש standard error של בערך <code>1.04 / √m</code>. Redis משתמש ב-m = 2<sup>14</sup> = 16,384 registers של 6 ביטים:</p>
+        he: `<p>ל-HyperLogLog עם m registers יש standard error של בערך <code>1.04 / √m</code>. Redis משתמש ב-<bdi dir="ltr">m = 2<sup>14</sup> = 16,384</bdi> registers של 6 ביטים:</p>
 <pre>memory   = 16,384 × 6 bits = 98,304 bits = 12,288 B = 12 KB
 std err  = 1.04 / √16,384 = 1.04 / 128 = 0.81%
 
 10M true uniques:  ±81,000 at 1σ (68%),  ±162,000 at 2σ (95%)
 1,000 true uniques: ±8 at 1σ</pre>
-<p>השגיאה היא <strong>יחסית</strong> והזיכרון <strong>קבוע</strong>: אותם 12 KB סופרים 1,000 או מיליארד פריטים שונים (Redis תומך עד 2<sup>64</sup>). Set מדויק של 10M מזהים של 16 בייט היה תופס מאות MB. בכמויות קטנות Redis משתמש בקידוד sparse שקטן בהרבה מ-12 KB, ועובר לצורה ה-dense של 12 KB כשהוא עובר את <code>hll-sparse-max-bytes</code> (ברירת מחדל 3000 בייט).</p>
+<p>השגיאה היא <strong>יחסית</strong> והזיכרון <strong>קבוע</strong>: אותם 12 KB סופרים 1,000 או מיליארד פריטים שונים (Redis תומך עד <bdi dir="ltr">2<sup>64</sup></bdi>). Set מדויק של 10M מזהים של 16 בייט היה תופס מאות MB. בכמויות קטנות Redis משתמש בקידוד sparse שקטן בהרבה מ-12 KB, ועובר לצורה ה-dense של 12 KB כשהוא עובר את <code>hll-sparse-max-bytes</code> (ברירת מחדל 3000 בייט).</p>
 <p><strong>תכנון capacity</strong> הוא לכל key: HLL אחד לכל דף לכל יום על מיליון דפים זה עד 12 GB ביום אם כל הדפים עוברים ל-dense, אבל רוב הדפים בזנב הארוך נשארים sparse בכמה מאות בייטים. תבדוק מספרים אמיתיים עם <code>MEMORY USAGE</code> על מדגם של keys, ותשים TTL על keys יומיים. אם 0.81% לא מספיק לך, ב-Redis אין כפתור ליותר registers. ספריות ו-data warehouses מאפשרים לשלם בזיכרון תמורת דיוק (למשל ארגומנט ה-precision של <code>HLL_COUNT.INIT</code> ב-BigQuery, או ספריות HLL++): כל פי 4 registers מחלק את השגיאה בחצי.</p>`
       }
     },
@@ -350,7 +350,7 @@ same, stable 19x larger (5% canary):     ≈ 7,570 canary requests   (two-sided)
 <tr><td>5 req/s</td><td>5%</td><td>~6,050</td><td>~6.7 h</td></tr>
 <tr><td>5 req/s</td><td>25%</td><td>~7,900 (the stable side is smaller now)</td><td>~1.8 h</td></tr></table>
 <p>So a fixed "10-minute canary" is a decent test on a busy service and theatre on a quiet one. For low-traffic services: raise the canary share (accepting more exposure), run longer, add synthetic traffic for coverage, aggregate across regions, or state plainly that the canary only catches large regressions (say 5x) and rely on SLO burn-rate alerts after full rollout.</p>`,
-        he: `<p>כדי לזהות שינוי מ-p<sub>0</sub> ל-p<sub>1</sub> ברמת ביטחון של 1 − α וב-power של 1 − β (קבוצות שוות):</p>
+        he: `<p>כדי לזהות שינוי מ-<bdi dir="ltr">p<sub>0</sub></bdi> ל-<bdi dir="ltr">p<sub>1</sub></bdi> ברמת ביטחון של 1 − α וב-power של 1 − β (קבוצות שוות):</p>
 <pre>n per group = ( z_α·√(2·p̄(1 − p̄)) + z_β·√(p0(1 − p0) + p1(1 − p1)) )² / (p1 − p0)²
               p̄ = (p0 + p1)/2,  z_α = 1.96 (95% two-sided) or 1.645 (one-sided),  z_β = 0.84 (80% power)
 

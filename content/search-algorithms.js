@@ -846,7 +846,7 @@ word 2-shingles:    {"ERROR db", "db timeout", "timeout after", "after 30s", "30
                      "on host", "host db-1", "db-1 retrying"}
                     6 shared / 10 total → J = 0.6</pre>
 <p>אותן שתי שורות קיבלו 0.8 ואחר כך 0.6. ככל שה-shingles גדולים יותר הם מחמירים יותר, כי מילה אחת ששונתה שוברת כל shingle שמכיל אותה, וכי סדר המילים מתחיל לשנות. בספר <em>Mining of Massive Datasets</em> יש כללי אצבע: shingles של 5 תווים לטקסטים קצרים כמו מיילים, ושל 9 תווים לדפי web. ללוגים ולהודעות מתאימות מילים, עם k של 2 או 3. Hash של כל shingle ל-32 או 64 ביט חוסך זיכרון.</p>
-<p>אז לחשב את J לזוג אחד זה קל. הבעיה היא <strong>כמה זוגות יש</strong>: מ-10 מיליון מסמכים יוצאים 10<sup>7</sup>·10<sup>7</sup>/2 = 5×10<sup>13</sup> זוגות. בקצב של מיליון השוואות בשנייה, זה בערך 1.6 שנים על core אחד. אפשר להוסיף cores, אבל פי עשרה מסמכים זה פי מאה זוגות. צריך דרך שבה פריטים דומים <em>ימצאו זה את זה</em> בלי להשוות את כולם.</p>`
+<p>אז לחשב את J לזוג אחד זה קל. הבעיה היא <strong>כמה זוגות יש</strong>: מ-10 מיליון מסמכים יוצאים <bdi dir="ltr">10<sup>7</sup>·10<sup>7</sup>/2 = 5×10<sup>13</sup></bdi> זוגות. בקצב של מיליון השוואות בשנייה, זה בערך 1.6 שנים על core אחד. אפשר להוסיף cores, אבל פי עשרה מסמכים זה פי מאה זוגות. צריך דרך שבה פריטים דומים <em>ימצאו זה את זה</em> בלי להשוות את כולם.</p>`
       }
     },
     {
@@ -907,7 +907,7 @@ A, B = shingles(a), shingles(b)
 print("true", round(len(A &amp; B) / len(A | B), 3))          # true 0.821
 print("est ", round(est_jaccard(minhash(A), minhash(B)), 3))  # est  0.789</pre>
 <p>ההערכה היא 0.789 והאמת היא 0.821, בתוך טווח השגיאה הצפוי. החתימות קטנות, אבל עדיין יש N² זוגות שלהן.</p>
-<p>הקיבוץ הוא <strong>LSH (locality-sensitive hashing) banding</strong>. לוקחים חתימה של 100 ערכים ומחלקים אותה ל-<strong>b = 20 bands של r = 5 שורות</strong>. עושים hash לכל band לתוך bucket, ומשווים רק מסמכים שחולקים bucket <em>כלשהו</em>. ההסתברות ששני מסמכים עם דמיון s יהפכו למועמדים היא <strong>1 − (1 − s<sup>r</sup>)<sup>b</sup></strong>. ראה כמה חדה הקפיצה:</p>
+<p>הקיבוץ הוא <strong>LSH (locality-sensitive hashing) banding</strong>. לוקחים חתימה של 100 ערכים ומחלקים אותה ל-<strong>b = 20 bands של r = 5 שורות</strong>. עושים hash לכל band לתוך bucket, ומשווים רק מסמכים שחולקים bucket <em>כלשהו</em>. ההסתברות ששני מסמכים עם דמיון s יהפכו למועמדים היא <strong><bdi dir="ltr">1 − (1 − s<sup>r</sup>)<sup>b</sup></bdi></strong>. ראה כמה חדה הקפיצה:</p>
 <pre>similarity s     0.2     0.4     0.5     0.6     0.8     0.9
 P(candidate)   0.006   0.186   0.470   0.802   0.9996  ~1.0
 threshold ≈ (1/b)^(1/r) = (1/20)^(1/5) ≈ 0.55          ← the S-curve's steep point</pre>
@@ -1013,7 +1013,7 @@ BF.EXISTS  seen:urls "https://example.com/a"    # 1 = maybe, 0 = definitely not
 CF.RESERVE seen:jobs 50000000
 CF.ADD     seen:jobs job-8812
 CF.DEL     seen:jobs job-8812                  # Cuckoo can delete; Bloom can't</pre>
-<p>בשביל לספור יש <strong>HyperLogLog</strong>. הרעיון הוא שאירוע נדיר מרמז על הרבה ניסיונות: אם ראית hash שמתחיל ב-20 אפסים, כנראה ראית בערך 2<sup>20</sup> פריטים ייחודיים. רמז אחד כזה לא אמין, ולכן HyperLogLog מחזיק הרבה. הוא משתמש ב-14 הביטים הראשונים של ה-hash כדי לבחור אחד מתוך 2<sup>14</sup> = <strong>16,384 registers</strong>, שומר בו את רצף האפסים המובילים הארוך ביותר שנראה בשאר, ומשלב את ה-registers בממוצע הרמוני.</p>
+<p>בשביל לספור יש <strong>HyperLogLog</strong>. הרעיון הוא שאירוע נדיר מרמז על הרבה ניסיונות: אם ראית hash שמתחיל ב-20 אפסים, כנראה ראית בערך <bdi dir="ltr">2<sup>20</sup></bdi> פריטים ייחודיים. רמז אחד כזה לא אמין, ולכן HyperLogLog מחזיק הרבה. הוא משתמש ב-14 הביטים הראשונים של ה-hash כדי לבחור אחד מתוך <bdi dir="ltr">2<sup>14</sup></bdi> = <strong>16,384 registers</strong>, שומר בו את רצף האפסים המובילים הארוך ביותר שנראה בשאר, ומשלב את ה-registers בממוצע הרמוני.</p>
 <p>ב-Redis כל register הוא 6 ביט, אז key תופס <strong>12KB</strong> עם שגיאת תקן של <strong>1.04/√16384 = 0.81%</strong>, בין אם סופרים אלף פריטים או מיליארד. שני מונים מתמזגים כשלוקחים את הערך הגדול בכל register, ולכן מונים יומיים מתחברים לשבועי בלי ספירה כפולה. בדוגמה הזאת משתמש 42 מבקר בשני הימים:</p>
 <pre>PFADD   uv:2026-11-13 user:17 user:42 user:99
 PFADD   uv:2026-11-14 user:42 user:7

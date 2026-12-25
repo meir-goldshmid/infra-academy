@@ -194,7 +194,7 @@ INFRA.problems.push({
 <ul><li>1 &lt;= n &lt;= 10<sup>5</sup>; target O(n).</li></ul>`,
     he: `<p>יש לך את ה-p99 latency היומי של שירות, <code>latency[i]</code> ב-ms. לכל יום, תחזיר <strong>כמה ימים צריך לחכות עד יום עם latency גבוה ממש</strong>. אם אין יום כזה בעתיד, תחזיר 0 לאותו יום.</p>
 <p>זו LeetCode 739 (Daily Temperatures), עם latencies במקום טמפרטורות.</p>
-<ul><li>1 &lt;= n &lt;= 10<sup>5</sup>; היעד O(n).</li></ul>`
+<ul><li><bdi dir="ltr">1 &lt;= n &lt;= 10<sup>5</sup></bdi>; היעד O(n).</li></ul>`
   },
   examples: `Input:  latency = [73, 74, 75, 71, 69, 72, 76, 73]
 Output:           [ 1,  1,  4,  2,  1,  1,  0,  0]
