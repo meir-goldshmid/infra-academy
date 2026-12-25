@@ -115,118 +115,130 @@ INFRA.lessons.push({
   title: b("How a Python Service Handles a Request: From the LB to Your Handler", "איך שירות Python מטפל בבקשה: מה-LB ועד ה-handler שלך"),
   tldr: b("A request waits in up to five queues before your code runs: the LB, the kernel accept queue, the worker (process, thread or event loop), the GIL and the DB pool. Capacity is slots × pods, sized with Little's law (200 rps × 0.15 s = 30 in flight) and checked against the CPU limit. Measure queue time separately, because gunicorn's request duration starts only after the wait.",
           "בקשה מחכה בעד חמישה תורים לפני שהקוד שלך רץ: ה-LB, תור ה-accept של ה-kernel, ה-worker (תהליך, thread או event loop), ה-GIL וה-pool של ה-DB. הקיבולת היא מספר המקומות כפול מספר ה-Pod-ים. מחשבים אותה עם Little's law (200 rps × 0.15 s = 30 בקשות בטיפול) ובודקים אותה מול ה-CPU limit. את זמן ההמתנה בתור מודדים בנפרד, כי ה-request duration של gunicorn מתחיל רק אחרי ההמתנה."),
+  intro: b(`<p>Customers complain that the orders page is slow, sometimes almost a second. You open the service's dashboard and see a flat 80 ms per request and CPU at 40%. The application says it's fast, the customers say it isn't, and both are right.</p>
+<p>The missing time is spent before your code starts. A request to a Python service passes through several waiting lines, and most dashboards don't show them. We'll follow one request from the load balancer to your handler, see how many requests a service can hold at once, calculate the number of Pods it needs, and finally measure the wait itself. By the end you'll know where those 820 ms are.</p>`,
+    `<p>לקוחות מתלוננים שדף ההזמנות איטי, לפעמים כמעט שנייה. אתה פותח את ה-dashboard של השירות ורואה קו שטוח של 80 ms לבקשה, ו-CPU על 40%. האפליקציה אומרת שהיא מהירה, הלקוחות אומרים שלא, ושני הצדדים צודקים.</p>
+<p>הזמן החסר עובר לפני שהקוד שלך מתחיל. בקשה לשירות Python עוברת דרך כמה תורים, ורוב ה-dashboards לא מראים אותם. נעקוב אחרי בקשה אחת מה-load balancer ועד ה-handler שלך, נראה כמה בקשות שירות מחזיק בבת אחת, נחשב כמה Pod-ים הוא צריך, ובסוף נמדוד את ההמתנה עצמה. כשתסיים תדע איפה נמצאות 820 ה-ms האלה.</p>`),
   analogy: b("A restaurant on a Friday night. The host at the door (the LB) seats you in the waiting area (the accept queue). Each waiter (a worker) takes one table at a time, or, if he is a gthread waiter, juggles eight tables but there is only one pen to write orders (the GIL). The async waiter takes a hundred orders because he never stands at the kitchen waiting, unless one table makes him peel potatoes himself (a blocking call), and then the whole section starves. The kitchen's stopwatch (gunicorn's duration) starts when the order reaches the kitchen, not when you sat down.",
              "מסעדה ביום שישי בערב. המארחת בכניסה (ה-LB) מושיבה אותך באזור ההמתנה (תור ה-accept). כל מלצר (worker) מטפל בשולחן אחד בכל פעם. מלצר מסוג gthread מלהטט בין שמונה שולחנות, אבל יש רק עט אחד לרשום הזמנות (ה-GIL). המלצר ה-async לוקח מאה הזמנות, כי הוא אף פעם לא עומד ומחכה ליד המטבח. אלא אם שולחן אחד גורם לו לקלף תפוחי אדמה בעצמו (קריאה חוסמת), ואז כל האזור שלו מורעב. שעון העצר של המטבח (ה-duration של gunicorn) מתחיל כשההזמנה מגיעה למטבח, לא כשהתיישבת."),
   sections: [
-    sec("The path of one request, hop by hop", "המסלול של בקשה אחת, תחנה אחרי תחנה",
-      `<p>Follow one <code>GET /orders/42</code> into a Flask or FastAPI Pod:</p>
+    sec("Following one request to your handler", "עוקבים אחרי בקשה אחת עד ה-handler",
+      `<p>Take one <code>GET /orders/42</code> on its way into a Flask or FastAPI Pod. It makes five stops:</p>
 <ol>
-<li><strong>LB / ingress</strong> picks a Pod IP and reuses (or opens) a TCP connection to it.</li>
-<li><strong>The kernel</strong> completes the handshake and puts the connection in the listening socket's <strong>accept queue</strong> (the backlog).</li>
-<li><strong>A gunicorn worker</strong> calls <code>accept()</code> and takes it. The master is not a proxy: it forks workers that share the listening socket, watches their heartbeats and replaces dead ones.</li>
-<li><strong>The worker's concurrency unit</strong> runs it: the process itself (sync), a thread from its pool (gthread), or a task on its event loop (uvicorn).</li>
-<li><strong>The app callable</strong>: <code>app(environ, start_response)</code> for WSGI, <code>await app(scope, receive, send)</code> for ASGI. Then middleware, the router, and your handler, which waits on the DB pool and HTTP clients.</li>
+<li><strong>The LB or ingress</strong> picks a Pod IP, and uses an open TCP connection to it or opens a new one.</li>
+<li><strong>The kernel</strong> completes the TCP handshake and puts the connection in the <strong>accept queue</strong> of the listening socket, also called the backlog.</li>
+<li><strong>A gunicorn worker</strong> calls <code>accept()</code> and takes the connection.</li>
+<li><strong>Something inside the worker</strong> runs the request: the process itself (sync), a thread from a pool (gthread), or a task on an event loop (uvicorn).</li>
+<li><strong>The application</strong> is called, as <code>app(environ, start_response)</code> in WSGI or <code>await app(scope, receive, send)</code> in ASGI. Then come the middleware, the router and your handler, which may itself wait for the DB pool or for another service.</li>
 </ol>
+<p>The third stop surprises many people. The gunicorn master isn't a proxy and never reads your request. It opens the socket, forks workers that share it, watches their heartbeats and replaces the dead ones. You can see this from inside the Pod. Look for one socket with several processes on it, and at the <code>Recv-Q</code> column:</p>
 ${PY_ACCEPT}
-<p>The server zoo (WSGI vs ASGI, gunicorn vs uvicorn vs granian) is in ${L("python-web-frameworks", "Flask vs FastAPI vs Django")}; worker counts, <code>--preload</code> and shutdown are in ${L("py-production-services", "Python services in production")}. This lesson is the request's point of view: where it waits and how much fits.</p>`,
-      `<p>בוא נעקוב אחרי בקשת <code>GET /orders/42</code> אחת שנכנסת ל-Pod של Flask או FastAPI:</p>
+<p><code>Recv-Q</code> is 0, so right now nobody is waiting at the door. When it stays above zero, all the workers are busy. The two counters below it tell you something worse: if they grow, the queue was full and the kernel dropped connections.</p>
+<p>The servers themselves (WSGI or ASGI, gunicorn, uvicorn or granian) are compared in <a href="#/lesson/python-web-frameworks">Flask vs FastAPI vs Django</a>. Here we stay with the request and ask how many like it a worker can take.</p>`,
+      `<p>קח בקשת <code>GET /orders/42</code> אחת בדרך לתוך Pod של Flask או FastAPI. היא עוצרת בחמש תחנות:</p>
 <ol>
-<li><strong>ה-LB או ה-ingress</strong> בוחר IP של Pod ומשתמש שוב בחיבור TCP אליו, או פותח חדש.</li>
-<li><strong>ה-kernel</strong> משלים את ה-handshake ומכניס את החיבור ל-<strong>accept queue</strong> של ה-socket המאזין (ה-backlog).</li>
-<li><strong>worker של gunicorn</strong> קורא ל-<code>accept()</code> ולוקח את החיבור. ה-master הוא לא proxy: הוא עושה fork ל-workers שחולקים את ה-socket המאזין, עוקב אחרי ה-heartbeat שלהם ומחליף את מי שמת.</li>
-<li><strong>יחידת המקביליות של ה-worker</strong> מריצה את הבקשה: התהליך עצמו (sync), thread מתוך ה-pool שלו (gthread), או task על ה-event loop (uvicorn).</li>
-<li><strong>ה-callable של האפליקציה</strong>: ב-WSGI זה <code>app(environ, start_response)</code> וב-ASGI זה <code>await app(scope, receive, send)</code>. אחריו ה-middleware, ה-router וה-handler שלך, שמחכה ל-pool של ה-DB ול-HTTP clients.</li>
+<li><strong>ה-LB או ה-ingress</strong> בוחר IP של Pod, ומשתמש בחיבור TCP שכבר פתוח אליו או פותח חדש.</li>
+<li><strong>ה-kernel</strong> משלים את ה-handshake של TCP ומכניס את החיבור ל-<strong>accept queue</strong> של ה-socket המאזין, שנקרא גם backlog.</li>
+<li><strong>worker של gunicorn</strong> קורא ל-<code>accept()</code> ולוקח את החיבור.</li>
+<li><strong>משהו בתוך ה-worker</strong> מריץ את הבקשה: התהליך עצמו (sync), thread מתוך pool (gthread), או task על event loop (uvicorn).</li>
+<li><strong>האפליקציה</strong> נקראת, ב-WSGI בצורה <code>app(environ, start_response)</code> וב-ASGI בצורה <code>await app(scope, receive, send)</code>. אחר כך באים ה-middleware, ה-router וה-handler שלך, שאולי בעצמו מחכה ל-pool של ה-DB או לשירות אחר.</li>
 </ol>
+<p>התחנה השלישית מפתיעה הרבה אנשים. ה-master של gunicorn הוא לא proxy, והוא אף פעם לא קורא את הבקשה שלך. הוא פותח את ה-socket, עושה fork ל-workers שחולקים אותו, עוקב אחרי ה-heartbeat שלהם ומחליף את מי שמת. אפשר לראות את זה מתוך ה-Pod. חפש socket אחד שיושבים עליו כמה תהליכים, והסתכל על העמודה <code>Recv-Q</code>:</p>
 ${PY_ACCEPT}
-<p>גן החיות של השרתים (WSGI מול ASGI, gunicorn מול uvicorn מול granian) נמצא ב-${L("python-web-frameworks", "Flask מול FastAPI מול Django")}. מספר ה-workers, <code>--preload</code> וכיבוי מסודר נמצאים ב-${L("py-production-services", "שירותי Python בפרודקשן")}. השיעור הזה מסתכל מנקודת המבט של הבקשה: איפה היא מחכה וכמה בקשות נכנסות.</p>`),
+<p>הערך של <code>Recv-Q</code> הוא 0, כלומר כרגע אף אחד לא מחכה בדלת. כשהוא נשאר מעל אפס, כל ה-workers עסוקים. שני המונים שמתחתיו מספרים על משהו גרוע יותר: אם הם גדלים, התור היה מלא וה-kernel זרק חיבורים.</p>
+<p>השרתים עצמם (WSGI או ASGI, וגם gunicorn, uvicorn ו-granian) מושווים בשיעור על <a href="#/lesson/python-web-frameworks">Flask מול FastAPI מול Django</a>. כאן נישאר עם הבקשה ונשאל כמה כמוה worker אחד יכול לקחת.</p>`),
 
-    sec("Worker models: what one worker can hold", "מודלים של workers: כמה worker אחד מחזיק",
-      `<table>
+    sec("How many requests fit in one worker", "כמה בקשות נכנסות ב-worker אחד",
+      `<p>It depends on what the worker uses to run a request. Compare the third column, how many requests fit in one process, with the fourth, what a single slow call does to the others:</p>
+<table>
 <tr><th>Stack</th><th>Unit of concurrency</th><th>In flight per process</th><th>One slow or blocking call</th><th>Fits</th></tr>
 <tr><td>Flask + gunicorn <code>sync</code></td><td>the process</td><td>1</td><td>blocks only that worker</td><td>CPU-light apps behind a buffering proxy</td></tr>
 <tr><td>Flask/Django + <code>gthread</code></td><td>OS thread</td><td><code>--threads</code> (e.g. 8)</td><td>holds one thread; CPU work competes for the GIL</td><td>sync code that mostly waits on DB/HTTP</td></tr>
 <tr><td>FastAPI + uvicorn (or <code>uvicorn_worker.UvicornWorker</code>)</td><td>asyncio task</td><td>hundreds (cap with <code>--limit-concurrency</code>)</td><td>in <code>async def</code>: freezes every task on the loop. In <code>def</code>: takes one of 40 threadpool slots</td><td>async I/O, streaming, WebSockets</td></tr>
 <tr><td>Django under ASGI (uvicorn, daphne, granian)</td><td>task; sync views run in a thread via <code>sync_to_async</code></td><td>many for async views</td><td>sync views and sync middleware pay a thread hop (about 1 ms per Django's docs)</td><td>Django that needs async views or WebSockets</td></tr>
 </table>
-<ul>
-<li><strong>sync</strong> ignores <code>--keep-alive</code> (it does not support persistent connections), and a slow client holds the whole worker while it trickles the body. gunicorn's docs say to put a buffering proxy (nginx) in front of sync workers.</li>
-<li><strong>gthread</strong>: the worker accepts up to <code>--worker-connections</code> (default 1000) connections and queues them for its threads. That queue is inside the process and invisible from outside.</li>
-<li>Recent gunicorn releases also ship a native <code>-k asgi</code> worker; most production FastAPI still runs uvicorn directly or through the uvicorn worker class.</li>
-</ul>`,
-      `<table>
+<p>From top to bottom the capacity of a process grows, and so does the damage of one bad call. A sync worker holds one request, so a slow call hurts only that worker. A uvicorn process holds hundreds, and a blocking call in the wrong place stops all of them.</p>
+<p>Each type also has its own waiting behaviour. A <strong>sync</strong> worker doesn't support persistent connections, so it ignores <code>--keep-alive</code>. A client that sends its body slowly holds the whole worker, and that's why gunicorn's documentation asks for a buffering proxy such as nginx in front of it.</p>
+<p>A <strong>gthread</strong> worker accepts up to <code>--worker-connections</code> connections (1000 by default) and keeps them in a queue for its threads. That queue lives inside the process, so <code>ss</code> doesn't show it. Remember it, because it's one of the places where our 820 ms can hide.</p>
+<p>Recent gunicorn versions also have a native <code>-k asgi</code> worker, but most FastAPI services in production still run uvicorn directly or through its worker class.</p>
+<p>The table says "blocks" and "freezes". Let's see what that looks like.</p>`,
+      `<p>זה תלוי במה שה-worker משתמש בו כדי להריץ בקשה. השווה את העמודה השלישית, כמה בקשות נכנסות בתהליך אחד, לעמודה הרביעית, מה קריאה איטית אחת עושה לאחרות:</p>
+<table>
 <tr><th>Stack</th><th>יחידת מקביליות</th><th>בקשות בטיפול לכל תהליך</th><th>קריאה איטית או חוסמת אחת</th><th>מתאים ל</th></tr>
 <tr><td>Flask + gunicorn <code>sync</code></td><td>התהליך</td><td>1</td><td>חוסמת רק את ה-worker הזה</td><td>אפליקציות עם מעט CPU מאחורי proxy שעושה buffering</td></tr>
 <tr><td>Flask/Django + <code>gthread</code></td><td>thread של מערכת ההפעלה</td><td><code>--threads</code> (למשל 8)</td><td>תופסת thread אחד; עבודת CPU מתחרה על ה-GIL</td><td>קוד sync שרוב הזמן מחכה ל-DB או ל-HTTP</td></tr>
 <tr><td>FastAPI + uvicorn (או <code>uvicorn_worker.UvicornWorker</code>)</td><td>task של asyncio</td><td>מאות (מגבילים עם <code>--limit-concurrency</code>)</td><td>בתוך <code>async def</code> היא מקפיאה כל task על ה-loop. בתוך <code>def</code> היא תופסת אחד מ-40 המקומות של ה-threadpool</td><td>I/O אסינכרוני, streaming ו-WebSockets</td></tr>
 <tr><td>Django תחת ASGI (uvicorn, daphne, granian)</td><td>task; views מסוג sync רצים ב-thread דרך <code>sync_to_async</code></td><td>הרבה, ל-views אסינכרוניים</td><td>views ו-middleware מסוג sync משלמים על מעבר thread (בערך 1 ms לפי התיעוד של Django)</td><td>Django שצריך views אסינכרוניים או WebSockets</td></tr>
 </table>
-<ul>
-<li><strong>sync</strong> מתעלם מ-<code>--keep-alive</code> כי הוא לא תומך בחיבורים קבועים. לקוח איטי תופס את כל ה-worker בזמן שהוא שולח את ה-body לאט. התיעוד של gunicorn אומר לשים proxy שעושה buffering (nginx) לפני workers מסוג sync.</li>
-<li><strong>gthread</strong>: ה-worker מקבל עד <code>--worker-connections</code> חיבורים (ברירת מחדל 1000) ומכניס אותם לתור של ה-threads שלו. התור הזה נמצא בתוך התהליך, ואי אפשר לראות אותו מבחוץ.</li>
-<li>גרסאות חדשות של gunicorn כוללות גם worker מובנה מסוג <code>-k asgi</code>. רוב ה-FastAPI בפרודקשן עדיין רץ על uvicorn ישירות או דרך ה-worker class של uvicorn.</li>
-</ul>`),
+<p>ככל שיורדים בטבלה הקיבולת של תהליך גדלה, ואיתה הנזק של קריאה גרועה אחת. worker מסוג sync מחזיק בקשה אחת, ולכן קריאה איטית פוגעת רק בו. תהליך uvicorn מחזיק מאות, וקריאה חוסמת במקום הלא נכון עוצרת את כולן.</p>
+<p>לכל סוג יש גם התנהגות המתנה משלו. worker מסוג <strong>sync</strong> לא תומך בחיבורים קבועים, ולכן הוא מתעלם מ-<code>--keep-alive</code>. לקוח ששולח את ה-body לאט תופס את כל ה-worker, ולכן התיעוד של gunicorn מבקש לשים לפניו proxy שעושה buffering, כמו nginx.</p>
+<p>worker מסוג <strong>gthread</strong> מקבל עד <code>--worker-connections</code> חיבורים (ברירת המחדל היא 1000) ומחזיק אותם בתור בשביל ה-threads שלו. התור הזה חי בתוך התהליך, ולכן <code>ss</code> לא מראה אותו. זכור אותו, כי הוא אחד המקומות שבהם 820 ה-ms שלנו יכולות להתחבא.</p>
+<p>לגרסאות החדשות של gunicorn יש גם worker מובנה מסוג <code>-k asgi</code>, אבל רוב שירותי ה-FastAPI בפרודקשן עדיין מריצים uvicorn ישירות או דרך ה-worker class שלו.</p>
+<p>בטבלה כתוב "חוסם" ו"מקפיא". בוא נראה איך זה נראה.</p>`),
 
-    sec("The GIL and the one blocking call", "ה-GIL והקריאה החוסמת האחת",
-      `<p>Two different failure shapes, one for each concurrency model:</p>
+    sec("One slow neighbour: the GIL and the event loop", "שכן איטי אחד: ה-GIL וה-event loop",
+      `<p>A single request can slow down others in the same process, in two different ways. The first half of this sample shows threads and the second half shows an event loop. In each one, look for who has to wait:</p>
 ${PY_GIL}
-<ul>
-<li><strong>Threads (gthread, FastAPI <code>def</code>)</strong>: only one thread runs Python bytecode at a time. I/O waits release the GIL, so 8 threads waiting on Postgres are fine. One CPU-heavy request slows its neighbours in the same process. The free-threaded build (3.13t/3.14t) removes this, with caveats: see ${L("py-gil-free-threading", "the GIL lesson")}.</li>
-<li><strong>Event loop (uvicorn)</strong>: cooperative. Every <code>await</code> is a chance for other tasks to run; code without <code>await</code> (a sync library, a big <code>json.loads</code>, a regex on 5 MB) runs alone. If <code>/healthz</code> is served by the same loop, the liveness probe fails too and kubelet restarts a Pod that was only busy. More in ${L("py-asyncio-deep", "asyncio in depth")}.</li>
-</ul>`,
-      `<p>שתי צורות כשל שונות, אחת לכל מודל מקביליות:</p>
+<p>With <strong>threads</strong> (gthread, or a plain <code>def</code> endpoint in FastAPI) the reason is the GIL, the lock that lets only one thread run Python bytecode at a time. A thread that waits for the network releases it, so 8 threads that wait for Postgres don't disturb each other. A request that is busy with the CPU competes with its neighbours, and they get slower. The free-threaded builds of Python (3.13 and later) remove this lock, with some reservations that <a href="#/lesson/py-gil-free-threading">the GIL lesson</a> explains.</p>
+<p>With an <strong>event loop</strong> it's more extreme, because everybody shares one thread and nobody is interrupted. Each <code>await</code> lets other tasks run. Code without an <code>await</code> runs alone until it ends: a synchronous library, a large <code>json.loads</code>, a regex on 5 MB.</p>
+<p>The unpleasant part is <code>/healthz</code>. It's served by the same loop, so it freezes too, the liveness probe fails, and the kubelet restarts a Pod that was only busy. The last lines of the sample show how to find such a call, and <a href="#/lesson/py-asyncio-deep">asyncio in depth</a> continues from there.</p>
+<p>Our dashboard shows a steady 80 ms, so a slow neighbour isn't the whole story. Let's move to the connections around the worker.</p>`,
+      `<p>בקשה אחת יכולה להאט אחרות באותו תהליך, בשתי דרכים שונות. החצי הראשון של הדוגמה מראה threads, והחצי השני מראה event loop. בכל אחד מהם חפש מי צריך לחכות:</p>
 ${PY_GIL}
-<ul>
-<li><strong>Threads (gthread, או <code>def</code> ב-FastAPI)</strong>: רק thread אחד מריץ bytecode של Python בכל רגע. המתנה ל-I/O משחררת את ה-GIL, לכן 8 threads שמחכים ל-Postgres זה בסדר. בקשה אחת כבדת CPU מאטה את השכנות שלה באותו תהליך. ה-build שרץ בלי GIL (3.13t ו-3.14t) מבטל את זה, עם הסתייגויות: ראה ${L("py-gil-free-threading", "השיעור על ה-GIL")}.</li>
-<li><strong>Event loop (uvicorn)</strong>: מקביליות שיתופית. כל <code>await</code> הוא הזדמנות ל-tasks אחרים לרוץ. קוד בלי <code>await</code> (ספרייה סינכרונית, <code>json.loads</code> גדול, regex על 5 MB) רץ לבד. אם גם <code>/healthz</code> מוגש מאותו loop, גם ה-liveness probe נכשל, וה-kubelet מפעיל מחדש Pod שהיה רק עסוק. עוד ב-${L("py-asyncio-deep", "asyncio לעומק")}.</li>
-</ul>`),
+<p>עם <strong>threads</strong> (גם gthread וגם endpoint רגיל עם <code>def</code> ב-FastAPI) הסיבה היא ה-GIL, המנעול שנותן רק ל-thread אחד להריץ bytecode של Python בכל רגע. thread שמחכה לרשת משחרר אותו, ולכן 8 threads שמחכים ל-Postgres לא מפריעים זה לזה. בקשה שעסוקה ב-CPU מתחרה בשכנות שלה, והן נעשות איטיות יותר. ה-builds של Python בלי GIL (מגרסה 3.13 ואילך) מבטלים את המנעול הזה, עם כמה הסתייגויות ש<a href="#/lesson/py-gil-free-threading">השיעור על ה-GIL</a> מסביר.</p>
+<p>עם <strong>event loop</strong> זה קיצוני יותר, כי כולם חולקים thread אחד ואף אחד לא נקטע. כל <code>await</code> נותן ל-tasks אחרים לרוץ. קוד בלי <code>await</code> רץ לבד עד שהוא מסתיים: ספרייה סינכרונית, <code>json.loads</code> גדול, או regex על 5 MB.</p>
+<p>החלק הלא נעים הוא <code>/healthz</code>. הוא מוגש מאותו loop, ולכן גם הוא קופא, ה-liveness probe נכשל, וה-kubelet מפעיל מחדש Pod שרק היה עסוק. השורות האחרונות בדוגמה מראות איך למצוא קריאה כזאת, והשיעור על <a href="#/lesson/py-asyncio-deep">asyncio לעומק</a> ממשיך משם.</p>
+<p>ה-dashboard שלנו מראה 80 ms יציבות, אז שכן איטי הוא לא כל הסיפור. נעבור לחיבורים שמסביב ל-worker.</p>`),
 
-    sec("Connections and the timeout chain", "חיבורים ושרשרת ה-timeouts",
-      `${PY_TIMEOUTS}
-<p>Two rules that point in opposite directions:</p>
-<ul>
-<li><strong>Request timeouts shrink as you go inward.</strong> If the DB may take 60 s but the LB gives up at 30 s, the worker keeps working for a client that already got a 504, and retries pile on top.</li>
-<li><strong>Idle keep-alive grows as you go inward.</strong> The server side of a connection must outlive the client side. If uvicorn closes an idle connection at 5 s while the ALB keeps it for 60 s, the ALB sometimes sends a request into a socket that is closing and returns a 502 that never reaches your logs.</li>
-<li><code>--backlog</code> (2048) is a buffer, not capacity. A deep accept queue only hides overload as latency; if you are often above a few dozen, add slots or Pods.</li>
-</ul>`,
-      `${PY_TIMEOUTS_HE}
-<p>שני כללים שמצביעים לכיוונים הפוכים:</p>
-<ul>
-<li><strong>timeout של בקשה מתקצר ככל שנכנסים פנימה.</strong> אם ה-DB יכול לקחת 60 s אבל ה-LB מוותר אחרי 30 s, ה-worker ממשיך לעבוד בשביל לקוח שכבר קיבל 504, ו-retries נערמים מעל.</li>
-<li><strong>keep-alive של חיבור פנוי מתארך ככל שנכנסים פנימה.</strong> הצד של השרת בחיבור צריך לחיות יותר מהצד של הלקוח. אם uvicorn סוגר חיבור פנוי אחרי 5 s וה-ALB מחזיק אותו 60 s, לפעמים ה-ALB שולח בקשה לתוך socket שבדיוק נסגר ומחזיר 502 שלא מגיע ללוגים שלך.</li>
-<li>הערך <code>--backlog</code> (2048) הוא buffer, לא קיבולת. תור accept עמוק רק מסתיר עומס יתר בתור latency. אם אתה נמצא שם הרבה מעל כמה עשרות, תוסיף מקומות או Pod-ים.</li>
-</ul>`),
+    sec("Two timeout rules that point in opposite directions", "שני כללי timeout שמצביעים לכיוונים הפוכים",
+      `<p>Every layer on the way has its own timeout, and they were usually set by different people at different times. Here they are in order, from the client in to the database. Read the "Typical" column downwards and notice that it isn't one simple sequence:</p>
+${PY_TIMEOUTS}
+<p>Two different kinds of timeout are mixed here, and each has its own rule.</p>
+<p><strong>The timeout of a request gets shorter on the way in.</strong> Suppose the database may take 60 s and the LB gives up after 30 s. The client has already received a 504, and your worker is still working for them. Then the client retries, and now two workers are busy with an answer that nobody will read.</p>
+<p><strong>The keep-alive of an idle connection gets longer on the way in.</strong> The server side should outlive the client side. If uvicorn closes an idle connection after 5 s and the ALB believes in it for 60 s, sometimes the ALB sends a request into a socket that is just closing. The user gets a 502, and your logs show nothing, because the request never arrived.</p>
+<p>One more setting looks like a solution and isn't. Increasing <code>--backlog</code> (2048 by default) gives you a longer queue, not more capacity. It turns an overload into latency. If more than a few dozen connections wait there regularly, add slots or Pods.</p>
+<p>How many slots, then? This can be calculated.</p>`,
+      `<p>לכל שכבה בדרך יש timeout משלה, ובדרך כלל אנשים שונים הגדירו אותם בזמנים שונים. הנה הם לפי הסדר, מהלקוח ופנימה עד ה-database. קרא את העמודה של הערך הטיפוסי מלמעלה למטה, ושים לב שזאת לא סדרה אחת פשוטה:</p>
+${PY_TIMEOUTS_HE}
+<p>שני סוגים שונים של timeout מעורבבים כאן, ולכל אחד יש כלל משלו.</p>
+<p><strong>ה-timeout של בקשה מתקצר ככל שנכנסים פנימה.</strong> נניח שה-database יכול לקחת 60 שניות, וה-LB מוותר אחרי 30 שניות. הלקוח כבר קיבל 504, וה-worker שלך עדיין עובד בשבילו. אז הלקוח מנסה שוב, ועכשיו שני workers עסוקים בתשובה שאף אחד לא יקרא.</p>
+<p><strong>ה-keep-alive של חיבור פנוי מתארך ככל שנכנסים פנימה.</strong> הצד של השרת צריך לחיות יותר מהצד של הלקוח. אם uvicorn סוגר חיבור פנוי אחרי 5 שניות, וה-ALB מאמין בו במשך 60 שניות, לפעמים ה-ALB שולח בקשה לתוך socket שבדיוק נסגר. המשתמש מקבל 502, ובלוגים שלך אין כלום, כי הבקשה אף פעם לא הגיעה.</p>
+<p>הגדרה אחת נוספת נראית כמו פתרון, והיא לא. הגדלה של <code>--backlog</code> (ברירת המחדל היא 2048) נותנת תור ארוך יותר, לא קיבולת גדולה יותר. היא הופכת עומס יתר ל-latency. אם יותר מכמה עשרות חיבורים מחכים שם באופן קבוע, הוסף מקומות או Pod-ים.</p>
+<p>אז כמה מקומות צריך? את זה אפשר לחשב.</p>`),
 
-    sec("Capacity math: Little's law and the CPU limit", "חשבון קיבולת: Little's law וה-CPU limit",
-      `<p>Two independent limits; the fleet must satisfy both.</p>
+    sec("How many Pods? Little's law and the CPU", "כמה Pod-ים? החוק של Little וה-CPU",
+      `<p>There are two limits, and the service has to meet both. One is the number of <strong>slots</strong>, meaning how many requests can be inside at the same time. The other is <strong>CPU</strong>. In the calculation below, find the number of Pods that each limit asks for:</p>
 ${PY_LITTLE}
-<ul>
-<li><strong>Slots</strong> = processes × threads (or × in-flight tasks). Little's law tells you how many you need on average; plan for bursts and the latency tail, not the mean.</li>
-<li><strong>CPU</strong> = rps × CPU-seconds per request. Measure it under load (<code>container_cpu_usage_seconds_total</code> divided by request rate). Under a CPU limit, more threads than cores do not add throughput: they add CFS throttling and p99 (see ${L("runtime-threads-in-containers", "threads inside containers")}).</li>
-<li>For a 1-CPU Pod: I/O-bound sync code → <code>-k gthread -w 2 --threads 8</code>; CPU-ish code → 1-2 sync workers; async → one uvicorn process. Scale with replicas, and let HPA watch CPU <em>and</em> queue time.</li>
-</ul>`,
-      `<p>שתי מגבלות שאינן תלויות זו בזו, וה-fleet צריך לעמוד בשתיהן.</p>
+<p>The slots alone would need only 4 Pods with gthread, and the CPU asks for 8. The larger one wins. With sync workers it's the other way round: 20 Pods because of the slots, most of them with an idle CPU.</p>
+<p>The number of <strong>slots</strong> is processes × threads, or the number of in-flight tasks in an async service. Little's law gives you the average need, so plan above it, for bursts and for the slow tail.</p>
+<p>The <strong>CPU</strong> need is requests per second × CPU seconds per request. Measure it under load: <code>container_cpu_usage_seconds_total</code> divided by the request rate. Don't try to solve a CPU shortage with threads. Under a CPU limit, more threads than cores add throttling and a worse p99, not throughput (see <a href="#/lesson/runtime-threads-in-containers">threads inside containers</a>).</p>
+<p>For a Pod with 1 CPU these are good starting points: <code>-k gthread -w 2 --threads 8</code> for sync code that mostly waits for I/O, 1-2 sync workers for code that is heavy on CPU, and one uvicorn process for async code. Then scale with replicas, and let the HPA look at CPU <em>and</em> at queue time.</p>
+<p>The last line of the calculation is easy to miss: 128 slots can also mean 128 database connections.</p>
+<p>That's the theory. How do you see the wait in a running system?</p>`,
+      `<p>יש שתי מגבלות, והשירות צריך לעמוד בשתיהן. אחת היא מספר ה<strong>מקומות</strong> (slots), כלומר כמה בקשות יכולות להיות בפנים בו-זמנית. השנייה היא <strong>CPU</strong>. בחישוב הבא, מצא כמה Pod-ים כל מגבלה דורשת:</p>
 ${PY_LITTLE}
-<ul>
-<li><strong>מקומות (slots)</strong> = תהליכים × threads (או × tasks בטיפול). החוק של Little אומר כמה צריך בממוצע. תתכנן לפי bursts ולפי הזנב של ה-latency, לא לפי הממוצע.</li>
-<li><strong>CPU</strong> = rps × שניות CPU לבקשה. מודדים את זה תחת עומס: <code>container_cpu_usage_seconds_total</code> חלקי קצב הבקשות. תחת CPU limit, יותר threads מ-cores לא מוסיפים throughput. הם מוסיפים CFS throttling ו-p99 גרוע (ראה ${L("runtime-threads-in-containers", "threads בתוך קונטיינרים")}).</li>
-<li>ל-Pod עם 1 CPU: קוד sync שמחכה ל-I/O מקבל <code>-k gthread -w 2 --threads 8</code>. קוד כבד CPU מקבל 1-2 workers מסוג sync. קוד async מקבל תהליך uvicorn אחד. מגדילים עם replicas, ונותנים ל-HPA להסתכל על CPU <em>וגם</em> על זמן ההמתנה בתור.</li>
-</ul>`),
+<p>לפי המקומות לבדם היו מספיקים 4 Pod-ים עם gthread, וה-CPU דורש 8. הגדול מנצח. עם workers מסוג sync זה הפוך: 20 Pod-ים בגלל המקומות, וברובם ה-CPU עומד בלי עבודה.</p>
+<p>מספר ה<strong>מקומות</strong> הוא תהליכים × threads, או מספר ה-tasks בטיפול בשירות async. החוק של Little נותן את הצורך הממוצע, אז תכנן מעליו, בשביל bursts ובשביל הזנב האיטי.</p>
+<p>צריכת ה-<strong>CPU</strong> היא מספר הבקשות בשנייה × שניות ה-CPU לבקשה. מדוד אותה תחת עומס: <code>container_cpu_usage_seconds_total</code> חלקי קצב הבקשות. אל תנסה לפתור מחסור ב-CPU עם threads. תחת CPU limit, יותר threads מ-cores מוסיפים throttling ו-p99 גרוע יותר, לא throughput (ראה <a href="#/lesson/runtime-threads-in-containers">threads בתוך קונטיינרים</a>).</p>
+<p>ל-Pod עם 1 CPU אלה נקודות התחלה טובות: <code>-k gthread -w 2 --threads 8</code> לקוד sync שבעיקר מחכה ל-I/O, 1-2 workers מסוג sync לקוד כבד על ה-CPU, ותהליך uvicorn אחד לקוד async. אחר כך הגדל עם replicas, ותן ל-HPA להסתכל על CPU <em>וגם</em> על הזמן בתור.</p>
+<p>את השורה האחרונה בחישוב קל לפספס: 128 מקומות יכולים להיות גם 128 חיבורים ל-database.</p>
+<p>זאת התאוריה. איך רואים את ההמתנה במערכת שרצה?</p>`),
 
-    sec("Where requests queue, and how to see it", "איפה בקשות מחכות בתור, ואיך רואים את זה",
-      `<p>Each hop has its own queue: the LB, the kernel accept queue (<code>ss</code> Recv-Q), gthread's internal connection queue, the event loop's ready queue, and the DB pool (SQLAlchemy waits up to <code>pool_timeout</code>, 30 s by default). Latency that your handler timer does not see lives in one of them.</p>
+    sec("Finding the missing 820 ms", "למצוא את 820 ה-ms החסרות",
+      `<p>Let's collect the places where a request can wait: the LB, the kernel's accept queue (<code>Recv-Q</code> in <code>ss</code>), the internal queue of gthread, the ready queue of the event loop, and the DB pool, where SQLAlchemy waits up to <code>pool_timeout</code>, 30 s by default. Most of these come before your handler, so a timer inside the handler can't see them.</p>
+<p>The trick is to start the clock earlier. The proxy writes the time on the request when it arrives, and the application subtracts it from the current time. Look at the first and last steps of the sample, which measure two different things:</p>
 ${PY_QUEUE}
-<ul>
-<li>Queue time = proxy stamp → handler start. Rising queue time with flat handler time means "not enough slots", not "slow code".</li>
-<li>Stamp and read on hosts with synced clocks (NTP). A sidecar proxy in the same Pod is the cleanest source.</li>
-<li>To see what busy workers are doing right now: <code>py-spy dump --pid &lt;worker pid&gt;</code> prints every thread's stack without stopping it.</li>
-</ul>`,
-      `<p>לכל תחנה יש תור משלה: ה-LB, תור ה-accept של ה-kernel (ה-Recv-Q ב-<code>ss</code>), תור החיבורים הפנימי של gthread, תור ה-ready של ה-event loop, וה-pool של ה-DB (ב-SQLAlchemy מחכים עד <code>pool_timeout</code>, ברירת מחדל 30 s). latency שהטיימר של ה-handler לא רואה נמצא באחד מהם.</p>
+<p>The histogram <code>http_queue_seconds</code> is the time in the queue. gunicorn's own <code>request.duration</code> starts inside the worker, so it leaves the queue out. This is exactly the flat 80 ms from our dashboard.</p>
+<p>When the queue time rises and the handler time stays flat, the problem is "not enough slots" and not "slow code". Two practical notes. The proxy and the application need synchronized clocks (NTP), so a sidecar in the same Pod is the cleanest source. And to see what the busy workers are doing at this moment, run <code>py-spy dump --pid &lt;worker pid&gt;</code>, which prints the stack of every thread without stopping the process.</p>
+<p>Back to the orders page. The users see 900 ms, the handler takes 80, and the CPU is at 40%. The requests are standing in line for a free thread, so there is room for more threads per Pod, or for more Pods, and the queue time belongs on the dashboard and in the HPA from now on. The thing to remember: every arrow between the LB and your handler is a queue.</p>
+<p>To continue, <a href="#/lesson/py-production-services">Python services in production</a> covers worker counts, <code>--preload</code> and shutdown.</p>`,
+      `<p>נאסוף את המקומות שבהם בקשה יכולה לחכות: ה-LB, תור ה-accept של ה-kernel (העמודה <code>Recv-Q</code> ב-<code>ss</code>), התור הפנימי של gthread, תור ה-ready של ה-event loop, וה-pool של ה-DB, שבו SQLAlchemy מחכה עד <code>pool_timeout</code>, שהוא 30 שניות כברירת מחדל. רוב אלה באים לפני ה-handler שלך, ולכן טיימר בתוך ה-handler לא יכול לראות אותם.</p>
+<p>הטריק הוא להפעיל את השעון מוקדם יותר. ה-proxy כותב על הבקשה את השעה שבה היא הגיעה, והאפליקציה מחסירה אותה מהשעה הנוכחית. הסתכל על הצעד הראשון ועל האחרון בדוגמה, שמודדים שני דברים שונים:</p>
 ${PY_QUEUE}
-<ul>
-<li>זמן בתור = מהחותמת של ה-proxy ועד תחילת ה-handler. אם הזמן בתור עולה וזמן ה-handler שטוח, הבעיה היא "אין מספיק מקומות", לא "קוד איטי".</li>
-<li>החותמת והקריאה צריכות לקרות על מכונות עם שעונים מסונכרנים (NTP). proxy מסוג sidecar באותו Pod הוא המקור הכי נקי.</li>
-<li>כדי לראות מה workers עסוקים עושים עכשיו: <code>py-spy dump --pid &lt;worker pid&gt;</code> מדפיס את ה-stack של כל thread בלי לעצור אותו.</li>
-</ul>`)
+<p>ה-histogram בשם <code>http_queue_seconds</code> הוא הזמן בתור. המדד <code>request.duration</code> של gunicorn עצמו מתחיל בתוך ה-worker, ולכן הוא משאיר את התור בחוץ. אלה בדיוק 80 ה-ms השטוחות מה-dashboard שלנו.</p>
+<p>כשהזמן בתור עולה וזמן ה-handler נשאר שטוח, הבעיה היא "אין מספיק מקומות" ולא "קוד איטי". שתי הערות מעשיות. ה-proxy והאפליקציה צריכים שעונים מסונכרנים (NTP), ולכן sidecar באותו Pod הוא המקור הנקי ביותר. וכדי לראות מה ה-workers העסוקים עושים ברגע זה, הרץ <code>py-spy dump --pid &lt;worker pid&gt;</code>, שמדפיס את ה-stack של כל thread בלי לעצור את התהליך.</p>
+<p>נחזור לדף ההזמנות. המשתמשים רואים 900 ms, ה-handler לוקח 80, וה-CPU על 40%. הבקשות עומדות בתור ל-thread פנוי, אז יש מקום לעוד threads בכל Pod או לעוד Pod-ים, ומעכשיו הזמן בתור נמצא ב-dashboard וב-HPA. מה לזכור: כל חץ בין ה-LB ל-handler שלך הוא תור.</p>
+<p>כדי להמשיך, השיעור על <a href="#/lesson/py-production-services">שירותי Python בפרודקשן</a> עוסק במספר ה-workers, ב-<code>--preload</code> ובכיבוי מסודר.</p>`)
   ],
   diagram: `client -> LB / ingress (idle 60s) -> Service -> Pod :8000
   -> kernel accept queue (backlog 2048)      ss -ltn: Recv-Q
@@ -410,85 +422,90 @@ INFRA.lessons.push({
   title: b("Python Environment Isolation: From site-packages to Containers", "בידוד סביבות Python: מ-site-packages ועד containers"),
   tldr: b("Isolation is a ladder: user site, venv, per-tool envs (pipx, uv tool), managed interpreters (uv python, pyenv), conda for native libs, then containers. A venv is only a directory with pyvenv.cfg and a symlink; activate only changes PATH. Most production breakages are the wrong interpreter (cron, systemd, bare pip), a wheel built for the wrong libc, or no lockfile.",
           "בידוד הוא סולם: user site, venv, סביבה לכל כלי (pipx ו-uv tool), interpreters מנוהלים (uv python ו-pyenv), conda לספריות native, ואז containers. venv הוא רק תיקייה עם pyvenv.cfg ו-symlink, ו-activate רק משנה את ה-PATH. רוב התקלות בפרודקשן הן interpreter לא נכון (cron, systemd, pip בלי python -m), wheel שנבנה ל-libc אחר, או חוסר ב-lockfile."),
+  intro: b(`<p>You wrote a small cleanup script. It runs perfectly in your terminal, so you add it to cron and go home. In the morning the log has one line, repeated all night: <code>ModuleNotFoundError: No module named 'requests'</code>. The package is installed, you can see it. Which Python did cron run?</p>
+<p>Questions like this come back in different clothes: a tool that breaks after an upgrade, an image that builds for twelve minutes, "it works on my laptop". All of them are about what an environment isolates and what it doesn't. In this lesson we'll go up the levels of isolation one by one, open a venv to see what's inside, and then solve the classic failures, starting with yours.</p>`,
+    `<p>כתבת סקריפט ניקוי קטן. הוא רץ מצוין בטרמינל שלך, אז הוספת אותו ל-cron והלכת הביתה. בבוקר יש ב-log שורה אחת שחוזרת כל הלילה: <code>ModuleNotFoundError: No module named 'requests'</code>. החבילה מותקנת, אתה רואה אותה. איזה Python הריץ cron?</p>
+<p>שאלות כאלה חוזרות בתחפושות שונות: כלי שנשבר אחרי שדרוג, image שנבנה שתים עשרה דקות, "אצלי בלפטופ זה עובד". בכולן השאלה היא מה סביבה מבודדת ומה לא. בשיעור הזה נעלה ברמות הבידוד אחת אחת, נפתח venv ונראה מה יש בפנים, ואז נפתור את התקלות הקלאסיות, ונתחיל בשלך.</p>`),
   analogy: b("Python packages are tools in a workshop. Installing globally is throwing everything on one shared bench: someone's new drill bit replaces yours. A venv is a personal toolbox that still uses the shop's power supply (the interpreter and system libraries). conda brings its own generator too. A container is a whole separate workshop that only shares the building's foundation (the kernel). activate is just a sign on the door saying which toolbox to grab first.",
              "חבילות Python הן כלים בסדנה. התקנה גלובלית היא לזרוק הכול על שולחן עבודה משותף אחד: מקדח חדש של מישהו מחליף את שלך. venv הוא ארגז כלים אישי שעדיין משתמש בחשמל של הסדנה (ה-interpreter וספריות המערכת). conda מביא גם גנרטור משלו. container הוא סדנה נפרדת לגמרי שחולקת רק את היסודות של הבניין (ה-kernel). activate הוא רק שלט על הדלת שאומר מאיזה ארגז לקחת קודם."),
   sections: [
-    sec("The isolation ladder", "סולם הבידוד",
-      `<p>Each step up isolates more and costs more (disk, build time, things to patch). Pick the lowest step that removes the conflict you actually have.</p>
+    sec("Seven levels of isolation", "שבע רמות של בידוד",
+      `<p>By default, all the Python code on a machine shares one pile of packages. Everything we do to separate it is a step on a ladder. Each step isolates more and also costs more: disk space, build time and things that have to be patched. The interesting column is the last one, what is <em>still</em> shared:</p>
 ${ENV_LADDER(false)}
-<p>The basics of <code>sys.path</code>, <code>pyproject.toml</code>, wheels and lockfiles are in ${L("py-packaging-envs", "Python packaging and environments")}. This lesson is about the boundaries: what each level really hides, and how scripts escape them.</p>`,
-      `<p>כל שלב למעלה מבודד יותר ועולה יותר (דיסק, זמן build, עוד דברים לעדכן). בחר את השלב הכי נמוך שפותר את ההתנגשות שבאמת יש לך.</p>
+<p>So "is a venv isolated?" has no yes-or-no answer. It's isolated from other projects' packages, and it still uses the machine's interpreter and its OpenSSL. Choose the lowest step that removes the conflict you really have.</p>
+<p>If wheels, <code>pyproject.toml</code>, <code>sys.path</code> or lockfiles are new to you, <a href="#/lesson/py-packaging-envs">Python packaging and environments</a> covers them. Here we look at the borders between the levels, and at how scripts escape them. The first border is inside Python itself.</p>`,
+      `<p>כברירת מחדל, כל קוד ה-Python על מכונה חולק ערימה אחת של חבילות. כל מה שעושים כדי להפריד הוא שלב בסולם. כל שלב מבודד יותר וגם עולה יותר: מקום בדיסק, זמן build ועוד דברים שצריך לעדכן. העמודה המעניינת היא האחרונה, מה <em>עדיין</em> משותף:</p>
 ${ENV_LADDER(true)}
-<p>היסודות של <code>sys.path</code>, ה-<code>pyproject.toml</code>, wheels ו-lockfiles נמצאים ב-${L("py-packaging-envs", "אריזה וסביבות ב-Python")}. השיעור הזה עוסק בגבולות: מה כל רמה באמת מסתירה, ואיך סקריפטים בורחים ממנה.</p>`),
+<p>לכן לשאלה "האם venv מבודד?" אין תשובה של כן או לא. הוא מבודד מהחבילות של פרויקטים אחרים, ועדיין משתמש ב-interpreter של המכונה וב-OpenSSL שלה. בחר את השלב הנמוך ביותר שמסיר את ההתנגשות שבאמת יש לך.</p>
+<p>אם wheels, <code>pyproject.toml</code>, <code>sys.path</code> או lockfiles חדשים לך, הם מוסברים בשיעור על <a href="#/lesson/py-packaging-envs">אריזה וסביבות ב-Python</a>. כאן נסתכל על הגבולות בין הרמות, ועל הדרכים שבהן סקריפטים בורחים מהן. הגבול הראשון נמצא בתוך Python עצמו.</p>`),
 
-    sec("sys.path, the user site and what a venv really is", "sys.path, ה-user site ומה זה venv באמת",
-      `${ENV_SITE}
-<ul>
-<li><strong>The user site</strong> leaks into every script that user runs with that interpreter, including tools that never asked for those packages. A stale <code>~/.local</code> package shadowing an apt one is a classic "works for root, fails for me".</li>
-<li><strong>A venv is just a directory.</strong> The interpreter finds <code>pyvenv.cfg</code> and switches <code>sys.prefix</code>. So <code>.venv/bin/python script.py</code> works without activating, and that is how cron, systemd and Docker should call it.</li>
-<li>Because <code>bin/python</code> is a symlink to an absolute path and scripts in <code>bin/</code> have the absolute venv path in their shebang, a venv cannot be moved to another path or machine. Recreate it from the lockfile instead.</li>
-<li><code>include-system-site-packages = true</code> lets the system packages back in. Keep it false.</li>
-</ul>`,
-      `${ENV_SITE}
-<ul>
-<li><strong>ה-user site</strong> דולף לכל סקריפט שאותו משתמש מריץ עם אותו interpreter, כולל כלים שמעולם לא ביקשו את החבילות האלה. חבילה ישנה ב-<code>~/.local</code> שמסתירה חבילה של apt היא המקרה הקלאסי של "אצל root עובד, אצלי לא".</li>
-<li><strong>venv הוא רק תיקייה.</strong> ה-interpreter מוצא את <code>pyvenv.cfg</code> ומחליף את <code>sys.prefix</code>. לכן <code>.venv/bin/python script.py</code> עובד גם בלי activate, וככה cron, systemd ו-Docker צריכים להריץ אותו.</li>
-<li>הקובץ <code>bin/python</code> הוא symlink לנתיב מוחלט, ולסקריפטים בתוך <code>bin/</code> יש בשורת ה-shebang את הנתיב המוחלט של ה-venv. לכן אי אפשר להזיז venv לנתיב אחר או למכונה אחרת. בונים אותו מחדש מה-lockfile.</li>
-<li>ההגדרה <code>include-system-site-packages = true</code> מחזירה פנימה את החבילות של המערכת. תשאיר אותה false.</li>
-</ul>`),
+    sec("What is inside a venv", "מה יש בתוך venv",
+      `<p>When you write <code>import requests</code>, Python goes over a list of directories called <code>sys.path</code> and takes the first match. So "which packages does this script see?" really means "what is in its <code>sys.path</code>?". The sample first prints that list for the system Python, and then creates a venv and looks inside. Try to find what makes the venv different from any other directory:</p>
+${ENV_SITE}
+<p>It's one small text file. When Python starts, it looks for <code>pyvenv.cfg</code> next to its own executable or one level up. If the file is there, <code>sys.prefix</code> becomes the venv, and the packages come from the venv. That's the whole mechanism: <strong>a venv is a directory</strong>, and no process or container is involved.</p>
+<p>This makes <code>activate</code> much less mysterious. It puts <code>.venv/bin</code> first in your <code>PATH</code> and changes the prompt. You don't need it: <code>.venv/bin/python script.py</code> does the same without it, and this is how cron, systemd and Docker should call your code. You can probably guess by now what happened to the cleanup script.</p>
+<p>Three more details in the output explain common surprises. The <strong>user site</strong> (<code>~/.local</code>) enters every script that this user runs with the system Python, even tools that never asked for it. An old package there that hides one from apt gives you the classic "works for root, fails for me".</p>
+<p>The second is that a venv can't be moved. <code>bin/python</code> is a link to an absolute path, and the scripts in <code>bin/</code> have the full path of the venv in their first line. On another machine or in another directory, build it again from the lockfile. The third is <code>include-system-site-packages</code>: with <code>true</code> the system packages come back in, so keep it false.</p>
+<p>A venv solves the project. What about tools that don't belong to any project, or a different Python version?</p>`,
+      `<p>כשאתה כותב <code>import requests</code>, Python עובר על רשימת תיקיות בשם <code>sys.path</code> ולוקח את ההתאמה הראשונה. לכן השאלה "אילו חבילות הסקריפט הזה רואה?" היא בעצם "מה יש ב-<code>sys.path</code> שלו?". הדוגמה מדפיסה קודם את הרשימה של ה-Python של המערכת, ואז יוצרת venv ומסתכלת פנימה. נסה למצוא מה מבדיל את ה-venv מכל תיקייה אחרת:</p>
+${ENV_SITE}
+<p>זה קובץ טקסט אחד קטן. כש-Python עולה, הוא מחפש את <code>pyvenv.cfg</code> ליד קובץ ההרצה שלו או רמה אחת מעליו. אם הקובץ שם, הערך <code>sys.prefix</code> הופך ל-venv, והחבילות מגיעות ממנו. זה כל המנגנון: <strong>venv הוא תיקייה</strong>, ואין כאן תהליך מיוחד או container.</p>
+<p>אחרי זה <code>activate</code> כבר הרבה פחות מסתורי. הוא שם את <code>.venv/bin</code> ראשון ב-<code>PATH</code> ומשנה את ה-prompt. לא חייבים אותו: <code>.venv/bin/python script.py</code> עושה אותו דבר בלעדיו, וככה cron, systemd ו-Docker צריכים לקרוא לקוד שלך. אתה בטח כבר מנחש מה קרה לסקריפט הניקוי.</p>
+<p>עוד שלושה פרטים בפלט מסבירים הפתעות נפוצות. ה-<strong>user site</strong> (התיקייה <code>~/.local</code>) נכנס לכל סקריפט שהמשתמש הזה מריץ עם ה-Python של המערכת, גם לכלים שלא ביקשו אותו. חבילה ישנה שם שמסתירה חבילה של apt נותנת את המקרה הקלאסי של "אצל root עובד, אצלי לא".</p>
+<p>הפרט השני הוא שאי אפשר להזיז venv. הקובץ <code>bin/python</code> הוא קישור לנתיב מוחלט, ולסקריפטים שבתיקייה <code>bin/</code> יש בשורה הראשונה את הנתיב המלא של ה-venv. במכונה אחרת או בתיקייה אחרת, בנה אותו מחדש מה-lockfile. השלישי הוא <code>include-system-site-packages</code>: עם <code>true</code> החבילות של המערכת חוזרות פנימה, אז השאר אותו false.</p>
+<p>venv פותר את הפרויקט. מה עם כלים שלא שייכים לאף פרויקט, או עם גרסת Python אחרת?</p>`),
 
-    sec("PEP 668, tool envs, interpreters and conda", "PEP 668, סביבות לכלים, interpreters ו-conda",
-      `${ENV_TOOLS}
-<ul>
-<li><strong>PEP 668</strong>: the distro marks its Python as managed by apt/dnf. pip refuses to touch it unless you pass <code>--break-system-packages</code>, which on a server does exactly what it says.</li>
-<li><strong>pipx / <code>uv tool</code></strong> are for <em>applications</em> you run (ruff, httpie, ansible, awscli v1): one venv per tool, so their dependencies never meet.</li>
-<li><strong><code>uv python</code></strong> downloads prebuilt CPython in seconds; <strong>pyenv</strong> compiles from source (needs build deps, takes minutes) and switches versions with PATH shims. Both give you "3.12 for this repo, 3.13 for that one".</li>
-<li><strong>conda</strong> packages non-Python libraries too (CUDA, MKL, GDAL, a specific OpenSSL). Use it when the hard part is native code with no wheel on PyPI. Prefer the conda-forge channel (Miniforge) and check the license terms of other channels for company use.</li>
-</ul>`,
-      `${ENV_TOOLS}
-<ul>
-<li><strong>PEP 668</strong>: ההפצה מסמנת את ה-Python שלה כמנוהל על ידי apt או dnf. pip מסרב לגעת בו, אלא אם מעבירים <code>--break-system-packages</code>, ועל שרת זה עושה בדיוק את מה שכתוב בשם.</li>
-<li><strong>pipx ו-<code>uv tool</code></strong> מיועדים ל<em>אפליקציות</em> שאתה מריץ (ruff, httpie, ansible, awscli v1): venv לכל כלי, כך שהתלויות שלהם אף פעם לא נפגשות.</li>
-<li><strong><code>uv python</code></strong> מוריד CPython בנוי מראש תוך שניות. <strong>pyenv</strong> מקמפל מקוד מקור (צריך build deps וזה לוקח דקות) ומחליף גרסאות עם shims ב-PATH. שניהם נותנים לך 3.12 לריפו אחד ו-3.13 לריפו אחר.</li>
-<li><strong>conda</strong> אורז גם ספריות שאינן Python (CUDA, MKL, GDAL, גרסה מסוימת של OpenSSL). משתמשים בו כשהחלק הקשה הוא קוד native שאין לו wheel ב-PyPI. עדיף ה-channel של conda-forge (דרך Miniforge), ולבדוק את תנאי הרישיון של channels אחרים לשימוש בחברה.</li>
-</ul>`),
+    sec("Tools, Python versions and native libraries", "כלים, גרסאות Python וספריות native",
+      `<p>These are the middle steps of the ladder. The sample starts with an error that many people meet on a new server, and then shows one command for each need:</p>
+${ENV_TOOLS}
+<p>The error comes from <strong>PEP 668</strong>. The distribution marks its Python as managed by apt or dnf, because system tools depend on it, and pip refuses to touch it. The flag <code>--break-system-packages</code> turns the protection off, and on a server it does exactly what its name says.</p>
+<p>For an <em>application</em> that you run, such as ruff, httpie or ansible, use <strong>pipx or <code>uv tool</code></strong>. Every tool gets a venv of its own and a launcher on the PATH, so their dependencies never meet.</p>
+<p>For another Python version there are two ways. <strong><code>uv python</code></strong> downloads a ready CPython in seconds. <strong>pyenv</strong> compiles it from source, which takes minutes and needs build packages. With both of them one repo can use 3.12 and the next one 3.13.</p>
+<p><strong>conda</strong> goes a step further and also packages libraries that aren't Python, such as CUDA, MKL, GDAL or a specific OpenSSL. Use it when the hard part is native code that has no wheel on PyPI. Prefer the conda-forge channel (through Miniforge), and check the license terms of other channels before you use them in a company.</p>
+<p>The last block is a nice trick for a single script. The dependencies are written in a comment at its top (PEP 723), and <code>uv run</code> builds an environment for exactly them.</p>
+<p>At the top of the ladder there is the container. Do we still need a venv there?</p>`,
+      `<p>אלה השלבים האמצעיים בסולם. הדוגמה מתחילה בשגיאה שהרבה אנשים פוגשים על שרת חדש, ואז מראה פקודה אחת לכל צורך:</p>
+${ENV_TOOLS}
+<p>השגיאה מגיעה מ-<strong>PEP 668</strong>. ההפצה מסמנת את ה-Python שלה כמנוהל על ידי apt או dnf, כי כלי מערכת תלויים בו, ו-pip מסרב לגעת בו. הדגל <code>--break-system-packages</code> מכבה את ההגנה, ועל שרת הוא עושה בדיוק את מה שכתוב בשמו.</p>
+<p>בשביל <em>אפליקציה</em> שאתה מריץ, כמו ruff, httpie או ansible, השתמש ב-<strong>pipx או ב-<code>uv tool</code></strong>. כל כלי מקבל venv משלו ו-launcher ב-PATH, ולכן התלויות שלהם אף פעם לא נפגשות.</p>
+<p>בשביל גרסת Python אחרת יש שתי דרכים. <strong><code>uv python</code></strong> מוריד CPython מוכן תוך שניות. <strong>pyenv</strong> מקמפל אותו מקוד המקור, וזה לוקח דקות ודורש חבילות build. עם שניהם ריפו אחד יכול להשתמש ב-3.12 והבא אחריו ב-3.13.</p>
+<p><strong>conda</strong> הולך צעד נוסף ואורז גם ספריות שאינן Python, כמו CUDA, MKL, GDAL או גרסה מסוימת של OpenSSL. השתמש בו כשהחלק הקשה הוא קוד native שאין לו wheel ב-PyPI. העדף את ה-channel של conda-forge (דרך Miniforge), ובדוק את תנאי הרישיון של channels אחרים לפני שימוש בחברה.</p>
+<p>הבלוק האחרון הוא טריק נחמד לסקריפט בודד. התלויות כתובות בהערה בראש הקובץ (PEP 723), ו-<code>uv run</code> בונה סביבה בדיוק בשבילן.</p>
+<p>בראש הסולם נמצא ה-container. האם גם שם עדיין צריך venv?</p>`),
 
-    sec("Containers, and why you still want a venv inside", "Containers, ולמה עדיין רוצים venv בפנים",
-      `<p>A container isolates everything but the kernel, so "why a venv?" is a fair question. Reasons that hold in production:</p>
+    sec("A venv inside a container, and why it makes sense", "venv בתוך container, ולמה זה הגיוני",
+      `<p>It's a fair question, since a container already isolates everything except the kernel. The answer is that inside an image a venv isn't there for isolation. It's a convenient package. Read this Dockerfile and follow one directory, <code>/app/.venv</code>, from the first stage to the second:</p>
 ${ENV_DOCKER}
-<ul>
-<li><strong>Clean multi-stage copy</strong>: build tools (gcc, headers, uv) stay in the build stage; one <code>COPY /app/.venv</code> carries exactly the runtime packages.</li>
-<li><strong>Separation from the image's own Python packages</strong>: on Debian/Ubuntu base images the distro Python is PEP 668-managed, and apt-installed tools must not see your pins.</li>
-<li><strong>The same layout in dev, CI and prod</strong>: <code>uv sync --locked</code> builds the same venv everywhere, and <code>.venv/bin/python</code> is the one interpreter path in every Dockerfile, cron line and debug command.</li>
-<li>The catch: the venv points at the base interpreter by absolute path. Build and run on the <em>same</em> base image (same Python minor version, same libc), or the final stage gets a dangling symlink.</li>
-</ul>`,
-      `<p>container מבודד הכול חוץ מה-kernel, אז השאלה "למה venv?" היא הוגנת. הנה הסיבות שמחזיקות בפרודקשן:</p>
+<p>The build stage has uv, and could have gcc and headers. The final stage gets one <code>COPY</code> with exactly the packages that are needed at runtime, and all the tools stay behind. This is the first reason.</p>
+<p>The second is that the image may have a Python of its own. In images based on Debian or Ubuntu the distribution's Python is protected by PEP 668, and tools installed by apt shouldn't see your versions. The third is that everything looks the same everywhere. <code>uv sync --locked</code> builds the same venv in dev, in CI and in production, and <code>.venv/bin/python</code> is the path in every Dockerfile, cron line and debug command.</p>
+<p>There is one trap, and it follows from the previous section. The venv points to its interpreter by an absolute path. So build and run on the <em>same</em> base image, with the same minor version of Python and the same libc. Otherwise the final stage gets a link that points to nothing, or C extensions that don't load.</p>
+<p>We've seen all the levels. Now let's go back to the failures and fix them.</p>`,
+      `<p>זאת שאלה הוגנת, כי container כבר מבודד הכול חוץ מה-kernel. התשובה היא שבתוך image ה-venv לא נמצא שם בשביל בידוד. הוא אריזה נוחה. קרא את ה-Dockerfile הזה ועקוב אחרי תיקייה אחת, <code>/app/.venv</code>, מהשלב הראשון לשני:</p>
 ${ENV_DOCKER}
-<ul>
-<li><strong>העתקה נקייה ב-multi-stage</strong>: כלי ה-build (gcc, headers, uv) נשארים בשלב ה-build, ופקודת <code>COPY /app/.venv</code> אחת מעבירה בדיוק את החבילות שצריך בזמן ריצה.</li>
-<li><strong>הפרדה מחבילות ה-Python של ה-image עצמו</strong>: ב-images מבוססי Debian או Ubuntu, ה-Python של ההפצה מנוהל לפי PEP 668, וכלים שהותקנו עם apt לא צריכים לראות את הגרסאות שנעלת.</li>
-<li><strong>אותו מבנה ב-dev, ב-CI ובפרודקשן</strong>: <code>uv sync --locked</code> בונה את אותו venv בכל מקום, ו-<code>.venv/bin/python</code> הוא נתיב ה-interpreter היחיד בכל Dockerfile, בכל שורת cron ובכל פקודת debug.</li>
-<li>המלכודת: ה-venv מצביע על ה-interpreter הבסיסי בנתיב מוחלט. בונים ומריצים על <em>אותו</em> base image (אותה גרסת minor של Python, אותה libc), אחרת בשלב הסופי נשאר symlink שמצביע לשום מקום.</li>
-</ul>`),
+<p>בשלב ה-build יש uv, ויכולים להיות בו גם gcc ו-headers. השלב הסופי מקבל <code>COPY</code> אחד עם בדיוק החבילות שצריך בזמן ריצה, וכל הכלים נשארים מאחור. זאת הסיבה הראשונה.</p>
+<p>הסיבה השנייה היא שב-image יכול להיות Python משלו. ב-images שמבוססים על Debian או Ubuntu, ה-Python של ההפצה מוגן לפי PEP 668, וכלים שהותקנו עם apt לא צריכים לראות את הגרסאות שלך. השלישית היא שהכול נראה אותו דבר בכל מקום. הפקודה <code>uv sync --locked</code> בונה את אותו venv ב-dev, ב-CI ובפרודקשן, ו-<code>.venv/bin/python</code> הוא הנתיב בכל Dockerfile, בכל שורת cron ובכל פקודת debug.</p>
+<p>יש מלכודת אחת, והיא נובעת מהסעיף על מה שיש בתוך venv. ה-venv מצביע על ה-interpreter שלו בנתיב מוחלט. לכן בנה והרץ על <em>אותו</em> base image, עם אותה גרסת minor של Python ואותה libc. אחרת השלב הסופי מקבל קישור שמצביע לשום מקום, או הרחבות C שלא נטענות.</p>
+<p>ראינו את כל הרמות. עכשיו נחזור לתקלות ונתקן אותן.</p>`),
 
-    sec("The classic failures", "התקלות הקלאסיות",
-      `${ENV_FAIL}
-<ul>
-<li><strong>cron / systemd</strong>: they start with a minimal PATH and no shell profile, so "it works in my terminal" means nothing. Always name the venv interpreter by absolute path.</li>
-<li><strong>The wrong pip</strong>: <code>pip</code> on PATH can belong to another Python than <code>python3</code>. <code>python3 -m pip</code> removes the guess.</li>
-<li><strong>glibc vs musl</strong>: <code>manylinux_2_28</code> wheels need glibc ≥ 2.28; Alpine uses musl and needs <code>musllinux_1_2</code> wheels. When none exists pip builds from the sdist: it needs gcc and headers, takes minutes, and may fail. Most teams just use <code>python:3.x-slim</code>.</li>
-<li><strong>No lockfile</strong>: <code>requests&gt;=2</code> resolves to a different version on Tuesday. Commit <code>uv.lock</code> (or hashed <code>requirements.txt</code>, or the standard <code>pylock.toml</code> from PEP 751) and install with <code>--locked</code> / <code>--require-hashes</code>. Drift between envs over time is in ${L("py-packaging-envs", "the packaging lesson")}.</li>
-</ul>`,
-      `${ENV_FAIL}
-<ul>
-<li><strong>cron ו-systemd</strong>: הם מתחילים עם PATH מינימלי ובלי ה-profile של ה-shell, ולכן "בטרמינל שלי זה עובד" לא אומר כלום. תמיד תציין את ה-interpreter של ה-venv בנתיב מוחלט.</li>
-<li><strong>ה-pip הלא נכון</strong>: ה-<code>pip</code> שב-PATH יכול להיות שייך ל-Python אחר מ-<code>python3</code>. הפקודה <code>python3 -m pip</code> מבטלת את הניחוש.</li>
-<li><strong>glibc מול musl</strong>: wheels מסוג <code>manylinux_2_28</code> צריכים glibc בגרסה 2.28 ומעלה. Alpine משתמשת ב-musl וצריכה wheels מסוג <code>musllinux_1_2</code>. כשאין כזה, pip בונה מה-sdist: צריך gcc ו-headers, זה לוקח דקות, ולפעמים נכשל. רוב הצוותים פשוט משתמשים ב-<code>python:3.x-slim</code>.</li>
-<li><strong>אין lockfile</strong>: <code>requests&gt;=2</code> נפתר לגרסה אחרת ביום שלישי. עושים commit ל-<code>uv.lock</code> (או ל-<code>requirements.txt</code> עם hashes, או ל-<code>pylock.toml</code> הסטנדרטי מ-PEP 751) ומתקינים עם <code>--locked</code> או <code>--require-hashes</code>. סטייה בין סביבות לאורך זמן מוסברת ב-${L("py-packaging-envs", "השיעור על אריזה")}.</li>
-</ul>`),
+    sec("Five failures you'll meet, and their fixes", "חמש תקלות שתפגוש, והתיקון לכל אחת",
+      `<p>The first one in this sample is the cleanup script from the beginning. The other four are its relatives. For each, look at the line that names an interpreter, a platform or a version, because that's where the fix is:</p>
+${ENV_FAIL}
+<p><strong>cron and systemd</strong> (1 and 2) start with a minimal PATH and never read your shell's profile. So cron took <code>/usr/bin/python3</code>, which has never heard of your venv. That "it works in my terminal" proves nothing here. The fix is always the same: call the venv's interpreter by its absolute path.</p>
+<p><strong>The wrong pip</strong> (3) is the same confusion with another program. The <code>pip</code> on your PATH may belong to a different Python than <code>python3</code> does. <code>python3 -m pip</code> leaves no doubt, because it's the pip of that Python.</p>
+<p><strong>glibc and musl</strong> (4) explain the build of twelve minutes. A compiled wheel is made for one C library. <code>manylinux_2_28</code> wheels need glibc 2.28 or newer, while Alpine uses musl and needs <code>musllinux_1_2</code> wheels. If a package doesn't publish one, pip compiles it from source, which needs gcc and headers, takes minutes and sometimes fails. Most teams simply use <code>python:3.x-slim</code>.</p>
+<p><strong>A missing lockfile</strong> (5) is behind most of the "works on my laptop" cases. <code>requests&gt;=2</code> may resolve to a different version on Tuesday than it did on Monday. Commit a <code>uv.lock</code>, a <code>requirements.txt</code> with hashes, or the standard <code>pylock.toml</code> (PEP 751), and install with <code>--locked</code> or <code>--require-hashes</code>.</p>
+<p>What remains is to choose the right level before something breaks.</p>`,
+      `<p>התקלה הראשונה בדוגמה היא סקריפט הניקוי מההתחלה. ארבע האחרות הן קרובות משפחה שלה. בכל אחת, הסתכל על השורה שמציינת interpreter, פלטפורמה או גרסה, כי שם נמצא התיקון:</p>
+${ENV_FAIL}
+<p><strong>cron ו-systemd</strong> (מספר 1 ומספר 2) מתחילים עם PATH מינימלי, ולא קוראים את ה-profile של ה-shell שלך. לכן cron לקח את <code>/usr/bin/python3</code>, שמעולם לא שמע על ה-venv שלך. "בטרמינל שלי זה עובד" לא מוכיח כאן כלום. התיקון תמיד זהה: לקרוא ל-interpreter של ה-venv בנתיב מוחלט.</p>
+<p><strong>ה-pip הלא נכון</strong> (מספר 3) הוא אותו בלבול עם תוכנה אחרת. ה-<code>pip</code> שב-PATH שלך יכול להיות שייך ל-Python אחר מזה של <code>python3</code>. הפקודה <code>python3 -m pip</code> לא משאירה ספק, כי זה ה-pip של אותו Python.</p>
+<p><strong>glibc ו-musl</strong> (מספר 4) מסבירים את ה-build של שתים עשרה הדקות. wheel מקומפל נבנה לספריית C אחת. wheels מסוג <code>manylinux_2_28</code> צריכים glibc בגרסה 2.28 ומעלה, ואילו Alpine משתמשת ב-musl וצריכה wheels מסוג <code>musllinux_1_2</code>. אם חבילה לא מפרסמת כזה, pip מקמפל אותה מקוד המקור, וזה דורש gcc ו-headers, לוקח דקות ולפעמים נכשל. רוב הצוותים פשוט משתמשים ב-<code>python:3.x-slim</code>.</p>
+<p><strong>lockfile חסר</strong> (מספר 5) עומד מאחורי רוב המקרים של "אצלי בלפטופ זה עובד". ההגדרה <code>requests&gt;=2</code> יכולה להיפתר ביום שלישי לגרסה אחרת מזו של יום שני. עשה commit ל-<code>uv.lock</code>, ל-<code>requirements.txt</code> עם hashes, או ל-<code>pylock.toml</code> הסטנדרטי (PEP 751), והתקן עם <code>--locked</code> או עם <code>--require-hashes</code>.</p>
+<p>נשאר לבחור את הרמה הנכונה לפני שמשהו נשבר.</p>`),
 
-    sec("The decision table", "טבלת ההחלטות",
-      `<table>
+    sec("Which level do you need?", "איזו רמה אתה צריך?",
+      `<p>Start from what you're about to run, and find its row:</p>
+<table>
 <tr><th>You need</th><th>Use</th></tr>
 <tr><td>A CLI tool for yourself (ruff, httpie, ansible)</td><td><code>uv tool install</code> or <code>pipx install</code></td></tr>
 <tr><td>A project or service</td><td>one venv per project, created by uv (or poetry), lockfile committed</td></tr>
@@ -498,8 +515,11 @@ ${ENV_DOCKER}
 <tr><td>A job on a VM run by cron/systemd</td><td>venv + absolute interpreter path in the unit / crontab</td></tr>
 <tr><td>Anything shipped to Kubernetes</td><td>container image, venv inside, built with <code>--locked</code>, same base for build and run</td></tr>
 <tr><td>Never on a server</td><td><code>sudo pip install</code>, <code>--break-system-packages</code></td></tr>
-</table>`,
-      `<table>
+</table>
+<p>Your cleanup script is in the row of a job that cron runs on a VM: a venv, and the full path of its interpreter in the crontab. One changed line, and tonight it will find its package.</p>
+<p>The sentence to remember: a venv is a folder, activate is only a PATH, and cron has neither, so always call <code>.venv/bin/python</code> by its full name. For the way versions are pinned and built, continue to <a href="#/lesson/py-packaging-envs">Python packaging and environments</a>. For what happens once the image runs in the cluster, read <a href="#/lesson/py-production-services">Python services in production</a>.</p>`,
+      `<p>התחל ממה שאתה עומד להריץ, ומצא את השורה שלו:</p>
+<table>
 <tr><th>אתה צריך</th><th>תשתמש ב</th></tr>
 <tr><td>כלי CLI לשימוש שלך (ruff, httpie, ansible)</td><td><code>uv tool install</code> או <code>pipx install</code></td></tr>
 <tr><td>פרויקט או שירות</td><td>venv לכל פרויקט, שנוצר עם uv (או poetry), עם lockfile ב-git</td></tr>
@@ -509,7 +529,9 @@ ${ENV_DOCKER}
 <tr><td>job על VM שמורץ מ-cron או systemd</td><td>venv ונתיב מוחלט ל-interpreter ב-unit או ב-crontab</td></tr>
 <tr><td>כל מה שעולה ל-Kubernetes</td><td>container image עם venv בפנים, שנבנה עם <code>--locked</code>, ואותו base ל-build ולריצה</td></tr>
 <tr><td>אף פעם על שרת</td><td><code>sudo pip install</code> או <code>--break-system-packages</code></td></tr>
-</table>`)
+</table>
+<p>סקריפט הניקוי שלך נמצא בשורה של job ש-cron מריץ על VM: צריך venv, ואת הנתיב המלא של ה-interpreter שלו ב-crontab. שורה אחת שמשתנה, והלילה הוא ימצא את החבילה שלו.</p>
+<p>המשפט לזכור: venv הוא תיקייה, activate הוא רק PATH, ול-cron אין אף אחד מהם, אז תמיד קרא ל-<code>.venv/bin/python</code> בשם המלא. לדרך שבה נועלים ובונים גרסאות, המשך לשיעור על <a href="#/lesson/py-packaging-envs">אריזה וסביבות ב-Python</a>. למה שקורה כשה-image כבר רץ ב-cluster, קרא את השיעור על <a href="#/lesson/py-production-services">שירותי Python בפרודקשן</a>.</p>`)
   ],
   diagram: `weakest                                                        strongest
 global site-packages -> --user -> venv -> pipx/uv tool -> uv python/pyenv -> conda -> container -> VM
@@ -731,92 +753,102 @@ INFRA.lessons.push({
   title: b("Go net/http in Production: Connections, Timeouts, Clients, Shutdown", "net/http של Go ב-production: חיבורים, timeouts, clients ו-shutdown"),
   tldr: b("net/http runs one goroutine per connection and sets no timeouts by default, so set ReadHeaderTimeout at least (Slowloris). r.Context() is cancelled when the client leaves: pass it down. On the client side, share one http.Client, raise MaxIdleConnsPerHost from its default of 2, set a timeout, and always close and drain Body. On SIGTERM, wait, then Shutdown, and don't exit when ListenAndServe returns.",
           "net/http מריץ goroutine אחת לכל חיבור ולא מגדיר שום timeout כברירת מחדל, אז לפחות תגדיר ReadHeaderTimeout (בגלל Slowloris). ה-context של הבקשה מבוטל כשהלקוח עוזב, ולכן מעבירים אותו הלאה. בצד ה-client: http.Client אחד משותף, להעלות את MaxIdleConnsPerHost מברירת המחדל 2, להגדיר timeout, ותמיד לסגור ולרוקן את ה-Body. ב-SIGTERM: לחכות, ואז Shutdown, ולא לצאת ברגע ש-ListenAndServe חוזר."),
+  intro: b(`<p>Your first Go service is live, and its server is one line that you copied from a tutorial: <code>http.ListenAndServe(":8080", mux)</code>. It works for weeks. Then on each deploy a few users get errors. Later the service that it calls becomes slow, and yours fills up with thousands of sockets in <code>TIME_WAIT</code>.</p>
+<p>Nothing in the code is broken. <code>net/http</code> is a very good server, and it leaves several decisions to you, mainly about time: how long to wait, when to give up, how to stop. In this lesson we'll open it up, follow a connection from <code>Accept</code> to shutdown, and make each of those decisions. By the end you'll have a server and a client that you can put in production.</p>`,
+    `<p>שירות ה-Go הראשון שלך באוויר, והשרת שלו הוא שורה אחת שהעתקת ממדריך: <code>http.ListenAndServe(":8080", mux)</code>. הוא עובד שבועות. ואז בכל deploy כמה משתמשים מקבלים שגיאות. אחר כך השירות שהוא קורא לו נעשה איטי, ושלך מתמלא באלפי sockets במצב <code>TIME_WAIT</code>.</p>
+<p>שום דבר בקוד לא שבור. <code>net/http</code> הוא שרת טוב מאוד, והוא משאיר לך כמה החלטות, בעיקר על זמן: כמה לחכות, מתי לוותר, איך לעצור. בשיעור הזה נפתח אותו, נעקוב אחרי חיבור מ-<code>Accept</code> ועד shutdown, ונקבל את ההחלטות האלה אחת אחת. בסוף יהיו לך שרת ו-client שאפשר לשים בפרודקשן.</p>`),
   analogy: b("The Go server is a hotel where every guest who walks in gets a personal butler (a goroutine). Butlers are cheap, so the hotel never says no, which is exactly the problem: a guest who takes an hour to say his name (Slowloris) keeps a butler forever unless the front desk has a rule (ReadHeaderTimeout). When the guest leaves mid-order, a good butler hears the door close (the context) and tells the kitchen to stop cooking.",
              "שרת Go הוא מלון שבו כל אורח שנכנס מקבל משרת אישי (goroutine). משרתים זולים, אז המלון אף פעם לא אומר לא, וזו בדיוק הבעיה: אורח שלוקח שעה להגיד את השם שלו (Slowloris) מחזיק משרת לנצח, אלא אם יש לקבלה כלל (ReadHeaderTimeout). כשאורח עוזב באמצע ההזמנה, משרת טוב שומע את הדלת נסגרת (ה-context) ואומר למטבח להפסיק לבשל."),
   sections: [
-    sec("A goroutine per connection", "goroutine אחת לכל חיבור",
-      `${GO_ACCEPT}
-<ul>
-<li>Goroutines start with a few KB of stack, so 10,000 idle keep-alive connections are 10,000 goroutines plus their read/write buffers: tens of MB, not a crisis, but never free.</li>
-<li>There is no worker pool and no accept queue inside the process: concurrency is bounded only by what you add (a semaphore middleware, <code>MaxConnsPerHost</code> on the callers, the Pod's file descriptor limit).</li>
-<li>Basics (routes, JSON, slog, tests, static build) are in ${L("lang-go-hands-on", "A real Go service")}; goroutines and channels in ${L("go-concurrency", "Go concurrency")}. This lesson is the layer under them.</li>
-</ul>`,
-      `${GO_ACCEPT}
-<ul>
-<li>goroutine מתחילה עם stack של כמה KB, אז 10,000 חיבורי keep-alive פנויים הם 10,000 goroutines ועוד ה-buffers של הקריאה והכתיבה שלהן: עשרות MB. זה לא משבר, אבל גם לא בחינם.</li>
-<li>אין בתוך התהליך pool של workers ואין תור accept: המקביליות מוגבלת רק במה שאתה מוסיף (middleware של semaphore, <code>MaxConnsPerHost</code> אצל מי שקורא לך, מגבלת ה-file descriptors של ה-Pod).</li>
-<li>היסודות (routes, JSON, slog, טסטים, build סטטי) נמצאים ב-${L("lang-go-hands-on", "שירות Go אמיתי")}. goroutines ו-channels נמצאים ב-${L("go-concurrency", "מקביליות ב-Go")}. השיעור הזה הוא השכבה שמתחתיהם.</li>
-</ul>`),
+    sec("One goroutine for every connection", "goroutine אחת לכל חיבור",
+      `<p>What does that one line start? The heart of the server is a short loop. This is a simplified version of it. Look for the place where a new goroutine is created:</p>
+${GO_ACCEPT}
+<p>Each connection gets a goroutine of its own, which reads a request, calls your handler, writes the answer and waits for the next request. There is no pool of workers and no queue inside the process. The server never says "I'm full".</p>
+<p>That's comfortable, and usually it's also cheap. A goroutine starts with a few KB of stack, so 10,000 idle keep-alive connections cost tens of MB together with their buffers. But it also means that nothing limits you except what you add yourself: a semaphore in a middleware, <code>MaxConnsPerHost</code> in the services that call you, or in the end the limit on file descriptors of the Pod.</p>
+<p>If goroutines are new to you, start with <a href="#/lesson/go-concurrency">Go concurrency</a>, and for routes, JSON and tests see <a href="#/lesson/lang-go-hands-on">a real Go service</a>. Here we stay one layer below them.</p>
+<p>A server that never refuses has an obvious weakness. What if a client connects and then simply does nothing?</p>`,
+      `<p>מה השורה האחת הזאת מפעילה? הלב של השרת הוא לולאה קצרה. זאת גרסה מפושטת שלה. חפש את המקום שבו נוצרת goroutine חדשה:</p>
+${GO_ACCEPT}
+<p>כל חיבור מקבל goroutine משלו, שקוראת בקשה, קוראת ל-handler שלך, כותבת את התשובה ומחכה לבקשה הבאה. אין pool של workers ואין תור בתוך התהליך. השרת אף פעם לא אומר "אני מלא".</p>
+<p>זה נוח, ובדרך כלל גם זול. goroutine מתחילה עם stack של כמה KB, ולכן 10,000 חיבורי keep-alive פנויים עולים עשרות MB יחד עם ה-buffers שלהם. אבל זה גם אומר ששום דבר לא מגביל אותך חוץ ממה שאתה מוסיף: semaphore בתוך middleware, <code>MaxConnsPerHost</code> בשירותים שקוראים לך, ובסוף מגבלת ה-file descriptors של ה-Pod.</p>
+<p>אם goroutines חדשות לך, התחל מהשיעור על <a href="#/lesson/go-concurrency">מקביליות ב-Go</a>, ועל routes, JSON וטסטים יש את <a href="#/lesson/lang-go-hands-on">שירות Go אמיתי</a>. כאן נישאר שכבה אחת מתחתיהם.</p>
+<p>לשרת שאף פעם לא מסרב יש חולשה ברורה. מה אם לקוח מתחבר, ואז פשוט לא עושה כלום?</p>`),
 
-    sec("Server timeouts and Slowloris", "ה-timeouts של השרת ו-Slowloris",
-      `${GO_TIMEOUTS_EN}
-<p><strong>Slowloris</strong>: a client opens thousands of connections and sends one header byte every 10 s. With no <code>ReadHeaderTimeout</code> each one holds a goroutine and a file descriptor forever, until the process hits its fd limit and <code>accept</code> fails for real users. Linters such as gosec flag a server without it (G112).</p>
-${GO_STREAM}`,
-      `${GO_TIMEOUTS_HE}
-<p><strong>Slowloris</strong>: לקוח פותח אלפי חיבורים ושולח בית אחד של header כל 10 s. בלי <code>ReadHeaderTimeout</code> כל חיבור כזה מחזיק goroutine ו-file descriptor לנצח, עד שהתהליך מגיע למגבלת ה-fd ו-<code>accept</code> נכשל למשתמשים אמיתיים. linters כמו gosec מסמנים שרת בלעדיו (G112).</p>
-${GO_STREAM}`),
+    sec("How long will you wait for a slow client?", "כמה זמן תחכה ללקוח איטי?",
+      `<p>By default, forever. <code>http.ListenAndServe</code> sets none of the timeouts in this table. Each of them covers another part of a request's life, so read the second column as a timeline:</p>
+${GO_TIMEOUTS_EN}
+<p>The first row is the one you can't skip. In an attack called <strong>Slowloris</strong>, a client opens thousands of connections and sends one byte of a header every 10 seconds. Without <code>ReadHeaderTimeout</code> each of them holds a goroutine and a file descriptor for as long as it likes. When the process reaches its limit of file descriptors, <code>accept</code> fails for real users too. That's why linters such as gosec report a server without it (rule G112).</p>
+<p><code>WriteTimeout</code> is the tricky one. It covers the whole response, so it also cuts responses that are long on purpose: a download, an export, an SSE stream. You don't have to give it up because of them. The sample shows how one handler gets more time, and at the end how ordinary handlers get a hard limit:</p>
+${GO_STREAM}
+<p><code>ResponseController</code> changes the deadline of this one request, and the rest of the server stays strict. <code>TimeoutHandler</code> does the opposite: after 5 seconds it answers 503 and cancels the request's context.</p>
+<p>The context is cancelled, but does anybody listen to it?</p>`,
+      `<p>כברירת מחדל, לנצח. <code>http.ListenAndServe</code> לא מגדיר אף אחד מה-timeouts שבטבלה הזאת. כל אחד מהם מכסה חלק אחר בחיים של בקשה, אז קרא את העמודה השנייה כמו ציר זמן:</p>
+${GO_TIMEOUTS_HE}
+<p>על השורה הראשונה אי אפשר לדלג. בהתקפה בשם <strong>Slowloris</strong> לקוח פותח אלפי חיבורים ושולח בית אחד של header כל 10 שניות. בלי <code>ReadHeaderTimeout</code> כל אחד מהם מחזיק goroutine ו-file descriptor כמה זמן שהוא רוצה. כשהתהליך מגיע למגבלת ה-file descriptors שלו, <code>accept</code> נכשל גם למשתמשים אמיתיים. לכן linters כמו gosec מדווחים על שרת בלעדיו (כלל G112).</p>
+<p><code>WriteTimeout</code> הוא המסובך. הוא מכסה את כל התשובה, ולכן הוא חותך גם תשובות שארוכות בכוונה: הורדה, ייצוא, SSE stream. לא חייבים לוותר עליו בגללן. הדוגמה מראה איך handler אחד מקבל יותר זמן, ובסוף איך handlers רגילים מקבלים מגבלה קשיחה:</p>
+${GO_STREAM}
+<p><code>ResponseController</code> משנה את ה-deadline של הבקשה הזאת בלבד, ושאר השרת נשאר קפדן. <code>TimeoutHandler</code> עושה את ההפך: אחרי 5 שניות הוא עונה 503 ומבטל את ה-context של הבקשה.</p>
+<p>ה-context מבוטל, אבל האם מישהו מקשיב לו?</p>`),
 
-    sec("Context: stop working when the client leaves", "Context: להפסיק לעבוד כשהלקוח עוזב",
-      `${GO_CTX}
-<ul>
-<li>For HTTP/1.1 the server notices the client closing only after it has read the request body; then a background read sees EOF and cancels the context.</li>
-<li>Every downstream call (DB, HTTP, gRPC) must take <code>ctx</code>, or cancellation stops at your handler and the expensive query keeps running.</li>
-<li>Count client cancellations separately (nginx calls them 499). A spike usually means the caller's timeout is shorter than your latency, not that your code errors.</li>
-</ul>`,
-      `${GO_CTX}
-<ul>
-<li>ב-HTTP/1.1 השרת שם לב שהלקוח סגר רק אחרי שקרא את ה-body של הבקשה. אז קריאה ברקע רואה EOF ומבטלת את ה-context.</li>
-<li>כל קריאה שיוצאת מה-handler (DB, HTTP, gRPC) חייבת לקבל את <code>ctx</code>, אחרת הביטול נעצר ב-handler שלך והשאילתה היקרה ממשיכה לרוץ.</li>
-<li>תספור ביטולים של לקוחות בנפרד (ב-nginx קוראים להם 499). קפיצה שלהם בדרך כלל אומרת שה-timeout של מי שקורא לך קצר מה-latency שלך, לא שיש שגיאה בקוד.</li>
-</ul>`),
+    sec("When the client leaves, stop working", "כשהלקוח עוזב, מפסיקים לעבוד",
+      `<p>Only if you pass it on. Each request carries a <code>context</code>, a small object that says "this work is no longer needed". The server cancels it when the client closes the connection. In this handler, follow <code>ctx</code> and see everywhere it goes:</p>
+${GO_CTX}
+<p>The database call receives the context, so when the user closes the tab the driver cancels the query in Postgres. Any call that doesn't get it, whether to a database, over HTTP or gRPC, breaks the chain. Your handler is stopped, and the expensive query keeps running for nobody.</p>
+<p>The three error cases are different events, and it's worth reporting them differently. A client that left isn't an error of yours; nginx calls it 499. Count these separately. A sudden rise usually means that the caller's timeout is shorter than your latency.</p>
+<p>Two details to know. In HTTP/1.1 the server notices that the client left only after it has read the request's body. And work that must finish anyway, such as an audit record, should use <code>context.WithoutCancel</code>, as in the last lines.</p>
+<p>So far your service was the server. In the second half of its life it's a client.</p>`,
+      `<p>רק אם תעביר אותו הלאה. כל בקשה נושאת <code>context</code>, אובייקט קטן שאומר "העבודה הזאת כבר לא נחוצה". השרת מבטל אותו כשהלקוח סוגר את החיבור. ב-handler הזה, עקוב אחרי <code>ctx</code> וראה לאן הוא מגיע:</p>
+${GO_CTX}
+<p>הקריאה ל-database מקבלת את ה-context, ולכן כשהמשתמש סוגר את הטאב, ה-driver מבטל את השאילתה ב-Postgres. כל קריאה שלא מקבלת אותו, ל-database, ב-HTTP או ב-gRPC, שוברת את השרשרת. ה-handler שלך נעצר, והשאילתה היקרה ממשיכה לרוץ בשביל אף אחד.</p>
+<p>שלושת מקרי השגיאה הם אירועים שונים, וכדאי לדווח עליהם אחרת. לקוח שעזב הוא לא שגיאה שלך; ב-nginx קוראים לזה 499. ספור אותם בנפרד. עלייה פתאומית אומרת בדרך כלל שה-timeout של מי שקורא לך קצר מה-latency שלך.</p>
+<p>שני פרטים שכדאי להכיר. ב-HTTP/1.1 השרת שם לב שהלקוח עזב רק אחרי שקרא את ה-body של הבקשה. ועבודה שחייבת להסתיים בכל מקרה, כמו רשומת audit, צריכה להשתמש ב-<code>context.WithoutCancel</code>, כמו בשורות האחרונות.</p>
+<p>עד כאן השירות שלך היה השרת. בחצי השני של חייו הוא client.</p>`),
 
-    sec("The client side: Transport pool, Body, timeouts", "הצד של ה-client: ה-pool של ה-Transport, ה-Body וה-timeouts",
-      `${GO_CLIENT}
-<ul>
-<li><code>http.DefaultClient</code> has <code>Timeout: 0</code>: one hung upstream can hold goroutines forever. Always build your own client.</li>
-<li><code>MaxIdleConnsPerHost</code> defaults to 2 (<code>DefaultMaxIdleConnsPerHost</code>). With 50 concurrent calls to one service, 48 connections are closed after use, each new one pays a TCP and TLS handshake, and closed sockets pile up in TIME_WAIT. The math for the right number is Little's law, in ${L("runtime-threads-in-containers", "threads inside containers")}.</li>
-<li>A connection returns to the pool only after the body is read to EOF and closed. Not closing leaks the connection and two goroutines per connection.</li>
-<li>Creating a client (or Transport) per request throws the pool away each time. Create once, reuse everywhere.</li>
-</ul>`,
-      `${GO_CLIENT}
-<ul>
-<li>ל-<code>http.DefaultClient</code> יש <code>Timeout: 0</code>: שירות אחד שנתקע יכול להחזיק goroutines לנצח. תמיד תבנה client משלך.</li>
-<li>ברירת המחדל של <code>MaxIdleConnsPerHost</code> היא 2 (<code>DefaultMaxIdleConnsPerHost</code>). עם 50 קריאות במקביל לאותו שירות, 48 חיבורים נסגרים אחרי השימוש, כל חיבור חדש משלם handshake של TCP ושל TLS, ו-sockets סגורים נערמים ב-TIME_WAIT. החישוב של המספר הנכון הוא לפי Little's law, ב-${L("runtime-threads-in-containers", "threads בתוך קונטיינרים")}.</li>
-<li>חיבור חוזר ל-pool רק אחרי שה-body נקרא עד EOF ונסגר. אם לא סוגרים, החיבור דולף, ואיתו שתי goroutines לכל חיבור.</li>
-<li>יצירת client (או Transport) לכל בקשה זורקת את ה-pool בכל פעם. יוצרים פעם אחת ומשתמשים בכל מקום.</li>
-</ul>`),
+    sec("Calling other services: where thousands of sockets come from", "לקרוא לשירותים אחרים: מאיפה באים אלפי sockets",
+      `<p>Every <code>http.Client</code> has a pool of open connections inside, in an object called Transport. Reusing a connection saves a TCP and a TLS handshake. The defaults of that pool are modest, and here are the settings most services need. Look at the comments next to the numbers:</p>
+${GO_CLIENT}
+<p>The number that explains our <code>TIME_WAIT</code> sockets is <code>MaxIdleConnsPerHost</code>. Its default is 2 (<code>DefaultMaxIdleConnsPerHost</code>). With 50 parallel calls to one service, only two connections may wait in the pool afterwards, so the other 48 are closed. The next calls open new ones, each closed socket stays in <code>TIME_WAIT</code> for a while, and in the end there are no free ports. To choose a better number use Little's law, as in <a href="#/lesson/runtime-threads-in-containers">threads inside containers</a>.</p>
+<p>The second trap is time again. <code>http.DefaultClient</code> has <code>Timeout: 0</code>, so one stuck service can hold your goroutines forever. Always build a client of your own. Build it once: a new client for each request has a new pool, and nothing is ever reused.</p>
+<p>The third is the response body. If you don't close it, the connection leaks together with its two goroutines. To return to the pool it also has to be read to the end. Since Go 1.27 <code>Close</code> does that for HTTP/1, up to a limit, and in older versions you drain it yourself, as the error branch does.</p>
+<p>Now the service handles a slow client and a slow neighbour. What about its own last minute?</p>`,
+      `<p>בתוך כל <code>http.Client</code> יש pool של חיבורים פתוחים, באובייקט בשם Transport. שימוש חוזר בחיבור חוסך handshake של TCP ושל TLS. ברירות המחדל של ה-pool הזה צנועות, והנה ההגדרות שרוב השירותים צריכים. הסתכל על ההערות שליד המספרים:</p>
+${GO_CLIENT}
+<p>המספר שמסביר את ה-sockets שלנו ב-<code>TIME_WAIT</code> הוא <code>MaxIdleConnsPerHost</code>. ברירת המחדל שלו היא 2 (הקבוע <code>DefaultMaxIdleConnsPerHost</code>). עם 50 קריאות במקביל לשירות אחד, רק שני חיבורים יכולים לחכות אחר כך ב-pool, ולכן 48 האחרים נסגרים. הקריאות הבאות פותחות חדשים, כל socket שנסגר נשאר זמן מה ב-<code>TIME_WAIT</code>, ובסוף אין ports פנויים. כדי לבחור מספר טוב יותר השתמש בחוק של Little, כמו בשיעור על <a href="#/lesson/runtime-threads-in-containers">threads בתוך קונטיינרים</a>.</p>
+<p>המלכודת השנייה היא שוב זמן. ל-<code>http.DefaultClient</code> יש <code>Timeout: 0</code>, ולכן שירות אחד תקוע יכול להחזיק את ה-goroutines שלך לנצח. תמיד בנה client משלך. בנה אותו פעם אחת: ל-client חדש בכל בקשה יש pool חדש, ושום דבר לא חוזר לשימוש.</p>
+<p>השלישית היא ה-body של התשובה. אם לא סוגרים אותו, החיבור דולף יחד עם שתי ה-goroutines שלו. כדי לחזור ל-pool צריך גם לקרוא אותו עד הסוף. מאז Go 1.27 הפעולה <code>Close</code> עושה את זה ב-HTTP/1, עד גבול מסוים, ובגרסאות ישנות יותר מרוקנים אותו לבד, כמו בענף של השגיאה.</p>
+<p>עכשיו השירות מסתדר עם לקוח איטי ועם שכן איטי. מה עם הדקה האחרונה שלו עצמו?</p>`),
 
-    sec("Graceful shutdown on SIGTERM in Kubernetes", "כיבוי מסודר ב-SIGTERM ב-Kubernetes",
-      `<p>When a Pod is deleted, the kubelet sends SIGTERM and, in parallel, the endpoint controller removes the Pod from Services and the LB deregisters it. Those updates take a few seconds to reach every node and LB, so for a moment new requests still arrive.</p>
+    sec("Stopping without dropping requests", "לעצור בלי להפיל בקשות",
+      `<p>This is where the errors on each deploy come from. When a Pod is deleted, two things happen in parallel. The kubelet sends SIGTERM to your process, and the cluster removes the Pod from its Services and from the load balancer. The second one takes a few seconds to reach every node, so for a short time new requests still arrive at a Pod that was told to stop.</p>
+<p>The solution is to keep serving for a moment, and only then to close the door. Follow the three numbered steps:</p>
 ${GO_DRAIN}
-<ul>
-<li><strong>The classic bug</strong>: <code>log.Fatal(srv.ListenAndServe())</code> in main. <code>Shutdown</code> makes ListenAndServe return <code>ErrServerClosed</code> <em>immediately</em>, main exits, and in-flight requests are cut. Main must wait for Shutdown to return.</li>
-<li>The sleep can live in the Pod spec instead: <code>lifecycle.preStop.sleep.seconds: 5</code> (Kubernetes 1.30+), useful for distroless images with no <code>sleep</code> binary.</li>
-<li>Do not cancel request contexts on SIGTERM (for example by deriving <code>BaseContext</code> from the signal context): that kills the in-flight requests Shutdown is waiting for.</li>
-</ul>`,
-      `<p>כשמוחקים Pod, ה-kubelet שולח SIGTERM, ובמקביל ה-endpoint controller מוציא את ה-Pod מה-Services וה-LB מוריד אותו מהרשימה. העדכונים האלה לוקחים כמה שניות עד שהם מגיעים לכל node ולכל LB, אז לרגע עדיין מגיעות בקשות חדשות.</p>
+<p>First the process waits 5 seconds and keeps answering. Then <code>Shutdown</code> stops accepting connections, closes the idle ones and waits for the requests in progress. Finally the program closes its pools and exits. The last comment is the budget: everything together has to fit inside <code>terminationGracePeriodSeconds</code>, 30 seconds by default, or the kubelet kills the process in the middle.</p>
+<p><strong>The classic bug</strong> is <code>log.Fatal(srv.ListenAndServe())</code> in main. When you call <code>Shutdown</code>, <code>ListenAndServe</code> returns <code>ErrServerClosed</code> <em>immediately</em>. main ends, the process exits, and the requests that <code>Shutdown</code> was waiting for are cut. main has to wait for <code>Shutdown</code> itself.</p>
+<p>The wait can also live in the Pod spec, as <code>lifecycle.preStop.sleep.seconds: 5</code> (Kubernetes 1.30 and later). It's handy for distroless images, which have no <code>sleep</code> binary. And don't cancel the requests' contexts on SIGTERM, for example by building <code>BaseContext</code> from the signal's context. That kills exactly the requests you're waiting for.</p>
+<p>One part is left, the code between the server and your handler.</p>`,
+      `<p>מכאן באות השגיאות בכל deploy. כשמוחקים Pod, שני דברים קורים במקביל. ה-kubelet שולח SIGTERM לתהליך שלך, וה-cluster מוציא את ה-Pod מה-Services ומה-load balancer. לשני לוקח כמה שניות להגיע לכל node, ולכן לזמן קצר בקשות חדשות עדיין מגיעות ל-Pod שכבר אמרו לו לעצור.</p>
+<p>הפתרון הוא להמשיך לענות עוד רגע, ורק אז לסגור את הדלת. עקוב אחרי שלושת הצעדים הממוספרים:</p>
 ${GO_DRAIN}
-<ul>
-<li><strong>הבאג הקלאסי</strong>: לכתוב <code>log.Fatal(srv.ListenAndServe())</code> ב-main. הקריאה ל-<code>Shutdown</code> גורמת ל-ListenAndServe להחזיר <code>ErrServerClosed</code> <em>מיד</em>, ה-main יוצא, ובקשות שבאמצע נחתכות. ה-main צריך לחכות עד ש-Shutdown מסתיים.</li>
-<li>אפשר לשים את ההמתנה ב-spec של ה-Pod במקום בקוד: <code>lifecycle.preStop.sleep.seconds: 5</code> (מ-Kubernetes 1.30). זה שימושי ב-images של distroless שאין בהם קובץ <code>sleep</code>.</li>
-<li>לא מבטלים את ה-contexts של הבקשות ב-SIGTERM (למשל כשגוזרים את <code>BaseContext</code> מה-context של הסיגנל): זה הורג את הבקשות שבאמצע, בדיוק אלה ש-Shutdown מחכה להן.</li>
-</ul>`),
+<p>קודם התהליך מחכה 5 שניות וממשיך לענות. אחר כך <code>Shutdown</code> מפסיק לקבל חיבורים, סוגר את הפנויים ומחכה לבקשות שבאמצע. בסוף התוכנית סוגרת את ה-pools שלה ויוצאת. ההערה האחרונה היא התקציב: הכול ביחד צריך להיכנס ב-<code>terminationGracePeriodSeconds</code>, שהוא 30 שניות כברירת מחדל, אחרת ה-kubelet הורג את התהליך באמצע.</p>
+<p><strong>הבאג הקלאסי</strong> הוא <code>log.Fatal(srv.ListenAndServe())</code> ב-main. כשקוראים ל-<code>Shutdown</code>, הפונקציה <code>ListenAndServe</code> מחזירה <code>ErrServerClosed</code> <em>מיד</em>. ה-main נגמר, התהליך יוצא, והבקשות ש-<code>Shutdown</code> חיכה להן נחתכות. ה-main צריך לחכות ל-<code>Shutdown</code> עצמו.</p>
+<p>ההמתנה יכולה להיות גם ב-spec של ה-Pod, בצורה <code>lifecycle.preStop.sleep.seconds: 5</code> (מ-Kubernetes 1.30). זה נוח ל-images של distroless, שאין בהם קובץ <code>sleep</code>. ואל תבטל את ה-contexts של הבקשות ב-SIGTERM, למשל על ידי בנייה של <code>BaseContext</code> מה-context של הסיגנל. זה הורג בדיוק את הבקשות שאתה מחכה להן.</p>
+<p>נשאר חלק אחד, הקוד שבין השרת ל-handler שלך.</p>`),
 
-    sec("Routing (Go 1.22 patterns) and middleware", "ניתוב (התבניות של Go 1.22) ו-middleware",
-      `${GO_MUX}
-<ul>
-<li>Since Go 1.22 the standard <code>ServeMux</code> matches methods and wildcards, so most services no longer need a router library. <code>r.PathValue("id")</code> reads the wildcard.</li>
-<li>Precedence is "most specific wins", not registration order; ambiguous pairs panic at startup, which is better than a silent wrong route. Since Go 1.26, the automatic trailing-slash redirect is 307 instead of 301.</li>
-<li>Middleware is <code>func(http.Handler) http.Handler</code>. A wrapper that hides the original ResponseWriter also hides <code>Flush</code> and <code>Hijack</code>; add <code>Unwrap()</code> so <code>http.ResponseController</code> can reach them.</li>
-<li>Label metrics with <code>r.Pattern</code>, never the raw path: <code>/items/1</code>…<code>/items/999999</code> as labels will blow up Prometheus.</li>
-</ul>`,
-      `${GO_MUX}
-<ul>
-<li>מאז Go 1.22 ה-<code>ServeMux</code> הסטנדרטי מתאים גם לפי method וגם לפי wildcards, ולכן רוב השירותים כבר לא צריכים ספריית router. הפונקציה <code>r.PathValue("id")</code> קוראת את ה-wildcard.</li>
-<li>הקדימות היא "הספציפי ביותר מנצח", לא סדר הרישום. זוגות דו-משמעיים גורמים ל-panic בעלייה, וזה עדיף על route שגוי בשקט. מאז Go 1.26 ה-redirect האוטומטי של ה-slash בסוף הנתיב הוא 307 ולא 301.</li>
-<li>middleware הוא פונקציה מסוג <code>func(http.Handler) http.Handler</code>. עטיפה שמסתירה את ה-ResponseWriter המקורי מסתירה גם את <code>Flush</code> ואת <code>Hijack</code>. תוסיף <code>Unwrap()</code> כדי ש-<code>http.ResponseController</code> יוכל להגיע אליהם.</li>
-<li>תשים ב-labels של המטריקות את <code>r.Pattern</code>, אף פעם לא את הנתיב הגולמי: <code>/items/1</code> עד <code>/items/999999</code> בתור labels יפוצצו את Prometheus.</li>
-</ul>`)
+    sec("Routes and middleware without a framework", "routes ו-middleware בלי framework",
+      `<p>For years the first thing people added to a Go service was a router library. Since Go 1.22 the standard <code>ServeMux</code> understands methods and wildcards, so most services don't need one. The first half of the sample shows the patterns, and the second half is a middleware that measures every request:</p>
+${GO_MUX}
+<p>When two patterns match, the more specific one wins, and the order in which you registered them doesn't matter. That's why <code>/items/new</code> beats <code>/items/{id}</code>. If neither is more specific, the program panics when it starts, which is much better than sending requests to the wrong place quietly. A handler reads its wildcard with <code>r.PathValue("id")</code>. One change to know when you upgrade: since Go 1.26 the automatic redirect that adds a trailing slash is 307 and not 301.</p>
+<p>A middleware is only a function that takes a handler and returns a handler, <code>func(http.Handler) http.Handler</code>. This one wraps the <code>ResponseWriter</code> to remember the status code. A wrapper like this also hides abilities of the original, such as <code>Flush</code> and <code>Hijack</code>. The small <code>Unwrap()</code> method lets <code>http.ResponseController</code> find them again.</p>
+<p>Look also at the label of the metric. <code>r.Pattern</code> is <code>GET /items/{id}</code> for all items. If you used the raw path you'd get a new time series for each item, from <code>/items/1</code> to <code>/items/999999</code>, and Prometheus wouldn't survive it.</p>
+<p>Now go back to the one line from the tutorial. It becomes an <code>http.Server</code> with timeouts, a shared client with a pool that fits your traffic, contexts that reach the database, and a shutdown that waits. That's perhaps forty lines, and each one answers a question about time. What to remember: Go doesn't limit anything by default, so you have to.</p>
+<p>The layer below this one, CPU, memory and the garbage collector, is in <a href="#/lesson/go-runtime-in-containers">the Go runtime in containers</a>. To check the rest of the service before it goes live, use <a href="#/lesson/web-service-production-checklist">the production checklist for web services</a>.</p>`,
+      `<p>במשך שנים הדבר הראשון שהוסיפו לשירות Go היה ספריית router. מאז Go 1.22 ה-<code>ServeMux</code> הסטנדרטי מבין methods ו-wildcards, ולכן רוב השירותים לא צריכים אותה. החצי הראשון של הדוגמה מראה את התבניות, והחצי השני הוא middleware שמודד כל בקשה:</p>
+${GO_MUX}
+<p>כששתי תבניות מתאימות, הספציפית יותר מנצחת, ולא משנה באיזה סדר רשמת אותן. לכן <code>/items/new</code> מנצח את <code>/items/{id}</code>. אם אף אחת לא ספציפית יותר, התוכנית עושה panic בעלייה, וזה הרבה יותר טוב מלשלוח בקשות בשקט למקום הלא נכון. handler קורא את ה-wildcard שלו עם <code>r.PathValue("id")</code>. שינוי אחד שכדאי להכיר בשדרוג: מאז Go 1.26 ה-redirect האוטומטי שמוסיף slash בסוף הנתיב הוא 307 ולא 301.</p>
+<p>middleware הוא רק פונקציה שמקבלת handler ומחזירה handler, כלומר <code>func(http.Handler) http.Handler</code>. זה שבדוגמה עוטף את ה-<code>ResponseWriter</code> כדי לזכור את קוד הסטטוס. עטיפה כזאת מסתירה גם יכולות של המקורי, כמו <code>Flush</code> ו-<code>Hijack</code>. המתודה הקטנה <code>Unwrap()</code> מאפשרת ל-<code>http.ResponseController</code> למצוא אותן שוב.</p>
+<p>הסתכל גם על ה-label של המטריקה. הערך <code>r.Pattern</code> הוא <code>GET /items/{id}</code> לכל הפריטים. עם הנתיב הגולמי היית מקבל time series חדש לכל פריט, החל מ-<code>/items/1</code> ועד <code>/items/999999</code>, ו-Prometheus לא היה שורד את זה.</p>
+<p>נחזור לשורה האחת מהמדריך. היא הופכת ל-<code>http.Server</code> עם timeouts, ל-client משותף עם pool שמתאים לתעבורה שלך, ל-contexts שמגיעים עד ה-database, ול-shutdown שמחכה. אלה אולי ארבעים שורות, וכל אחת עונה על שאלה על זמן. מה לזכור: Go לא מגביל שום דבר כברירת מחדל, ולכן אתה צריך להגביל.</p>
+<p>השכבה שמתחת לזאת, כלומר CPU, זיכרון וה-garbage collector, נמצאת בשיעור על <a href="#/lesson/go-runtime-in-containers">ה-runtime של Go בתוך containers</a>. כדי לבדוק את שאר השירות לפני שהוא עולה, השתמש ב-<a href="#/lesson/web-service-production-checklist">checklist הפרודקשן לשירותי web</a>.</p>`)
   ],
   diagram: `Accept loop ── go c.serve() ── go c.serve() ── go c.serve()      (1 goroutine / conn)
                    │
@@ -1011,108 +1043,124 @@ INFRA.lessons.push({
   title: b("The Go Runtime in Containers: GOMAXPROCS, GOMEMLIMIT, GC and pprof", "ה-runtime של Go בתוך containers: GOMAXPROCS, GOMEMLIMIT, GC ו-pprof"),
   tldr: b("Since Go 1.25 GOMAXPROCS follows the cgroup CPU limit (rounded up, minimum 2, re-checked every second); older versions need automaxprocs or an env var. Set GOMEMLIMIT to ~90% of the memory limit and keep GOGC. GC pauses are sub-millisecond; the real cost is mark assist and CPU. Read the runtime through pprof over a port-forward, catch goroutine leaks by count, and ship a CGO_ENABLED=0 static binary on distroless.",
           "מאז Go 1.25 הערך של GOMAXPROCS נקבע לפי ה-CPU limit של ה-cgroup (מעוגל למעלה, מינימום 2, ונבדק מחדש כל שנייה). בגרסאות ישנות יותר צריך automaxprocs או משתנה סביבה. מגדירים GOMEMLIMIT לבערך 90% ממגבלת הזיכרון ומשאירים את GOGC. ה-pauses של ה-GC קצרים ממילישנייה; המחיר האמיתי הוא mark assist ו-CPU. קוראים את ה-runtime דרך pprof עם port-forward, תופסים דליפות goroutines לפי הספירה, ושולחים binary סטטי עם CGO_ENABLED=0 על distroless."),
+  intro: b(`<p>A Go service runs well on your laptop. In the cluster, with a limit of 1.5 CPUs and 512Mi of memory, it's a different animal. The average CPU is 30%, yet every so often requests take ten times longer, and twice a week the Pod is killed for using too much memory.</p>
+<p>The code is the same. What changed is that the Go runtime, the part that schedules goroutines and collects garbage, makes its plans according to the machine it thinks it has. In this lesson we'll check what it thinks about CPU and about memory, learn to ask a running Pod where its time and memory go, and finally build an image that starts. By the end you'll have two settings, a few commands and a Dockerfile line that prevent most of these surprises.</p>`,
+    `<p>שירות Go רץ מצוין בלפטופ שלך. ב-cluster, עם limit של 1.5 CPU ו-512Mi זיכרון, זאת חיה אחרת. ה-CPU הממוצע הוא 30%, ובכל זאת מדי פעם בקשות לוקחות פי עשרה זמן, ופעמיים בשבוע ה-Pod נהרג כי השתמש ביותר מדי זיכרון.</p>
+<p>הקוד הוא אותו קוד. מה שהשתנה הוא שה-runtime של Go, החלק שמתזמן goroutines ואוסף זבל, מתכנן לפי המכונה שהוא חושב שיש לו. בשיעור הזה נבדוק מה הוא חושב על CPU ועל זיכרון, נלמד לשאול Pod שרץ לאן הולכים הזמן והזיכרון, ובסוף נבנה image שעולה. כשתסיים יהיו לך שתי הגדרות, כמה פקודות ושורה אחת ב-Dockerfile שמונעות את רוב ההפתעות האלה.</p>`),
   analogy: b("The Go runtime is a building manager who staffs the building by counting the windows. In a container the building has 64 windows but the lease allows two rooms (the CPU limit). An old manager hires 64 cleaners who keep getting thrown out by the landlord every 100 ms (throttling); since 1.25 the manager reads the lease. GOMEMLIMIT is the note on the wall saying 'the storeroom holds 460 boxes': the cleaning crew (GC) works harder as it fills, instead of waiting until the landlord evicts everyone (OOMKill).",
              "ה-runtime של Go הוא מנהל בניין שקובע כמה עובדים לגייס לפי מספר החלונות. בתוך container יש לבניין 64 חלונות, אבל החוזה מתיר רק שני חדרים (ה-CPU limit). מנהל ישן מגייס 64 מנקים, ובעל הבית זורק אותם החוצה כל 100 ms (throttling). מאז 1.25 המנהל קורא את החוזה. ה-GOMEMLIMIT הוא פתק על הקיר שאומר 'במחסן יש מקום ל-460 ארגזים': צוות הניקיון (ה-GC) עובד יותר קשה ככל שהמחסן מתמלא, במקום לחכות שבעל הבית יפנה את כולם (OOMKill)."),
   sections: [
-    sec("GOMAXPROCS vs the CPU limit", "GOMAXPROCS מול ה-CPU limit",
-      `<p><code>GOMAXPROCS</code> is the number of Ps: OS threads allowed to run Go code at the same time (the GC's background workers take 25% of them). If it is higher than the CPU limit, the threads burn the CFS quota early in each 100 ms period and the whole process is frozen until the next one: p99 jumps while average CPU looks fine.</p>
+    sec("How many CPUs does Go think it has?", "כמה CPUs חושב Go שיש לו?",
+      `<p>The number is called <code>GOMAXPROCS</code>: how many operating system threads may run Go code at the same time. If it matches your CPU limit, all is well. If it's much higher, many threads run together and use up the whole CPU quota at the beginning of a 100 ms period. The kernel then freezes the process until the next period begins. This is throttling, and it explains slow requests while the average CPU looks fine.</p>
+<p>Which number you get depends on the Go version. Look at the line "limit 1500m", which is our Pod:</p>
 ${GO_PROCS_EN}
+<p>Before Go 1.25 the runtime counted the CPUs of the node, 64 of them, for a Pod that may use one and a half. Since 1.25 it reads the limit, rounds it up, and checks again every second in case it changed. Two rows are worth remembering: a CPU <em>request</em> is ignored, and the result is never below 2 on a machine that has 2 CPUs.</p>
+<p>Don't guess what your service got. Print it once at startup. The sample also shows how to set it in older versions:</p>
 ${GO_PROCS}
-<ul>
-<li>The Go 1.25 behaviour is a GODEBUG default, and GODEBUG defaults follow the <code>go</code> line of your main module's go.mod. Building with a new toolchain but <code>go 1.23</code> in go.mod most likely keeps the old behaviour. Log the value and check.</li>
-<li>Many clusters drop CPU limits and keep only requests. Then Go sees the whole node; consider setting <code>GOMAXPROCS</code> from <code>requests.cpu</code> (×1.5-2) so GC and scheduling match what you really get.</li>
-<li>The CFS math and the same problem in the JVM, Node and Python are in ${L("runtime-threads-in-containers", "threads inside containers")}.</li>
-</ul>`,
-      `<p>הערך <code>GOMAXPROCS</code> הוא מספר ה-Ps: threads של מערכת ההפעלה שמותר להם להריץ קוד Go באותו זמן (ה-workers של ה-GC ברקע לוקחים 25% מהם). אם הוא גבוה מה-CPU limit, ה-threads שורפים את ה-CFS quota מוקדם בכל תקופה של 100 ms, וכל התהליך קפוא עד התקופה הבאה: ה-p99 קופץ בזמן שה-CPU הממוצע נראה בסדר.</p>
+<p>There's a trap in upgrades. The new behaviour depends on the <code>go</code> line in your main module's go.mod, and not only on the compiler. If you build with a new toolchain and the file still says <code>go 1.23</code>, you keep the old behaviour. The log line will tell you.</p>
+<p>Many clusters set only CPU requests and no limits. Then Go sees the whole node again. In this case consider setting <code>GOMAXPROCS</code> yourself, to about 1.5-2 times <code>requests.cpu</code>. The arithmetic of throttling, and the same problem in the JVM, Node and Python, are in <a href="#/lesson/runtime-threads-in-containers">threads inside containers</a>.</p>
+<p>That was the CPU. Memory has its own version of the same story.</p>`,
+      `<p>המספר הזה נקרא <code>GOMAXPROCS</code>: כמה threads של מערכת ההפעלה מותר להריץ קוד Go בו-זמנית. אם הוא מתאים ל-CPU limit שלך, הכול טוב. אם הוא גבוה בהרבה, הרבה threads רצים יחד וגומרים את כל ה-CPU quota בתחילת תקופה של 100 ms. אז ה-kernel מקפיא את התהליך עד שמתחילה התקופה הבאה. זה throttling, והוא מסביר בקשות איטיות כשה-CPU הממוצע נראה בסדר.</p>
+<p>איזה מספר תקבל תלוי בגרסת Go. הסתכל על השורה של limit 1500m, שהיא ה-Pod שלנו:</p>
 ${GO_PROCS_HE}
+<p>לפני Go 1.25 ה-runtime ספר את ה-CPUs של ה-node, כלומר 64, בשביל Pod שמותר לו להשתמש באחד וחצי. מאז 1.25 הוא קורא את ה-limit, מעגל למעלה, ובודק שוב כל שנייה למקרה שהשתנה. שתי שורות כדאי לזכור: CPU <em>request</em> לא נלקח בחשבון, והתוצאה אף פעם לא יורדת מתחת ל-2 על מכונה שיש לה 2 CPUs.</p>
+<p>אל תנחש מה השירות שלך קיבל. הדפס את זה פעם אחת בעלייה. הדוגמה מראה גם איך להגדיר את זה בגרסאות ישנות יותר:</p>
 ${GO_PROCS}
-<ul>
-<li>ההתנהגות של Go 1.25 היא ברירת מחדל של GODEBUG, וברירות המחדל של GODEBUG הולכות לפי שורת ה-<code>go</code> ב-go.mod של המודול הראשי. build עם toolchain חדש אבל עם <code>go 1.23</code> ב-go.mod כנראה ישאיר את ההתנהגות הישנה. תדפיס את הערך ללוג ותבדוק.</li>
-<li>הרבה clusters מוותרים על CPU limits ומשאירים רק requests. אז Go רואה את כל ה-node. כדאי לשקול להגדיר <code>GOMAXPROCS</code> לפי <code>requests.cpu</code> (פי 1.5 עד 2), כדי שה-GC וה-scheduling יתאימו למה שבאמת מקבלים.</li>
-<li>החשבון של CFS, ואותה בעיה ב-JVM, ב-Node וב-Python, נמצאים ב-${L("runtime-threads-in-containers", "threads בתוך קונטיינרים")}.</li>
-</ul>`),
+<p>יש כאן מלכודת בשדרוגים. ההתנהגות החדשה תלויה בשורת ה-<code>go</code> ב-go.mod של המודול הראשי, ולא רק בקומפיילר. אם אתה בונה עם toolchain חדש ובקובץ עדיין כתוב <code>go 1.23</code>, נשארת עם ההתנהגות הישנה. שורת הלוג תגלה לך.</p>
+<p>הרבה clusters מגדירים רק CPU requests, בלי limits. אז Go שוב רואה את כל ה-node. במקרה כזה שקול להגדיר את <code>GOMAXPROCS</code> בעצמך, בערך פי 1.5 עד 2 מ-<code>requests.cpu</code>. החשבון של throttling, ואותה בעיה ב-JVM, ב-Node וב-Python, נמצאים בשיעור על <a href="#/lesson/runtime-threads-in-containers">threads בתוך קונטיינרים</a>.</p>
+<p>זה היה ה-CPU. לזיכרון יש גרסה משלו לאותו סיפור.</p>`),
 
-    sec("Memory: GOGC, GOMEMLIMIT and the OOMKill", "זיכרון: GOGC, GOMEMLIMIT וה-OOMKill",
-      `${GO_MEM}
-<ul>
-<li>Without GOMEMLIMIT the GC only knows GOGC. A service with a 300 MiB live heap and GOGC=100 lets the heap reach ~600 MiB before collecting: fine on a laptop, an OOMKill under a 512 MiB limit.</li>
-<li>With GOMEMLIMIT the GC collects earlier as total runtime memory nears the limit, so short bursts survive. It is soft by design: it trades CPU for memory and will not stop a real leak.</li>
-<li>RSS can stay above the heap after a spike: the runtime returns freed pages to the OS gradually (the scavenger). Compare <code>process_resident_memory_bytes</code> with the heap before calling it a leak.</li>
-</ul>`,
-      `${GO_MEM}
-<ul>
-<li>בלי GOMEMLIMIT ה-GC מכיר רק את GOGC. שירות עם live heap של 300 MiB ו-GOGC=100 נותן ל-heap להגיע לבערך 600 MiB לפני שהוא אוסף: על לפטופ זה בסדר, ותחת limit של 512 MiB זה OOMKill.</li>
-<li>עם GOMEMLIMIT ה-GC אוסף מוקדם יותר ככל שסך הזיכרון של ה-runtime מתקרב למגבלה, ולכן bursts קצרים שורדים. המגבלה רכה בכוונה: היא משלמת ב-CPU כדי לחסוך זיכרון, ולא תעצור דליפה אמיתית.</li>
-<li>ה-RSS יכול להישאר מעל ה-heap אחרי קפיצה: ה-runtime מחזיר דפים משוחררים למערכת ההפעלה בהדרגה (ה-scavenger). תשווה את <code>process_resident_memory_bytes</code> ל-heap לפני שאתה קורא לזה דליפה.</li>
-</ul>`),
+    sec("Why the Pod is killed for memory", "למה ה-Pod נהרג על זיכרון",
+      `<p>Go doesn't clean memory all the time. It waits until the heap has grown by a certain percentage above what was still in use after the last collection (the live heap). The percentage is <code>GOGC</code>, 100 by default, so the heap may double before the next collection. The first block below is this arithmetic. The second block adds the setting that our Pod is missing:</p>
+${GO_MEM}
+<p>Now try it on a service with 300 MiB of live heap. With <code>GOGC=100</code> the next collection starts near 600 MiB. On a laptop nobody notices. Under a limit of 512Mi the kernel kills the process first, although it had plenty of garbage it could have thrown away. It simply didn't know about the limit.</p>
+<p><code>GOMEMLIMIT</code> tells it. As the total memory of the runtime gets close to that number, the GC runs more often, and short bursts survive. Set it to about 90% of the container's limit, to leave room for memory that the Go runtime doesn't manage.</p>
+<p>It's a soft limit, on purpose. It pays with CPU to save memory, and it won't save you from a real leak. If the live data itself doesn't fit, the GC stops trying at about 50% of the CPU and lets the memory grow.</p>
+<p>Before you call it a leak, compare <code>process_resident_memory_bytes</code> with the heap: after a peak the runtime returns memory to the operating system gradually.</p>
+<p>If the GC works harder, does it also stop your requests more?</p>`,
+      `<p>Go לא מנקה זיכרון כל הזמן. הוא מחכה עד שה-heap גדל באחוז מסוים מעל מה שעדיין היה בשימוש אחרי האיסוף האחרון (ה-live heap). האחוז הזה הוא <code>GOGC</code>, וברירת המחדל היא 100, כלומר ה-heap יכול להכפיל את עצמו לפני האיסוף הבא. הבלוק הראשון כאן הוא החשבון הזה. הבלוק השני מוסיף את ההגדרה שחסרה ל-Pod שלנו:</p>
+${GO_MEM}
+<p>נסה את זה על שירות עם 300 MiB של live heap. עם <code>GOGC=100</code> האיסוף הבא מתחיל ליד 600 MiB. בלפטופ אף אחד לא שם לב. תחת limit של 512Mi ה-kernel הורג את התהליך קודם, למרות שהיה לו הרבה זבל שאפשר לזרוק. הוא פשוט לא ידע על המגבלה.</p>
+<p>ההגדרה <code>GOMEMLIMIT</code> מספרת לו. ככל שסך הזיכרון של ה-runtime מתקרב למספר הזה, ה-GC רץ לעיתים קרובות יותר, ו-bursts קצרים שורדים. קבע אותה לבערך 90% מה-limit של ה-container, כדי להשאיר מקום לזיכרון שה-runtime של Go לא מנהל.</p>
+<p>זאת מגבלה רכה, בכוונה. היא משלמת ב-CPU כדי לחסוך זיכרון, ולא תציל אותך מדליפה אמיתית. אם המידע החי עצמו לא נכנס, ה-GC מפסיק להתאמץ בבערך 50% מה-CPU ונותן לזיכרון לגדול.</p>
+<p>לפני שאתה קורא למשהו דליפה, השווה את <code>process_resident_memory_bytes</code> ל-heap. אחרי שיא, ה-runtime מחזיר זיכרון למערכת ההפעלה בהדרגה, ולכן התהליך יכול להיראות גדול יותר ממה שהוא באמת צורך.</p>
+<p>אם ה-GC עובד קשה יותר, האם הוא גם עוצר יותר את הבקשות שלך?</p>`),
 
-    sec("GC pauses: what really costs latency", "ה-pauses של ה-GC: מה באמת עולה ב-latency",
-      `<p>Go's GC is concurrent mark-and-sweep. Each cycle has two stop-the-world moments, usually tens to hundreds of microseconds. If a Go service has GC-shaped latency, it is rarely the pause:</p>
+    sec("The GC pause is tiny. What costs you is elsewhere", "העצירה של ה-GC זעירה, והמחיר נמצא במקום אחר",
+      `<p>Not in the way you might expect. Go's collector works while your code runs, and stops everything only twice in a cycle, usually for tens to hundreds of microseconds. You can see this by asking the runtime to print a line per cycle. The comments under the line decode it. Look for the two STW (stop the world) numbers, and then for the word "assist":</p>
 ${GO_GCTRACE}
-<ul>
-<li><strong>Mark assist</strong>: a goroutine that allocates while marking is running is drafted to do marking work in proportion to its allocations. Hot handlers that allocate a lot get slower during every cycle.</li>
-<li><strong>CPU</strong>: background marking takes 25% of GOMAXPROCS. With GOMAXPROCS too high for the limit, that work also burns the quota and triggers throttling.</li>
-<li><strong>Green Tea GC</strong>: an experiment in Go 1.25 (<code>GOEXPERIMENT=greenteagc</code>) and the default since Go 1.26. It scans small objects with better locality; the Go team expected 10-40% less GC overhead in GC-heavy programs. Measure your own service before and after.</li>
-<li>The cheapest GC tuning is allocating less: reuse buffers, pre-size slices and maps, avoid needless <code>[]byte</code>/<code>string</code> conversions, and check <code>-benchmem</code>.</li>
-</ul>`,
-      `<p>ה-GC של Go הוא concurrent mark-and-sweep. בכל מחזור יש שני רגעים של stop-the-world, בדרך כלל עשרות עד מאות מיקרו-שניות. אם לשירות Go יש latency שנראה כמו GC, זה כמעט אף פעם לא ה-pause:</p>
+<p>The pauses are 0.045 and 0.061 ms, nobody will feel them. The cost is in the rest of the line, and there are two parts to it.</p>
+<p>The first is <strong>mark assist</strong>. A goroutine that allocates memory while the GC is marking has to help with the marking, in proportion to what it allocated. So a handler that allocates a lot becomes slower in every cycle, and that's your request. The second is <strong>CPU</strong>. The background work takes 25% of <code>GOMAXPROCS</code>. If that number is too high for your limit, the GC burns the quota too, and we're back at throttling.</p>
+<p>A newer collector helps a little. <strong>Green Tea</strong> was an experiment in Go 1.25 (<code>GOEXPERIMENT=greenteagc</code>) and is the default since Go 1.26. The Go team expected 10-40% less GC overhead in programs that load it heavily, so measure before and after the upgrade.</p>
+<p>The cheapest tuning is still to allocate less. Reuse buffers, give slices and maps their size in advance, avoid conversions between <code>[]byte</code> and <code>string</code> that you don't need, and follow the result with <code>-benchmem</code>, as in the last lines of the sample.</p>
+<p>Which part of the code allocates so much? You don't have to guess.</p>`,
+      `<p>לא בדרך שאפשר לצפות. ה-collector של Go עובד בזמן שהקוד שלך רץ, ועוצר הכול רק פעמיים בכל מחזור, בדרך כלל לעשרות עד מאות מיקרו-שניות. אפשר לראות את זה אם מבקשים מה-runtime להדפיס שורה לכל מחזור. ההערות שמתחת לשורה מפענחות אותה. חפש את שני מספרי ה-STW (stop the world), ואז את המילה "assist":</p>
 ${GO_GCTRACE}
-<ul>
-<li><strong>Mark assist</strong>: goroutine שמקצה זיכרון בזמן שה-marking רץ מגויסת לעשות עבודת marking ביחס להקצאות שלה. handlers חמים שמקצים הרבה נהיים איטיים יותר בכל מחזור.</li>
-<li><strong>CPU</strong>: ה-marking ברקע לוקח 25% מ-GOMAXPROCS. כש-GOMAXPROCS גבוה מדי ביחס ל-limit, גם העבודה הזאת שורפת את ה-quota וגורמת ל-throttling.</li>
-<li><strong>Green Tea GC</strong>: ניסוי ב-Go 1.25 (<code>GOEXPERIMENT=greenteagc</code>), וברירת המחדל מאז Go 1.26. הוא סורק אובייקטים קטנים עם locality טובה יותר, וצוות Go ציפה ל-10-40% פחות תקורת GC בתוכנות שמעמיסות על ה-GC. תמדוד את השירות שלך לפני ואחרי.</li>
-<li>הכיול הכי זול ל-GC הוא להקצות פחות: להשתמש שוב ב-buffers, להקצות מראש slices ו-maps בגודל הנכון, להימנע מהמרות מיותרות בין <code>[]byte</code> ל-<code>string</code>, ולבדוק עם <code>-benchmem</code>.</li>
-</ul>`),
+<p>העצירות הן 0.045 ms וגם 0.061 ms, ואף אחד לא ירגיש אותן. המחיר נמצא בשאר השורה, ויש לו שני חלקים.</p>
+<p>הראשון הוא <strong>mark assist</strong>. goroutine שמקצה זיכרון בזמן שה-GC עושה marking צריכה לעזור לו, ביחס לכמות שהקצתה. לכן handler שמקצה הרבה נהיה איטי יותר בכל מחזור, וזאת הבקשה שלך. השני הוא <strong>CPU</strong>. העבודה ברקע לוקחת 25% מ-<code>GOMAXPROCS</code>. אם המספר הזה גבוה מדי ביחס ל-limit, גם ה-GC שורף את ה-quota, וחזרנו ל-throttling.</p>
+<p>collector חדש יותר עוזר קצת. <strong>Green Tea</strong> היה ניסוי ב-Go 1.25 (<code>GOEXPERIMENT=greenteagc</code>), והוא ברירת המחדל מאז Go 1.26. צוות Go ציפה ל-10-40% פחות תקורת GC בתוכנות שמעמיסות עליו, אז מדוד את השירות שלך לפני השדרוג ואחריו.</p>
+<p>הכיול הזול ביותר הוא עדיין להקצות פחות. השתמש שוב ב-buffers, תן ל-slices ול-maps את הגודל שלהם מראש, הימנע מהמרות שלא צריך בין <code>[]byte</code> ל-<code>string</code>, ועקוב אחרי התוצאה עם <code>-benchmem</code>, כמו בשורות האחרונות של הדוגמה.</p>
+<p>איזה חלק בקוד מקצה כל כך הרבה? לא צריך לנחש.</p>`),
 
-    sec("pprof over a port-forward", "pprof דרך port-forward",
-      `${GO_PPROF2}
-<ul>
-<li><strong>inuse_space</strong> (the heap default) answers "who holds memory now"; <strong>alloc_space</strong> answers "who creates garbage", which is what drives GC CPU.</li>
-<li><code>-diff_base</code> between two snapshots is the fastest leak finder: whatever grew is at the top.</li>
-<li>A CPU profile shows time on CPU only. Time spent throttled or blocked is invisible there; for that use <code>/debug/pprof/trace</code>, the <code>block</code> and <code>mutex</code> profiles, or the cgroup's <code>cpu.stat</code>.</li>
-<li>Keep the pprof listener on localhost or an admin port behind NetworkPolicy: profiles expose code paths and can cost CPU while they run.</li>
-</ul>`,
-      `${GO_PPROF2}
-<ul>
-<li><strong>inuse_space</strong> (ברירת המחדל של heap) עונה על "מי מחזיק זיכרון עכשיו". <strong>alloc_space</strong> עונה על "מי מייצר זבל", וזה מה שמניע את ה-CPU של ה-GC.</li>
-<li>הדגל <code>-diff_base</code> בין שני snapshots הוא הדרך הכי מהירה למצוא דליפה: מה שגדל נמצא למעלה.</li>
-<li>CPU profile מראה רק זמן על ה-CPU. זמן שבו התהליך היה ב-throttling או חסום לא מופיע שם. לזה משתמשים ב-<code>/debug/pprof/trace</code>, בפרופילים <code>block</code> ו-<code>mutex</code>, או ב-<code>cpu.stat</code> של ה-cgroup.</li>
-<li>תשאיר את ה-listener של pprof על localhost או על פורט admin מאחורי NetworkPolicy: profiles חושפים מסלולי קוד, ויכולים לעלות CPU בזמן שהם רצים.</li>
-</ul>`),
+    sec("Asking a running Pod: pprof", "לשאול Pod שרץ: pprof",
+      `<p>Go has a profiler inside, <code>pprof</code>, and it can answer from a live Pod. It listens on localhost in the Pod and <code>kubectl port-forward</code> brings it to your machine, so nothing is opened to the world. Each command below answers another question, written in its comment:</p>
+${GO_PPROF2}
+<p>Two of them look alike and are often confused. <strong>inuse_space</strong>, the default of the heap profile, tells you who holds memory <em>now</em>. That's the one for a Pod that grows. <strong>alloc_space</strong> tells you who creates the garbage, and that's the one for a busy GC.</p>
+<p>For a slow leak, take two snapshots with some time between them and compare them with <code>-diff_base</code>. Whatever grew is at the top. In the example it's an LRU cache that never evicts anything, with 91% of the growth.</p>
+<p>Know also what you won't see. A CPU profile shows only the time <em>on</em> the CPU. Time in which the process was frozen or waiting isn't there. For that use <code>/debug/pprof/trace</code>, the <code>block</code> and <code>mutex</code> profiles, or the cgroup's <code>cpu.stat</code>. And keep the listener on localhost, or on an admin port behind a NetworkPolicy, because profiles expose your code and cost CPU while they run.</p>
+<p>The <code>goroutine</code> profile deserves a section of its own, since it finds a leak that the heap profile doesn't explain.</p>`,
+      `<p>בתוך Go יש profiler, ששמו <code>pprof</code>, והוא יודע לענות מתוך Pod חי. הוא מאזין על localhost בתוך ה-Pod, והפקודה <code>kubectl port-forward</code> מביאה אותו למכונה שלך, כך ששום דבר לא נפתח לעולם. כל פקודה כאן עונה על שאלה אחרת, שכתובה בהערה שלה:</p>
+${GO_PPROF2}
+<p>שתיים מהן נראות דומות, והרבה פעמים מתבלבלים ביניהן. <strong>inuse_space</strong>, ברירת המחדל של פרופיל ה-heap, אומר לך מי מחזיק זיכרון <em>עכשיו</em>. זה המתאים ל-Pod שגדל. <strong>alloc_space</strong> אומר לך מי מייצר את הזבל, וזה המתאים ל-GC עמוס.</p>
+<p>לדליפה איטית, קח שני snapshots עם קצת זמן ביניהם והשווה אותם עם <code>-diff_base</code>. מה שגדל נמצא למעלה. בדוגמה זה LRU cache שאף פעם לא מפנה כלום, והוא אחראי ל-91% מהגידול.</p>
+<p>כדאי לדעת גם מה לא תראה. CPU profile מראה רק זמן <em>על</em> ה-CPU. זמן שבו התהליך היה קפוא או חיכה לא נמצא שם. לזה יש את <code>/debug/pprof/trace</code>, את הפרופילים <code>block</code> ו-<code>mutex</code>, או את <code>cpu.stat</code> של ה-cgroup. והשאר את ה-listener על localhost, או על port של admin מאחורי NetworkPolicy, כי profiles חושפים את הקוד שלך ועולים CPU בזמן שהם רצים.</p>
+<p>לפרופיל <code>goroutine</code> מגיע חלק משלו, כי הוא מוצא דליפה שפרופיל ה-heap לא מסביר.</p>`),
 
-    sec("Goroutine leaks", "דליפות goroutines",
-      `${GO_LEAK}
-<ul>
-<li>The usual suspects: a send or receive nobody will ever match (above), a loop on a ticker or channel with no <code>case &lt;-ctx.Done()</code>, an HTTP response body that is never closed (its connection goroutines stay), and a worker pool whose input channel is never closed.</li>
-<li>Detection in production: graph <code>go_goroutines</code>. Flat traffic with a rising line is a leak; one huge group in <code>debug=1</code> output tells you the line.</li>
-<li>Go 1.26 adds an experimental <code>goroutineleak</code> profile in runtime/pprof (build with <code>GOEXPERIMENT=goroutineleakprofile</code>) that reports goroutines blocked on something no other goroutine can reach.</li>
-</ul>`,
-      `${GO_LEAK}
-<ul>
-<li>החשודים הרגילים: send או receive שאף אחד לא יתאים לו לעולם (כמו למעלה), לולאה על ticker או על channel בלי <code>case &lt;-ctx.Done()</code>, body של תשובת HTTP שאף פעם לא נסגר (ה-goroutines של החיבור נשארות), ו-worker pool שה-channel של הקלט שלו אף פעם לא נסגר.</li>
-<li>זיהוי בפרודקשן: גרף של <code>go_goroutines</code>. תעבורה שטוחה עם קו שעולה זו דליפה, וקבוצה אחת ענקית בפלט של <code>debug=1</code> מראה לך את השורה.</li>
-<li>ב-Go 1.26 נוסף פרופיל ניסיוני בשם <code>goroutineleak</code> ב-runtime/pprof (בונים עם <code>GOEXPERIMENT=goroutineleakprofile</code>). הוא מדווח על goroutines שחסומות על משהו שאף goroutine אחרת לא יכולה להגיע אליו.</li>
-</ul>`),
+    sec("Goroutines that never end", "goroutines שלא נגמרות",
+      `<p>A goroutine that waits for something that will never happen stays forever, together with its stack and everything it points to. One is nothing. A few per request, after a week, is a killed Pod. In this function, imagine that the caller gave up through <code>ctx.Done()</code>, and ask who receives from the channel:</p>
+${GO_LEAK}
+<p>Nobody. The goroutine is stuck at the send, and the profile below shows 47,960 like it on the same line of code. The smallest fix is a buffer of one: the send finishes even without a receiver, and the goroutine exits. A better one is to pass <code>ctx</code> on, so that the work itself stops.</p>
+<p>The other usual causes are relatives of this one. A loop on a ticker or a channel has no <code>case &lt;-ctx.Done()</code>. An HTTP response body is never closed. A pool of workers reads from a channel that nobody closes.</p>
+<p>To find a leak in production, graph <code>go_goroutines</code>. Flat traffic with a rising line is a leak, and the output of <code>debug=1</code> points to the line. In tests, <code>goleak</code> fails a test that leaves goroutines behind. Go 1.27 also has a profile named <code>goroutineleak</code> (in 1.26 it was an experiment). It reports goroutines that can never wake up, at <code>/debug/pprof/goroutineleak</code>.</p>
+<p>One surprise is left: a container that doesn't start.</p>`,
+      `<p>goroutine שמחכה למשהו שלא יקרה לעולם נשארת לנצח, יחד עם ה-stack שלה וכל מה שהיא מצביעה עליו. אחת זה כלום. כמה כאלה בכל בקשה, אחרי שבוע, זה Pod שנהרג. בפונקציה הזאת, דמיין שהקורא ויתר דרך <code>ctx.Done()</code>, ושאל מי מקבל מה-channel:</p>
+${GO_LEAK}
+<p>אף אחד. ה-goroutine תקועה על ה-send, והפרופיל שמתחת מראה 47,960 כמוה על אותה שורת קוד. התיקון הקטן ביותר הוא buffer בגודל אחד: ה-send מסתיים גם בלי מקבל, וה-goroutine יוצאת. תיקון טוב יותר הוא להעביר הלאה את <code>ctx</code>, כדי שהעבודה עצמה תיעצר.</p>
+<p>הסיבות הנפוצות האחרות הן קרובות משפחה של זאת. לולאה על ticker או על channel בלי <code>case &lt;-ctx.Done()</code>. body של תשובת HTTP שאף פעם לא נסגר. pool של workers שקורא מ-channel שאף אחד לא סוגר.</p>
+<p>כדי למצוא דליפה בפרודקשן, צייר גרף של <code>go_goroutines</code>. תעבורה שטוחה עם קו שעולה היא דליפה, והפלט של <code>debug=1</code> מצביע על השורה. בטסטים, <code>goleak</code> מכשיל טסט שמשאיר אחריו goroutines. ב-Go 1.27 יש גם פרופיל בשם <code>goroutineleak</code> (ב-1.26 הוא היה ניסוי). הוא משתמש ב-garbage collector כדי לדווח על goroutines שלעולם לא יוכלו להתעורר, בכתובת <code>/debug/pprof/goroutineleak</code>.</p>
+<p>ה-Pod שלנו כבר מהיר ונשאר בתוך הזיכרון שלו. נשארה הפתעה אחת, container שבכלל לא עולה.</p>`),
 
-    sec("Static binaries, CGO_ENABLED=0 and distroless", "binaries סטטיים, CGO_ENABLED=0 ו-distroless",
-      `${GO_STATIC}
+    sec("A static binary, and the smallest image that works", "binary סטטי, וה-image הקטן ביותר שעובד",
+      `<p>The error is confusing: <code>exec /api: no such file or directory</code>, about a file that is clearly there. The sample shows where it comes from. Compare the two builds at the top, with and without <code>CGO_ENABLED=0</code>:</p>
+${GO_STATIC}
+<p>The first binary is linked to the C library of the machine that built it, because <code>net</code> and <code>os/user</code> use C code when a compiler is available. In a minimal image there is no such library, and also no loader to look for it. The missing file in the message is the loader, not your program. With <code>CGO_ENABLED=0</code> the binary is static and needs neither.</p>
+<p>A static binary can run in an almost empty image, but "empty" also means no CA certificates and no time zones, as the next errors in the sample show. So choose the base by what it contains:</p>
 <table>
 <tr><th>Base image</th><th>Contains</th><th>Fits</th></tr>
 <tr><td><code>scratch</code></td><td>nothing: add CA certs, tzdata and a user yourself</td><td>teams that want zero bytes and own the details</td></tr>
-<tr><td><code>gcr.io/distroless/static-debian12:nonroot</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> with uid 65532, no shell</td><td>the default for <code>CGO_ENABLED=0</code> Go</td></tr>
-<tr><td><code>gcr.io/distroless/base-debian12</code></td><td>the above plus glibc and libssl</td><td>binaries that need cgo</td></tr>
+<tr><td><code>gcr.io/distroless/static-debian13:nonroot</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> with uid 65532, no shell</td><td>the default for <code>CGO_ENABLED=0</code> Go</td></tr>
+<tr><td><code>gcr.io/distroless/base-debian13</code></td><td>the above plus glibc and libssl</td><td>binaries that need cgo</td></tr>
 <tr><td><code>alpine</code></td><td>musl, busybox shell, apk</td><td>when you want a shell; cgo must then be built against musl</td></tr>
 </table>
-<p>With <code>CGO_ENABLED=0</code> Go uses its own DNS resolver (it reads <code>/etc/resolv.conf</code>, so Kubernetes <code>ndots:5</code> still applies) and its own user lookup. You lose only what really needs C: SQLite via mattn/go-sqlite3, some Kerberos and GPU libraries.</p>`,
-      `${GO_STATIC}
+<p>For most Go services the second row is the right one. It already has the certificates, the time zones and a non-root user. There's no shell, so to look inside use <code>kubectl debug</code>, as in the end of the sample.</p>
+<p>Without cgo you give up very little. Go uses its own DNS resolver, which reads <code>/etc/resolv.conf</code>, so <code>ndots:5</code> of Kubernetes still applies, and it looks up users by itself. You lose only what really needs C: SQLite through mattn/go-sqlite3, and some Kerberos and GPU libraries.</p>
+<p>So here is what the Pod from the beginning needed. A Go version and a go.mod that read the CPU limit, for the slow requests. <code>GOMEMLIMIT</code> at about 90% of the memory limit, for the kills, and pprof to check that there is no leak behind them. The thing to remember: the runtime plans according to what it's told, so tell it about the limits.</p>
+<p>Next: the connections and timeouts of the same service in <a href="#/lesson/go-http-server-internals">Go net/http in production</a>, and choosing limits in <a href="#/lesson/k8s-resources">Kubernetes resources</a>.</p>`,
+      `<p>השגיאה מבלבלת: <code>exec /api: no such file or directory</code>, על קובץ שבבירור נמצא שם. הדוגמה מראה מאיפה היא באה. השווה את שני ה-builds שלמעלה, עם <code>CGO_ENABLED=0</code> ובלעדיו:</p>
+${GO_STATIC}
+<p>ה-binary הראשון מקושר לספריית ה-C של המכונה שבנתה אותו, כי <code>net</code> ו-<code>os/user</code> משתמשים בקוד C כשיש קומפיילר. ב-image מינימלי אין ספרייה כזאת, וגם אין loader שיחפש אותה. הקובץ שחסר בהודעה הוא ה-loader, לא התוכנית שלך. עם <code>CGO_ENABLED=0</code> ה-binary סטטי ולא צריך אף אחד מהם.</p>
+<p>binary סטטי יכול לרוץ ב-image כמעט ריק, אבל "ריק" אומר גם בלי תעודות CA ובלי אזורי זמן, כמו שהשגיאות הבאות בדוגמה מראות. לכן בחר את ה-base לפי מה שיש בו:</p>
 <table>
 <tr><th>Base image</th><th>מה יש בו</th><th>מתאים ל</th></tr>
 <tr><td><code>scratch</code></td><td>כלום: CA certs, tzdata ומשתמש מוסיפים לבד</td><td>צוותים שרוצים אפס בתים ולוקחים אחריות על הפרטים</td></tr>
-<tr><td><code>gcr.io/distroless/static-debian12:nonroot</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> עם uid 65532, בלי shell</td><td>ברירת המחדל ל-Go עם <code>CGO_ENABLED=0</code></td></tr>
-<tr><td><code>gcr.io/distroless/base-debian12</code></td><td>כל מה שלמעלה ועוד glibc ו-libssl</td><td>binaries שצריכים cgo</td></tr>
+<tr><td><code>gcr.io/distroless/static-debian13:nonroot</code></td><td>CA certs, tzdata, <code>/etc/passwd</code> עם uid 65532, בלי shell</td><td>ברירת המחדל ל-Go עם <code>CGO_ENABLED=0</code></td></tr>
+<tr><td><code>gcr.io/distroless/base-debian13</code></td><td>כל מה שלמעלה ועוד glibc ו-libssl</td><td>binaries שצריכים cgo</td></tr>
 <tr><td><code>alpine</code></td><td>musl, shell של busybox ו-apk</td><td>כשאתה רוצה shell; אז את ה-cgo צריך לבנות מול musl</td></tr>
 </table>
-<p>עם <code>CGO_ENABLED=0</code> ה-Go משתמש ב-DNS resolver משלו (הוא קורא את <code>/etc/resolv.conf</code>, ולכן ה-<code>ndots:5</code> של Kubernetes עדיין חל) ובחיפוש משתמשים משלו. מאבדים רק את מה שבאמת צריך C: SQLite דרך mattn/go-sqlite3, וכמה ספריות של Kerberos ושל GPU.</p>`)
+<p>לרוב שירותי ה-Go מתאימה השורה השנייה. יש בה כבר את התעודות, את אזורי הזמן ומשתמש שאינו root. אין שם shell, ולכן כדי להסתכל פנימה משתמשים ב-<code>kubectl debug</code>, כמו בסוף הדוגמה.</p>
+<p>על מה מוותרים בלי cgo? על מעט מאוד. Go משתמש ב-DNS resolver משלו, שקורא את <code>/etc/resolv.conf</code>, ולכן ה-<code>ndots:5</code> של Kubernetes עדיין חל, והוא מחפש משתמשים בעצמו. מאבדים רק את מה שבאמת צריך C: SQLite דרך mattn/go-sqlite3, וכמה ספריות של Kerberos ושל GPU.</p>
+<p>אז זה מה שה-Pod מההתחלה היה צריך. גרסת Go ו-go.mod שקוראים את ה-CPU limit, בשביל הבקשות האיטיות. <code>GOMEMLIMIT</code> בערך ב-90% ממגבלת הזיכרון, בשביל ההריגות, ו-pprof כדי לבדוק שאין מאחוריהן דליפה. מה לזכור: ה-runtime מתכנן לפי מה שאומרים לו, אז ספר לו על המגבלות.</p>
+<p>החיבורים וה-timeouts של אותו שירות נמצאים בשיעור על <a href="#/lesson/go-http-server-internals">net/http של Go בפרודקשן</a>, והדרך לבחור limits ו-requests נמצאת בשיעור על <a href="#/lesson/k8s-resources">resources ב-Kubernetes</a>.</p>`)
   ],
   diagram: `Pod: limits.cpu=1500m  limits.memory=512Mi        node: 64 cores
   cpu.max "150000 100000" --> Go 1.25+: GOMAXPROCS = max(2, ceil(1.5)) = 2   (re-checked every 1s)
