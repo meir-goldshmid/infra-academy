@@ -138,8 +138,8 @@ INFRA.lessons.push({
 INFRA.lessons.push({
   id: "cdn-cloudflare-pages-diff", track: "web", order: 60, icon: "🧩", level: 1, minutes: 9,
   title: b("CDN, Cloudflare and GitHub Pages: What's the Difference?", "CDN, Cloudflare ו-GitHub Pages: מה ההבדל?"),
-  tldr: b("They answer different questions. GitHub Pages is a <strong>place where files live</strong>. A CDN is a <strong>technique</strong>: copies of your content near users. Cloudflare is a <strong>company</strong> that sits in front of any site, with a CDN as one of its services. You can use one, or put Cloudflare in front of GitHub Pages.",
-          "הם עונים על שאלות שונות. GitHub Pages הוא <strong>מקום שהקבצים גרים בו</strong>. CDN הוא <strong>טכניקה</strong>: עותקים של התוכן קרוב למשתמשים. Cloudflare היא <strong>חברה</strong> שיושבת לפני כל אתר, וה-CDN הוא אחד השירותים שלה. אפשר להשתמש באחד מהם, או לשים את Cloudflare לפני GitHub Pages."),
+  tldr: b("They answer different questions. GitHub Pages is a place where files live. A CDN is a technique: copies of your content near users. Cloudflare is a company that sits in front of any site, with a CDN as one of its services. You can use one, or put Cloudflare in front of GitHub Pages.",
+          "הם עונים על שאלות שונות. GitHub Pages הוא מקום שהקבצים גרים בו. CDN הוא טכניקה: עותקים של התוכן קרוב למשתמשים. Cloudflare היא חברה שיושבת לפני כל אתר, וה-CDN הוא אחד השירותים שלה. אפשר להשתמש באחד מהם, או לשים את Cloudflare לפני GitHub Pages."),
   intro: b(
     `<p>You built a small site and want it online. One guide says "push it to GitHub Pages", another says "put it behind Cloudflare", and a friend says "you need a CDN". Which one do you pick?</p><p>They aren't three answers to one question. By the end you'll know which setup fits your site, and why a page you just deployed can still look old.</p>`,
     `<p>בנית אתר קטן ואתה רוצה להעלות אותו. מדריך אחד אומר "תעשה push ל-GitHub Pages", מדריך אחר אומר "שים אותו מאחורי Cloudflare", וחבר אומר "אתה צריך CDN". במה בוחרים?</p><p>אלה לא שלוש תשובות לאותה שאלה. בסוף השיעור תדע איזה מבנה מתאים לאתר שלך, ולמה דף שהרגע עשית לו deploy עדיין יכול להיראות ישן.</p>`),
