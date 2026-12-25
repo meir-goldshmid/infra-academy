@@ -3366,7 +3366,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "py-llm-agent-service": [
     {"t":"HTTPX: Timeouts (connect, read, write, pool)","u":"https://www.python-httpx.org/advanced/timeouts/"},
     {"t":"Pydantic: JSON Schema","u":"https://docs.pydantic.dev/latest/concepts/json_schema/"},
-    {"t":"OpenTelemetry: Semantic conventions for generative AI spans","u":"https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md"}
+    {"t":"OpenTelemetry: Semantic conventions for generative AI spans","u":"https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/registry/spans/gen_ai.client.inference.md"}
   ]
 });
 

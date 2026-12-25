@@ -21,7 +21,7 @@
   const RUN = /(?:(?<=^|[\s(\[{"'״׳]|[א-ת]-)[./~$@#\-+*<>=:]+)?_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:\([A-Za-z0-9_α-ωΑ-Ωµ²³√ ,.:+\-*/^=~%]{1,40}\))?(?:(?:[\s\-./:@#+=%&*'’,<>~|\\!?×→⇒⟶≈^−÷$≤≥]|(?<=[A-Za-z0-9%°])–(?=[~$+\-]?[A-Za-z0-9]))+_*[A-Za-z0-9α-ωΑ-Ωµ√][A-Za-z0-9_α-ωΑ-Ωµ²³√]*(?:\([A-Za-z0-9_α-ωΑ-Ωµ²³√ ,.:+\-*/^=~%]{1,40}\))?)*(?:[+#%/*]+|\(\))?/g;
   const SKIP = new Set(["PRE", "CODE", "BDI", "SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "KBD", "SAMP", "MATH"]);
 
-  // Three places where a run must be cut, or its parts swap sides in a Hebrew line:
+  // Four places where a run must be cut, or its parts swap sides in a Hebrew line:
   // 1. a sentence that ends in English followed by one that starts in English ("… idempotency. owner reference …"),
   //    unless the whole run is an English quote or parenthesis;
   // 2. a count with a Hebrew unit after an English word ("RTO 30 דקות", "Karpenter 13 דק'"): the number belongs to the unit.
@@ -35,6 +35,9 @@
     while ((m = RUN.exec(s))) {
       if (!m[0]) { RUN.lastIndex++; continue; }
       const end = m.index + m[0].length; let a = m.index;
+      // 4. a numbered Hebrew label before an English name ("שכבה 2: PyTorch"): the number stays next to its Hebrew word
+      const lab = /[א-ת]['׳]?\s+$/.test(s.slice(0, a)) && /^(\d{1,3}):\s+(?=[A-Za-z])/.exec(m[0]);
+      if (lab) { out.push([a, a + lab[1].length]); a += lab[0].length; }
       if (!(/["'“(\[]/.test(s[a - 1] || "") && /^[.?!]?["'”)\]]/.test(s.slice(end)))) {
         let x; SENT.lastIndex = 0;
         while ((x = SENT.exec(m[0]))) {
