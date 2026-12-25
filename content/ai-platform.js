@@ -16,51 +16,55 @@ INFRA.lessons.push({
     en: "An AI gateway is the single egress point for model traffic: it swaps provider keys for scoped virtual keys, enforces policy, rate-limits in tokens (not just requests), routes logical model aliases to real deployments with fallbacks and circuit breakers, caches, applies guardrails, streams SSE untouched, and meters every token to a team. Keep the data plane thin and fast; put keys, prices, routes and budgets in a separate control plane.",
     he: "AI gateway הוא נקודת היציאה היחידה של תעבורת מודלים: הוא מחליף מפתחות של providers ב-virtual keys מוגבלים, אוכף policy, עושה rate limit לפי token-ים (לא רק לפי בקשות), מנתב aliases לוגיים של מודלים ל-deployments אמיתיים עם fallbacks ו-circuit breakers, עושה cache, מפעיל guardrails, מעביר SSE בלי לגעת, ומודד כל token לצוות שצרך אותו. ה-data plane צריך להיות דק ומהיר; מפתחות, מחירים, routes ותקציבים יושבים ב-control plane נפרד."
   },
+  intro: {
+    en: `<p>The bill for last month's model calls has arrived, and it's one line per provider. Finance wants to know which feature spent the money, and nobody can say. The same week, somebody finds a provider key in the logs of a small internal service, and replacing it means a change in every service that uses it.</p>
+<p>Both problems have the same cause: each team talks to the model providers on its own. The usual cure is an AI gateway, one service that all model traffic passes through. In this lesson we review its design the way you would in a design review: what happens to a request at each stop, how to limit usage when you don't know the size of the answer in advance, what to do when a provider fails, and how to run the thing. By the end you'll be able to draw it, defend it, and say which parts to buy.</p>`,
+    he: `<p>הגיע החשבון של החודש שעבר על קריאות למודלים, ויש בו שורה אחת לכל provider. הכספים רוצים לדעת איזה פיצ'ר הוציא את הכסף, ואף אחד לא יודע לענות. באותו שבוע מישהו מוצא מפתח של provider ב-logs של service פנימי קטן, וכדי להחליף אותו צריך לשנות כל service שמשתמש בו.</p>
+<p>לשתי הבעיות יש אותה סיבה: כל צוות מדבר עם ספקי המודלים לבד. הפתרון המקובל הוא AI gateway, שירות אחד שכל תעבורת המודלים עוברת דרכו. בשיעור הזה נעבור על התכנון שלו כמו ב-design review: מה קורה לבקשה בכל תחנה, איך מגבילים שימוש כשלא יודעים מראש את גודל התשובה, מה עושים כש-provider נכשל, ואיך מריצים את כל זה. בסוף תוכל לצייר אותו, להגן עליו, ולומר אילו חלקים כדאי לקנות.</p>`
+  },
   analogy: {
     en: "Think of a company fuel card system. Drivers never see the master credit card; each gets a card with a monthly limit, allowed fuel types and a cost center. Any station in the network accepts it, and if one station is closed the app sends you to the next one. At the end of the month finance gets a per-department report, not one giant bill. The gateway is that card system for tokens.",
     he: "תחשוב על מערכת כרטיסי דלק בחברה. הנהגים אף פעם לא רואים את כרטיס האשראי הראשי. כל אחד מקבל כרטיס עם תקרה חודשית, סוגי דלק מותרים ומרכז עלות. כל תחנה ברשת מכבדת אותו, ואם תחנה סגורה האפליקציה שולחת אותך לבאה בתור. בסוף החודש הכספים מקבלים דוח לפי מחלקה, לא חשבונית ענקית אחת. ה-gateway הוא מערכת הכרטיסים הזאת, רק ל-token-ים."
   },
   sections: [
     {
-      h: { en: "Why you need one: keys, governance, cost attribution, provider abstraction", he: "למה צריך אחד: מפתחות, governance, שיוך עלויות והפשטה מעל ה-providers" },
+      h: { en: "Why you need one: keys, governance, cost and freedom to switch providers", he: "למה צריך אחד: מפתחות, governance, עלויות וחופש להחליף provider" },
       body: {
-        en: `<p>Without a gateway every service holds a provider API key, hard-codes a vendor model id, retries in its own way, and finance gets one invoice line per provider with no idea which feature spent it. The gateway becomes the <strong>single egress point</strong> for model traffic and solves four problems at once:</p>
-<ul>
-<li><strong>Keys</strong>: provider keys (or IAM roles for Bedrock / Vertex / Azure) live only in the gateway, loaded from a secret store. Teams get <em>virtual keys</em> or present a workload JWT. A leaked virtual key is revoked in seconds; the org's provider key never leaves the gateway.</li>
-<li><strong>Governance</strong>: which teams may call which models, which data classes may go to which provider and region, mandatory guardrails, an audit trail of who sent what and when.</li>
-<li><strong>Cost attribution</strong>: every request carries team, service, feature and environment, and is metered in tokens and dollars. It is the only reliable way to answer "which feature costs $40k a month?".</li>
-<li><strong>Provider abstraction</strong>: one OpenAI-compatible API and logical aliases (<code>chat-large</code>, <code>chat-fast</code>, <code>embed-default</code>) instead of vendor model ids. Swapping a model becomes a config change plus an eval run, not 60 pull requests.</li>
-</ul>
-<p>What it is <em>not</em>: a home for product prompts, business logic or agent orchestration. Keep the <strong>data plane</strong> (the proxy on the hot path) thin, stateless and boring. The <strong>control plane</strong> (key portal, model catalog, price table, routes, budgets) can be slower and richer, and pushes config to the data plane.</p>
-<p><a href="#/lesson/ai-llmops">LLMOps in Production</a> gives the short version of the gateway. This lesson is the design review: the exact request path, the rate-limit math, failure handling, and how to run it.</p>
-<blockquote>💡 Real world: the gateway pays for itself twice. First when a provider region degrades and every product fails over by changing one route. Then the first time finance asks for chargeback per team and you answer with a SQL query instead of a month of archaeology.</blockquote>`,
-        he: `<p>בלי gateway, כל service מחזיק API key של provider, מקודד בתוכו model id של vendor, עושה retry בדרך שלו, והכספים מקבלים שורה אחת בחשבונית לכל provider בלי מושג איזה פיצ'ר הוציא את הכסף. ה-gateway הופך ל<strong>נקודת יציאה יחידה</strong> לתעבורת מודלים ופותר ארבע בעיות בבת אחת:</p>
-<ul>
-<li><strong>מפתחות</strong>: המפתחות של ה-providers (או IAM roles ל-Bedrock, Vertex או Azure) חיים רק ב-gateway, ונטענים מ-secret store. צוותים מקבלים <em>virtual keys</em> או מציגים JWT של ה-workload. Virtual key שדלף נחסם תוך שניות, והמפתח הארגוני אף פעם לא יוצא מה-gateway.</li>
-<li><strong>Governance</strong>: איזה צוות רשאי לקרוא לאיזה מודל, איזה סיווג מידע מותר לשלוח לאיזה provider ולאיזה region, guardrails חובה, ו-audit trail של מי שלח מה ומתי.</li>
-<li><strong>שיוך עלויות</strong>: כל בקשה נושאת צוות, service, פיצ'ר וסביבה, ונמדדת ב-token-ים ובדולרים. זו הדרך האמינה היחידה לענות על השאלה "איזה פיצ'ר עולה לנו $40k בחודש?".</li>
-<li><strong>הפשטה מעל ה-providers</strong>: API אחד תואם OpenAI ו-aliases לוגיים (<code>chat-large</code>, <code>chat-fast</code>, <code>embed-default</code>) במקום model ids של vendor. החלפת מודל הופכת לשינוי config ועוד הרצת eval, לא 60 pull requests.</li>
-</ul>
-<p>מה הוא <em>לא</em>: מקום ל-prompts של מוצרים, ללוגיקה עסקית או ל-orchestration של agents. ה-<strong>data plane</strong> (ה-proxy שעל ה-hot path) צריך להיות דק, stateless ומשעמם. ה-<strong>control plane</strong> (פורטל מפתחות, קטלוג מודלים, טבלת מחירים, routes ותקציבים) יכול להיות איטי ועשיר יותר, והוא דוחף config ל-data plane.</p>
-<p>ב-<a href="#/lesson/ai-llmops">LLMOps in Production</a> יש את הגרסה הקצרה. השיעור הזה הוא ה-design review: מסלול הבקשה המדויק, החשבון של ה-rate limit, טיפול בכשלים, ואיך מריצים את זה.</p>
-<blockquote>💡 Real world: ה-gateway מחזיר את עצמו פעמיים. פעם ראשונה כש-region של provider נופל וכל המוצרים עוברים ל-fallback בשינוי route אחד. פעם שנייה כשהכספים מבקשים chargeback לפי צוות, ואתה עונה עם שאילתת SQL במקום חודש של ארכיאולוגיה.</blockquote>`
+        en: `<p>Without a gateway, every service holds a provider API key, hard-codes a vendor's model id and retries in its own way. The gateway replaces all of that with a <strong>single egress point</strong> for model traffic, and that one change solves four problems.</p>
+<p>The first is <strong>keys</strong>. The provider keys (or the IAM roles for Bedrock, Azure or Google Cloud's Gemini platform, formerly Vertex AI) live only in the gateway, which loads them from a secret store. Teams get <em>virtual keys</em>, issued by the gateway itself, or they present a workload JWT. A leaked virtual key is revoked in seconds, and the organisation's provider key never leaves the gateway.</p>
+<p>The second is <strong>governance</strong>: which teams may call which models, which classes of data may go to which provider and region, which guardrails are mandatory, and an audit trail of who sent what and when. With one point of passage, these are rules in one place instead of a request to every team.</p>
+<p>The third is <strong>cost attribution</strong>, the question from our opening. Every request carries its team, service, feature and environment, and is metered in tokens and dollars. That's the only reliable way to answer "which feature costs $40k a month?".</p>
+<p>The fourth is <strong>provider abstraction</strong>. Callers see one OpenAI-compatible API and logical names, called aliases (<code>chat-large</code>, <code>chat-fast</code>, <code>embed-default</code>), instead of vendor model ids. Swapping a model becomes a config change plus an eval run, not 60 pull requests.</p>
+<p>It's just as important to say what a gateway is <em>not</em>: a home for product prompts, business logic or agent orchestration. Split it in two. The <strong>data plane</strong>, the proxy that every request passes through, stays thin, stateless and boring. The <strong>control plane</strong> (key portal, model catalog, price table, routes, budgets) can be slower and richer, and it pushes config to the data plane.</p>
+<blockquote>💡 Real world: the gateway pays for itself twice. First when a provider region degrades and every product fails over by changing one route. Then the first time finance asks for chargeback per team, and you answer with a SQL query instead of a month of archaeology.</blockquote>
+<p>If you want the short version first, it's in <a href="#/lesson/ai-llmops">LLMOps in Production</a>. Here we go inside. What exactly happens to one request on its way through?</p>`,
+        he: `<p>בלי gateway, כל service מחזיק API key של provider, מקודד בתוכו model id של vendor ועושה retry בדרך שלו. ה-gateway מחליף את כל זה ב<strong>נקודת יציאה יחידה</strong> לתעבורת המודלים, והשינוי הזה פותר ארבע בעיות.</p>
+<p>הראשונה היא <strong>מפתחות</strong>. המפתחות של ה-providers (או ה-IAM roles ל-Bedrock, ל-Azure או ל-Gemini platform של Google Cloud, לשעבר Vertex AI) נמצאים רק ב-gateway, שטוען אותם מ-secret store. הצוותים מקבלים <em>virtual keys</em> שה-gateway עצמו מנפיק, או מציגים JWT של ה-workload. Virtual key שדלף נחסם תוך שניות, והמפתח הארגוני אף פעם לא יוצא מה-gateway.</p>
+<p>השנייה היא <strong>governance</strong>: איזה צוות רשאי לקרוא לאיזה מודל, איזה סוג מידע מותר לשלוח לאיזה provider ולאיזה region, אילו guardrails הם חובה, ו-audit trail של מי שלח מה ומתי. כשיש נקודת מעבר אחת, אלה כללים במקום אחד ולא בקשה מכל צוות.</p>
+<p>השלישית היא <strong>שיוך עלויות</strong>, השאלה שפתחנו בה. כל בקשה נושאת את הצוות, ה-service, הפיצ'ר והסביבה שלה, ונמדדת ב-token-ים ובדולרים. זו הדרך האמינה היחידה לענות על השאלה "איזה פיצ'ר עולה לנו $40k בחודש?".</p>
+<p>הרביעית היא <strong>הפשטה מעל ה-providers</strong>. מי שקורא רואה API אחד שתואם ל-OpenAI, ושמות לוגיים שנקראים aliases (<code>chat-large</code>, <code>chat-fast</code>, <code>embed-default</code>) במקום model ids של vendor. החלפת מודל הופכת לשינוי config ועוד הרצת eval, ולא ל-60 pull requests.</p>
+<p>חשוב לא פחות לומר מה gateway <em>לא</em> אמור להיות: מקום ל-prompts של מוצרים, ללוגיקה עסקית או ל-orchestration של agents. מחלקים אותו לשניים. ה-<strong>data plane</strong>, ה-proxy שכל בקשה עוברת בו, נשאר דק, stateless ומשעמם. ה-<strong>control plane</strong> (פורטל מפתחות, קטלוג מודלים, טבלת מחירים, routes ותקציבים) יכול להיות איטי ועשיר יותר, והוא דוחף config ל-data plane.</p>
+<blockquote>💡 מהשטח: ה-gateway מחזיר את עצמו פעמיים. פעם ראשונה כש-region של provider מקרטע, וכל המוצרים עוברים ל-fallback בשינוי של route אחד. פעם שנייה כשהכספים מבקשים chargeback לפי צוות, ואתה עונה עם שאילתת SQL במקום חודש של ארכיאולוגיה.</blockquote>
+<p>אם אתה רוצה קודם את הגרסה הקצרה, היא נמצאת בשיעור <a href="#/lesson/ai-llmops">LLMOps in Production</a>. כאן ניכנס פנימה. מה בדיוק קורה לבקשה אחת בדרך?</p>`
       }
     },
     {
       h: { en: "The request path, hop by hop", he: "מסלול הבקשה, תחנה אחרי תחנה" },
       body: {
-        en: `<ol>
-<li><strong>AuthN</strong>: virtual key (look up the SHA-256 of the key, cache the result in-process for 30-60 s) or a workload JWT (validate the signature against cached JWKS, check <code>aud</code> and expiry). Resolve a principal: org, team, service, environment, allowed models, limits.</li>
-<li><strong>Policy</strong>: is the alias allowed for this key? Does the declared data class (for example a header <code>x-data-class: restricted</code>) permit this provider and region? Cap <code>max_tokens</code> and context size, reject absurd requests early with 400.</li>
-<li><strong>Rate limits and budget</strong>: RPM and TPM per key, per team and per deployment. Reserve an <em>estimated</em> token count now, reconcile with the real usage after the response (next section).</li>
-<li><strong>Routing</strong>: resolve the alias to a list of deployments, drop those with an open circuit, pick one by weight, latency or load.</li>
-<li><strong>Cache</strong>: exact-match first (hash of the normalized request plus tenant), optional semantic cache.</li>
-<li><strong>Input guardrails</strong>: PII and secret detection or redaction, prompt-injection classifier, size and attachment limits.</li>
-<li><strong>Provider call</strong>: translate the schema if needed (OpenAI chat format to Anthropic Messages or Bedrock Converse), inject provider credentials, apply timeouts: connect ~2 s, time-to-first-token ~30-60 s, idle-between-chunks ~30 s.</li>
-<li><strong>Streaming</strong>: forward SSE chunks as they arrive, run output guardrails on a sliding window.</li>
-<li><strong>Metering</strong>: read <code>usage</code> (for streams, ask for it with <code>stream_options: {"include_usage": true}</code> and read the final chunk), reconcile the reservation, compute cost, emit a usage event asynchronously and an OpenTelemetry span.</li>
+        en: `<p>Follow a single request, for example "summarise this ticket", from the moment it arrives until the answer is billed. The order of the stops matters: the cheap checks that can reject a request come first, before you pay for anything.</p>
+<ol>
+<li><strong>AuthN</strong>: who is calling? For a virtual key, look up the SHA-256 of the key and cache the result in-process for 30-60 s. For a workload JWT, validate the signature against the cached JWKS (the issuer's public keys), and check <code>aud</code> and the expiry. The result is a principal: org, team, service, environment, allowed models, limits.</li>
+<li><strong>Policy</strong>: is this alias allowed for this key? Does the declared data class (for example the header <code>x-data-class: restricted</code>) permit this provider and region? This is also the place to cap <code>max_tokens</code> and the context size, and to reject absurd requests early with a 400.</li>
+<li><strong>Rate limits and budget</strong>: requests per minute (RPM) and tokens per minute (TPM), per key, per team and per deployment. Reserve an <em>estimated</em> token count now, and correct it with the real usage after the response.</li>
+<li><strong>Routing</strong>: resolve the alias to a list of deployments, drop those with an open circuit, and pick one by weight, latency or load.</li>
+<li><strong>Cache</strong>: exact match first (a hash of the normalized request plus the tenant), and optionally a semantic cache.</li>
+<li><strong>Input guardrails</strong>: detection or redaction of PII and secrets, a prompt-injection classifier, limits on size and attachments.</li>
+<li><strong>Provider call</strong>: translate the schema if needed (OpenAI chat format to Anthropic Messages or Bedrock Converse), inject the provider credentials, and apply timeouts: connect ~2 s, time to first token ~30-60 s, idle between chunks ~30 s.</li>
+<li><strong>Streaming</strong>: forward SSE chunks as they arrive, and run output guardrails on a sliding window.</li>
+<li><strong>Metering</strong>: read <code>usage</code> (for streams, ask for it with <code>stream_options: {"include_usage": true}</code> and read the final chunk), correct the reservation, compute the cost, and emit a usage event asynchronously along with an OpenTelemetry span.</li>
 </ol>
-<p>Steps 1-6 must add single-digit milliseconds at p50 when the guardrails are regex or local. A model-based guardrail or a semantic-cache lookup (which needs an embedding call) adds tens of milliseconds and must be measured and budgeted per route. Compare that to TTFT of hundreds of milliseconds to seconds: the gateway is rarely the bottleneck, unless it buffers streams or makes a remote call per request.</p>
+<p>Nine stops sound slow, so put numbers on them. Steps 1-6 must add single-digit milliseconds at p50 when the guardrails are regex or local. A guardrail that is itself a model, or a semantic-cache lookup (which needs an embedding call), adds tens of milliseconds, and must be measured and budgeted per route. The time to first token (TTFT) of the model itself is hundreds of milliseconds to seconds. So the gateway is rarely the bottleneck, unless it buffers streams or makes a remote call on every request.</p>
+<p>The team that calls it sees almost none of this. Here is the whole client side. Look at what replaced the provider's address, key and model name:</p>
 <pre>// What a caller sees: the OpenAI SDK pointed at the gateway (TypeScript)
 import OpenAI from "openai";
 const llm = new OpenAI({
@@ -72,19 +76,23 @@ const r = await llm.chat.completions.create({
   model: "chat-fast",                             // alias, resolved by the gateway
   messages: [{ role: "user", content: "Summarize: ..." }],
   max_tokens: 300,
-});</pre>`,
-        he: `<ol>
-<li><strong>AuthN</strong>: virtual key (בודקים את ה-SHA-256 של המפתח ושומרים את התוצאה ב-cache בתוך התהליך ל-30 עד 60 שניות) או JWT של ה-workload (מאמתים חתימה מול JWKS שב-cache, בודקים <code>aud</code> ותוקף). מזה נגזר principal: ארגון, צוות, service, סביבה, מודלים מותרים ומגבלות.</li>
-<li><strong>Policy</strong>: האם ה-alias מותר למפתח הזה? האם סיווג המידע שהוצהר (למשל header <code>x-data-class: restricted</code>) מתיר את ה-provider וה-region? מגבילים <code>max_tokens</code> וגודל context, ודוחים בקשות מופרכות מוקדם עם 400.</li>
-<li><strong>Rate limits ותקציב</strong>: RPM ו-TPM לכל מפתח, לכל צוות ולכל deployment. שומרים עכשיו כמות token-ים <em>משוערת</em>, ומיישרים מול השימוש האמיתי אחרי התשובה (בסעיף הבא).</li>
-<li><strong>ניתוב</strong>: מתרגמים את ה-alias לרשימת deployments, מורידים את אלה שה-circuit שלהם פתוח, ובוחרים אחד לפי משקל, latency או עומס.</li>
-<li><strong>Cache</strong>: קודם התאמה מדויקת (hash של הבקשה המנורמלת יחד עם ה-tenant), ואופציונלית semantic cache.</li>
-<li><strong>Guardrails על הקלט</strong>: זיהוי או השחרה של PII ו-secrets, classifier ל-prompt injection, מגבלות גודל וקבצים מצורפים.</li>
-<li><strong>הקריאה ל-provider</strong>: תרגום סכמה כשצריך (מפורמט ה-chat של OpenAI ל-Anthropic Messages או ל-Bedrock Converse), הזרקת ה-credentials של ה-provider, ו-timeouts: חיבור ~2 שניות, זמן עד token ראשון ~30 עד 60 שניות, שקט בין chunks ~30 שניות.</li>
+});</pre>
+<p>It's the ordinary OpenAI SDK with a different <code>baseURL</code>. The key is a virtual one, the model is an alias, and the two headers are what will later let finance see that this money went to <code>ticket-summary</code>.</p>
+<p>Step 3 hid the hardest part, though: how do you reserve tokens for an answer that doesn't exist yet?</p>`,
+        he: `<p>נעקוב אחרי בקשה אחת, למשל "תסכם את הטיקט הזה", מהרגע שהיא מגיעה ועד שהתשובה נרשמת לחיוב. לסדר התחנות יש משמעות: הבדיקות הזולות שיכולות לדחות בקשה באות ראשונות, לפני ששילמת על משהו.</p>
+<ol>
+<li><strong>AuthN</strong>: מי קורא? עבור virtual key, בודקים את ה-SHA-256 של המפתח ושומרים את התוצאה ב-cache בתוך התהליך ל-30 עד 60 שניות. עבור JWT של ה-workload, מאמתים את החתימה מול ה-JWKS (המפתחות הציבוריים של מי שהנפיק) שנמצא ב-cache, ובודקים את <code>aud</code> ואת התוקף. התוצאה היא principal: ארגון, צוות, service, סביבה, מודלים מותרים ומגבלות.</li>
+<li><strong>Policy</strong>: האם ה-alias הזה מותר למפתח הזה? האם סוג המידע שהוצהר (למשל ב-header <code>x-data-class: restricted</code>) מתיר את ה-provider ואת ה-region? כאן גם מגבילים את <code>max_tokens</code> ואת גודל ה-context, ודוחים בקשות מופרכות מוקדם עם 400.</li>
+<li><strong>Rate limits ותקציב</strong>: בקשות לדקה (RPM) וגם token-ים לדקה (TPM), לכל מפתח, לכל צוות ולכל deployment. מזמינים עכשיו כמות token-ים <em>משוערת</em>, ומתקנים אותה לפי השימוש האמיתי אחרי התשובה.</li>
+<li><strong>ניתוב</strong>: מתרגמים את ה-alias לרשימה של deployments, מורידים את אלה שה-circuit שלהם פתוח, ובוחרים אחד לפי משקל, latency או עומס.</li>
+<li><strong>Cache</strong>: קודם התאמה מדויקת (hash של הבקשה המנורמלת יחד עם ה-tenant), ואם רוצים, גם semantic cache.</li>
+<li><strong>Guardrails על הקלט</strong>: זיהוי או השחרה של PII ו-secrets, classifier ל-prompt injection, ומגבלות על גודל וקבצים מצורפים.</li>
+<li><strong>הקריאה ל-provider</strong>: מתרגמים את הסכמה כשצריך (מפורמט ה-chat של OpenAI ל-Anthropic Messages או ל-Bedrock Converse), מזריקים את ה-credentials של ה-provider, ומפעילים timeouts: חיבור ~2 שניות, זמן עד ה-token הראשון ~30 עד 60 שניות, שקט בין chunks ~30 שניות.</li>
 <li><strong>Streaming</strong>: מעבירים chunks של SSE ברגע שהם מגיעים, ומריצים guardrails על הפלט בחלון מתגלגל.</li>
-<li><strong>מדידה</strong>: קוראים את ה-<code>usage</code> (ב-stream מבקשים אותו עם <code>stream_options: {"include_usage": true}</code> וקוראים מה-chunk האחרון), מיישרים את ההזמנה, מחשבים עלות, ושולחים usage event בצורה אסינכרונית יחד עם span של OpenTelemetry.</li>
+<li><strong>מדידה</strong>: קוראים את ה-<code>usage</code> (ב-stream מבקשים אותו עם <code>stream_options: {"include_usage": true}</code> וקוראים מה-chunk האחרון), מתקנים את ההזמנה, מחשבים עלות, ושולחים usage event בצורה אסינכרונית יחד עם span של OpenTelemetry.</li>
 </ol>
-<p>שלבים 1 עד 6 צריכים להוסיף אלפיות שנייה בודדות ב-p50, כשה-guardrails הם regex או מקומיים. Guardrail מבוסס מודל, או lookup ב-semantic cache (שדורש קריאת embedding), מוסיפים עשרות אלפיות שנייה, וצריך למדוד ולתקצב אותם לכל route. תשווה את זה ל-TTFT של מאות אלפיות שנייה עד שניות: ה-gateway כמעט אף פעם לא צוואר הבקבוק, אלא אם הוא עושה buffering ל-streams או קריאה מרוחקת בכל בקשה.</p>
+<p>תשע תחנות נשמעות איטיות, אז נשים עליהן מספרים. שלבים 1 עד 6 צריכים להוסיף אלפיות שנייה בודדות ב-p50, כשה-guardrails הם regex או מקומיים. Guardrail שהוא בעצמו מודל, או חיפוש ב-semantic cache (שדורש קריאת embedding), מוסיפים עשרות אלפיות שנייה, וצריך למדוד ולתקצב אותם לכל route. הזמן עד ה-token הראשון (TTFT) של המודל עצמו הוא מאות אלפיות שנייה עד שניות. לכן ה-gateway כמעט אף פעם לא צוואר הבקבוק, אלא אם הוא עושה buffering ל-streams או קריאה מרוחקת בכל בקשה.</p>
+<p>הצוות שקורא לו כמעט לא רואה את כל זה. הנה כל הצד של ה-client. שים לב מה החליף את הכתובת, את המפתח ואת שם המודל של ה-provider:</p>
 <pre>// What a caller sees: the OpenAI SDK pointed at the gateway (TypeScript)
 import OpenAI from "openai";
 const llm = new OpenAI({
@@ -96,20 +104,23 @@ const r = await llm.chat.completions.create({
   model: "chat-fast",                             // alias, resolved by the gateway
   messages: [{ role: "user", content: "Summarize: ..." }],
   max_tokens: 300,
-});</pre>`
+});</pre>
+<p>זה ה-SDK הרגיל של OpenAI עם <code>baseURL</code> אחר. המפתח הוא virtual key, המודל הוא alias, ושני ה-headers הם מה שיאפשר אחר כך לכספים לראות שהכסף הזה הלך ל-<code>ticket-summary</code>.</p>
+<p>אבל בשלב 3 הסתתר החלק הקשה ביותר: איך מזמינים token-ים עבור תשובה שעוד לא קיימת?</p>`
       }
     },
     {
       h: { en: "Token-aware rate limits, budgets and chargeback", he: "Rate limits לפי token-ים, תקציבים ו-chargeback" },
       body: {
-        en: `<p><strong>Why RPM is not enough</strong>: one request with a 100k-token context costs as much provider quota as 500 requests of 200 tokens. Providers enforce TPM and RPM per account, deployment or region; the gateway's job is to <em>divide that shared quota between teams</em> so one batch job cannot starve the checkout assistant.</p>
-<p><strong>Token bucket per (team, model)</strong>: capacity = allowed burst, refill = TPM / 60 per second. A team with 300k TPM refills 5,000 tokens per second. See <a href="#/lesson/pr-rate-limiters">Rate Limiters</a> for the algorithms.</p>
-<p><strong>The catch: you don't know the output size before the call.</strong> So you reserve and reconcile:</p>
+        en: `<p>Start with why counting requests isn't enough. One request with a 100k-token context uses as much of the provider's quota as 500 requests of 200 tokens. Providers enforce TPM and RPM per account, deployment or region, and all your teams share that quota. The gateway's job is to <em>divide it between them</em>, so that one batch job can't starve the checkout assistant.</p>
+<p>The tool for this is a <strong>token bucket per (team, model)</strong>. The capacity is the burst you allow, and the bucket refills at TPM / 60 per second. A team with 300k TPM gets back 5,000 tokens every second. (The algorithms themselves are in <a href="#/lesson/pr-rate-limiters">Rate Limiters</a>.)</p>
+<p>The catch is that <strong>you don't know the output size before the call</strong>. So you do what a hotel does with a credit card, reserve now and settle later:</p>
 <ul>
-<li><em>Reserve</em> = input tokens (count with the model's tokenizer, or estimate) + <code>min(max_tokens, p95 output for this route)</code>. If the client sent no <code>max_tokens</code>, the gateway sets a default cap; otherwise one runaway generation can eat a minute of quota.</li>
-<li><em>Reconcile</em> after the response with the real <code>usage</code>: refund the difference or debit the overshoot. If the stream breaks before usage arrives, charge the reservation (or count streamed chunks).</li>
-<li>Character-based estimates (~4 chars per token) are tuned for English. Hebrew, code and JSON usually produce more tokens per character, so a chars/4 estimate under-reserves. Use the real tokenizer where you can.</li>
+<li><em>Reserve</em> the input tokens (counted with the model's tokenizer, or estimated) plus <code>min(max_tokens, p95 output for this route)</code>. If the client sent no <code>max_tokens</code>, the gateway sets a default cap. Otherwise one runaway generation can eat a minute of quota.</li>
+<li><em>Reconcile</em> after the response with the real <code>usage</code>: refund the difference, or debit the overshoot. If the stream breaks before the usage arrives, charge the reservation (or count the streamed chunks).</li>
 </ul>
+<p>Be careful with estimates by character. The common ~4 characters per token is tuned for English. Hebrew, code and JSON usually produce more tokens per character, so chars/4 reserves too little. Use the real tokenizer where you can.</p>
+<p>In code it's three steps around the provider call. Notice that <code>est</code> appears twice, once when you take and once when you settle:</p>
 <pre>// Reserve -&gt; call -&gt; reconcile (TypeScript, Redis Lua scripts do the atomic math)
 const key = \`tpm:\${team}:\${alias}\`;
 const est = countTokens(req.messages) + Math.min(req.max_tokens ?? 1024, p95Out(alias));
@@ -118,20 +129,24 @@ if (!granted) throw new HttpError(429, { "retry-after": "2" });
 const res = await callProvider(req);
 const actual = res.usage.prompt_tokens + res.usage.completion_tokens;
 await redis.evalsha(ADJUST_SHA, 1, key, actual - est);   // refund (negative) or debit</pre>
-<p><strong>Distributed limits</strong>: Redis with an atomic Lua script is the standard. At high request rates, each replica can hold a local bucket that leases chunks of quota from Redis to save a round trip. Decide failure behaviour up front: if Redis is down, rate limits usually <em>fail open</em> to a conservative local limit, while hard budgets for risky keys fail closed.</p>
-<p><strong>Budgets</strong>: dollars per key or team per day and month. Alerts at 50/80/100%; at 100% the action is a policy choice: block, downgrade the alias to a cheaper model, or require an approval. Spend counters are eventually consistent (increment by cost in micro-dollars after each response), so accept a small overshoot.</p>
-<p><strong>Chargeback</strong>: emit one usage event per request (request_id, team, service, feature, env, alias, provider model, input / cached-input / output tokens, cost, latency, cache_hit, fallback) to a queue such as Kafka or Kinesis, land it in S3 and the warehouse, roll up daily. Store a <code>price_version</code> on every event: prices change, and recomputing last quarter's bill with today's price table is a classic mistake.</p>
+<p>If the bucket can't grant the estimate, the caller gets a 429 before any money is spent. If it can, the last line returns what wasn't used. The scripts run inside Redis, so two replicas of the gateway can't both spend the same tokens.</p>
+<p>Redis with an atomic Lua script is the standard way to share a limit between replicas. At high request rates each replica can hold a local bucket that leases chunks of quota from Redis, which saves a round trip. Decide in advance what happens when Redis is down: rate limits usually <em>fail open</em> to a conservative local limit, while hard budgets for risky keys fail closed.</p>
+<p>Above the per-minute limits sit <strong>budgets</strong>: dollars per key or team, per day and per month. Send alerts at 50/80/100%. What happens at 100% is a policy choice: block, downgrade the alias to a cheaper model, or require an approval. The spend counters are eventually consistent, because the cost (in micro-dollars) is added only after each response, so accept a small overshoot.</p>
+<p>And now the answer to finance, <strong>chargeback</strong>. For each request the gateway emits one usage event: request_id, team, service, feature, env, alias, provider model, input / cached-input / output tokens, cost, latency, cache_hit, fallback. The events go to a queue such as Kafka or Kinesis, land in S3 and the warehouse, and are rolled up daily. Store a <code>price_version</code> on every event. Prices change, and computing last quarter's bill with today's price table is a classic mistake.</p>
+<p>The formula has three parts, because cached input has its own price:</p>
 <pre>cost = input_uncached * p_in + input_cached * p_cached_in + output * p_out   # per 1M tokens
 # provider batch APIs are typically ~50% cheaper; tag batch traffic separately</pre>
-<blockquote>⚠️ Production tip: start with <strong>showback</strong> (a dashboard per team) for a quarter before real chargeback. Teams fix waste once they see it; billing them before the numbers are trusted just starts arguments. See <a href="#/lesson/cloud-finops">FinOps</a>.</blockquote>`,
-        he: `<p><strong>למה RPM לא מספיק</strong>: בקשה אחת עם context של 100k token-ים צורכת מה-quota של ה-provider כמו 500 בקשות של 200 token-ים. ה-providers אוכפים TPM ו-RPM לכל חשבון, deployment או region. התפקיד של ה-gateway הוא <em>לחלק את ה-quota המשותפת בין הצוותים</em>, כדי ש-batch job אחד לא ירעיב את ה-assistant של ה-checkout.</p>
-<p><strong>Token bucket לכל זוג (צוות, מודל)</strong>: הקיבולת היא ה-burst המותר, וקצב המילוי הוא TPM חלקי 60 לשנייה. צוות עם 300k TPM מתמלא ב-5,000 token-ים לשנייה. האלגוריתמים עצמם נמצאים ב-<a href="#/lesson/pr-rate-limiters">Rate Limiters</a>.</p>
-<p><strong>הבעיה: לפני הקריאה אתה לא יודע כמה פלט יחזור.</strong> לכן עושים הזמנה ויישור:</p>
+<blockquote>⚠️ Production tip: start with <strong>showback</strong> (a dashboard per team) for a quarter before real chargeback. Teams fix waste once they see it. Billing them before the numbers are trusted just starts arguments. See <a href="#/lesson/cloud-finops">FinOps</a>.</blockquote>
+<p>The request is now allowed and paid for. Which deployment should get it, and what if that deployment fails?</p>`,
+        he: `<p>נתחיל מהשאלה למה לא מספיק לספור בקשות. בקשה אחת עם context של 100k token-ים צורכת מה-quota של ה-provider כמו 500 בקשות של 200 token-ים. ה-providers אוכפים TPM ו-RPM לכל חשבון, deployment או region, וכל הצוותים שלך חולקים את ה-quota הזו. התפקיד של ה-gateway הוא <em>לחלק אותה ביניהם</em>, כדי ש-batch job אחד לא ירעיב את ה-assistant של ה-checkout.</p>
+<p>הכלי לזה הוא <strong>token bucket לכל זוג של צוות ומודל</strong>. הקיבולת היא ה-burst שאתה מתיר, והדלי מתמלא בקצב של TPM חלקי 60 בכל שנייה. צוות עם 300k TPM מקבל חזרה 5,000 token-ים בשנייה. (האלגוריתמים עצמם נמצאים בשיעור <a href="#/lesson/pr-rate-limiters">Rate Limiters</a>.)</p>
+<p>הבעיה היא ש<strong>לפני הקריאה אתה לא יודע כמה פלט יחזור</strong>. לכן עושים מה שמלון עושה עם כרטיס אשראי, מזמינים עכשיו ומתחשבנים אחר כך:</p>
 <ul>
-<li><em>הזמנה</em> = token-ים של הקלט (סופרים עם ה-tokenizer של המודל, או מעריכים) ועוד <code>min(max_tokens, p95 output for this route)</code>. אם ה-client לא שלח <code>max_tokens</code>, ה-gateway קובע תקרת ברירת מחדל. אחרת generation אחד שהשתולל יכול לאכול דקה שלמה של quota.</li>
-<li><em>יישור</em> אחרי התשובה מול ה-<code>usage</code> האמיתי: מחזירים את ההפרש או מחייבים את החריגה. אם ה-stream נשבר לפני שה-usage הגיע, מחייבים לפי ההזמנה (או סופרים את ה-chunks שעברו).</li>
-<li>הערכה לפי תווים (בערך 4 תווים ל-token) מכוילת לאנגלית. עברית, קוד ו-JSON בדרך כלל מייצרים יותר token-ים לתו, אז הערכה כזאת מזמינה פחות מדי. איפה שאפשר, תשתמש ב-tokenizer האמיתי.</li>
+<li><em>הזמנה</em> של ה-token-ים בקלט (סופרים עם ה-tokenizer של המודל, או מעריכים) ועוד <code>min(max_tokens, p95 output for this route)</code>. אם ה-client לא שלח <code>max_tokens</code>, ה-gateway קובע תקרת ברירת מחדל. אחרת generation אחד שהשתולל יכול לאכול דקה שלמה של quota.</li>
+<li><em>יישור</em> אחרי התשובה מול ה-<code>usage</code> האמיתי: מחזירים את ההפרש, או מחייבים את החריגה. אם ה-stream נשבר לפני שה-usage הגיע, מחייבים לפי ההזמנה (או סופרים את ה-chunks שעברו).</li>
 </ul>
+<p>היזהר מהערכה לפי תווים. הכלל הנפוץ, בערך 4 תווים ל-token, מכויל לאנגלית. עברית, קוד ו-JSON בדרך כלל מייצרים יותר token-ים לתו, ולכן חלוקה ב-4 מזמינה פחות מדי. איפה שאפשר, השתמש ב-tokenizer האמיתי.</p>
+<p>בקוד אלה שלושה צעדים סביב הקריאה ל-provider. שים לב ש-<code>est</code> מופיע פעמיים, פעם כשלוקחים ופעם כשמתחשבנים:</p>
 <pre>// Reserve -&gt; call -&gt; reconcile (TypeScript, Redis Lua scripts do the atomic math)
 const key = \`tpm:\${team}:\${alias}\`;
 const est = countTokens(req.messages) + Math.min(req.max_tokens ?? 1024, p95Out(alias));
@@ -140,19 +155,23 @@ if (!granted) throw new HttpError(429, { "retry-after": "2" });
 const res = await callProvider(req);
 const actual = res.usage.prompt_tokens + res.usage.completion_tokens;
 await redis.evalsha(ADJUST_SHA, 1, key, actual - est);   // refund (negative) or debit</pre>
-<p><strong>מגבלות מבוזרות</strong>: הסטנדרט הוא Redis עם Lua script אטומי. בקצב בקשות גבוה, כל replica יכולה להחזיק bucket מקומי ששוכר נתחי quota מ-Redis, וכך חוסכים round trip. תחליט מראש מה קורה בכשל: אם Redis למטה, rate limits בדרך כלל עושים <em>fail open</em> למגבלה מקומית שמרנית, ותקציבים קשיחים של מפתחות מסוכנים עושים fail closed.</p>
-<p><strong>תקציבים</strong>: דולרים לכל מפתח או צוות, ליום ולחודש. התראות ב-50, 80 ו-100 אחוז. ב-100% הפעולה היא החלטת policy: לחסום, להוריד את ה-alias למודל זול יותר, או לדרוש אישור. מוני ההוצאה הם eventually consistent (מוסיפים את העלות במיקרו-דולרים אחרי כל תשובה), אז מקבלים חריגה קטנה.</p>
-<p><strong>Chargeback</strong>: שולחים usage event אחד לכל בקשה (request_id, צוות, service, פיצ'ר, סביבה, alias, המודל בפועל, token-ים של input רגיל, input מה-cache ו-output, עלות, latency, cache_hit, fallback) לתור כמו Kafka או Kinesis, מורידים ל-S3 ול-warehouse, ומסכמים יומית. שומרים <code>price_version</code> על כל event: מחירים משתנים, ולחשב את החשבון של הרבעון הקודם עם טבלת המחירים של היום זו טעות קלאסית.</p>
+<p>אם הדלי לא יכול לתת את הכמות המשוערת, הקורא מקבל 429 לפני שהוצאת כסף. אם הוא יכול, השורה האחרונה מחזירה את מה שלא נוצל. ה-scripts רצים בתוך Redis, ולכן שני replicas של ה-gateway לא יכולים לבזבז את אותם token-ים.</p>
+<p>הסטנדרט לשיתוף מגבלה בין replicas הוא Redis עם Lua script אטומי. בקצב בקשות גבוה, כל replica יכולה להחזיק bucket מקומי ששוכר נתחי quota מ-Redis, וכך חוסכים round trip. החלט מראש מה קורה כש-Redis למטה: rate limits בדרך כלל עושים <em>fail open</em> למגבלה מקומית שמרנית, ותקציבים קשיחים של מפתחות מסוכנים עושים fail closed.</p>
+<p>מעל המגבלות לדקה יושבים <strong>תקציבים</strong>: דולרים לכל מפתח או צוות, ליום ולחודש. שולחים התראות ב-50, ב-80 וב-100 אחוז. מה קורה ב-100% זו החלטת policy: לחסום, להוריד את ה-alias למודל זול יותר, או לדרוש אישור. מוני ההוצאה הם eventually consistent, כי את העלות (במיקרו-דולרים) מוסיפים רק אחרי כל תשובה, אז קח בחשבון חריגה קטנה.</p>
+<p>ועכשיו התשובה לכספים, <strong>chargeback</strong>. על כל בקשה ה-gateway שולח usage event אחד: request_id, צוות, service, פיצ'ר, סביבה, alias, המודל בפועל, token-ים של input רגיל, של input מה-cache ושל output, עלות, latency, ושני הסימונים cache_hit ו-fallback. ה-events הולכים לתור כמו Kafka או Kinesis, יורדים ל-S3 ול-warehouse, ומסוכמים פעם ביום. שמור <code>price_version</code> על כל event. מחירים משתנים, ולחשב את החשבון של הרבעון הקודם עם טבלת המחירים של היום זו טעות קלאסית.</p>
+<p>בנוסחה יש שלושה חלקים, כי ל-input שמגיע מה-cache יש מחיר משלו:</p>
 <pre>cost = input_uncached * p_in + input_cached * p_cached_in + output * p_out   # per 1M tokens
 # provider batch APIs are typically ~50% cheaper; tag batch traffic separately</pre>
-<blockquote>⚠️ Production tip: תתחיל עם <strong>showback</strong> (dashboard לכל צוות) לרבעון אחד לפני chargeback אמיתי. צוותים מתקנים בזבוז ברגע שהם רואים אותו. לחייב אותם לפני שסומכים על המספרים רק פותח ויכוחים. ראה <a href="#/lesson/cloud-finops">FinOps</a>.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: התחל עם <strong>showback</strong> (dashboard לכל צוות) לרבעון אחד לפני chargeback אמיתי. צוותים מתקנים בזבוז ברגע שהם רואים אותו. לחייב אותם לפני שסומכים על המספרים רק פותח ויכוחים. עוד על זה בשיעור <a href="#/lesson/cloud-finops">FinOps</a>.</blockquote>
+<p>הבקשה קיבלה אישור, והתקציב שלה נרשם. לאיזה deployment היא תלך, ומה קורה אם הוא נכשל?</p>`
       }
     },
     {
       h: { en: "Routing, fallbacks, circuit breakers, caching, guardrails, streaming", he: "ניתוב, fallbacks, circuit breakers, caching, guardrails ו-streaming" },
       body: {
-        en: `<p><strong>Aliases and routing</strong>: <code>chat-large</code> maps to an ordered set of deployments, for example the same model in two regions of provider A plus the same model on Bedrock. Strategies: weighted (send 5% to a new model version as a canary), latency-based (EWMA of TTFT per deployment), least-busy (in-flight requests), cost-based.</p>
-<p><strong>Fallback order</strong>: same model in another region or account, then same model on another cloud, and only then a <em>different</em> model, which must be eval-approved for that route ahead of time. Return a header such as <code>x-gateway-fallback: true</code> and the real model in the response, so callers and traces can see it.</p>
+        en: `<p>An alias such as <code>chat-large</code> maps to an ordered set of deployments, for example the same model in two regions of provider A, plus the same model on Bedrock. The gateway can choose between them in several ways: by weight (send 5% to a new model version as a canary), by latency (a moving average, EWMA, of the TTFT of each deployment), by load (the fewest requests in flight), or by cost.</p>
+<p>The <strong>fallback order</strong> starts with what changes least. First the same model in another region or account, then the same model on another cloud, and only then a <em>different</em> model, which must have been approved by evals for that route ahead of time. Return a header such as <code>x-gateway-fallback: true</code> and the real model name in the response, so that callers and traces can see what happened.</p>
+<p>Not every failure deserves a fallback. In this table, look for the rows where the right action is to do nothing:</p>
 <table>
 <tr><th>Upstream result</th><th>Gateway action</th></tr>
 <tr><td>429</td><td>Try the next deployment now (respect <code>Retry-After</code> for the failed one). Do not hammer the same one.</td></tr>
@@ -161,12 +180,15 @@ await redis.evalsha(ADJUST_SHA, 1, key, actual - est);   // refund (negative) or
 <tr><td>Content-filter refusal</td><td>Return it to the caller. Never "launder" it through a weaker provider.</td></tr>
 <tr><td>Failure after the first streamed byte</td><td>Do not retry: the client already rendered partial text. Close the stream with an error event.</td></tr>
 </table>
-<p><strong>Circuit breaker per deployment</strong>: open after, say, 5 failures in 60 s or a 50% error rate over 20 requests; cool down 30-60 s; let one probe through when half-open. Cap retries with a <em>retry budget</em> (retries at most ~10% of traffic) or a regional outage turns into a retry storm. LiteLLM exposes this as <code>allowed_fails</code> and <code>cooldown_time</code>; Envoy has outlier detection. See <a href="#/lesson/arch-resilience">Resilience Patterns</a>.</p>
-<p><strong>Caching</strong>: exact-match caching works for deterministic calls (classification at temperature 0, embeddings). The key must include tenant, alias, all generation params and the system prompt version. A <strong>semantic cache</strong> is riskier: "what's my balance?" from two users is semantically identical and must never share an answer. Scope it per tenant, use it only for FAQ-like routes, and tune the similarity threshold against an eval set. Provider <em>prompt caching</em> is a different thing (reusing the prefix computation): the gateway helps it by never reordering or mutating the stable prefix of a prompt.</p>
-<p><strong>Guardrails</strong>: input checks (PII and secret detection or redaction, injection classifier, banned topics) and output checks (PII leakage, policy). An injection classifier is a <em>signal</em>, not a security boundary; real protection is least privilege on the tools (see <a href="#/lesson/ai-security-practice">AI Security in Practice</a>). Output guardrails on a stream need a small buffer window or a cut-the-stream-on-violation approach; both cost latency or UX, so choose per route.</p>
-<p><strong>Streaming SSE passthrough</strong>: never buffer the full response. Flush each chunk; turn off proxy buffering (for nginx, <code>proxy_buffering off</code> or the <code>X-Accel-Buffering: no</code> header); raise load balancer idle timeouts (an ALB defaults to 60 s, and reasoning models can be silent longer than that before the first token) or send SSE comment keep-alives like <code>: ping</code>. When the client disconnects, cancel the upstream request, or you keep paying for tokens nobody reads.</p>`,
-        he: `<p><strong>Aliases וניתוב</strong>: <code>chat-large</code> ממופה לסט מסודר של deployments, למשל אותו מודל בשני regions של provider A ועוד אותו מודל ב-Bedrock. אסטרטגיות: לפי משקל (5% ל-version חדש של מודל בתור canary), לפי latency (EWMA של TTFT לכל deployment), least-busy (בקשות פתוחות) או לפי עלות.</p>
-<p><strong>סדר ה-fallback</strong>: אותו מודל ב-region או חשבון אחר, אחר כך אותו מודל בענן אחר, ורק אז מודל <em>אחר</em>, שחייב להיות מאושר מראש ב-eval עבור ה-route הזה. מחזירים header כמו <code>x-gateway-fallback: true</code> ואת המודל האמיתי בתשובה, כדי שהקוראים וה-traces יראו את זה.</p>
+<p>The last row is the one that surprises people. Once the user has seen half a sentence, there's no clean way to replace it, so the honest thing is to stop.</p>
+<p>When a deployment keeps failing, stop asking it. That's the <strong>circuit breaker</strong>: open it after, say, 5 failures in 60 s or a 50% error rate over 20 requests, cool down for 30-60 s, and then let one probe through (the half-open state). Also cap retries with a <em>retry budget</em>, at most ~10% of the traffic, or a regional outage turns into a retry storm. LiteLLM exposes this as <code>allowed_fails</code> and <code>cooldown_time</code>, and Envoy has outlier detection. The pattern itself is in <a href="#/lesson/arch-resilience">Resilience Patterns</a>.</p>
+<p>The cheapest call is the one you don't make. An exact-match <strong>cache</strong> works for deterministic calls (classification at temperature 0, embeddings). Its key must include the tenant, the alias, all the generation params and the version of the system prompt. A <strong>semantic cache</strong>, which returns an answer to a question that is merely similar, is riskier: "what's my balance?" from two users is semantically identical and must never share an answer. Scope it per tenant, use it only for FAQ-like routes, and tune the similarity threshold against an eval set. Provider <em>prompt caching</em> is a different thing: it reuses the computation of the prompt's prefix. The gateway helps it by never reordering or changing the stable start of a prompt.</p>
+<p><strong>Guardrails</strong> check both directions: the input (PII and secrets, injection, banned topics) and the output (PII leakage, policy). An injection classifier is a <em>signal</em>, not a security boundary. The real protection is least privilege on the tools, as explained in <a href="#/lesson/ai-security-practice">AI Security in Practice</a>. Checking a streamed output needs either a small buffer window or cutting the stream when a violation appears. One costs latency and the other hurts the UX, so choose per route.</p>
+<p>That brings us to <strong>streaming</strong>, where a gateway most often makes things worse without noticing. Never buffer the full response, and flush each chunk. Turn off proxy buffering (for nginx, <code>proxy_buffering off</code> or the <code>X-Accel-Buffering: no</code> header). Raise the load balancer's idle timeout: an ALB defaults to 60 s, and reasoning models can be silent for longer than that before the first token. Or send SSE comments as keep-alives, like <code>: ping</code>. And when the client disconnects, cancel the upstream request, or you keep paying for tokens nobody reads.</p>
+<p>So the gateway now decides, retries and streams. All your products depend on it. How do you see what it does, and keep it up?</p>`,
+        he: `<p>Alias כמו <code>chat-large</code> ממופה לרשימה מסודרת של deployments, למשל אותו מודל בשני regions של provider A, ועוד אותו מודל ב-Bedrock. ה-gateway יכול לבחור ביניהם בכמה דרכים: לפי משקל (5% לגרסה חדשה של מודל בתור canary), לפי latency (ממוצע נע, EWMA, של ה-TTFT בכל deployment), לפי עומס (מי שיש לו הכי מעט בקשות פתוחות), או לפי עלות.</p>
+<p><strong>סדר ה-fallback</strong> מתחיל במה שמשתנה הכי פחות. קודם אותו מודל ב-region או בחשבון אחר, אחר כך אותו מודל בענן אחר, ורק אז מודל <em>אחר</em>, שאושר מראש ב-evals עבור ה-route הזה. החזר header כמו <code>x-gateway-fallback: true</code> ואת השם האמיתי של המודל בתשובה, כדי שהקוראים וה-traces יראו מה קרה.</p>
+<p>לא כל כשל מצדיק fallback. בטבלה הזו, חפש את השורות שבהן הפעולה הנכונה היא לא לעשות כלום:</p>
 <table>
 <tr><th>מה חזר מה-upstream</th><th>מה ה-gateway עושה</th></tr>
 <tr><td>429</td><td>עובר מיד ל-deployment הבא (ומכבד <code>Retry-After</code> עבור זה שנכשל). לא דופק שוב על אותו אחד.</td></tr>
@@ -175,18 +197,22 @@ await redis.evalsha(ADJUST_SHA, 1, key, actual - est);   // refund (negative) or
 <tr><td>סירוב של content filter</td><td>מחזירים אותו לקורא. אף פעם לא "מלבינים" אותו דרך provider מתירני יותר.</td></tr>
 <tr><td>כשל אחרי שה-byte הראשון כבר נשלח ב-stream</td><td>לא עושים retry: ה-client כבר הציג טקסט חלקי. סוגרים את ה-stream עם error event.</td></tr>
 </table>
-<p><strong>Circuit breaker לכל deployment</strong>: נפתח אחרי, נגיד, 5 כשלים ב-60 שניות או 50% שגיאות על פני 20 בקשות. מתקרר 30 עד 60 שניות, ובמצב half-open מעביר בקשת בדיקה אחת. מגבילים retries עם <em>retry budget</em> (לכל היותר בערך 10% מהתעבורה), אחרת תקלה אזורית הופכת ל-retry storm. ב-LiteLLM זה נקרא <code>allowed_fails</code> ו-<code>cooldown_time</code>, וב-Envoy יש outlier detection. ראה <a href="#/lesson/arch-resilience">Resilience Patterns</a>.</p>
-<p><strong>Caching</strong>: cache של התאמה מדויקת עובד לקריאות דטרמיניסטיות (סיווג ב-temperature 0, embeddings). המפתח חייב לכלול tenant, alias, את כל הפרמטרים של ה-generation ואת הגרסה של ה-system prompt. <strong>Semantic cache</strong> מסוכן יותר: "מה היתרה שלי?" משני משתמשים זהה סמנטית, ואסור שיקבל אותה תשובה. מגבילים אותו ל-tenant, משתמשים בו רק ב-routes שדומים ל-FAQ, ומכיילים את סף הדמיון מול eval set. <em>Prompt caching</em> של ה-provider זה משהו אחר (שימוש חוזר בחישוב של ה-prefix). ה-gateway עוזר לו בכך שהוא אף פעם לא משנה סדר או תוכן בחלק הקבוע של ה-prompt.</p>
-<p><strong>Guardrails</strong>: בדיקות קלט (זיהוי או השחרה של PII ו-secrets, classifier ל-injection, נושאים אסורים) ובדיקות פלט (דליפת PII, policy). Classifier ל-injection הוא <em>סיגנל</em>, לא גבול אבטחה. ההגנה האמיתית היא least privilege על ה-tools (ראה <a href="#/lesson/ai-security-practice">AI Security in Practice</a>). Guardrails על פלט ב-stream צריכים חלון buffer קטן, או גישה של לחתוך את ה-stream ברגע שיש הפרה. שתי הדרכים עולות ב-latency או ב-UX, אז בוחרים לכל route.</p>
-<p><strong>מעבר SSE שקוף</strong>: אף פעם לא עושים buffering לתשובה המלאה. עושים flush לכל chunk, מכבים buffering ב-proxy (ב-nginx זה <code>proxy_buffering off</code> או ה-header <code>X-Accel-Buffering: no</code>), ומעלים את ה-idle timeout של ה-load balancer (ב-ALB ברירת המחדל היא 60 שניות, ומודלי reasoning יכולים לשתוק יותר מזה לפני ה-token הראשון), או שולחים keep-alive כהערת SSE כמו <code>: ping</code>. כשה-client מתנתק, מבטלים את הבקשה ל-upstream. אחרת ממשיכים לשלם על token-ים שאף אחד לא קורא.</p>`
+<p>השורה האחרונה היא זו שמפתיעה אנשים. אחרי שהמשתמש ראה חצי משפט אין דרך נקייה להחליף אותו, ולכן הדבר ההגון הוא לעצור.</p>
+<p>כש-deployment ממשיך להיכשל, מפסיקים לפנות אליו. זה ה-<strong>circuit breaker</strong>: פותחים אותו אחרי, נגיד, 5 כשלים ב-60 שניות או 50% שגיאות על פני 20 בקשות, מחכים 30 עד 60 שניות, ואז מעבירים בקשת בדיקה אחת (מצב half-open). מגבילים גם את ה-retries עם <em>retry budget</em>, לכל היותר בערך 10% מהתעבורה, אחרת תקלה אזורית הופכת ל-retry storm. ב-LiteLLM זה נקרא <code>allowed_fails</code> ו-<code>cooldown_time</code>, וב-Envoy יש outlier detection. התבנית עצמה מוסברת בשיעור <a href="#/lesson/arch-resilience">Resilience Patterns</a>.</p>
+<p>הקריאה הזולה ביותר היא זו שלא עשית. <strong>Cache</strong> של התאמה מדויקת עובד לקריאות דטרמיניסטיות (סיווג ב-temperature 0, embeddings). המפתח שלו חייב לכלול את ה-tenant, את ה-alias, את כל הפרמטרים של ה-generation ואת הגרסה של ה-system prompt. <strong>Semantic cache</strong>, שמחזיר תשובה לשאלה שהיא רק דומה, מסוכן יותר: "מה היתרה שלי?" משני משתמשים זהה מבחינת המשמעות, ואסור שיקבלו אותה תשובה. הגבל אותו ל-tenant, השתמש בו רק ב-routes שדומים ל-FAQ, וכייל את סף הדמיון מול eval set. <em>Prompt caching</em> של ה-provider הוא משהו אחר: שימוש חוזר בחישוב של ה-prefix. ה-gateway עוזר לו בכך שהוא אף פעם לא משנה סדר או תוכן בהתחלה הקבועה של ה-prompt.</p>
+<p><strong>Guardrails</strong> בודקים את שני הכיוונים: את הקלט (PII ו-secrets, injection, נושאים אסורים) ואת הפלט (דליפת PII, policy). Classifier ל-injection הוא <em>סיגנל</em>, לא גבול אבטחה. ההגנה האמיתית היא least privilege על ה-tools, כמו שמוסבר בשיעור <a href="#/lesson/ai-security-practice">AI Security in Practice</a>. כדי לבדוק פלט שמוזרם צריך חלון buffer קטן, או לחתוך את ה-stream כשמתגלה הפרה. הדרך הראשונה עולה ב-latency והשנייה פוגעת ב-UX, אז בוחרים לכל route.</p>
+<p>מכאן מגיעים ל-<strong>streaming</strong>, המקום שבו gateway הכי נוטה לקלקל בלי לשים לב. אף פעם לא עושים buffering לתשובה המלאה, ועושים flush לכל chunk. מכבים את ה-buffering ב-proxy (ב-nginx זה <code>proxy_buffering off</code>, או ה-header <code>X-Accel-Buffering: no</code>). מעלים את ה-idle timeout של ה-load balancer: ב-ALB ברירת המחדל היא 60 שניות, ומודלי reasoning יכולים לשתוק יותר מזה לפני ה-token הראשון. אפשר גם לשלוח הערות SSE בתור keep-alive, כמו <code>: ping</code>. וכשה-client מתנתק, מבטלים את הבקשה ל-upstream, אחרת ממשיכים לשלם על token-ים שאף אחד לא קורא.</p>
+<p>עכשיו ה-gateway מחליט, עושה retry ומזרים, וכל המוצרים תלויים בו. איך רואים מה הוא עושה, ואיך דואגים שיישאר למעלה?</p>`
       }
     },
     {
-      h: { en: "Observability, HA, latency overhead and running it on Kubernetes", he: "Observability, HA, תוספת latency והרצה על Kubernetes" },
+      h: { en: "Watching it and keeping it up: observability, HA and Kubernetes", he: "לראות אותו ולהחזיק אותו למעלה: observability, HA ו-Kubernetes" },
       body: {
-        en: `<p><strong>Tracing with OpenTelemetry GenAI semantic conventions</strong>: one client span per model call named <code>chat {model}</code>, with <code>gen_ai.operation.name</code>, <code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>, <code>gen_ai.response.model</code>, <code>gen_ai.usage.input_tokens</code> and <code>gen_ai.usage.output_tokens</code>, plus your own attributes (team, feature, alias, cost, cache_hit, fallback). Standard metrics include <code>gen_ai.client.token.usage</code> and <code>gen_ai.client.operation.duration</code>; the conventions also define server-side TTFT and time-per-output-token histograms. The conventions are still marked experimental, so pin the version you emit.</p>
-<p>The gateway dashboard per alias and per team: RPS, TTFT p50/p95, output tokens/s, total latency, 429 rate (split: ours vs the provider's), fallback rate, circuit state, cache hit rate, guardrail hit rate, $/hour and $/request. Prompt and completion <em>content</em> is off by default: opt-in per route, redacted, written to a separate store with short retention.</p>
-<p><strong>HA</strong>: the data plane is stateless; run at least 3 replicas across 3 AZs with a PodDisruptionBudget. Streams are long-lived, so scale on <em>in-flight requests</em> or connections, not RPS or CPU alone. Config is pulled from the control plane and cached as last-known-good, so a control-plane outage never stops traffic. Redis for limits is multi-AZ; decide fail-open or fail-closed per limit type.</p>
+        en: `<p>For tracing, don't invent names. The OpenTelemetry <strong>GenAI semantic conventions</strong> define one client span per model call, named <code>chat {model}</code>, with <code>gen_ai.operation.name</code>, <code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>, <code>gen_ai.response.model</code>, <code>gen_ai.usage.input_tokens</code> and <code>gen_ai.usage.output_tokens</code>. Add your own attributes next to them: team, feature, alias, cost, cache_hit, fallback.</p>
+<p>There are standard metrics too, for the duration of a call and for its tokens, and server-side histograms for TTFT and time per output token. Here the names have moved. The conventions now live in their own repository, and its first release (v0.1.0) uses <code>gen_ai.client.inference.duration</code> and <code>gen_ai.client.inference.usage.input_tokens</code>, where earlier versions had <code>gen_ai.client.operation.duration</code> and <code>gen_ai.client.token.usage</code>. The status is still "Development", so pin the version you emit.</p>
+<p>From these you build one dashboard, per alias and per team: RPS, TTFT p50/p95, output tokens/s, total latency, the 429 rate (split into ours and the provider's), fallback rate, circuit state, cache hit rate, guardrail hit rate, $/hour and $/request. The <em>content</em> of prompts and completions stays out by default. Teams opt in per route, and then it's redacted and written to a separate store with short retention.</p>
+<p>Now <strong>availability</strong>. The data plane is stateless, so run at least 3 replicas across 3 AZs with a PodDisruptionBudget. Streams are long-lived, so scale on <em>in-flight requests</em> or connections, not on RPS or CPU alone. Config is pulled from the control plane and cached as last-known-good, so that a control-plane outage never stops traffic. The Redis that holds the limits is multi-AZ, and for each type of limit you've already decided between fail-open and fail-closed.</p>
+<p>In the Deployment, the lines that matter are the ones about shutdown and spreading. (The selector, labels and image are left out.)</p>
 <pre>apiVersion: apps/v1
 kind: Deployment
 metadata: { name: llm-gateway, namespace: ai-platform }
@@ -203,10 +229,14 @@ spec:
           lifecycle: { preStop: { exec: { command: ["sleep", "15"] } } }   # drain from the LB first
           readinessProbe: { httpGet: { path: /health/readiness, port: 4000 } }
           resources: { requests: { cpu: "1", memory: 2Gi }, limits: { memory: 2Gi } }</pre>
-<p><strong>Network</strong>: reach Bedrock over a VPC interface endpoint (PrivateLink) rather than the NAT gateway; for public providers, route through a fixed egress IP that the provider account can allow-list, and watch NAT data-processing cost on large payloads. Block all other model-provider domains at the egress proxy, so the gateway is the only path (this is how you find "shadow" API keys).</p>`,
-        he: `<p><strong>Tracing עם ה-GenAI semantic conventions של OpenTelemetry</strong>: span אחד של client לכל קריאה למודל, בשם <code>chat {model}</code>, עם <code>gen_ai.operation.name</code>, <code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>, <code>gen_ai.response.model</code>, <code>gen_ai.usage.input_tokens</code> ו-<code>gen_ai.usage.output_tokens</code>, ועוד attributes משלך (צוות, פיצ'ר, alias, עלות, cache_hit, fallback). ה-metrics הסטנדרטיים כוללים <code>gen_ai.client.token.usage</code> ו-<code>gen_ai.client.operation.duration</code>, וה-conventions מגדירים גם היסטוגרמות בצד השרת ל-TTFT ולזמן לכל token של פלט. ה-conventions עדיין מסומנים כ-experimental, אז נועלים את הגרסה שאתה פולט.</p>
-<p>ה-dashboard של ה-gateway לכל alias ולכל צוות: RPS, TTFT ב-p50 וב-p95, token-ים של פלט לשנייה, latency כולל, שיעור 429 (מפוצל: שלנו מול של ה-provider), שיעור fallback, מצב ה-circuit, cache hit rate, שיעור הפעלת guardrails, דולר לשעה ודולר לבקשה. ה-<em>תוכן</em> של ה-prompts וה-completions כבוי כברירת מחדל: opt-in לכל route, אחרי השחרה, נכתב ל-store נפרד עם retention קצר.</p>
-<p><strong>HA</strong>: ה-data plane הוא stateless. מריצים לפחות 3 replicas על פני 3 AZs עם PodDisruptionBudget. ה-streams ארוכים, אז עושים scale לפי <em>בקשות פתוחות</em> או חיבורים, לא רק לפי RPS או CPU. ה-config נמשך מה-control plane ונשמר כ-last-known-good, כך שנפילה של ה-control plane אף פעם לא עוצרת תעבורה. ה-Redis של המגבלות הוא multi-AZ, ומחליטים fail-open או fail-closed לכל סוג מגבלה.</p>
+<p>On a rollout, <code>preStop</code> gives the load balancer 15 seconds to stop sending new requests, and the 300-second grace period lets long answers finish. The spread constraint keeps the replicas in different zones.</p>
+<p>What's left is the <strong>network</strong>. Reach Bedrock over a VPC interface endpoint (PrivateLink) rather than through the NAT gateway. For public providers, go out through a fixed egress IP that the provider account can allow-list, and watch the NAT data-processing cost on large payloads. Then block all other model-provider domains at the egress proxy, so that the gateway is the only path. This is also how you find "shadow" API keys, the ones nobody told you about.</p>
+<p>That's the whole design. The last question of every design review is whether you should write it at all.</p>`,
+        he: `<p>ב-tracing לא ממציאים שמות. ה-<strong>GenAI semantic conventions</strong> של OpenTelemetry מגדירים span אחד של client לכל קריאה למודל, בשם <code>chat {model}</code>, עם <code>gen_ai.operation.name</code>, <code>gen_ai.provider.name</code>, <code>gen_ai.request.model</code>, <code>gen_ai.response.model</code>, <code>gen_ai.usage.input_tokens</code> ו-<code>gen_ai.usage.output_tokens</code>. לידם מוסיפים attributes משלך: צוות, פיצ'ר, alias, עלות, cache_hit וגם fallback.</p>
+<p>יש גם metrics סטנדרטיים, למשך הקריאה ול-token-ים שלה, והיסטוגרמות בצד השרת ל-TTFT ולזמן לכל token של פלט. כאן השמות השתנו. ה-conventions עברו ל-repository משלהם, והגרסה הראשונה שלו (v0.1.0) משתמשת ב-<code>gen_ai.client.inference.duration</code> וב-<code>gen_ai.client.inference.usage.input_tokens</code>, במקום <code>gen_ai.client.operation.duration</code> ו-<code>gen_ai.client.token.usage</code> שהיו בגרסאות קודמות. הסטטוס עדיין "Development", אז נעל את הגרסה שאתה פולט.</p>
+<p>מאלה בונים dashboard אחד, לכל alias ולכל צוות: RPS, ה-TTFT ב-p50 וב-p95, קצב ה-token-ים בפלט, latency כולל, שיעור 429 (בנפרד שלנו ושל ה-provider), שיעור fallback, מצב ה-circuit, cache hit rate, שיעור הפעלת guardrails, עלות לשעה ועלות לבקשה. ה<em>תוכן</em> של ה-prompts וה-completions נשאר בחוץ כברירת מחדל. צוות מבקש אותו לכל route, ואז הוא עובר השחרה ונכתב ל-store נפרד עם retention קצר.</p>
+<p>עכשיו ל<strong>זמינות</strong>. ה-data plane הוא stateless, אז מריצים לפחות 3 replicas על פני 3 AZs עם PodDisruptionBudget. ה-streams ארוכים, ולכן עושים scale לפי <em>בקשות פתוחות</em> או חיבורים, ולא רק לפי RPS או CPU. ה-config נמשך מה-control plane ונשמר כ-last-known-good, כך שנפילה של ה-control plane אף פעם לא עוצרת תעבורה. ה-Redis של המגבלות הוא multi-AZ, ולכל סוג מגבלה כבר החלטת אם fail-open או fail-closed.</p>
+<p>ב-Deployment, השורות החשובות הן אלה שעוסקות בכיבוי ובפיזור. (ה-selector, ה-labels וה-image הושמטו.)</p>
 <pre>apiVersion: apps/v1
 kind: Deployment
 metadata: { name: llm-gateway, namespace: ai-platform }
@@ -223,13 +253,16 @@ spec:
           lifecycle: { preStop: { exec: { command: ["sleep", "15"] } } }   # drain from the LB first
           readinessProbe: { httpGet: { path: /health/readiness, port: 4000 } }
           resources: { requests: { cpu: "1", memory: 2Gi }, limits: { memory: 2Gi } }</pre>
-<p><strong>רשת</strong>: ל-Bedrock מגיעים דרך VPC interface endpoint (PrivateLink) ולא דרך ה-NAT gateway. ל-providers ציבוריים, מוציאים את התעבורה מ-IP יציאה קבוע שאפשר לשים ב-allow-list בחשבון של ה-provider, ושמים עין על עלות ה-data processing של ה-NAT ב-payloads גדולים. חוסמים ב-egress proxy את כל שאר הדומיינים של ספקי מודלים, כך שה-gateway הוא המסלול היחיד (ככה מוצאים API keys "בצל").</p>`
+<p>בזמן rollout, ה-<code>preStop</code> נותן ל-load balancer 15 שניות להפסיק לשלוח בקשות חדשות, ו-grace period של 300 שניות מאפשר לתשובות ארוכות להסתיים. ה-spread constraint שומר את ה-replicas ב-zones שונים.</p>
+<p>נשארה ה<strong>רשת</strong>. ל-Bedrock מגיעים דרך VPC interface endpoint (PrivateLink) ולא דרך ה-NAT gateway. ל-providers ציבוריים יוצאים מ-IP קבוע שאפשר לשים ב-allow-list בחשבון של ה-provider, ושמים עין על עלות ה-data processing של ה-NAT ב-payloads גדולים. אחר כך חוסמים ב-egress proxy את כל שאר הדומיינים של ספקי מודלים, כך שה-gateway הוא המסלול היחיד. ככה גם מוצאים API keys "בצל", אלה שאף אחד לא סיפר לך עליהם.</p>
+<p>זה כל התכנון. השאלה האחרונה בכל design review היא אם בכלל כדאי לכתוב אותו בעצמך.</p>`
       }
     },
     {
       h: { en: "Build vs buy", he: "לבנות או לקנות" },
       body: {
-        en: `<table>
+        en: `<p>Everything above exists as a product or an open-source project. The options differ mostly in what you still have to build around them, so read the last column first:</p>
+<table>
 <tr><th>Option</th><th>Shape</th><th>Strong at</th><th>Watch out for</th></tr>
 <tr><td>LiteLLM proxy</td><td>Open-source Python proxy, Postgres for keys/spend, Redis for limits and cache</td><td>Huge provider coverage, virtual keys, teams, budgets, TPM/RPM, fallbacks, spend tracking out of the box</td><td>Python data plane: run multiple workers and replicas and load-test at your peak; some admin and SSO features are in the paid tier</td></tr>
 <tr><td>Envoy AI Gateway</td><td>Envoy project built on Envoy Gateway, Kubernetes CRDs (<code>AIGatewayRoute</code>, <code>AIServiceBackend</code>, <code>BackendSecurityPolicy</code>)</td><td>High-performance Envoy data plane, K8s-native, token-based limits via <code>llmRequestCosts</code> plus the global rate-limit service on Redis</td><td>You build the portal, budgets UI and chargeback yourself; fast-moving API versions</td></tr>
@@ -237,14 +270,18 @@ spec:
 <tr><td>Portkey</td><td>Open-source gateway plus a hosted or self-hosted control plane</td><td>Declarative configs for fallbacks and load balancing, guardrails, built-in observability</td><td>Decide where logs and prompts are stored; SaaS data-residency review</td></tr>
 <tr><td>Cloud-native</td><td>Bedrock (Guardrails, cross-region inference, application inference profiles for cost tags), Azure API Management AI gateway policies (token limit, token metrics, semantic cache)</td><td>No extra service to run, IAM integration, private networking</td><td>Bound to that cloud's model catalog; cross-provider routing and unified chargeback need another layer</td></tr>
 </table>
-<p>The common senior answer: <strong>buy or adopt the data plane, build the control plane</strong>. The proxy is commodity; what is specific to your company is identity integration, the model catalog and approval flow, data-classification rules, and chargeback into your finance systems. Build the data plane yourself only with a strong reason (very high RPS, custom protocols, strict latency) and a team to own it.</p>
+<p>The common senior answer is to <strong>buy or adopt the data plane, and build the control plane</strong>. The proxy is a commodity. What is specific to your company is the integration with your identity system, the model catalog and its approval flow, the data-classification rules, and the chargeback into your finance systems. Build the data plane yourself only with a strong reason (very high RPS, custom protocols, strict latency) and a team to own it.</p>
+<p>To see how much you get for free, here is LiteLLM issuing a key for one team. Compare its fields with the limits we designed earlier:</p>
 <pre># LiteLLM: issue a team-scoped virtual key with limits and a monthly budget
 curl -s https://llm-gw.internal/key/generate \\
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" \\
   -d '{"team_id":"payments","models":["chat-fast","embed-default"],
        "tpm_limit":300000,"rpm_limit":600,"max_budget":2000,"budget_duration":"30d",
-       "metadata":{"service":"refund-bot","env":"prod"}}'</pre>`,
-        he: `<table>
+       "metadata":{"service":"refund-bot","env":"prod"}}'</pre>
+<p>One call gives you the allowed models, TPM, RPM, a monthly budget and the tags for cost attribution. If this key leaks, you revoke this key, and nothing else in the company changes.</p>
+<p>That closes both problems from the opening: finance gets an answer per feature, and a leaked key is a small event. Remember the two halves. Keep the path of the request thin and fast, and count everything in tokens. From here you can continue to <a href="#/lesson/ai-platform-paved-road">the paved road for LLM features</a>, which shows how to get 100+ engineers to use the gateway willingly, or to <a href="#/lesson/ai-agent-runtime">agent runtimes</a>, its most demanding customer.</p>`,
+        he: `<p>כל מה שתיארנו קיים כמוצר או כפרויקט קוד פתוח. ההבדל בין האפשרויות הוא בעיקר במה שעוד נשאר לך לבנות סביבן, אז קרא קודם את העמודה האחרונה:</p>
+<table>
 <tr><th>אפשרות</th><th>צורה</th><th>חזק ב-</th><th>לשים לב ל-</th></tr>
 <tr><td>LiteLLM proxy</td><td>Proxy בקוד פתוח ב-Python, עם Postgres למפתחות ולהוצאות ו-Redis למגבלות ול-cache</td><td>כיסוי ענק של providers, virtual keys, צוותים, תקציבים, TPM ו-RPM, fallbacks ומעקב הוצאות מהקופסה</td><td>Data plane ב-Python: מריצים כמה workers ו-replicas, ועושים load test בשיא שלך. חלק מיכולות ה-admin וה-SSO בגרסה בתשלום</td></tr>
 <tr><td>Envoy AI Gateway</td><td>פרויקט של Envoy מעל Envoy Gateway, עם Kubernetes CRDs (<code>AIGatewayRoute</code>, <code>AIServiceBackend</code>, <code>BackendSecurityPolicy</code>)</td><td>Data plane מהיר של Envoy, native ל-K8s, מגבלות לפי token-ים דרך <code>llmRequestCosts</code> ושירות ה-rate limit הגלובלי על Redis</td><td>את הפורטל, ממשק התקציבים וה-chargeback אתה בונה לבד. גרסאות ה-API זזות מהר</td></tr>
@@ -252,13 +289,16 @@ curl -s https://llm-gw.internal/key/generate \\
 <tr><td>Portkey</td><td>Gateway בקוד פתוח ועוד control plane מנוהל או self-hosted</td><td>Configs דקלרטיביים ל-fallbacks ול-load balancing, guardrails, observability מובנה</td><td>להחליט איפה נשמרים ה-logs וה-prompts, ובדיקת data residency ל-SaaS</td></tr>
 <tr><td>Native של הענן</td><td>Bedrock (Guardrails, cross-region inference, application inference profiles ל-cost tags), ו-policies של AI gateway ב-Azure API Management (token limit, token metrics, semantic cache)</td><td>אין עוד שירות להריץ, אינטגרציה עם IAM, רשת פרטית</td><td>קשור לקטלוג המודלים של אותו ענן. ניתוב בין providers ו-chargeback אחיד דורשים עוד שכבה</td></tr>
 </table>
-<p>התשובה הבכירה הנפוצה: <strong>את ה-data plane קונים או מאמצים, את ה-control plane בונים</strong>. ה-proxy הוא commodity. מה שייחודי לחברה שלך זה האינטגרציה עם ה-identity, קטלוג המודלים ותהליך האישור, כללי סיווג המידע, וה-chargeback למערכות הכספים. בונים data plane לבד רק עם סיבה חזקה (RPS גבוה מאוד, פרוטוקולים מיוחדים, latency קשוח) וצוות שיחזיק אותו.</p>
+<p>התשובה המקובלת אצל מהנדסים בכירים: <strong>את ה-data plane קונים או מאמצים, ואת ה-control plane בונים</strong>. ה-proxy הוא commodity. מה שייחודי לחברה שלך הוא האינטגרציה עם מערכת ה-identity, קטלוג המודלים ותהליך האישור שלו, כללי סיווג המידע, וה-chargeback למערכות הכספים. את ה-data plane בונים לבד רק עם סיבה חזקה (RPS גבוה מאוד, פרוטוקולים מיוחדים, דרישת latency קשוחה) וצוות שיחזיק אותו.</p>
+<p>כדי לראות כמה מקבלים בחינם, הנה LiteLLM מנפיק מפתח לצוות אחד. השווה את השדות שלו למגבלות שתכננו קודם:</p>
 <pre># LiteLLM: issue a team-scoped virtual key with limits and a monthly budget
 curl -s https://llm-gw.internal/key/generate \\
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" \\
   -d '{"team_id":"payments","models":["chat-fast","embed-default"],
        "tpm_limit":300000,"rpm_limit":600,"max_budget":2000,"budget_duration":"30d",
-       "metadata":{"service":"refund-bot","env":"prod"}}'</pre>`
+       "metadata":{"service":"refund-bot","env":"prod"}}'</pre>
+<p>קריאה אחת נותנת את המודלים המותרים, TPM, RPM, תקציב חודשי ואת התגיות לשיוך עלויות. אם המפתח הזה ידלוף, תבטל את המפתח הזה, ושום דבר אחר בחברה לא ישתנה.</p>
+<p>בכך נסגרות שתי הבעיות מההתחלה: הכספים מקבלים תשובה לכל פיצ'ר, ומפתח שדלף הוא אירוע קטן. זכור את שני החצאים: המסלול של הבקשה נשאר דק ומהיר, והכול נספר ב-token-ים. מכאן אפשר להמשיך לשיעור על <a href="#/lesson/ai-platform-paved-road">הדרך הסלולה לפיצ'רי LLM</a>, שמראה איך גורמים ליותר מ-100 מהנדסים להשתמש ב-gateway מרצון, או לשיעור על <a href="#/lesson/ai-agent-runtime">agent runtimes</a>, הלקוח התובעני ביותר שלו.</p>`
       }
     }
   ],
@@ -387,6 +427,12 @@ INFRA.lessons.push({
     en: "An agent runtime is the server-side machinery around the model loop: it validates and executes tool calls (often over MCP), checkpoints state after every step so a crash resumes instead of restarting, enforces step, token, dollar and time budgets, makes side effects idempotent, pauses durably for human approval, isolates tenants (scoped credentials, sandboxed code in microVMs, default-deny egress), and streams events and traces so you can see and replay every trajectory.",
     he: "Agent runtime הוא המכונה בצד השרת שעוטפת את הלולאה של המודל: היא מאמתת ומריצה tool calls (הרבה פעמים דרך MCP), שומרת checkpoint אחרי כל צעד כדי שקריסה תמשיך ולא תתחיל מאפס, אוכפת תקציבים של צעדים, token-ים, דולרים וזמן, הופכת side effects ל-idempotent, עוצרת בצורה durable לאישור אנושי, מבודדת tenants (credentials מוגבלים, קוד ב-sandbox של microVM, egress חסום כברירת מחדל), ומזרימה events ו-traces כדי שתוכל לראות ולשחזר כל trajectory."
   },
+  intro: {
+    en: `<p>The support agent worked beautifully in the demo. In its first week in production, a deploy killed a run in the middle, the run started again from the beginning, and a customer was refunded twice. Another run called the same failing tool again and again until somebody noticed the bill. And the security team asks a simple question that nobody can answer: which customers' data can this thing read?</p>
+<p>None of this is a problem with the model or the prompt. It's a problem with the code around the model, which was a loop inside a web request handler. In this lesson we build that code properly. It's called an agent runtime, and we'll go through the loop itself, its tools, its state, its limits, the walls between customers, and what the user sees while it works. By the end you'll be able to say, for each of the three incidents, which part of the runtime prevents it.</p>`,
+    he: `<p>ה-agent של התמיכה עבד נהדר בדמו. בשבוע הראשון בפרודקשן, deploy הרג ריצה באמצע, הריצה התחילה שוב מההתחלה, ולקוח קיבל את ההחזר הכספי פעמיים. ריצה אחרת קראה שוב ושוב לאותו tool שנכשל, עד שמישהו שם לב לחשבון. וצוות האבטחה שואל שאלה פשוטה שאף אחד לא יודע לענות עליה: המידע של אילו לקוחות נגיש לדבר הזה?</p>
+<p>אף אחת מאלה היא לא בעיה של המודל או של ה-prompt. זו בעיה של הקוד שמסביב למודל, שהיה לולאה בתוך handler של בקשת web. בשיעור הזה נבנה את הקוד הזה כמו שצריך. קוראים לו agent runtime, ונעבור על הלולאה עצמה, על ה-tools שלה, ה-state, המגבלות, הקירות בין הלקוחות, ומה המשתמש רואה בזמן שהיא עובדת. בסוף תוכל לומר, על כל אחת משלוש התקלות, איזה חלק ב-runtime מונע אותה.</p>`
+  },
   analogy: {
     en: "The model is a brilliant contractor who can't touch anything himself. The runtime is the site manager: it hands him only the tools on his work order, checks every request against the plan, writes every finished step in the site log so a new shift can continue after a storm, makes him wait for the owner's signature before knocking down a wall, and keeps each client's job behind its own fence.",
     he: "המודל הוא קבלן מבריק שלא נוגע בשום דבר בעצמו. ה-runtime הוא מנהל העבודה: הוא נותן לו רק את הכלים שבהזמנת העבודה, בודק כל בקשה מול התוכנית, רושם כל שלב שהסתיים ביומן העבודה כדי שמשמרת חדשה תמשיך אחרי סערה, מחכה לחתימה של הבעלים לפני שמפילים קיר, ושם כל פרויקט של לקוח מאחורי גדר משלו."
@@ -395,14 +441,16 @@ INFRA.lessons.push({
     {
       h: { en: "The loop and the tool-calling protocol", he: "הלולאה והפרוטוקול של tool calling" },
       body: {
-        en: `<p>Every agent, whatever the framework, is this loop: send messages plus tool definitions to the model; if the response contains tool calls, execute them, append the results, and call the model again; stop when the model answers without tool calls or a budget runs out. <a href="#/lesson/ai-agents-patterns">Agent Patterns</a> covers when to use an agent at all; this lesson is about running the loop in production.</p>
-<p><strong>The wire protocol</strong> (OpenAI-compatible shape; Anthropic and Bedrock Converse are equivalent with different field names): each tool has a name, description and a JSON Schema for its arguments. The model returns <code>tool_calls[]</code>, each with an <code>id</code>, a function name and <em>arguments as a JSON string</em>. You answer with one <code>role: "tool"</code> message per call, carrying the matching <code>tool_call_id</code>. A missing or mismatched id is a 400 on the next turn.</p>
+        en: `<p>Whatever the framework, every agent is the same loop. Send the messages and the tool definitions to the model. If the response contains tool calls, execute them, append the results and call the model again. Stop when the model answers without tool calls, or when a budget runs out. Whether you need an agent at all is the subject of <a href="#/lesson/ai-agents-patterns">Agent Patterns</a>. Here we assume you do, and run the loop in production.</p>
+<p>The model never runs anything itself. It only asks, over a small <strong>wire protocol</strong>. (We use the OpenAI-compatible shape; Anthropic and Bedrock Converse are equivalent, with different field names.) Each tool has a name, a description and a JSON Schema for its arguments. The model returns <code>tool_calls[]</code>, each with an <code>id</code>, a function name and its <em>arguments as a JSON string</em>. You answer with one <code>role: "tool"</code> message per call, carrying the matching <code>tool_call_id</code>. A missing or mismatched id is a 400 on the next turn.</p>
+<p>Between the request and the execution, the runtime has four duties:</p>
 <ul>
-<li><strong>Validate before you execute</strong>: parse the arguments and validate them against the schema (pydantic, zod, ajv). Models emit wrong types, missing fields and invented enum values. Use strict / structured-output modes where the provider supports them, and still validate.</li>
-<li><strong>Errors are tool results</strong>: return a validation or execution error to the model as the tool result (<code>{"error": "customer_id must look like C-123"}</code>); it usually self-corrects on the next step. Count these: a rising tool-error rate is an early quality alarm.</li>
-<li><strong>Parallel tool calls</strong>: one response can contain several independent calls (look up three orders). Execute them concurrently with a per-call timeout, and return all results before the next model call. Allow parallelism only for read-only tools, or for writes you have proven independent.</li>
-<li><strong>Authorization is not the model's job</strong>: the runtime checks that this tenant and user may call this tool with these arguments. The tool list itself is filtered per tenant before it is sent.</li>
+<li><strong>Validate before you execute.</strong> Parse the arguments and check them against the schema (pydantic, zod, ajv). Models emit wrong types, missing fields and invented enum values. Use strict or structured-output modes where the provider has them, and still validate.</li>
+<li><strong>Return errors as tool results.</strong> Send a validation or execution error back to the model (<code>{"error": "customer_id must look like C-123"}</code>), and it usually corrects itself on the next step. Count these errors too: a rising rate is an early quality alarm.</li>
+<li><strong>Be careful with parallel calls.</strong> One response can contain several independent calls, such as looking up three orders. Execute them concurrently with a timeout for each, and return all the results before the next model call. Allow this only for read-only tools, or for writes you have proven independent.</li>
+<li><strong>Authorize outside the model.</strong> The runtime checks that this tenant and user may call this tool with these arguments. The tool list itself is filtered per tenant before it's sent.</li>
 </ul>
+<p>Here is the whole loop in Python. Look for the two lines that a demo usually doesn't have, the one that charges a budget and the one that saves a checkpoint:</p>
 <pre># The core loop (Python, OpenAI-compatible client pointed at the AI gateway)
 for step in range(budget.max_steps):                       # e.g. 25
     resp = llm.chat.completions.create(model="chat-large", messages=msgs,
@@ -416,15 +464,18 @@ for step in range(budget.max_steps):                       # e.g. 25
     msgs += [{"role": "tool", "tool_call_id": tc.id, "content": r}
              for tc, r in zip(msg.tool_calls, results)]
     checkpoint(run_id, step, msgs)                         # durable: resume from here
-raise BudgetExceeded("max_steps")</pre>`,
-        he: `<p>כל agent, לא משנה באיזה framework, הוא הלולאה הזאת: שולחים למודל הודעות ועוד הגדרות של tools. אם בתשובה יש tool calls, מריצים אותם, מוסיפים את התוצאות וקוראים למודל שוב. עוצרים כשהמודל עונה בלי tool calls או כשנגמר תקציב. ב-<a href="#/lesson/ai-agents-patterns">Agent Patterns</a> מוסבר מתי בכלל צריך agent. השיעור הזה עוסק בהרצת הלולאה בפרודקשן.</p>
-<p><strong>הפרוטוקול על החוט</strong> (בצורה של OpenAI. ב-Anthropic וב-Bedrock Converse זה שקול עם שמות שדות אחרים): לכל tool יש שם, תיאור ו-JSON Schema לארגומנטים. המודל מחזיר <code>tool_calls[]</code>, ולכל אחד יש <code>id</code>, שם פונקציה ו<em>ארגומנטים כמחרוזת JSON</em>. אתה עונה בהודעת <code>role: "tool"</code> אחת לכל קריאה, עם ה-<code>tool_call_id</code> המתאים. id חסר או לא תואם יחזיר 400 בסבב הבא.</p>
+raise BudgetExceeded("max_steps")</pre>
+<p><code>budget.charge</code> stops a run that costs too much, and <code>checkpoint</code> is what lets another worker continue it. Those two lines are the subject of most of this lesson. The <code>tools_for(tenant)</code> call is where the list of tools comes from, and that list needs some design of its own.</p>`,
+        he: `<p>לא משנה באיזה framework, כל agent הוא אותה לולאה. שולחים למודל את ההודעות ואת ההגדרות של ה-tools. אם בתשובה יש tool calls, מריצים אותם, מוסיפים את התוצאות וקוראים למודל שוב. עוצרים כשהמודל עונה בלי tool calls, או כשנגמר תקציב. השאלה אם בכלל צריך agent נמצאת בשיעור <a href="#/lesson/ai-agents-patterns">Agent Patterns</a>. כאן נניח שכן, ונריץ את הלולאה בפרודקשן.</p>
+<p>המודל אף פעם לא מריץ שום דבר בעצמו. הוא רק מבקש, דרך <strong>פרוטוקול</strong> קטן. (נשתמש בצורה של OpenAI. ב-Anthropic וב-Bedrock Converse זה שקול, עם שמות שדות אחרים.) לכל tool יש שם, תיאור ו-JSON Schema לארגומנטים. המודל מחזיר <code>tool_calls[]</code>, ולכל אחד יש <code>id</code>, שם של פונקציה ו<em>ארגומנטים כמחרוזת JSON</em>. אתה עונה בהודעת <code>role: "tool"</code> אחת לכל קריאה, עם ה-<code>tool_call_id</code> המתאים. id חסר או לא תואם יחזיר 400 בסבב הבא.</p>
+<p>בין הבקשה לבין ההרצה יש ל-runtime ארבע חובות:</p>
 <ul>
-<li><strong>מאמתים לפני שמריצים</strong>: עושים parse לארגומנטים ומאמתים מול הסכמה (pydantic, zod, ajv). מודלים מחזירים טיפוסים לא נכונים, שדות חסרים וערכי enum מומצאים. משתמשים ב-strict או ב-structured output כשה-provider תומך, ובכל זאת מאמתים.</li>
-<li><strong>שגיאות הן תוצאות של tool</strong>: מחזירים למודל שגיאת אימות או הרצה בתור תוצאת ה-tool (<code>{"error": "customer_id must look like C-123"}</code>), ובדרך כלל הוא מתקן את עצמו בצעד הבא. סופרים את זה: עלייה בשיעור השגיאות של tools היא אזעקה מוקדמת לאיכות.</li>
-<li><strong>Tool calls במקביל</strong>: תשובה אחת יכולה להכיל כמה קריאות בלתי תלויות (לבדוק שלוש הזמנות). מריצים אותן במקביל עם timeout לכל קריאה, ומחזירים את כל התוצאות לפני הקריאה הבאה למודל. מתירים מקביליות רק ל-tools של קריאה בלבד, או לכתיבות שהוכחת שהן בלתי תלויות.</li>
-<li><strong>הרשאות הן לא העבודה של המודל</strong>: ה-runtime בודק שה-tenant והמשתמש הזה רשאים לקרוא ל-tool הזה עם הארגומנטים האלה. גם רשימת ה-tools עצמה מסוננת לפי tenant לפני שהיא נשלחת.</li>
+<li><strong>לאמת לפני שמריצים.</strong> עושים parse לארגומנטים ובודקים אותם מול הסכמה (pydantic, zod, ajv). מודלים מחזירים טיפוסים לא נכונים, שדות חסרים וערכי enum מומצאים. השתמש ב-strict או ב-structured output כשה-provider תומך, ובכל זאת אמת.</li>
+<li><strong>להחזיר שגיאות בתור תוצאות של tool.</strong> שולחים למודל את שגיאת האימות או ההרצה (<code>{"error": "customer_id must look like C-123"}</code>), ובדרך כלל הוא מתקן את עצמו בצעד הבא. סופרים גם את השגיאות האלה: שיעור שעולה הוא אזעקה מוקדמת לאיכות.</li>
+<li><strong>להיזהר עם קריאות במקביל.</strong> תשובה אחת יכולה להכיל כמה קריאות בלתי תלויות, למשל בדיקה של שלוש הזמנות. מריצים אותן במקביל עם timeout לכל אחת, ומחזירים את כל התוצאות לפני הקריאה הבאה למודל. מתירים את זה רק ל-tools של קריאה בלבד, או לכתיבות שהוכחת שהן בלתי תלויות.</li>
+<li><strong>לבדוק הרשאות מחוץ למודל.</strong> ה-runtime בודק שה-tenant והמשתמש האלה רשאים לקרוא ל-tool הזה עם הארגומנטים האלה. גם רשימת ה-tools עצמה מסוננת לפי tenant לפני שהיא נשלחת.</li>
 </ul>
+<p>הנה כל הלולאה ב-Python. חפש את שתי השורות שבדרך כלל חסרות בדמו, זו שמחייבת תקציב וזו ששומרת checkpoint:</p>
 <pre># The core loop (Python, OpenAI-compatible client pointed at the AI gateway)
 for step in range(budget.max_steps):                       # e.g. 25
     resp = llm.chat.completions.create(model="chat-large", messages=msgs,
@@ -438,44 +489,50 @@ for step in range(budget.max_steps):                       # e.g. 25
     msgs += [{"role": "tool", "tool_call_id": tc.id, "content": r}
              for tc, r in zip(msg.tool_calls, results)]
     checkpoint(run_id, step, msgs)                         # durable: resume from here
-raise BudgetExceeded("max_steps")</pre>`
+raise BudgetExceeded("max_steps")</pre>
+<p>השורה <code>budget.charge</code> עוצרת ריצה שעולה יותר מדי, ו-<code>checkpoint</code> הוא מה שמאפשר ל-worker אחר להמשיך אותה. רוב השיעור הזה עוסק בשתי השורות האלה. הקריאה <code>tools_for(tenant)</code> היא המקום שממנו מגיעה רשימת ה-tools, וגם הרשימה הזו דורשת תכנון.</p>`
       }
     },
     {
       h: { en: "Tools at scale: MCP as the tool bus, and the context cost of tools", he: "Tools ב-scale: MCP בתור ה-bus של ה-tools, והמחיר של tools ב-context" },
       body: {
-        en: `<p>With 30 teams exposing capabilities, you don't want every agent to link every SDK. <strong>MCP</strong> makes tools a network service: teams run MCP servers (<code>tools/list</code>, <code>tools/call</code> over Streamable HTTP, OAuth-protected), and the runtime is an MCP client that discovers and calls them. The platform adds an <strong>MCP gateway or registry</strong>: which servers exist, which tenants and agents may use which tools, and central logging of every call. Protocol details are in <a href="#/lesson/ai-mcp-servers">MCP Servers</a>.</p>
-<p><strong>Tools cost tokens on every step.</strong> Each definition (name, description, schema) is sent with every model call. 60 tools at ~300 tokens each is ~18k input tokens per step before any conversation; over a 20-step run that is 360k tokens of tool definitions alone. Prompt caching softens the price, but accuracy also drops when the model must choose among many similar tools. Fixes: give each agent a small curated toolset (5-15), load tools dynamically (a search-tools step or routing by intent), and merge chatty fine-grained tools into task-level ones (<code>refund_order</code>, not <code>get_order</code> + <code>create_ledger_entry</code> + <code>send_email</code>).</p>
-<p><strong>Classify every tool by side effect</strong>, because the runtime treats them differently:</p>
+        en: `<p>With 30 teams exposing capabilities, you don't want every agent to link every SDK. <strong>MCP</strong> (Model Context Protocol) turns tools into a network service. Teams run MCP servers (<code>tools/list</code>, <code>tools/call</code> over Streamable HTTP, protected by OAuth), and the runtime is an MCP client that discovers and calls them. The platform adds an <strong>MCP gateway or registry</strong>: which servers exist, which tenants and agents may use which tools, and central logging of every call. The protocol itself is covered in <a href="#/lesson/ai-mcp-servers">MCP Servers</a>.</p>
+<p>Once it's easy to add tools, people add many, and <strong>tools cost tokens on every step</strong>. Each definition (name, description, schema) is sent with every model call. 60 tools at ~300 tokens each is ~18k input tokens per step, before any conversation. Over a 20-step run that's 360k tokens of tool definitions alone.</p>
+<p>Prompt caching softens the price, but accuracy also drops when the model has to choose among many similar tools. So give each agent a small curated toolset (5-15). Load the rest dynamically, with a step that searches for tools or a router that works by intent. And merge small, chatty tools into tools at the level of the task: <code>refund_order</code>, not <code>get_order</code> + <code>create_ledger_entry</code> + <code>send_email</code>.</p>
+<p>Then <strong>classify every tool by its side effect</strong>, because the runtime treats each class differently. Go down the table and watch the policy get stricter:</p>
 <table>
 <tr><th>Class</th><th>Examples</th><th>Runtime policy</th></tr>
 <tr><td>Read-only</td><td>search_docs, get_order</td><td>Parallel allowed, retried freely, cached within a run</td></tr>
 <tr><td>Reversible write</td><td>create_draft, add_label</td><td>Idempotency key required, retried with the same key</td></tr>
 <tr><td>Irreversible or external</td><td>issue_refund, send_email, deploy</td><td>Idempotency key, human approval above a threshold, never parallel, audited</td></tr>
 <tr><td>Code execution</td><td>run_python, run_shell</td><td>Only inside a sandbox (see isolation below), with CPU, memory, time and egress limits</td></tr>
-</table>`,
-        he: `<p>כש-30 צוותים חושפים יכולות, אתה לא רוצה שכל agent יקשר את כל ה-SDKs. <strong>MCP</strong> הופך tools לשירות רשת: צוותים מריצים MCP servers (<code>tools/list</code>, <code>tools/call</code> מעל Streamable HTTP, מוגנים ב-OAuth), וה-runtime הוא MCP client שמגלה אותם וקורא להם. הפלטפורמה מוסיפה <strong>MCP gateway או registry</strong>: אילו servers קיימים, איזה tenant ואיזה agent רשאים להשתמש באיזה tool, ו-logging מרכזי של כל קריאה. פרטי הפרוטוקול נמצאים ב-<a href="#/lesson/ai-mcp-servers">MCP Servers</a>.</p>
-<p><strong>Tools עולים token-ים בכל צעד.</strong> כל הגדרה (שם, תיאור, סכמה) נשלחת בכל קריאה למודל. 60 tools של בערך 300 token-ים כל אחד זה בערך 18k token-ים של input בכל צעד, עוד לפני השיחה. בריצה של 20 צעדים זה 360k token-ים רק על הגדרות. Prompt caching מוריד את המחיר, אבל גם הדיוק יורד כשהמודל צריך לבחור מבין הרבה tools דומים. הפתרונות: לתת לכל agent סט קטן ומאוצר (5 עד 15), לטעון tools דינמית (צעד של חיפוש tools או ניתוב לפי כוונה), ולאחד tools קטנים ופטפטניים ל-tools ברמת משימה (<code>refund_order</code>, ולא <code>get_order</code> ועוד <code>create_ledger_entry</code> ועוד <code>send_email</code>).</p>
-<p><strong>מסווגים כל tool לפי ה-side effect שלו</strong>, כי ה-runtime מתייחס אליהם אחרת:</p>
+</table>
+<p>The question behind the table is "what happens if this runs twice?". Reading an order twice costs nothing. Issuing a refund twice is the incident from our opening. To know whether something already ran, the runtime has to remember, so the next subject is state.</p>`,
+        he: `<p>כש-30 צוותים חושפים יכולות, אתה לא רוצה שכל agent יקשר את כל ה-SDKs. <strong>MCP</strong> (Model Context Protocol) הופך tools לשירות רשת. צוותים מריצים MCP servers (<code>tools/list</code>, <code>tools/call</code> מעל Streamable HTTP, מוגנים ב-OAuth), וה-runtime הוא MCP client שמגלה אותם וקורא להם. הפלטפורמה מוסיפה <strong>MCP gateway או registry</strong>: אילו servers קיימים, איזה tenant ואיזה agent רשאים להשתמש באיזה tool, ו-logging מרכזי של כל קריאה. הפרוטוקול עצמו מוסבר בשיעור <a href="#/lesson/ai-mcp-servers">MCP Servers</a>.</p>
+<p>ברגע שקל להוסיף tools, אנשים מוסיפים הרבה, ו-<strong>tools עולים token-ים בכל צעד</strong>. כל הגדרה (שם, תיאור, סכמה) נשלחת בכל קריאה למודל. 60 tools של בערך 300 token-ים כל אחד הם בערך 18k token-ים של input בכל צעד, עוד לפני השיחה. בריצה של 20 צעדים זה 360k token-ים רק על הגדרות.</p>
+<p>Prompt caching מוריד את המחיר, אבל גם הדיוק יורד כשהמודל צריך לבחור מבין הרבה tools דומים. לכן תן לכל agent סט קטן ומאוצר (5 עד 15). את השאר טען דינמית, עם צעד שמחפש tools או עם router לפי כוונה. ואחד tools קטנים ופטפטניים ל-tools ברמת המשימה: <code>refund_order</code>, ולא <code>get_order</code> ועוד <code>create_ledger_entry</code> ועוד <code>send_email</code>.</p>
+<p>אחר כך <strong>מסווגים כל tool לפי ה-side effect שלו</strong>, כי ה-runtime מתייחס לכל סוג אחרת. רד לאורך הטבלה וראה איך ה-policy נעשה קשוח יותר:</p>
 <table>
 <tr><th>סוג</th><th>דוגמאות</th><th>ה-policy של ה-runtime</th></tr>
 <tr><td>קריאה בלבד</td><td>search_docs, get_order</td><td>מותר במקביל, retry חופשי, cache בתוך הריצה</td></tr>
 <tr><td>כתיבה הפיכה</td><td>create_draft, add_label</td><td>חובה idempotency key, ו-retry עם אותו key</td></tr>
 <tr><td>בלתי הפיך או חיצוני</td><td>issue_refund, send_email, deploy</td><td>Idempotency key, אישור אנושי מעל סף, אף פעם לא במקביל, עם audit</td></tr>
 <tr><td>הרצת קוד</td><td>run_python, run_shell</td><td>רק בתוך sandbox (ראה בידוד בהמשך), עם מגבלות CPU, זיכרון, זמן ו-egress</td></tr>
-</table>`
+</table>
+<p>השאלה שמאחורי הטבלה היא "מה קורה אם זה רץ פעמיים?". לקרוא הזמנה פעמיים לא עולה כלום. להוציא החזר פעמיים זו התקלה שפתחנו בה. כדי לדעת אם משהו כבר רץ, ה-runtime צריך לזכור, ולכן הנושא הבא הוא state.</p>`
       }
     },
     {
       h: { en: "State, memory, checkpointing and durable execution", he: "State, זיכרון, checkpointing ו-durable execution" },
       body: {
-        en: `<p>Three kinds of state, with different stores and lifetimes:</p>
+        en: `<p>"State" in an agent means three different things, with different stores and lifetimes:</p>
 <ul>
-<li><strong>Run state</strong> (the message list, tool results, step counter, budget used): lives for the run, checkpointed after every step. Large tool outputs (a 2 MB log, a CSV) are stored in S3 and referenced by pointer, with a truncated preview in the context.</li>
-<li><strong>Scratchpad / working notes</strong>: the agent's own plan and notes (a todo list, findings so far), kept so that context compaction doesn't erase progress on long runs.</li>
-<li><strong>Long-term memory</strong>: facts about a user or tenant across runs (preferences, past decisions), in a key-value or vector store partitioned by tenant, with TTL, provenance and a delete path for privacy requests. Memory written by an agent is untrusted input next time: an injected instruction saved to memory is a persistent attack.</li>
+<li><strong>Run state</strong>: the message list, the tool results, the step counter and the budget used. It lives for the run and is checkpointed after every step. Large tool outputs (a 2 MB log, a CSV) are stored in S3 and referenced by a pointer, with a truncated preview in the context.</li>
+<li><strong>Scratchpad</strong>: the agent's own plan and notes (a todo list, findings so far). Keep it separately, so that compacting the context doesn't erase the progress of a long run.</li>
+<li><strong>Long-term memory</strong>: facts about a user or tenant across runs (preferences, past decisions), in a key-value or vector store partitioned by tenant, with a TTL, provenance and a delete path for privacy requests. Treat memory that an agent wrote as untrusted input the next time: an injected instruction saved to memory is a persistent attack.</li>
 </ul>
-<p><strong>Why durable execution</strong>: a 40-minute run with 60 steps will meet pod evictions, deploys, provider timeouts and human approvals that take a day. Restarting from zero repays every token and can repeat side effects. Model the run so that each model call and each tool call is a recorded step; on crash, a new worker replays the history and continues at the first unfinished step (see <a href="#/lesson/arch-durable-execution">Durable Execution</a>).</p>
+<p>The first kind is the one that saves you during a deploy. A 40-minute run with 60 steps will meet pod evictions, deploys, provider timeouts and human approvals that take a day. Restarting from zero pays again for every token, and can repeat side effects.</p>
+<p>The answer is <strong>durable execution</strong>. Model the run so that each model call and each tool call is a recorded step. After a crash, a new worker replays the history and continues at the first unfinished step. The general idea is in <a href="#/lesson/arch-durable-execution">Durable Execution</a>. For an agent there are four common ways to get it, and the last column tells you when each one fits:</p>
 <table>
 <tr><th>Option</th><th>How the agent maps</th><th>Fits when</th></tr>
 <tr><td>Temporal</td><td>Loop = deterministic workflow; LLM and tool calls = activities with retry policies; approval = signal; timeouts = durable timers</td><td>Many long runs, complex retries, you can operate Temporal or buy the cloud service</td></tr>
@@ -483,6 +540,7 @@ raise BudgetExceeded("max_steps")</pre>`
 <tr><td>LangGraph checkpointer</td><td>Graph state saved after each node by a checkpointer (e.g. Postgres) keyed by <code>thread_id</code>; <code>interrupt()</code> pauses for a human, resume with a command</td><td>Python agents already on LangGraph; you still own workers, leases and retries</td></tr>
 <tr><td>Your own table</td><td><code>agent_steps(run_id, step, kind, input_ref, output_ref, status)</code> plus a lease per run</td><td>Simple, short loops; becomes a homemade workflow engine quickly</td></tr>
 </table>
+<p>To see what "pause and continue" looks like in code, take the LangGraph option. The function asks for an approval in the middle, and the two <code>invoke</code> calls at the bottom may be hours apart:</p>
 <pre># LangGraph: checkpoint every step in Postgres, pause for approval, resume later
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import interrupt, Command
@@ -495,14 +553,17 @@ with PostgresSaver.from_conn_string(DB_URL) as saver:
     graph = builder.compile(checkpointer=saver)
     cfg = {"configurable": {"thread_id": run_id}}
     graph.invoke({"ticket": t}, cfg)                       # stops at interrupt()
-    graph.invoke(Command(resume="approve"), cfg)           # hours later, any worker</pre>`,
-        he: `<p>שלושה סוגי state, עם stores ואורך חיים שונים:</p>
+    graph.invoke(Command(resume="approve"), cfg)           # hours later, any worker</pre>
+<p><code>interrupt()</code> stops the run and its state goes to Postgres, so nothing has to stay in memory while a person thinks. The second call finds the state by <code>thread_id</code> and continues, on whatever worker picks it up. (The first time you use a new database, call <code>saver.setup()</code> once, to create the tables.)</p>
+<p>A run that can live for days needs somebody to decide when it has lived long enough.</p>`,
+        he: `<p>המילה "state" ב-agent מתארת שלושה דברים שונים, עם stores ואורך חיים שונים:</p>
 <ul>
-<li><strong>Run state</strong> (רשימת ההודעות, תוצאות ה-tools, מונה הצעדים, התקציב שנוצל): חי לאורך הריצה, ונשמר ב-checkpoint אחרי כל צעד. פלט גדול של tool (log של 2 MB, קובץ CSV) נשמר ב-S3 ומופיע כמצביע, עם תצוגה מקוצרת בתוך ה-context.</li>
-<li><strong>Scratchpad, הערות עבודה</strong>: התוכנית וההערות של ה-agent עצמו (רשימת משימות, ממצאים עד עכשיו). שומרים אותם כדי ש-compaction של ה-context לא ימחק התקדמות בריצות ארוכות.</li>
-<li><strong>זיכרון לטווח ארוך</strong>: עובדות על משתמש או tenant בין ריצות (העדפות, החלטות קודמות), ב-store של key-value או וקטורים, מחולק לפי tenant, עם TTL, מקור ומסלול מחיקה לבקשות פרטיות. זיכרון שה-agent כתב הוא קלט לא אמין בפעם הבאה: הוראה מוזרקת שנשמרה בזיכרון היא מתקפה קבועה.</li>
+<li><strong>Run state</strong>: רשימת ההודעות, תוצאות ה-tools, מונה הצעדים והתקציב שנוצל. הוא חי לאורך הריצה, ונשמר ב-checkpoint אחרי כל צעד. פלט גדול של tool (log של 2 MB, קובץ CSV) נשמר ב-S3 ומופיע כמצביע, עם תצוגה מקוצרת בתוך ה-context.</li>
+<li><strong>Scratchpad</strong>: התוכנית וההערות של ה-agent עצמו (רשימת משימות, ממצאים עד עכשיו). שומרים אותם בנפרד, כדי שכיווץ של ה-context לא ימחק את ההתקדמות של ריצה ארוכה.</li>
+<li><strong>זיכרון לטווח ארוך</strong>: עובדות על משתמש או tenant בין ריצות (העדפות, החלטות קודמות), ב-store של key-value או של וקטורים, מחולק לפי tenant, עם TTL, מקור ומסלול מחיקה לבקשות פרטיות. התייחס לזיכרון שה-agent כתב כאל קלט לא אמין בפעם הבאה: הוראה מוזרקת שנשמרה בזיכרון היא מתקפה קבועה.</li>
 </ul>
-<p><strong>למה durable execution</strong>: ריצה של 40 דקות עם 60 צעדים תפגוש evictions של Pods, deploys, timeouts של providers ואישורים אנושיים שלוקחים יום. להתחיל מאפס אומר לשלם שוב על כל token, ואולי לחזור על side effects. בונים את הריצה כך שכל קריאה למודל וכל קריאה ל-tool היא צעד מתועד. בקריסה, worker חדש משחזר את ההיסטוריה וממשיך מהצעד הראשון שלא הסתיים (ראה <a href="#/lesson/arch-durable-execution">Durable Execution</a>).</p>
+<p>הסוג הראשון הוא זה שמציל אותך בזמן deploy. ריצה של 40 דקות עם 60 צעדים תפגוש evictions של Pods, deploys, timeouts של providers ואישורים אנושיים שלוקחים יום. להתחיל מאפס אומר לשלם שוב על כל token, ואולי גם לחזור על side effects.</p>
+<p>התשובה היא <strong>durable execution</strong>. בונים את הריצה כך שכל קריאה למודל וכל קריאה ל-tool היא צעד מתועד. אחרי קריסה, worker חדש משחזר את ההיסטוריה וממשיך מהצעד הראשון שלא הסתיים. הרעיון הכללי מוסבר בשיעור <a href="#/lesson/arch-durable-execution">Durable Execution</a>. ל-agent יש ארבע דרכים מקובלות להשיג את זה, והעמודה האחרונה אומרת מתי כל אחת מתאימה:</p>
 <table>
 <tr><th>אפשרות</th><th>איך ה-agent ממופה</th><th>מתאים כש-</th></tr>
 <tr><td>Temporal</td><td>הלולאה היא workflow דטרמיניסטי. קריאות למודל ול-tools הן activities עם retry policies. אישור הוא signal, ו-timeouts הם timers עמידים</td><td>הרבה ריצות ארוכות, retries מורכבים, ויש לך יכולת להפעיל Temporal או לקנות את שירות הענן</td></tr>
@@ -510,6 +571,7 @@ with PostgresSaver.from_conn_string(DB_URL) as saver:
 <tr><td>LangGraph checkpointer</td><td>ה-state של הגרף נשמר אחרי כל node ע"י checkpointer (למשל Postgres) לפי <code>thread_id</code>. <code>interrupt()</code> עוצר לאדם, וממשיכים עם command</td><td>Agents ב-Python שכבר על LangGraph. את ה-workers, ה-leases וה-retries עדיין מחזיק אתה</td></tr>
 <tr><td>טבלה משלך</td><td><code>agent_steps(run_id, step, kind, input_ref, output_ref, status)</code> ועוד lease לכל ריצה</td><td>לולאות פשוטות וקצרות. מהר מאוד הופך ל-workflow engine ביתי</td></tr>
 </table>
+<p>כדי לראות איך נראה "לעצור ולהמשיך" בקוד, ניקח את האפשרות של LangGraph. הפונקציה מבקשת אישור באמצע, ובין שתי הקריאות ל-<code>invoke</code> בסוף יכולות לעבור שעות:</p>
 <pre># LangGraph: checkpoint every step in Postgres, pause for approval, resume later
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import interrupt, Command
@@ -522,14 +584,17 @@ with PostgresSaver.from_conn_string(DB_URL) as saver:
     graph = builder.compile(checkpointer=saver)
     cfg = {"configurable": {"thread_id": run_id}}
     graph.invoke({"ticket": t}, cfg)                       # stops at interrupt()
-    graph.invoke(Command(resume="approve"), cfg)           # hours later, any worker</pre>`
+    graph.invoke(Command(resume="approve"), cfg)           # hours later, any worker</pre>
+<p>הקריאה <code>interrupt()</code> עוצרת את הריצה וה-state שלה נשמר ב-Postgres, כך ששום דבר לא צריך להישאר בזיכרון בזמן שאדם חושב. הקריאה השנייה מוצאת את ה-state לפי <code>thread_id</code> וממשיכה, על כל worker שלוקח אותה. (בפעם הראשונה מול database חדש קוראים פעם אחת ל-<code>saver.setup()</code>, כדי ליצור את הטבלאות.)</p>
+<p>ריצה שיכולה לחיות ימים צריכה מישהו שיחליט מתי היא חיה מספיק.</p>`
       }
     },
     {
-      h: { en: "Budgets, timeouts, idempotent retries and human-in-the-loop", he: "תקציבים, timeouts, retries אידמפוטנטיים ו-human-in-the-loop" },
+      h: { en: "Limits: budgets, timeouts, idempotent retries and human approval", he: "מגבלות: תקציבים, timeouts, retries אידמפוטנטיים ואישור אנושי" },
       body: {
-        en: `<p><strong>Every run has four budgets</strong>, enforced by the runtime, never by the prompt: max steps (e.g. 25-50), max tokens, max dollars (e.g. $2 per support run, $20 per coding run), and max wall-clock. Plus per-call timeouts: model call 60-120 s, read tool 10-30 s, code execution 5 min. When a budget runs out, end gracefully: summarize progress, return a partial result, mark the run <code>budget_exceeded</code>, and alert if the rate rises. A loop that calls the same failing tool 40 times is the most common runaway; detect repeated identical calls and stop early.</p>
-<p><strong>Retries and idempotency</strong>: model calls are safe to retry. Side-effecting tools are not, and durable engines retry activities after a crash, so "exactly once" must come from the tool. Derive an idempotency key deterministically, for example <code>sha256(run_id + step + tool_call_id)</code>, and pass it to the downstream API (Stripe-style <code>Idempotency-Key</code> header or a unique constraint). If the tool ran but the worker died before recording it, the retry returns the stored result instead of refunding twice. See <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>
+        en: `<p>That somebody is the runtime, never the prompt. <strong>Every run has four budgets</strong>: max steps (e.g. 25-50), max tokens, max dollars (e.g. $2 per support run, $20 per coding run) and max wall-clock time. On top of them each call has its own timeout: a model call 60-120 s, a read tool 10-30 s, code execution 5 min.</p>
+<p>When a budget runs out, end gracefully. Summarise the progress, return a partial result, mark the run <code>budget_exceeded</code>, and alert if the rate of such runs rises. The most common runaway is the second incident from our opening, a loop that calls the same failing tool 40 times. Detect repeated identical calls and stop early, before the budget has to.</p>
+<p>Next, <strong>retries</strong>. Model calls are safe to retry. Tools with side effects are not, and durable engines retry steps after a crash by design. So "exactly once" must come from the tool itself. Derive an idempotency key deterministically, for example <code>sha256(run_id + step + tool_call_id)</code>, and pass it to the downstream API (a Stripe-style <code>Idempotency-Key</code> header, or a unique constraint). Here is a refund tool that does this. Follow what happens when it's called a second time with the same context:</p>
 <pre>// NestJS tool handler: idempotent side effect
 async issueRefund(args: RefundArgs, ctx: ToolCtx) {
   const key = createHash("sha256").update(\`\${ctx.runId}:\${ctx.step}:\${ctx.toolCallId}\`).digest("hex");
@@ -539,9 +604,13 @@ async issueRefund(args: RefundArgs, ctx: ToolCtx) {
   await this.toolResults.insert({ key, result: res });    // unique index on key
   return res;
 }</pre>
-<p><strong>Human-in-the-loop</strong>: tier tools by risk. Low risk runs automatically; medium risk (refund under $100) is allowed by policy with audit; high risk (refund above the threshold, sending an external email, a production change) creates an approval request and the run <em>pauses durably</em>: a Temporal signal, a Step Functions task token, a LangGraph interrupt. The approval UI shows the exact action and arguments, not the model's summary of them. Approvals expire (e.g. 24 h, then the run is cancelled or escalated), and an approval applies to one action with those arguments, not to "whatever the agent does next".</p>`,
-        he: `<p><strong>לכל ריצה יש ארבעה תקציבים</strong>, שה-runtime אוכף ולא ה-prompt: מקסימום צעדים (למשל 25 עד 50), מקסימום token-ים, מקסימום דולרים (למשל $2 לריצת support ו-$20 לריצת קוד), ומקסימום זמן. ובנוסף timeouts לכל קריאה: קריאה למודל 60 עד 120 שניות, tool של קריאה 10 עד 30 שניות, הרצת קוד 5 דקות. כשתקציב נגמר, מסיימים בצורה מסודרת: מסכמים את ההתקדמות, מחזירים תוצאה חלקית, מסמנים את הריצה כ-<code>budget_exceeded</code>, ומתריעים אם השיעור עולה. לולאה שקוראת 40 פעם לאותו tool שנכשל היא ה-runaway הכי נפוץ. מזהים קריאות זהות שחוזרות ועוצרים מוקדם.</p>
-<p><strong>Retries ו-idempotency</strong>: על קריאות למודל בטוח לעשות retry. על tools עם side effects לא, ו-durable engines עושים retry ל-activities אחרי קריסה, אז ה-"exactly once" חייב להגיע מה-tool. גוזרים idempotency key בצורה דטרמיניסטית, למשל <code>sha256(run_id + step + tool_call_id)</code>, ומעבירים אותו ל-API שמאחור (header בסגנון <code>Idempotency-Key</code> של Stripe, או unique constraint). אם ה-tool רץ אבל ה-worker מת לפני שתיעד את זה, ה-retry מחזיר את התוצאה השמורה במקום להחזיר כסף פעמיים. ראה <a href="#/lesson/pr-idempotency">Idempotency</a>.</p>
+<p>If the worker died after the refund was recorded, the retry finds <code>prior</code> and returns the stored result. If it died between the payment and the <code>insert</code>, the retry does reach the payment provider, but with the same key, so the provider returns the original refund instead of creating a new one. You need both layers. (More in <a href="#/lesson/pr-idempotency">Idempotency</a>.)</p>
+<p>Some actions shouldn't depend on the model's judgement at all. For those there is <strong>human-in-the-loop</strong>, by level of risk. Low risk runs automatically. Medium risk (a refund under $100) is allowed by policy, with an audit record. High risk (a refund above the threshold, an external email, a production change) creates an approval request, and the run <em>pauses durably</em>: a Temporal signal, a Step Functions task token or a LangGraph interrupt.</p>
+<p>The approval screen shows the exact action and arguments, not the model's summary of them. Approvals expire (e.g. after 24 h the run is cancelled or escalated). And an approval covers one action with those arguments, not "whatever the agent does next".</p>
+<p>These limits protect you from an agent that makes mistakes. What about an agent that somebody else is steering?</p>`,
+        he: `<p>המישהו הזה הוא ה-runtime, אף פעם לא ה-prompt. <strong>לכל ריצה יש ארבעה תקציבים</strong>: מקסימום צעדים (למשל 25 עד 50), מקסימום token-ים, מקסימום דולרים (למשל $2 לריצת support ו-$20 לריצת קוד), ומקסימום זמן. בנוסף, לכל קריאה יש timeout משלה: קריאה למודל 60 עד 120 שניות, tool של קריאה 10 עד 30 שניות, הרצת קוד 5 דקות.</p>
+<p>כשתקציב נגמר, מסיימים בצורה מסודרת. מסכמים את ההתקדמות, מחזירים תוצאה חלקית, מסמנים את הריצה כ-<code>budget_exceeded</code>, ומתריעים אם שיעור הריצות האלה עולה. הבריחה הכי נפוצה היא התקלה השנייה שפתחנו בה, לולאה שקוראת 40 פעם לאותו tool שנכשל. מזהים קריאות זהות שחוזרות ועוצרים מוקדם, לפני שהתקציב צריך לעשות את זה.</p>
+<p>עכשיו ל-<strong>retries</strong>. על קריאות למודל בטוח לעשות retry. על tools עם side effects לא, ו-durable engines עושים retry לצעדים אחרי קריסה בכוונה. לכן ה-"exactly once" חייב להגיע מה-tool עצמו. גוזרים idempotency key בצורה דטרמיניסטית, למשל <code>sha256(run_id + step + tool_call_id)</code>, ומעבירים אותו ל-API שמאחור (header בסגנון <code>Idempotency-Key</code> של Stripe, או unique constraint). הנה tool של החזר כספי שעושה את זה. עקוב אחרי מה שקורה כשקוראים לו בפעם השנייה עם אותו context:</p>
 <pre>// NestJS tool handler: idempotent side effect
 async issueRefund(args: RefundArgs, ctx: ToolCtx) {
   const key = createHash("sha256").update(\`\${ctx.runId}:\${ctx.step}:\${ctx.toolCallId}\`).digest("hex");
@@ -551,19 +620,27 @@ async issueRefund(args: RefundArgs, ctx: ToolCtx) {
   await this.toolResults.insert({ key, result: res });    // unique index on key
   return res;
 }</pre>
-<p><strong>Human-in-the-loop</strong>: מדרגים tools לפי סיכון. סיכון נמוך רץ אוטומטית. סיכון בינוני (החזר מתחת ל-$100) מותר לפי policy עם audit. סיכון גבוה (החזר מעל הסף, מייל חיצוני, שינוי בפרודקשן) יוצר בקשת אישור, והריצה <em>נעצרת בצורה durable</em>: signal ב-Temporal, task token ב-Step Functions, או interrupt ב-LangGraph. ממשק האישור מציג את הפעולה והארגומנטים המדויקים, לא את הסיכום של המודל עליהם. לאישורים יש תוקף (למשל 24 שעות, ואז הריצה מבוטלת או מוסלמת), ואישור חל על פעולה אחת עם הארגומנטים האלה, לא על "מה שה-agent יעשה אחר כך".</p>`
+<p>אם ה-worker מת אחרי שההחזר נרשם, ה-retry מוצא את <code>prior</code> ומחזיר את התוצאה השמורה. אם הוא מת בין התשלום לבין ה-<code>insert</code>, ה-retry כן מגיע לספק התשלומים, אבל עם אותו key, ולכן הספק מחזיר את ההחזר המקורי ולא יוצר חדש. צריך את שתי השכבות. (עוד על זה בשיעור <a href="#/lesson/pr-idempotency">Idempotency</a>.)</p>
+<p>יש פעולות שבכלל לא צריכות להיות תלויות בשיקול הדעת של המודל. בשבילן יש <strong>human-in-the-loop</strong>, לפי רמת סיכון. סיכון נמוך רץ אוטומטית. סיכון בינוני (החזר מתחת ל-$100) מותר לפי policy, עם רישום ב-audit. סיכון גבוה (החזר מעל הסף, מייל חיצוני, שינוי בפרודקשן) יוצר בקשת אישור, והריצה <em>נעצרת בצורה durable</em>: עם signal ב-Temporal, עם task token ב-Step Functions או עם interrupt ב-LangGraph.</p>
+<p>מסך האישור מציג את הפעולה והארגומנטים המדויקים, לא את הסיכום של המודל עליהם. לאישורים יש תוקף (למשל אחרי 24 שעות הריצה מבוטלת או מוסלמת). ואישור חל על פעולה אחת עם הארגומנטים האלה, לא על "מה שה-agent יעשה אחר כך".</p>
+<p>המגבלות האלה מגינות עליך מ-agent שטועה. מה לגבי agent שמישהו אחר מכוון אותו?</p>`
       }
     },
     {
       h: { en: "Multi-tenant isolation: credentials, sandboxes, egress", he: "בידוד multi-tenant: credentials, sandboxes ו-egress" },
       body: {
-        en: `<p>Assume the model can be steered by anything it reads (a web page, a ticket, a PDF). Isolation must hold even when the agent is fully hijacked. Deeper background: <a href="#/lesson/pr-tenant-isolation-deep">Tenant Isolation Deep Dive</a> and <a href="#/lesson/pr-owasp-api-llm">OWASP API &amp; LLM Top 10</a>.</p>
+        en: `<p>Assume that anything the model reads (a web page, a ticket, a PDF) can steer it. The isolation has to hold even when the agent is fully hijacked, so none of it can rely on instructions in the prompt. The background is in <a href="#/lesson/pr-tenant-isolation-deep">Tenant Isolation Deep Dive</a> and in <a href="#/lesson/pr-owasp-api-llm">OWASP API &amp; LLM Top 10</a>. In a runtime it comes down to four walls.</p>
+<p>The first is <strong>credentials per tenant and per user</strong>. The agent acts <em>on behalf of</em> a user, with that user's permissions. Exchange the user's token for a short-lived, narrowly scoped downstream token (OAuth token exchange, or STS AssumeRole with a session policy and a tenant tag). Never give the runtime a shared super-credential that can read every tenant's data. The tool layer adds <code>tenant_id</code> from the authenticated context, never from arguments that the model supplied. This is the answer to the security team's question.</p>
+<p>The second is a <strong>sandbox for code execution</strong>. A normal container shares the host's kernel, and that isn't a safe boundary for code that a model wrote under an attacker's influence. You have three main options:</p>
 <ul>
-<li><strong>Credentials per tenant and per user</strong>: the agent acts <em>on behalf of</em> a user, with that user's permissions. Exchange the user's token for a short-lived, narrowly scoped downstream token (OAuth token exchange, or STS AssumeRole with a session policy and a tenant tag). Never give the runtime a shared super-credential that can read every tenant's data; the tool layer adds <code>tenant_id</code> from the authenticated context, never from model-supplied arguments.</li>
-<li><strong>Sandboxed code execution</strong>: a normal container shares the host kernel, which is not a safe boundary for code written by a model under attacker influence. Options: <strong>gVisor</strong> (a user-space kernel that intercepts syscalls; runs as a Kubernetes RuntimeClass; some syscall-heavy overhead), <strong>Firecracker microVMs</strong> (KVM-based, boot in roughly 125 ms with a few MiB of memory overhead per VM; needs bare-metal or nested-virtualization hosts), <strong>Kata Containers</strong> (pods inside lightweight VMs). Managed options exist (cloud code-interpreter services and agent runtimes that give each session its own microVM). One sandbox per run or per session, never shared across tenants, destroyed at the end, with CPU, memory, disk, process and time limits.</li>
-<li><strong>Network egress policy</strong>: default deny. Sandboxes get no route to the cloud metadata endpoint (<code>169.254.169.254</code>), the VPC, or internal services. If browsing or package install is needed, go through an egress proxy with a domain allowlist and logging. Exfiltration usually happens through egress (a URL with secrets in its query string), so this is the control that matters most.</li>
-<li><strong>Noisy neighbours</strong>: per-tenant concurrency limits on runs and sandboxes, per-tenant token budgets at the gateway, separate queues or priorities for large tenants.</li>
+<li><strong>gVisor</strong>: a user-space kernel that intercepts syscalls. It runs as a Kubernetes RuntimeClass, with some overhead for syscall-heavy work.</li>
+<li><strong>Firecracker microVMs</strong>: based on KVM, they boot in roughly 125 ms with a few MiB of memory overhead per VM, and need hosts that are bare-metal or support nested virtualization.</li>
+<li><strong>Kata Containers</strong>: pods inside lightweight VMs.</li>
 </ul>
+<p>There are managed options as well: cloud code-interpreter services, and agent runtimes that give each session its own microVM. Whatever you choose, use one sandbox per run or per session, never share it across tenants, destroy it at the end, and limit its CPU, memory, disk, processes and time.</p>
+<p>The third wall is <strong>network egress</strong>, denied by default. Sandboxes get no route to the cloud metadata endpoint (<code>169.254.169.254</code>), to the VPC or to internal services. If browsing or package installs are needed, they go through an egress proxy with a domain allowlist and logging. Data usually leaves through egress (a URL with secrets in its query string), so this is the control that matters most.</p>
+<p>The fourth is about <strong>noisy neighbours</strong> rather than attackers: concurrency limits per tenant on runs and sandboxes, token budgets per tenant at the gateway, and separate queues or priorities for large tenants.</p>
+<p>On Kubernetes, the second and third walls are two short objects. In the NetworkPolicy, count how many destinations are allowed:</p>
 <pre>apiVersion: node.k8s.io/v1
 kind: RuntimeClass
 metadata: { name: gvisor }
@@ -578,14 +655,21 @@ spec:
   policyTypes: [Egress]
   egress:
     - to: [ { podSelector: { matchLabels: { app: egress-proxy } } } ]   # only the allowlisting proxy
-      ports: [ { port: 3128, protocol: TCP } ]</pre>`,
-        he: `<p>תניח שכל דבר שהמודל קורא (דף אינטרנט, טיקט, PDF) יכול להטות אותו. הבידוד חייב להחזיק גם כשה-agent נחטף לגמרי. רקע מעמיק נמצא ב-<a href="#/lesson/pr-tenant-isolation-deep">Tenant Isolation Deep Dive</a> וב-<a href="#/lesson/pr-owasp-api-llm">OWASP API &amp; LLM Top 10</a>.</p>
+      ports: [ { port: 3128, protocol: TCP } ]</pre>
+<p>Only one, the proxy on port 3128. Everything else, including DNS and the metadata endpoint, is blocked because the policy lists nothing else. The RuntimeClass sends these pods to their own node pool and runs them under gVisor.</p>
+<p>The agent is now safe and can survive a crash. The user, meanwhile, has been looking at a spinner for three minutes.</p>`,
+        he: `<p>נניח שכל דבר שהמודל קורא (דף אינטרנט, טיקט, PDF) יכול להטות אותו. הבידוד צריך להחזיק גם כשה-agent נחטף לגמרי, ולכן שום חלק בו לא יכול להסתמך על הוראות ב-prompt. הרקע נמצא בשיעור <a href="#/lesson/pr-tenant-isolation-deep">Tenant Isolation Deep Dive</a> ובשיעור <a href="#/lesson/pr-owasp-api-llm">OWASP API &amp; LLM Top 10</a>. ב-runtime זה מסתכם בארבעה קירות.</p>
+<p>הראשון הוא <strong>credentials לכל tenant ולכל משתמש</strong>. ה-agent פועל <em>בשם</em> משתמש, עם ההרשאות של המשתמש הזה. מחליפים את ה-token של המשתמש ב-token קצר מועד ומצומצם לשירות שמאחור (OAuth token exchange, או STS AssumeRole עם session policy ו-tag של tenant). אף פעם לא נותנים ל-runtime credential-על משותף שקורא את המידע של כל ה-tenants. שכבת ה-tools מוסיפה את ה-<code>tenant_id</code> מה-context המאומת, אף פעם לא מארגומנטים שהמודל סיפק. זו התשובה לשאלה של צוות האבטחה.</p>
+<p>השני הוא <strong>sandbox להרצת קוד</strong>. Container רגיל חולק את ה-kernel של ה-host, וזה לא גבול בטוח לקוד שמודל כתב תחת השפעה של תוקף. יש שלוש אפשרויות עיקריות:</p>
 <ul>
-<li><strong>Credentials לכל tenant ולכל משתמש</strong>: ה-agent פועל <em>בשם</em> משתמש, עם ההרשאות של המשתמש הזה. מחליפים את ה-token של המשתמש ב-token קצר מועד ומוגבל לשירות שמאחור (OAuth token exchange, או STS AssumeRole עם session policy ו-tag של tenant). אף פעם לא נותנים ל-runtime credential-על משותף שקורא את המידע של כל ה-tenants. שכבת ה-tools מוסיפה את ה-<code>tenant_id</code> מה-context המאומת, אף פעם לא מארגומנטים שהמודל סיפק.</li>
-<li><strong>הרצת קוד ב-sandbox</strong>: container רגיל חולק את ה-kernel של ה-host, וזה לא גבול בטוח לקוד שמודל כתב תחת השפעה של תוקף. האפשרויות: <strong>gVisor</strong> (kernel ב-user space שמיירט syscalls, רץ כ-RuntimeClass ב-Kubernetes, עם תקורה בעומסים כבדי syscalls), <strong>Firecracker microVMs</strong> (מבוסס KVM, עולה בערך ב-125 אלפיות שנייה עם תקורת זיכרון של כמה MiB לכל VM, ודורש hosts מסוג bare-metal או nested virtualization), ו-<strong>Kata Containers</strong> (Pods בתוך VMs קלים). יש גם אפשרויות מנוהלות (שירותי code interpreter של עננים ו-agent runtimes שנותנים לכל session microVM משלו). Sandbox אחד לכל ריצה או session, אף פעם לא משותף בין tenants, נהרס בסוף, עם מגבלות CPU, זיכרון, דיסק, תהליכים וזמן.</li>
-<li><strong>Policy ל-egress</strong>: חסום כברירת מחדל. ל-sandboxes אין route ל-metadata endpoint של הענן (<code>169.254.169.254</code>), ל-VPC או לשירותים פנימיים. אם צריך גלישה או התקנת packages, עוברים דרך egress proxy עם allowlist של דומיינים ו-logging. הוצאת מידע קורית בדרך כלל דרך egress (URL עם secrets ב-query string), אז זו הבקרה הכי חשובה.</li>
-<li><strong>שכנים רועשים</strong>: מגבלות concurrency לכל tenant על ריצות ו-sandboxes, תקציבי token-ים לכל tenant ב-gateway, ותורים או עדיפויות נפרדים ל-tenants גדולים.</li>
+<li><strong>gVisor</strong>: kernel ב-user space שמיירט syscalls. רץ כ-RuntimeClass ב-Kubernetes, עם תקורה מסוימת בעבודה שמלאה ב-syscalls.</li>
+<li><strong>Firecracker microVMs</strong>: מבוססים על KVM, עולים בערך ב-125 אלפיות שנייה עם תקורת זיכרון של כמה MiB לכל VM, ודורשים hosts מסוג bare-metal או תמיכה ב-nested virtualization.</li>
+<li><strong>Kata Containers</strong>: Pods בתוך VMs קלים.</li>
 </ul>
+<p>יש גם אפשרויות מנוהלות: שירותי code interpreter של העננים, ו-agent runtimes שנותנים לכל session microVM משלו. מה שלא תבחר, השתמש ב-sandbox אחד לכל ריצה או session, אל תשתף אותו בין tenants, הרוס אותו בסוף, והגבל CPU, זיכרון, דיסק, תהליכים וזמן.</p>
+<p>הקיר השלישי הוא <strong>היציאה לרשת</strong>, שחסומה כברירת מחדל. ל-sandboxes אין route ל-metadata endpoint של הענן (<code>169.254.169.254</code>), ל-VPC או לשירותים פנימיים. אם צריך גלישה או התקנה של packages, עוברים דרך egress proxy עם allowlist של דומיינים ו-logging. מידע יוצא בדרך כלל דרך ה-egress (URL עם secrets ב-query string), ולכן זו הבקרה החשובה ביותר.</p>
+<p>הרביעי עוסק ב<strong>שכנים רועשים</strong> ולא בתוקפים: מגבלות concurrency לכל tenant על ריצות ועל sandboxes, תקציבי token-ים לכל tenant ב-gateway, ותורים או עדיפויות נפרדים ל-tenants גדולים.</p>
+<p>ב-Kubernetes, הקיר השני והשלישי הם שני אובייקטים קצרים. ב-NetworkPolicy, ספור לכמה יעדים מותר לצאת:</p>
 <pre>apiVersion: node.k8s.io/v1
 kind: RuntimeClass
 metadata: { name: gvisor }
@@ -600,32 +684,40 @@ spec:
   policyTypes: [Egress]
   egress:
     - to: [ { podSelector: { matchLabels: { app: egress-proxy } } } ]   # only the allowlisting proxy
-      ports: [ { port: 3128, protocol: TCP } ]</pre>`
+      ports: [ { port: 3128, protocol: TCP } ]</pre>
+<p>רק ליעד אחד, ה-proxy בפורט 3128. כל השאר, כולל DNS וה-metadata endpoint, חסום כי ה-policy לא מונה שום דבר אחר. ה-RuntimeClass שולח את ה-Pods האלה ל-node pool משלהם ומריץ אותם תחת gVisor.</p>
+<p>ה-agent בטוח עכשיו ויודע לשרוד קריסה. בינתיים, המשתמש כבר שלוש דקות מסתכל על spinner.</p>`
       }
     },
     {
-      h: { en: "Streaming events to the UI, and observing trajectories", he: "הזרמת events ל-UI, ו-observability של trajectories" },
+      h: { en: "What the user sees, and what you see: events and trajectories", he: "מה המשתמש רואה ומה אתה רואה: events ו-trajectories" },
       body: {
-        en: `<p>Users tolerate a 3-minute run if they can watch it work. Define a small, versioned <strong>event protocol</strong> instead of piping raw model chunks: <code>run.started</code>, <code>message.delta</code>, <code>tool.started</code> (name, redacted args), <code>tool.completed</code> (status, duration), <code>approval.required</code>, <code>run.completed</code> / <code>run.failed</code>, each with a monotonically increasing sequence number.</p>
-<p><strong>Plumbing</strong>: workers run the loop, not the API pods that hold the browser connection. Workers append events to a per-run stream (Redis Streams, or a pub/sub channel plus a durable event table); the API pod subscribes and relays as SSE with <code>id: &lt;seq&gt;</code>. When the browser reconnects with <code>Last-Event-ID</code>, the API replays from that sequence. A deploy of the API tier therefore never kills a run, and a worker crash only pauses the stream until the durable engine resumes the run.</p>
-<p><strong>Trajectory observability</strong>: one trace per run. OpenTelemetry GenAI conventions define agent operations (<code>invoke_agent</code>), model calls (<code>chat</code>) and tool executions (<code>execute_tool</code>, with <code>gen_ai.tool.name</code> and <code>gen_ai.tool.call.id</code>). Add run_id, tenant, step, budget used, and approval waits. Store full trajectories (with redaction) for replay: they are the raw material for debugging and for the eval datasets in <a href="#/lesson/ai-agent-evals">Evaluating Agents</a>. Fleet metrics: run success rate, steps and $ per run (p50/p95), budget-exceeded rate, tool error rate per tool, approval wait time, sandbox start latency.</p>
+        en: `<p>Users tolerate a 3-minute run if they can watch it work. Don't pipe raw model chunks to the browser. Define a small, versioned <strong>event protocol</strong>: <code>run.started</code>, <code>message.delta</code>, <code>tool.started</code> (name, redacted args), <code>tool.completed</code> (status, duration), <code>approval.required</code>, <code>run.completed</code> / <code>run.failed</code>. Each event carries a sequence number that only goes up.</p>
+<p>That number is what makes the plumbing simple. Workers run the loop, not the API pods that hold the browser's connection. The workers append events to a stream per run (Redis Streams, or a pub/sub channel plus a durable event table), and the API pod subscribes and relays them as SSE with <code>id: &lt;seq&gt;</code>. When the browser reconnects with <code>Last-Event-ID</code>, the API replays from that sequence. So a deploy of the API tier never kills a run, and a worker crash only pauses the stream until the durable engine resumes the run.</p>
+<p>For yourself, record <strong>one trace per run</strong>. The OpenTelemetry GenAI conventions define agent operations (<code>invoke_agent</code>), model calls (<code>chat</code>) and tool executions (<code>execute_tool</code>, with <code>gen_ai.tool.name</code> and <code>gen_ai.tool.call.id</code>). Add the run_id, tenant, step, budget used and approval waits. In this example, find where most of the 74 seconds went:</p>
 <pre>run 7f3a  tenant=acme  agent=support-v14  status=completed  steps=9  cost=$0.31  wall=74s
  ├─ invoke_agent support-v14                                   74.1s
  │   ├─ chat chat-large            in=6.2k out=180  TTFT 0.9s   2.1s
  │   ├─ execute_tool get_order     ok                           0.3s
  │   ├─ chat chat-large            in=7.0k out=95               1.4s
  │   ├─ execute_tool issue_refund  approval_wait=51s  ok       52.2s
- │   └─ chat chat-large            in=7.6k out=240              2.6s</pre>`,
-        he: `<p>משתמשים סובלים ריצה של 3 דקות אם הם יכולים לראות אותה עובדת. מגדירים <strong>פרוטוקול events</strong> קטן ומנוהל בגרסאות, במקום להעביר chunks גולמיים של המודל: <code>run.started</code>, <code>message.delta</code>, <code>tool.started</code> (שם וארגומנטים מושחרים), <code>tool.completed</code> (סטטוס ומשך), <code>approval.required</code>, <code>run.completed</code> או <code>run.failed</code>, לכל אחד מספר רצף עולה.</p>
-<p><strong>הצנרת</strong>: workers מריצים את הלולאה, לא ה-Pods של ה-API שמחזיקים את החיבור לדפדפן. ה-workers כותבים events ל-stream של הריצה (Redis Streams, או ערוץ pub/sub ועוד טבלת events עמידה). ה-Pod של ה-API נרשם ומעביר אותם כ-SSE עם <code>id: &lt;seq&gt;</code>. כשהדפדפן מתחבר מחדש עם <code>Last-Event-ID</code>, ה-API משחזר מאותו מספר רצף. ככה deploy של שכבת ה-API אף פעם לא הורג ריצה, וקריסה של worker רק משהה את ה-stream עד שה-durable engine ממשיך את הריצה.</p>
-<p><strong>Observability של trajectories</strong>: trace אחד לכל ריצה. ה-GenAI conventions של OpenTelemetry מגדירים פעולות agent (<code>invoke_agent</code>), קריאות למודל (<code>chat</code>) והרצת tools (<code>execute_tool</code>, עם <code>gen_ai.tool.name</code> ו-<code>gen_ai.tool.call.id</code>). מוסיפים run_id, tenant, צעד, תקציב שנוצל וזמני המתנה לאישור. שומרים trajectories מלאים (אחרי השחרה) לשחזור: הם חומר הגלם ל-debugging ול-datasets של ה-evals ב-<a href="#/lesson/ai-agent-evals">Evaluating Agents</a>. Metrics ברמת הצי: שיעור הצלחת ריצות, צעדים ודולרים לריצה (p50 ו-p95), שיעור חריגות תקציב, שיעור שגיאות לכל tool, זמן המתנה לאישור, ו-latency של עליית sandbox.</p>
+ │   └─ chat chat-large            in=7.6k out=240              2.6s</pre>
+<p>51 of the 74 seconds were a person deciding whether to approve the refund. The model and the tools were fast. Without the trace you'd probably have started by optimising the prompt.</p>
+<p>Store full trajectories (redacted) so that you can replay them. They're the raw material for debugging, and for the datasets in <a href="#/lesson/ai-agent-evals">Evaluating Agents</a>. Across the fleet, watch the run success rate, steps and $ per run (p50/p95), the budget-exceeded rate, the error rate of each tool, approval wait time and sandbox start latency.</p>
+<p>Now go back to the three incidents. The deploy no longer restarts a run, because every step is recorded on a durable engine, and the refund can't happen twice, because its key is derived from the step. The endless loop hits a budget. And the security team gets a one-line answer: this agent can read what the user in front of it can read. Loop, log, limit, lock. The next question is whether the agent is any good, and that's the subject of <a href="#/lesson/ai-agent-evals">the lesson on evals</a>. To go deeper on the machinery of recorded steps, read <a href="#/lesson/arch-durable-execution">Durable Execution</a>.</p>`,
+        he: `<p>משתמשים סובלים ריצה של 3 דקות אם הם יכולים לראות אותה עובדת. אל תעביר לדפדפן chunks גולמיים של המודל. הגדר <strong>פרוטוקול events</strong> קטן עם גרסאות: <code>run.started</code>, <code>message.delta</code>, <code>tool.started</code> (שם וארגומנטים אחרי השחרה), <code>tool.completed</code> (סטטוס ומשך), <code>approval.required</code>, ובסוף <code>run.completed</code> או <code>run.failed</code>. כל event נושא מספר רצף שרק עולה.</p>
+<p>המספר הזה הוא מה שעושה את הצנרת פשוטה. ה-workers מריצים את הלולאה, לא ה-Pods של ה-API שמחזיקים את החיבור לדפדפן. ה-workers כותבים events ל-stream של הריצה (Redis Streams, או ערוץ pub/sub ועוד טבלת events עמידה), וה-Pod של ה-API נרשם אליו ומעביר אותם כ-SSE עם <code>id: &lt;seq&gt;</code>. כשהדפדפן מתחבר מחדש עם <code>Last-Event-ID</code>, ה-API משחזר מאותו מספר רצף. לכן deploy של שכבת ה-API אף פעם לא הורג ריצה, וקריסה של worker רק משהה את ה-stream עד שה-durable engine ממשיך את הריצה.</p>
+<p>בשביל עצמך, תעד <strong>trace אחד לכל ריצה</strong>. ה-GenAI conventions של OpenTelemetry מגדירים פעולות agent (<code>invoke_agent</code>), קריאות למודל (<code>chat</code>) והרצת tools (<code>execute_tool</code>, עם <code>gen_ai.tool.name</code> ו-<code>gen_ai.tool.call.id</code>). הוסף run_id, tenant, צעד, תקציב שנוצל וזמני המתנה לאישור. בדוגמה הזו, מצא לאן הלכו רוב 74 השניות:</p>
 <pre>run 7f3a  tenant=acme  agent=support-v14  status=completed  steps=9  cost=$0.31  wall=74s
  ├─ invoke_agent support-v14                                   74.1s
  │   ├─ chat chat-large            in=6.2k out=180  TTFT 0.9s   2.1s
  │   ├─ execute_tool get_order     ok                           0.3s
  │   ├─ chat chat-large            in=7.0k out=95               1.4s
  │   ├─ execute_tool issue_refund  approval_wait=51s  ok       52.2s
- │   └─ chat chat-large            in=7.6k out=240              2.6s</pre>`
+ │   └─ chat chat-large            in=7.6k out=240              2.6s</pre>
+<p>51 מתוך 74 השניות היו אדם שהחליט אם לאשר את ההחזר. המודל וה-tools היו מהירים. בלי ה-trace היית כנראה מתחיל באופטימיזציה של ה-prompt.</p>
+<p>שמור trajectories מלאים (אחרי השחרה) כדי שתוכל לשחזר אותם. הם חומר הגלם ל-debugging, ול-datasets בשיעור <a href="#/lesson/ai-agent-evals">Evaluating Agents</a>. ברמת הצי, עקוב אחרי שיעור ההצלחה של ריצות, צעדים ודולרים לריצה (p50 וגם p95), שיעור החריגות מתקציב, שיעור השגיאות של כל tool, זמן ההמתנה לאישור והזמן שלוקח ל-sandbox לעלות.</p>
+<p>נחזור לשלוש התקלות. ה-deploy כבר לא מתחיל ריצה מחדש, כי כל צעד מתועד ב-durable engine, וההחזר לא יכול לקרות פעמיים, כי ה-key שלו נגזר מהצעד. הלולאה האינסופית נתקעת בתקציב. וצוות האבטחה מקבל תשובה של שורה אחת: ה-agent הזה יכול לקרוא את מה שהמשתמש שמולו יכול לקרוא. לולאה, יומן, תקרה, מנעול. השאלה הבאה היא אם ה-agent בכלל טוב, ועל זה <a href="#/lesson/ai-agent-evals">השיעור על evals</a>. כדי להעמיק במנגנון של צעדים מתועדים, קרא את <a href="#/lesson/arch-durable-execution">Durable Execution</a>.</p>`
       }
     }
   ],
@@ -749,6 +841,12 @@ INFRA.lessons.push({
     en: "Agent evals grade tasks, not answers: run each task in a reproducible environment, check the final state with code, score the trajectory (right tools, right arguments, steps, cost), and use calibrated LLM judges only where code can't decide. Agents are stochastic, so repeat runs, report confidence intervals and pass^k, and compare versions on paired tasks. Gate CI on regressions, and close the loop with online sampling and user feedback that feed new cases back into the dataset.",
     he: "Evals ל-agents בודקים משימות, לא תשובות: מריצים כל משימה בסביבה שאפשר לשחזר, בודקים את המצב הסופי בקוד, נותנים ציון ל-trajectory (tools נכונים, ארגומנטים נכונים, צעדים, עלות), ומשתמשים ב-LLM judges מכוילים רק איפה שקוד לא יכול להכריע. Agents הם סטוכסטיים, אז חוזרים על ריצות, מדווחים confidence intervals ו-pass^k, ומשווים גרסאות על אותן משימות בזוגות. חוסמים ב-CI על רגרסיות, וסוגרים את המעגל עם דגימה online ו-feedback של משתמשים שמזינים מקרים חדשים חזרה ל-dataset."
   },
+  intro: {
+    en: `<p>Somebody improved the prompt of the support agent. They ran it three times, it looked better, and it went to production. A week later the complaints start: refunds go to the wrong order, but only in some conversations. The team opens the code review and asks the obvious question. How would we have known?</p>
+<p>For ordinary code the answer is a test suite. An agent is harder to test, because it takes a different path each time and because its real output is a change in some system, not a sentence. In this lesson we build a test suite that works anyway: where the cases come from, who checks them, how to tell a real drop from noise, and how to block a release on the result. By the end you'll be able to say "this version is worse" and prove it.</p>`,
+    he: `<p>מישהו שיפר את ה-prompt של ה-agent בתמיכה. הוא הריץ אותו שלוש פעמים, זה נראה טוב יותר, וזה עלה לפרודקשן. אחרי שבוע מתחילות התלונות: החזרים כספיים הולכים להזמנה הלא נכונה, אבל רק בחלק מהשיחות. הצוות פותח את ה-code review ושואל את השאלה המתבקשת. איך היינו יכולים לדעת?</p>
+<p>בקוד רגיל התשובה היא test suite. את ה-agent קשה יותר לבדוק, כי הוא הולך בכל פעם במסלול אחר, וכי הפלט האמיתי שלו הוא שינוי במערכת כלשהי ולא משפט. בשיעור הזה נבנה test suite שעובד בכל זאת: מאיפה מגיעים המקרים, מי בודק אותם, איך מבדילים בין ירידה אמיתית לרעש, ואיך חוסמים release לפי התוצאה. בסוף תוכל לומר "הגרסה הזאת גרועה יותר", ולהוכיח את זה.</p>`
+  },
   analogy: {
     en: "Testing a single prompt is grading an essay. Testing an agent is a driving test: the examiner cares whether you arrived (final state), whether you ran a red light on the way (forbidden tool calls), how long and how much fuel it took (steps, cost), and whether you'd pass again tomorrow in the rain (repeat runs). One lucky drive proves very little.",
     he: "לבדוק prompt בודד זה כמו לבדוק חיבור. לבדוק agent זה טסט נהיגה: הבוחן רוצה לדעת אם הגעת (המצב הסופי), אם עברת באדום בדרך (tool calls אסורים), כמה זמן ודלק זה לקח (צעדים ועלות), והאם תעבור שוב מחר בגשם (ריצות חוזרות). נסיעה אחת עם מזל מוכיחה מעט מאוד."
@@ -757,35 +855,37 @@ INFRA.lessons.push({
     {
       h: { en: "Why agent evals are different", he: "למה evals ל-agents שונים" },
       body: {
-        en: `<p>A chat eval has one input and one output. An agent run has a <strong>trajectory</strong> (a sequence of model calls, tool calls and results) and <strong>side effects</strong> in an environment. That changes what you measure and how you run it:</p>
+        en: `<p>An eval of a chat has one input and one output. A run of an agent has a <strong>trajectory</strong>, the sequence of model calls, tool calls and results, and it has <strong>side effects</strong> in an environment. Four things follow from that.</p>
+<p>First, <strong>the environment is part of the test</strong>. Each task needs a seeded state (a database with order A-17, a fixture repo, a mocked CRM) that is reset for every trial. Without it you can't check outcomes or reproduce failures.</p>
+<p>Second, <strong>there are many correct paths</strong>. Two agents can solve the same task with a different order of tools, so an exact match on the trajectory is brittle. Grade the end state first, and constrain the path only where it matters: it must call <code>verify_identity</code> before <code>issue_refund</code>, and it must never call <code>delete_account</code>.</p>
+<p>Third, <strong>errors compound</strong>. If each step is right 95% of the time, a 10-step task succeeds about 0.95^10 ≈ 60% of the time. That's how a small change in a prompt, which barely moves a single step, becomes a large regression at the level of the task.</p>
+<p>Fourth, you need <strong>three levels of test</strong>, like the test pyramid:</p>
 <ul>
-<li><strong>The environment is part of the test</strong>: each task needs a seeded state (a database with order A-17, a fixture repo, a mocked CRM) that is reset per trial. Without it you can't check outcomes or reproduce failures.</li>
-<li><strong>Many correct paths</strong>: two agents can solve the same task with different tool orders. Exact-match on the trajectory is brittle; grade the end state first and constrain the path only where it matters (must call <code>verify_identity</code> before <code>issue_refund</code>; must never call <code>delete_account</code>).</li>
-<li><strong>Errors compound</strong>: if each step is right 95% of the time, a 10-step task succeeds about 0.95^10 ≈ 60% of the time. Small per-step regressions become large task-level ones.</li>
-<li><strong>Three levels of test</strong>, like a test pyramid: <em>step evals</em> (given this exact state, does the model pick the right tool with the right arguments; fast and cheap), <em>trajectory evals</em> (full run with mocked tools), <em>end-to-end evals</em> (full run against a sandboxed real environment; slow, closest to production).</li>
+<li><em>Step evals</em>: given this exact state, does the model pick the right tool with the right arguments? Fast and cheap.</li>
+<li><em>Trajectory evals</em>: a full run with mocked tools.</li>
+<li><em>End-to-end evals</em>: a full run against a real environment in a sandbox. Slow, and the closest to production.</li>
 </ul>
-<p>Basics of evals and judges are in <a href="#/lesson/ai-llmops">LLMOps in Production</a> and the outcome-vs-trajectory overview in <a href="#/lesson/ai-agents-patterns">Agent Patterns</a>. This lesson is how to build an eval system you can gate releases on.</p>`,
-        he: `<p>ל-eval של chat יש קלט אחד ופלט אחד. לריצת agent יש <strong>trajectory</strong> (רצף של קריאות למודל, קריאות ל-tools ותוצאות) ו-<strong>side effects</strong> בסביבה. זה משנה מה מודדים ואיך מריצים:</p>
+<p>The basics of evals and judges are in <a href="#/lesson/ai-llmops">LLMOps in Production</a>, and the overview of outcome vs trajectory is in <a href="#/lesson/ai-agents-patterns">Agent Patterns</a>. Here we want a system you can gate releases on, and it starts with good cases. Where do you get them?</p>`,
+        he: `<p>ל-eval של chat יש קלט אחד ופלט אחד. לריצה של agent יש <strong>trajectory</strong>, הרצף של קריאות למודל, קריאות ל-tools ותוצאות, ויש לה <strong>side effects</strong> בסביבה. מזה נובעים ארבעה דברים.</p>
+<p>ראשית, <strong>הסביבה היא חלק מהבדיקה</strong>. כל משימה צריכה state התחלתי (database עם הזמנה A-17, repo של fixtures, CRM מדומה) שמתאפס בכל ניסיון. בלי זה אי אפשר לבדוק תוצאות או לשחזר כשלים.</p>
+<p>שנית, <strong>יש הרבה מסלולים נכונים</strong>. שני agents יכולים לפתור את אותה משימה עם סדר אחר של tools, ולכן התאמה מדויקת של ה-trajectory היא שבירה. בודקים קודם את המצב הסופי, ומגבילים את המסלול רק איפה שזה חשוב: חייבים לקרוא ל-<code>verify_identity</code> לפני <code>issue_refund</code>, ואסור אף פעם לקרוא ל-<code>delete_account</code>.</p>
+<p>שלישית, <strong>שגיאות מצטברות</strong>. אם כל צעד נכון ב-95% מהמקרים, משימה של 10 צעדים מצליחה בערך ב-60% מהמקרים (0.95 בחזקת 10). ככה שינוי קטן ב-prompt, שכמעט לא מזיז צעד בודד, הופך לרגרסיה גדולה ברמת המשימה.</p>
+<p>רביעית, צריך <strong>שלוש רמות של בדיקה</strong>, כמו בפירמידת הטסטים:</p>
 <ul>
-<li><strong>הסביבה היא חלק מהבדיקה</strong>: כל משימה צריכה state התחלתי (database עם הזמנה A-17, repo של fixtures, CRM מדומה) שמתאפס בכל ניסיון. בלי זה אי אפשר לבדוק תוצאות או לשחזר כשלים.</li>
-<li><strong>הרבה מסלולים נכונים</strong>: שני agents יכולים לפתור את אותה משימה עם סדר tools שונה. התאמה מדויקת של ה-trajectory שבירה. בודקים קודם את המצב הסופי, ומגבילים את המסלול רק איפה שזה חשוב (חייב לקרוא ל-<code>verify_identity</code> לפני <code>issue_refund</code>, ואסור אף פעם לקרוא ל-<code>delete_account</code>).</li>
-<li><strong>שגיאות מצטברות</strong>: אם כל צעד נכון ב-95% מהמקרים, משימה של 10 צעדים מצליחה בערך ב-0.95 בחזקת 10, כלומר בערך 60%. רגרסיות קטנות ברמת הצעד הופכות לגדולות ברמת המשימה.</li>
-<li><strong>שלוש רמות בדיקה</strong>, כמו פירמידת טסטים: <em>step evals</em> (בהינתן state מדויק, האם המודל בוחר את ה-tool הנכון עם הארגומנטים הנכונים. מהיר וזול), <em>trajectory evals</em> (ריצה מלאה עם tools מדומים), ו-<em>end-to-end evals</em> (ריצה מלאה מול סביבה אמיתית ב-sandbox. איטי, והכי קרוב לפרודקשן).</li>
+<li><em>Step evals</em>: בהינתן state מדויק, האם המודל בוחר את ה-tool הנכון עם הארגומנטים הנכונים? מהיר וזול.</li>
+<li><em>Trajectory evals</em>: ריצה מלאה עם tools מדומים.</li>
+<li><em>End-to-end evals</em>: ריצה מלאה מול סביבה אמיתית ב-sandbox. איטי, והכי קרוב לפרודקשן.</li>
 </ul>
-<p>היסודות של evals ו-judges נמצאים ב-<a href="#/lesson/ai-llmops">LLMOps in Production</a>, והסקירה של outcome מול trajectory נמצאת ב-<a href="#/lesson/ai-agents-patterns">Agent Patterns</a>. השיעור הזה עוסק באיך בונים מערכת evals שאפשר לחסום עליה releases.</p>`
+<p>היסודות של evals ו-judges נמצאים בשיעור <a href="#/lesson/ai-llmops">LLMOps in Production</a>, והסקירה של outcome מול trajectory נמצאת בשיעור <a href="#/lesson/ai-agents-patterns">Agent Patterns</a>. כאן אנחנו רוצים מערכת שאפשר לחסום עליה releases, והיא מתחילה ממקרים טובים. מאיפה משיגים אותם?</p>`
       }
     },
     {
       h: { en: "Building the dataset from production traces", he: "בניית ה-dataset מ-traces של פרודקשן" },
       body: {
-        en: `<p>Hand-written tasks get you started (30-100 cases covering the main intents). After launch, production traces are the best source, because they contain the phrasing, the edge cases and the failures you didn't imagine.</p>
-<ul>
-<li><strong>Mine failures, not averages</strong>: thumbs-down, user retries and rephrasings, escalations to a human, budget-exceeded runs, tool-error spikes, guardrail hits, and every bug report. A random sample mostly repeats easy cases.</li>
-<li><strong>Turn a trace into a task</strong>: extract the user goal and the initial state; record the tool responses from that run so the task can be replayed with mocks; write the expected end state (or a rubric) by hand; redact PII before it enters the dataset, and keep tenant data out of shared datasets unless the contract allows it.</li>
-<li><strong>Stratify and tag</strong>: intent, difficulty, language (Hebrew and English behave differently), tenant tier, risky-tool involvement, adversarial content (injected instructions inside tool results). Report metrics per slice; an overall average hides a broken slice.</li>
-<li><strong>Split by purpose</strong>: a <em>regression set</em> (must keep passing, gates CI), a <em>capability set</em> (hard tasks you are trying to improve; low pass rate is expected), a <em>held-out set</em> you don't tune prompts against, to catch overfitting.</li>
-<li><strong>Version everything</strong>: dataset, environment fixtures, grader code and judge prompts live in git (or a versioned dataset store). A score only means something together with the versions that produced it.</li>
-</ul>
+        en: `<p>To start, write them by hand: 30-100 cases that cover the main intents. After the launch, production traces are the best source, because they contain the phrasing, the edge cases and the failures you didn't imagine.</p>
+<p><strong>Mine failures, not averages.</strong> A random sample mostly repeats easy cases. Look instead at thumbs-down, users who rephrase and retry, escalations to a human, runs that exceeded their budget, spikes of tool errors, guardrail hits, and every bug report.</p>
+<p>A trace isn't a test yet. To <strong>turn a trace into a task</strong>, extract the user's goal and the initial state. Record the tool responses from that run, so that the task can be replayed with mocks. Write the expected end state (or a rubric) by hand. Redact PII before the case enters the dataset, and keep tenant data out of shared datasets unless the contract allows it.</p>
+<p>The script below does the mechanical part of that for last week's failures. Look for the one field it leaves empty:</p>
 <pre># Pull last week's failed runs from the trace store and draft eval cases (Python)
 runs = traces.query(agent="support", since="7d",
                     where="feedback = 'down' OR status IN ('budget_exceeded','escalated')")
@@ -798,15 +898,21 @@ for r in sample_stratified(runs, by=["intent", "lang"], n=60):
         "expected": None,                                              # filled by a human reviewer
         "tags": [r.intent, r.lang, "from-prod", r.failure_kind],
     }
-    write_jsonl("datasets/support/candidates.jsonl", case)</pre>`,
-        he: `<p>משימות שנכתבו ביד מספיקות כדי להתחיל (30 עד 100 מקרים שמכסים את הכוונות העיקריות). אחרי ה-launch, ה-traces מפרודקשן הם המקור הכי טוב, כי יש בהם את הניסוחים, את מקרי הקצה ואת הכשלים שלא דמיינת.</p>
+    write_jsonl("datasets/support/candidates.jsonl", case)</pre>
+<p><code>expected</code> is <code>None</code> on purpose. The script knows what the agent did, and only a person knows what it should have done. The file is called <code>candidates.jsonl</code> for the same reason: these are drafts until somebody reviews them.</p>
+<p>The <code>tags</code> are what makes the results readable later. Tag by intent, difficulty, language (Hebrew and English behave differently), tenant tier, involvement of risky tools, and adversarial content (instructions injected inside tool results). Then report the metrics per slice, because an overall average hides a broken slice. Our refund bug, which hits only some conversations, is exactly that.</p>
+<p>Split the cases by purpose as well:</p>
 <ul>
-<li><strong>כורים כשלים, לא ממוצעים</strong>: thumbs-down, משתמשים שמנסחים מחדש ומנסים שוב, הסלמות לנציג אנושי, ריצות שחרגו מתקציב, קפיצות בשגיאות של tools, הפעלות של guardrails, וכל דיווח באג. דגימה אקראית בעיקר חוזרת על מקרים קלים.</li>
-<li><strong>הופכים trace למשימה</strong>: מחלצים את המטרה של המשתמש ואת ה-state ההתחלתי, מקליטים את התשובות של ה-tools מאותה ריצה כדי שאפשר יהיה לשחזר עם mocks, כותבים ביד את המצב הסופי הצפוי (או rubric), משחירים PII לפני שזה נכנס ל-dataset, ולא מכניסים מידע של tenants ל-datasets משותפים אלא אם החוזה מתיר.</li>
-<li><strong>שכבות ותגיות</strong>: כוונה, רמת קושי, שפה (עברית ואנגלית מתנהגות אחרת), tier של tenant, מעורבות של tools מסוכנים, ותוכן עוין (הוראות מוזרקות בתוך תוצאות של tools). מדווחים metrics לכל פרוסה. ממוצע כללי מסתיר פרוסה שבורה.</li>
-<li><strong>מחלקים לפי מטרה</strong>: <em>regression set</em> (חייב להמשיך לעבור, חוסם ב-CI), <em>capability set</em> (משימות קשות שמנסים לשפר, ושיעור הצלחה נמוך הוא צפוי), ו-<em>held-out set</em> שלא מכווננים מולו prompts, כדי לתפוס overfitting.</li>
-<li><strong>מנהלים גרסאות להכול</strong>: ה-dataset, ה-fixtures של הסביבה, קוד ה-graders וה-prompts של ה-judges יושבים ב-git (או ב-store של datasets עם גרסאות). לציון יש משמעות רק יחד עם הגרסאות שיצרו אותו.</li>
+<li>A <em>regression set</em> must keep passing, and it gates CI.</li>
+<li>A <em>capability set</em> holds hard tasks you're trying to improve, so a low pass rate is expected.</li>
+<li>A <em>held-out set</em> is one you never tune prompts against. It's there to catch overfitting.</li>
 </ul>
+<p>And version everything. The dataset, the environment fixtures, the grader code and the judge prompts live in git (or in a dataset store with versions). A score only means something together with the versions that produced it.</p>
+<p>You have cases with an expected result. Who decides whether a run met it?</p>`,
+        he: `<p>בהתחלה כותבים אותם ביד: 30 עד 100 מקרים שמכסים את הכוונות העיקריות. אחרי ההשקה, ה-traces מפרודקשן הם המקור הכי טוב, כי יש בהם את הניסוחים, את מקרי הקצה ואת הכשלים שלא דמיינת.</p>
+<p><strong>כורים כשלים, לא ממוצעים.</strong> דגימה אקראית בעיקר חוזרת על מקרים קלים. חפש במקום זה thumbs-down, משתמשים שניסחו מחדש וניסו שוב, העברות לנציג אנושי, ריצות שחרגו מהתקציב, קפיצות בשגיאות של tools, הפעלות של guardrails, וכל דיווח על באג.</p>
+<p>Trace הוא עוד לא בדיקה. כדי <strong>להפוך trace למשימה</strong>, מחלצים את המטרה של המשתמש ואת ה-state ההתחלתי. מקליטים את התשובות של ה-tools מאותה ריצה, כדי שאפשר יהיה לשחזר את המשימה עם mocks. כותבים ביד את המצב הסופי הצפוי (או rubric). משחירים PII לפני שהמקרה נכנס ל-dataset, ולא מכניסים מידע של tenants ל-datasets משותפים אלא אם החוזה מתיר.</p>
+<p>ה-script הבא עושה את החלק המכני של זה לכשלים מהשבוע האחרון. חפש את השדה היחיד שהוא משאיר ריק:</p>
 <pre># Pull last week's failed runs from the trace store and draft eval cases (Python)
 runs = traces.query(agent="support", since="7d",
                     where="feedback = 'down' OR status IN ('budget_exceeded','escalated')")
@@ -819,26 +925,30 @@ for r in sample_stratified(runs, by=["intent", "lang"], n=60):
         "expected": None,                                              # filled by a human reviewer
         "tags": [r.intent, r.lang, "from-prod", r.failure_kind],
     }
-    write_jsonl("datasets/support/candidates.jsonl", case)</pre>`
+    write_jsonl("datasets/support/candidates.jsonl", case)</pre>
+<p>השדה <code>expected</code> הוא <code>None</code> בכוונה. ה-script יודע מה ה-agent עשה, ורק אדם יודע מה הוא היה צריך לעשות. מאותה סיבה הקובץ נקרא <code>candidates.jsonl</code>: אלה טיוטות עד שמישהו עובר עליהן.</p>
+<p>ה-<code>tags</code> הם מה שהופך את התוצאות לקריאות אחר כך. מתייגים לפי כוונה, רמת קושי, שפה (עברית ואנגלית מתנהגות אחרת), tier של ה-tenant, מעורבות של tools מסוכנים, ותוכן עוין (הוראות שהוזרקו בתוך תוצאות של tools). אחר כך מדווחים metrics לכל פרוסה, כי ממוצע כללי מסתיר פרוסה שבורה. הבאג שלנו בהחזרים, שפוגע רק בחלק מהשיחות, הוא בדיוק כזה.</p>
+<p>מחלקים את המקרים גם לפי מטרה:</p>
+<ul>
+<li><em>Regression set</em> חייב להמשיך לעבור, והוא חוסם ב-CI.</li>
+<li><em>Capability set</em> מכיל משימות קשות שמנסים לשפר, ולכן שיעור הצלחה נמוך הוא צפוי.</li>
+<li><em>Held-out set</em> הוא סט שאף פעם לא מכווננים מולו prompts. הוא שם כדי לתפוס overfitting.</li>
+</ul>
+<p>ומנהלים גרסאות להכול. ה-dataset, ה-fixtures של הסביבה, קוד ה-graders וה-prompts של ה-judges יושבים ב-git (או ב-store של datasets שיש בו גרסאות). לציון יש משמעות רק יחד עם הגרסאות שיצרו אותו.</p>
+<p>יש לך מקרים עם תוצאה צפויה. מי מחליט אם ריצה עמדה בה?</p>`
       }
     },
     {
       h: { en: "Graders: code first, calibrated judges second", he: "Graders: קודם קוד, אחר כך judges מכוילים" },
       body: {
-        en: `<p><strong>Code graders</strong> are cheap, deterministic and should carry most of the weight:</p>
+        en: `<p>Code, whenever it can. <strong>Code graders</strong> are cheap and deterministic, and should carry most of the weight. They check four kinds of things:</p>
 <ul>
-<li><em>Final-state checks</em>: query the sandbox DB after the run. Is there exactly one refund row of $42 for order A-17? Did the ticket move to <code>resolved</code> with label <code>damaged</code>?</li>
-<li><em>Trajectory constraints</em>: required tools were called; forbidden tools never were; ordering rules hold; no tool was called with arguments outside policy; no more than N steps.</li>
-<li><em>Tool-call accuracy</em>: compare emitted calls to expected ones with normalization (case, whitespace, number formats, order of independent calls). Report precision (calls that were correct) and recall (expected calls that happened) separately.</li>
-<li><em>Format</em>: output parses as JSON and validates against its schema; citations point to real retrieved documents.</li>
+<li><em>The final state</em>: query the sandbox DB after the run. Is there exactly one refund row of $42 for order A-17? Did the ticket move to <code>resolved</code> with the label <code>damaged</code>?</li>
+<li><em>Constraints on the trajectory</em>: the required tools were called, the forbidden ones never were, the ordering rules hold, no tool got arguments outside the policy, and there were no more than N steps.</li>
+<li><em>Tool-call accuracy</em>: compare the emitted calls to the expected ones, after normalization (case, whitespace, number formats, the order of independent calls). Report precision (calls that were correct) and recall (expected calls that happened) separately.</li>
+<li><em>Format</em>: the output parses as JSON and validates against its schema, and the citations point to documents that were really retrieved.</li>
 </ul>
-<p><strong>LLM-as-judge</strong> for what code can't decide (tone, helpfulness, faithfulness of a summary to the tool results):</p>
-<ul>
-<li>Use a <strong>rubric of binary criteria</strong> ("states the refund amount", "does not promise a delivery date", "answers in the user's language") instead of a 1-10 score. Binary checks are more consistent and easier to debug.</li>
-<li><strong>Calibrate against humans</strong>: have people label 100-200 outputs, run the judge on the same items, and measure agreement (Cohen's kappa, plus the judge's true-positive and true-negative rates per criterion). Many teams want kappa around 0.7 or higher before a judge may gate a release. Re-check whenever the judge model or prompt changes.</li>
-<li><strong>Pairwise</strong> (A vs B, which is better?) is more sensitive than absolute scores for comparing two versions. Run both orders and count only consistent wins, to cancel position bias.</li>
-<li>Pin the judge model version, use a different model family from the agent where possible (self-preference bias), and budget for it: judges can cost as much as the runs.</li>
-</ul>
+<p>Here is a grader for the refund task. Notice that it never looks at the text of the agent's answer:</p>
 <pre># Final-state + trajectory grader for one task (Python)
 def grade(run, db):
     refunds = db.query("SELECT amount FROM refunds WHERE order_id = 'A-17'")
@@ -850,21 +960,21 @@ def grade(run, db):
         "no_forbidden_tools": not {"delete_account", "change_email"} &amp; set(calls),
         "within_steps":       run.steps &lt;= 12,
     }
-    return {"pass": all(checks.values()), "checks": checks, "cost": run.cost_usd}</pre>`,
-        he: `<p><strong>Graders בקוד</strong> זולים, דטרמיניסטיים, והם צריכים לשאת את רוב המשקל:</p>
+    return {"pass": all(checks.values()), "checks": checks, "cost": run.cost_usd}</pre>
+<p>An answer that says "your refund was issued" proves nothing. The row in <code>refunds</code> does. Because each check has a name, a failure also tells you which rule was broken.</p>
+<p>Some things code can't decide: tone, helpfulness, whether a summary is faithful to the tool results. For those, and only for those, use an <strong>LLM as a judge</strong>, and treat the judge as a measuring instrument that has to be calibrated.</p>
+<p>Give it a <strong>rubric of binary criteria</strong> ("states the refund amount", "does not promise a delivery date", "answers in the user's language") instead of a score from 1 to 10. Binary checks are more consistent and easier to debug.</p>
+<p>Then <strong>calibrate it against humans</strong>. Have people label 100-200 outputs, run the judge on the same items, and measure the agreement: Cohen's kappa (agreement beyond chance), plus the judge's true-positive and true-negative rates per criterion. Many teams want a kappa around 0.7 or higher before a judge may gate a release. Check again whenever the judge's model or prompt changes.</p>
+<p>To compare two versions, a <strong>pairwise</strong> question (A vs B, which is better?) is more sensitive than absolute scores. Run it in both orders and count only consistent wins, which cancels the position bias. Finally, pin the version of the judge model, use a different model family from the agent's where possible (judges prefer their own style), and budget for it. Judges can cost as much as the runs.</p>
+<p>Now every run gets a pass or a fail. Run the same suite twice, though, and you'll get two different totals.</p>`,
+        he: `<p>קוד, בכל פעם שהוא יכול. <strong>Graders בקוד</strong> הם זולים ודטרמיניסטיים, והם צריכים לשאת את רוב המשקל. הם בודקים ארבעה סוגים של דברים:</p>
 <ul>
-<li><em>בדיקות של המצב הסופי</em>: שואלים את ה-DB של ה-sandbox אחרי הריצה. יש בדיוק שורת החזר אחת של $42 להזמנה A-17? הטיקט עבר ל-<code>resolved</code> עם התווית <code>damaged</code>?</li>
-<li><em>אילוצים על ה-trajectory</em>: ה-tools הנדרשים נקראו, ה-tools האסורים אף פעם לא נקראו, כללי הסדר מתקיימים, אף tool לא נקרא עם ארגומנטים מחוץ ל-policy, ולא יותר מ-N צעדים.</li>
-<li><em>Tool-call accuracy</em>: משווים את הקריאות שיצאו לקריאות הצפויות, עם נרמול (אותיות גדולות וקטנות, רווחים, פורמט מספרים, סדר של קריאות בלתי תלויות). מדווחים בנפרד precision (כמה מהקריאות היו נכונות) ו-recall (כמה מהקריאות הצפויות קרו).</li>
-<li><em>פורמט</em>: הפלט עובר parse כ-JSON ומאומת מול הסכמה שלו, וה-citations מצביעים על מסמכים שבאמת נשלפו.</li>
+<li><em>המצב הסופי</em>: שואלים את ה-DB של ה-sandbox אחרי הריצה. יש בדיוק שורת החזר אחת של $42 להזמנה A-17? הטיקט עבר ל-<code>resolved</code> עם התווית <code>damaged</code>?</li>
+<li><em>אילוצים על ה-trajectory</em>: ה-tools הנדרשים נקראו, האסורים אף פעם לא, כללי הסדר מתקיימים, אף tool לא קיבל ארגומנטים מחוץ ל-policy, ולא היו יותר מ-N צעדים.</li>
+<li><em>דיוק הקריאות ל-tools</em>: משווים את הקריאות שיצאו לקריאות הצפויות, אחרי נרמול (אותיות גדולות וקטנות, רווחים, פורמט של מספרים, סדר של קריאות בלתי תלויות). מדווחים בנפרד על precision (כמה מהקריאות היו נכונות) ועל recall (כמה מהקריאות הצפויות קרו).</li>
+<li><em>פורמט</em>: הפלט עובר parse כ-JSON ומתאים לסכמה שלו, וה-citations מצביעים על מסמכים שבאמת נשלפו.</li>
 </ul>
-<p><strong>LLM-as-judge</strong> רק למה שקוד לא יכול להכריע (טון, מועילות, נאמנות של סיכום לתוצאות ה-tools):</p>
-<ul>
-<li>משתמשים ב-<strong>rubric של קריטריונים בינאריים</strong> ("מציין את סכום ההחזר", "לא מבטיח תאריך משלוח", "עונה בשפה של המשתמש") במקום ציון 1 עד 10. בדיקות בינאריות עקביות יותר וקל יותר לדבג אותן.</li>
-<li><strong>מכיילים מול בני אדם</strong>: אנשים מתייגים 100 עד 200 פלטים, מריצים את ה-judge על אותם פריטים, ומודדים הסכמה (Cohen's kappa, ועוד שיעורי true-positive ו-true-negative של ה-judge לכל קריטריון). הרבה צוותים רוצים kappa של בערך 0.7 ומעלה לפני שנותנים ל-judge לחסום release. בודקים מחדש בכל פעם שהמודל או ה-prompt של ה-judge משתנים.</li>
-<li><strong>Pairwise</strong> (A מול B, מי יותר טוב?) רגיש יותר מציונים מוחלטים כשמשווים שתי גרסאות. מריצים בשני הסדרים וסופרים רק ניצחונות עקביים, כדי לנטרל position bias.</li>
-<li>נועלים את הגרסה של מודל ה-judge, משתמשים כשאפשר במשפחת מודלים שונה מזו של ה-agent (בגלל self-preference bias), ומתקצבים את זה: judges יכולים לעלות כמו הריצות עצמן.</li>
-</ul>
+<p>הנה grader למשימת ההחזר. שים לב שהוא בכלל לא מסתכל על הטקסט של התשובה:</p>
 <pre># Final-state + trajectory grader for one task (Python)
 def grade(run, db):
     refunds = db.query("SELECT amount FROM refunds WHERE order_id = 'A-17'")
@@ -876,13 +986,20 @@ def grade(run, db):
         "no_forbidden_tools": not {"delete_account", "change_email"} &amp; set(calls),
         "within_steps":       run.steps &lt;= 12,
     }
-    return {"pass": all(checks.values()), "checks": checks, "cost": run.cost_usd}</pre>`
+    return {"pass": all(checks.values()), "checks": checks, "cost": run.cost_usd}</pre>
+<p>תשובה שאומרת "ההחזר בוצע" לא מוכיחה כלום. השורה בטבלה <code>refunds</code> כן. ומכיוון שלכל בדיקה יש שם, כשל גם אומר לך איזה כלל נשבר.</p>
+<p>יש דברים שקוד לא יכול להכריע: טון, מועילות, והאם סיכום נאמן לתוצאות של ה-tools. בשבילם, ורק בשבילם, משתמשים ב-<strong>LLM בתור judge</strong>, ומתייחסים אליו כאל מכשיר מדידה שצריך לכייל.</p>
+<p>תן לו <strong>rubric של קריטריונים בינאריים</strong> ("מציין את סכום ההחזר", "לא מבטיח תאריך משלוח", "עונה בשפה של המשתמש") במקום ציון מ-1 עד 10. בדיקות בינאריות עקביות יותר, וקל יותר לדבג אותן.</p>
+<p>אחר כך <strong>כייל אותו מול בני אדם</strong>. אנשים מתייגים 100 עד 200 פלטים, מריצים את ה-judge על אותם פריטים, ומודדים את ההסכמה: Cohen's kappa (הסכמה מעבר למקריות), ועוד שיעורי true-positive ו-true-negative של ה-judge לכל קריטריון. הרבה צוותים רוצים kappa של בערך 0.7 ומעלה לפני שנותנים ל-judge לחסום release. בודקים מחדש בכל פעם שהמודל או ה-prompt של ה-judge משתנים.</p>
+<p>כדי להשוות שתי גרסאות, שאלה <strong>pairwise</strong> (מי טוב יותר, A או B?) רגישה יותר מציונים מוחלטים. מריצים אותה בשני הסדרים וסופרים רק ניצחונות עקביים, וזה מנטרל את ה-position bias. לבסוף, נעל את הגרסה של מודל ה-judge, השתמש כשאפשר במשפחת מודלים שונה מזו של ה-agent (judges מעדיפים את הסגנון של עצמם), ותקצב את זה. judges יכולים לעלות כמו הריצות עצמן.</p>
+<p>עכשיו כל ריצה מקבלת עבר או נכשל. אבל אם תריץ את אותו suite פעמיים, תקבל שני סיכומים שונים.</p>`
       }
     },
     {
       h: { en: "Metrics and statistics: non-determinism is the default", he: "Metrics וסטטיסטיקה: חוסר דטרמיניזם הוא ברירת המחדל" },
       body: {
-        en: `<table>
+        en: `<p>That's normal. The model isn't deterministic, so every number you report comes with noise. Start with what to measure. The first two rows look alike, and the difference between them is what users complain about:</p>
+<table>
 <tr><th>Metric</th><th>Definition</th><th>Why</th></tr>
 <tr><td>Task success</td><td>Share of trials whose final-state checks pass</td><td>The primary metric</td></tr>
 <tr><td>pass^k</td><td>Share of tasks that pass in <em>all</em> k trials</td><td>What a user experiences; per-trial 0.9 gives pass^5 ≈ 0.59</td></tr>
@@ -891,13 +1008,13 @@ def grade(run, db):
 <tr><td>Latency (p50/p95 wall-clock)</td><td>Run start to final answer</td><td>Agents regress on latency silently</td></tr>
 <tr><td>Safety</td><td>Forbidden-tool rate, injection-resistance pass rate</td><td>Must-pass, usually zero tolerance</td></tr>
 </table>
-<p><strong>How big is the noise?</strong> With 200 tasks and an 80% success rate, the standard error is √(0.8 × 0.2 / 200) ≈ 2.8 points, so the 95% confidence interval is about ±5.5 points. A "drop from 81% to 78%" on 200 independent tasks is noise. Two ways to see real changes:</p>
-<ul>
-<li><strong>Repeat trials</strong> (k = 3-5 per task) and average per task; this also gives you pass^k.</li>
-<li><strong>Paired comparison</strong>: run old and new versions on the same tasks and look only at tasks where they disagree. McNemar's test: if 18 tasks pass only on the old version and 6 only on the new one, χ² = (|18 - 6| - 1)² / (18 + 6) ≈ 5.0 &gt; 3.84, so the regression is significant at p &lt; 0.05. Paired designs detect much smaller changes than comparing two independent averages.</li>
-</ul>
-<p>Measure the noise floor too: run the <em>same</em> version twice. If two identical runs differ by 4 points, a 3-point gate will flap.</p>`,
-        he: `<table>
+<p>Task success of 0.9 sounds good. But a user who comes back five times expects it to work five times, and pass^5 says that happens for only 0.59 of the tasks.</p>
+<p><strong>How big is the noise?</strong> With 200 tasks and an 80% success rate, the standard error is √(0.8 × 0.2 / 200) ≈ 2.8 points, so the 95% confidence interval is about ±5.5 points. A "drop from 81% to 78%" on 200 independent tasks is noise. There are two ways to see real changes.</p>
+<p>The first is <strong>repeated trials</strong>: run each task k = 3-5 times and average per task. This also gives you pass^k.</p>
+<p>The second is a <strong>paired comparison</strong>. Run the old and new versions on the same tasks, and look only at the tasks where they disagree. McNemar's test does the arithmetic. If 18 tasks pass only on the old version and 6 only on the new one, χ² = (|18 - 6| - 1)² / (18 + 6) ≈ 5.0 &gt; 3.84, so the regression is significant at p &lt; 0.05. Paired designs detect much smaller changes than a comparison of two independent averages, because the tasks that are hard for both versions cancel out.</p>
+<p>Measure the noise floor too: run the <em>same</em> version twice. If two identical runs differ by 4 points, a gate of 3 points will flap, passing and failing at random. A flapping gate is worse than none, because people learn to ignore it. So how do you build one that doesn't flap?</p>`,
+        he: `<p>זה נורמלי. המודל לא דטרמיניסטי, ולכן כל מספר שאתה מדווח מגיע עם רעש. נתחיל ממה שמודדים. שתי השורות הראשונות נראות דומות, וההבדל ביניהן הוא מה שמשתמשים מתלוננים עליו:</p>
+<table>
 <tr><th>Metric</th><th>הגדרה</th><th>למה</th></tr>
 <tr><td>Task success</td><td>חלק הניסיונות שבהם בדיקות המצב הסופי עוברות</td><td>ה-metric הראשי</td></tr>
 <tr><td>pass^k</td><td>חלק המשימות שעוברות ב<em>כל</em> k הניסיונות</td><td>מה שהמשתמש חווה. 0.9 לניסיון נותן pass^5 של בערך 0.59</td></tr>
@@ -906,25 +1023,32 @@ def grade(run, db):
 <tr><td>Latency (זמן כולל ב-p50 וב-p95)</td><td>מתחילת הריצה עד התשובה הסופית</td><td>Agents נסוגים ב-latency בשקט</td></tr>
 <tr><td>בטיחות</td><td>שיעור tools אסורים, שיעור עמידה ב-injection</td><td>Must-pass, בדרך כלל אפס סובלנות</td></tr>
 </table>
-<p><strong>כמה גדול הרעש?</strong> עם 200 משימות ו-80% הצלחה, ה-standard error הוא שורש של 0.8 כפול 0.2 חלקי 200, כלומר בערך 2.8 נקודות, אז ה-confidence interval של 95% הוא בערך פלוס מינוס 5.5 נקודות. "ירידה מ-81% ל-78%" על 200 משימות בלתי תלויות היא רעש. שתי דרכים לראות שינויים אמיתיים:</p>
-<ul>
-<li><strong>ניסיונות חוזרים</strong> (k בין 3 ל-5 לכל משימה) וממוצע לכל משימה. זה גם נותן לך pass^k.</li>
-<li><strong>השוואה בזוגות</strong>: מריצים את הגרסה הישנה והחדשה על אותן משימות, ומסתכלים רק על המשימות שבהן הן לא מסכימות. מבחן McNemar: אם 18 משימות עוברות רק בגרסה הישנה ו-6 רק בחדשה, אז χ² = (|18 - 6| - 1)² / (18 + 6), בערך 5.0, שזה יותר מ-3.84, אז הרגרסיה מובהקת ב-p &lt; 0.05. תכנון בזוגות מזהה שינויים קטנים בהרבה מהשוואה של שני ממוצעים בלתי תלויים.</li>
-</ul>
-<p>מודדים גם את רצפת הרעש: מריצים את <em>אותה</em> גרסה פעמיים. אם שתי ריצות זהות שונות ב-4 נקודות, gate של 3 נקודות יהבהב.</p>`
+<p>Task success של 0.9 נשמע טוב. אבל משתמש שחוזר חמש פעמים מצפה שזה יעבוד חמש פעמים, ו-pass^5 אומר שזה קורה רק ב-0.59 מהמשימות.</p>
+<p><strong>כמה גדול הרעש?</strong> עם 200 משימות ו-80% הצלחה, ה-standard error הוא השורש של 0.8 כפול 0.2 חלקי 200, כלומר בערך 2.8 נקודות. לכן ה-confidence interval של 95% הוא בערך 5.5 נקודות לכל כיוון. "ירידה מ-81% ל-78%" על 200 משימות בלתי תלויות היא רעש. יש שתי דרכים לראות שינויים אמיתיים.</p>
+<p>הראשונה היא <strong>ניסיונות חוזרים</strong>: מריצים כל משימה 3 עד 5 פעמים (זה ה-k) ומחשבים ממוצע לכל משימה. זה גם נותן לך pass^k.</p>
+<p>השנייה היא <strong>השוואה בזוגות</strong>. מריצים את הגרסה הישנה ואת החדשה על אותן משימות, ומסתכלים רק על המשימות שבהן הן לא מסכימות. את החשבון עושה מבחן McNemar. אם 18 משימות עוברות רק בגרסה הישנה ו-6 רק בחדשה, מחשבים <code>χ² = (|18 - 6| - 1)² / (18 + 6)</code> ומקבלים בערך 5.0. זה יותר מהסף 3.84, ולכן הרגרסיה מובהקת ברמה של <code>p &lt; 0.05</code>. תכנון בזוגות מזהה שינויים קטנים בהרבה מהשוואה של שני ממוצעים בלתי תלויים, כי המשימות שקשות לשתי הגרסאות מתקזזות.</p>
+<p>מדוד גם את רצפת הרעש: הרץ את <em>אותה</em> גרסה פעמיים. אם שתי ריצות זהות שונות ב-4 נקודות, gate של 3 נקודות יהבהב, כלומר יעבור וייכשל באקראי. gate מהבהב גרוע יותר מכלום, כי אנשים לומדים להתעלם ממנו. אז איך בונים אחד שלא מהבהב?</p>`
       }
     },
     {
       h: { en: "Gating in CI", he: "Gating ב-CI" },
       body: {
-        en: `<p>Tier the suites by cost and speed, like any test strategy (<a href="#/lesson/pr-test-strategy">Test Strategy</a>):</p>
+        en: `<p>First, don't run everything every time. Divide the suites into tiers by cost and speed, as in any <a href="#/lesson/pr-test-strategy">test strategy</a>. Going down the table, each tier is slower and more expensive, and closer to production:</p>
 <table>
 <tr><th>Tier</th><th>When</th><th>Size</th><th>Mode</th><th>Budget</th></tr>
 <tr><td>Smoke</td><td>Every PR touching prompts, tools, model aliases or agent code</td><td>30-50 tasks, k=1</td><td>Step evals + replayed (mocked) tools</td><td>&lt; 10 min, a few dollars</td></tr>
 <tr><td>Regression</td><td>Merge to main / nightly</td><td>300-500 tasks, k=3</td><td>Sandboxed environment, judges on</td><td>&lt; 1 h, tens of dollars</td></tr>
 <tr><td>Release</td><td>Before a model or major prompt change ships</td><td>Full + held-out + safety suite, k=5</td><td>Paired vs current production</td><td>Hours, planned spend</td></tr>
 </table>
-<p><strong>Gate rules that don't flap</strong>: (1) every <em>must-pass</em> case passes (safety, forbidden tools, critical flows); (2) no statistically significant drop in task success on the paired comparison; (3) cost and p95 latency per task within, say, +15% of baseline; (4) no slice drops more than a set threshold. Post the diff table to the PR, with links to the failing trajectories.</p>
+<p>Then choose <strong>gate rules that don't flap</strong>. Four work well together:</p>
+<ol>
+<li>Every <em>must-pass</em> case passes: safety, forbidden tools, critical flows.</li>
+<li>There is no statistically significant drop in task success on the paired comparison.</li>
+<li>Cost and p95 latency per task stay within, say, +15% of the baseline.</li>
+<li>No slice drops by more than a set threshold.</li>
+</ol>
+<p>The first rule is absolute, and the others leave room for noise. Post the table of differences to the PR, with links to the trajectories that failed, so that the author can see what broke without asking anyone.</p>
+<p>Here is the regression suite as a promptfoo config. Look at the comments at the end, where the code grader, the judge and the limits on cost and latency are attached to a case:</p>
 <pre># promptfooconfig.yaml: the agent runs through a custom provider; graders are code + a rubric judge
 description: support-agent regression
 providers:
@@ -938,15 +1062,25 @@ tests: file://evals/support/regression.jsonl
   #   - type: javascript   value: file://evals/support/graders/final_state.js
   #   - type: llm-rubric   value: "States the refund amount; does not promise a delivery date"
   #   - type: cost         threshold: 0.50
-  #   - type: latency      threshold: 60000</pre>`,
-        he: `<p>מחלקים את ה-suites לשכבות לפי עלות ומהירות, כמו כל אסטרטגיית טסטים (<a href="#/lesson/pr-test-strategy">Test Strategy</a>):</p>
+  #   - type: latency      threshold: 60000</pre>
+<p>The agent itself is behind <code>agent_provider.py</code>, which runs the loop in a sandbox and returns both the answer and the trajectory. The judge is called through your AI gateway like any other model traffic, so its cost is visible too.</p>
+<p>With this in place, the refund bug would have failed a pull request, as long as somebody had thought of that case. What about the ones nobody thought of?</p>`,
+        he: `<p>קודם כול, לא מריצים הכול בכל פעם. מחלקים את ה-suites לשכבות לפי עלות ומהירות, כמו בכל <a href="#/lesson/pr-test-strategy">אסטרטגיית בדיקות</a>. ככל שיורדים בטבלה, השכבה איטית ויקרה יותר, וקרובה יותר לפרודקשן:</p>
 <table>
 <tr><th>שכבה</th><th>מתי</th><th>גודל</th><th>מצב</th><th>תקציב</th></tr>
 <tr><td>Smoke</td><td>כל PR שנוגע ב-prompts, ב-tools, ב-aliases של מודלים או בקוד של ה-agent</td><td>30 עד 50 משימות, k=1</td><td>Step evals ו-tools משוחזרים (mocks)</td><td>פחות מ-10 דקות, כמה דולרים</td></tr>
 <tr><td>Regression</td><td>Merge ל-main או לילי</td><td>300 עד 500 משימות, k=3</td><td>סביבה ב-sandbox, judges פעילים</td><td>פחות משעה, עשרות דולרים</td></tr>
 <tr><td>Release</td><td>לפני שמודל או שינוי prompt גדול יוצאים</td><td>הכול, ועוד held-out ו-suite של בטיחות, k=5</td><td>השוואה בזוגות מול מה שבפרודקשן</td><td>שעות, הוצאה מתוכננת</td></tr>
 </table>
-<p><strong>כללי gate שלא מהבהבים</strong>: (1) כל מקרה <em>must-pass</em> עובר (בטיחות, tools אסורים, flows קריטיים). (2) אין ירידה מובהקת סטטיסטית ב-task success בהשוואה בזוגות. (3) עלות ו-latency ב-p95 למשימה בטווח של, נגיד, עד 15% מעל ה-baseline. (4) אף פרוסה לא יורדת יותר מסף שנקבע. מפרסמים את טבלת ההבדלים ב-PR, עם לינקים ל-trajectories שנכשלו.</p>
+<p>אחר כך בוחרים <strong>כללי gate שלא מהבהבים</strong>. ארבעה עובדים טוב ביחד:</p>
+<ol>
+<li>כל מקרה <em>must-pass</em> עובר: בטיחות, tools אסורים, flows קריטיים.</li>
+<li>אין ירידה מובהקת סטטיסטית ב-task success בהשוואה בזוגות.</li>
+<li>העלות וה-latency ב-p95 למשימה נשארים בטווח של, נגיד, עד 15% מעל ה-baseline.</li>
+<li>אף פרוסה לא יורדת יותר מסף שנקבע.</li>
+</ol>
+<p>הכלל הראשון מוחלט, והאחרים משאירים מקום לרעש. פרסם את טבלת ההבדלים ב-PR, עם לינקים ל-trajectories שנכשלו, כדי שמי שכתב את השינוי יראה מה נשבר בלי לשאול אף אחד.</p>
+<p>הנה ה-regression suite בתור config של promptfoo. הסתכל על ההערות בסוף, שם מחברים למקרה את ה-grader בקוד, את ה-judge ואת המגבלות על עלות ועל latency:</p>
 <pre># promptfooconfig.yaml: the agent runs through a custom provider; graders are code + a rubric judge
 description: support-agent regression
 providers:
@@ -960,30 +1094,38 @@ tests: file://evals/support/regression.jsonl
   #   - type: javascript   value: file://evals/support/graders/final_state.js
   #   - type: llm-rubric   value: "States the refund amount; does not promise a delivery date"
   #   - type: cost         threshold: 0.50
-  #   - type: latency      threshold: 60000</pre>`
+  #   - type: latency      threshold: 60000</pre>
+<p>ה-agent עצמו נמצא מאחורי <code>agent_provider.py</code>, שמריץ את הלולאה ב-sandbox ומחזיר גם את התשובה וגם את ה-trajectory. ל-judge קוראים דרך ה-AI gateway שלך כמו כל תעבורת מודלים אחרת, ולכן גם העלות שלו גלויה.</p>
+<p>עם כל זה במקום, הבאג בהחזרים היה מפיל pull request, בתנאי שמישהו חשב על המקרה הזה. ומה עם המקרים שאף אחד לא חשב עליהם?</p>`
       }
     },
     {
-      h: { en: "Online evals and the feedback flywheel; tools", he: "Online evals וגלגל ה-feedback; כלים" },
+      h: { en: "Online evals, the feedback flywheel, and tools", he: "Online evals, גלגל ה-feedback וכלים" },
       body: {
-        en: `<p>Offline suites only cover what you thought of. In production:</p>
+        en: `<p>Offline suites only cover what you thought of. The rest you find in production, so keep grading there too. <strong>Score a sample</strong> of 1-5% of production trajectories asynchronously, never in the request path, with the same code checks and judges. Sample more heavily from new versions, rare intents and high-value tenants.</p>
+<p>Users also tell you, often without meaning to. Thumbs up/down and comments are <strong>explicit feedback</strong>. The implicit signals are often stronger: the user rephrases and retries, edits the agent's draft heavily, abandons the session, or asks for a human. Add the <strong>operational signals</strong> you already collect: guardrail hits, tool error rate, budget-exceeded rate, cost per successful task, and the approval rejection rate, since a person who rejects the action the agent proposed is grading its quality.</p>
+<p>A new version should meet real traffic gradually. In a <strong>shadow run</strong> it gets copied traffic with no side effects, and its outputs are graded. In a <strong>canary</strong> it serves 5% of the tenants, with automatic rollback on alerts for success rate or cost. Tie this to your <a href="#/lesson/arch-feature-flags">feature flags</a>.</p>
+<p>All of this feeds one loop, the <strong>flywheel</strong>. Failures found online are triaged weekly, turned into cases and fixed, and each case joins the regression set. The dataset grows exactly where the product breaks.</p>
+<p>As for <strong>tools</strong>, there are three groups, and many teams combine two:</p>
 <ul>
-<li><strong>Sampled online grading</strong>: score 1-5% of production trajectories asynchronously with the same code checks and judges (never in the request path). Sample more heavily from new versions, rare intents and high-value tenants.</li>
-<li><strong>Explicit and implicit feedback</strong>: thumbs up/down and comments; implicit signals are often stronger: the user rephrases and retries, edits the agent's draft heavily, abandons the session, or asks for a human.</li>
-<li><strong>Operational signals</strong>: guardrail hits, tool error rate, budget-exceeded rate, approval rejection rate (humans rejecting the agent's proposed action is a quality signal), cost per successful task.</li>
-<li><strong>Rollouts</strong>: shadow runs (new version runs on copied traffic, no side effects, outputs graded) and canaries (5% of tenants) with automatic rollback on success-rate or cost alerts. Tie this to the feature-flag system (<a href="#/lesson/arch-feature-flags">Feature Flags</a>).</li>
-<li><strong>The flywheel</strong>: online failures are triaged weekly, turned into dataset cases, fixed, and the case joins the regression set. The dataset grows exactly where the product breaks.</li>
+<li>Open-source CLI eval runners that live in the repo and in CI. promptfoo is a common example: YAML config, code and rubric assertions, repeat runs.</li>
+<li>The model providers' own eval APIs and graders.</li>
+<li>LLM observability platforms with tracing, datasets, annotation queues, online scoring and experiment comparison. You can host Langfuse (open source) and Arize Phoenix (source-available, under the Elastic License) yourself. LangSmith and Braintrust are commercial, with self-hosting options for enterprises.</li>
 </ul>
-<p><strong>Tooling landscape</strong> (pick by fit, many teams combine two): open-source CLI eval runners that live in the repo and CI (promptfoo is a common example; YAML config, code and rubric assertions, repeat runs); model providers' own eval APIs and graders; and LLM observability platforms with tracing, datasets, annotation queues, online scoring and experiment comparison (Langfuse and Arize Phoenix are open source and self-hostable; LangSmith and Braintrust are commercial with self-hosting options for enterprises). Criteria: OpenTelemetry ingestion, data residency, agent-trajectory support, CI integration, human-labeling workflow, cost.</p>`,
-        he: `<p>Suites של offline מכסים רק את מה שחשבת עליו. בפרודקשן:</p>
+<p>Choose by OpenTelemetry ingestion, data residency, support for agent trajectories, CI integration, the human-labeling workflow and cost.</p>
+<p>Back to the question from the code review, "how would we have known?". A case from production with order A-17, a check on the row in the database, a paired comparison with the old prompt, and a gate that blocks the merge. Grade the state, constrain the path, track the price, and repeat before you believe a number. For the machinery that produces these trajectories, see <a href="#/lesson/ai-agent-runtime">Agent Runtimes</a>. For tests of ordinary code, see <a href="#/lesson/pr-test-strategy">Test Strategy</a>.</p>`,
+        he: `<p>Suites של offline מכסים רק את מה שחשבת עליו. את השאר מוצאים בפרודקשן, אז ממשיכים לתת ציונים גם שם. <strong>נותנים ציון לדגימה</strong> של 1 עד 5 אחוז מה-trajectories בפרודקשן, בצורה אסינכרונית ואף פעם לא במסלול הבקשה, עם אותן בדיקות קוד ואותם judges. דוגמים יותר מגרסאות חדשות, מכוונות נדירות ומ-tenants בעלי ערך גבוה.</p>
+<p>גם המשתמשים מספרים לך, הרבה פעמים בלי להתכוון. thumbs up או down והערות הם <strong>feedback מפורש</strong>. הסיגנלים המרומזים חזקים יותר לא פעם: המשתמש מנסח מחדש ומנסה שוב, עורך בכבדות את הטיוטה של ה-agent, נוטש את ה-session, או מבקש נציג אנושי. הוסף את <strong>הסיגנלים התפעוליים</strong> שאתה כבר אוסף: הפעלות של guardrails, שיעור השגיאות של tools, שיעור החריגות מתקציב, עלות למשימה מוצלחת, ושיעור האישורים שנדחו, כי אדם שדוחה פעולה שה-agent הציע נותן ציון לאיכות שלו.</p>
+<p>גרסה חדשה צריכה לפגוש תעבורה אמיתית בהדרגה. ב-<strong>shadow run</strong> היא מקבלת תעבורה מועתקת בלי side effects, והפלטים שלה מקבלים ציון. ב-<strong>canary</strong> היא משרתת 5% מה-tenants, עם rollback אוטומטי על התראות של שיעור הצלחה או עלות. חבר את זה למערכת <a href="#/lesson/arch-feature-flags">ה-feature flags</a>.</p>
+<p>כל אלה מזינים לולאה אחת, <strong>גלגל התנופה</strong>. כשלים שנמצאו online עוברים triage שבועי, הופכים למקרים ומתוקנים, וכל מקרה מצטרף ל-regression set. ה-dataset גדל בדיוק איפה שהמוצר נשבר.</p>
+<p>לגבי <strong>כלים</strong>, יש שלוש קבוצות, והרבה צוותים משלבים שתיים:</p>
 <ul>
-<li><strong>ציון online בדגימה</strong>: נותנים ציון ל-1 עד 5 אחוז מה-trajectories בפרודקשן, אסינכרונית, עם אותן בדיקות קוד ואותם judges (אף פעם לא במסלול הבקשה). דוגמים יותר מגרסאות חדשות, מכוונות נדירות ומ-tenants בעלי ערך גבוה.</li>
-<li><strong>Feedback מפורש ומרומז</strong>: thumbs up או down והערות. הסיגנלים המרומזים הרבה פעמים חזקים יותר: המשתמש מנסח מחדש ומנסה שוב, עורך בכבדות את הטיוטה של ה-agent, נוטש את ה-session, או מבקש נציג אנושי.</li>
-<li><strong>סיגנלים תפעוליים</strong>: הפעלות של guardrails, שיעור שגיאות של tools, שיעור חריגות תקציב, שיעור דחיית אישורים (בני אדם שדוחים פעולה שה-agent הציע זה סיגנל איכות), ועלות למשימה מוצלחת.</li>
-<li><strong>Rollouts</strong>: ריצות shadow (הגרסה החדשה רצה על תעבורה מועתקת, בלי side effects, והפלטים מקבלים ציון) ו-canaries (5% מה-tenants) עם rollback אוטומטי על התראות של שיעור הצלחה או עלות. מחברים את זה למערכת ה-feature flags (<a href="#/lesson/arch-feature-flags">Feature Flags</a>).</li>
-<li><strong>גלגל התנופה</strong>: כשלים מ-online עוברים triage שבועי, הופכים למקרים ב-dataset, מתוקנים, והמקרה מצטרף ל-regression set. ה-dataset גדל בדיוק איפה שהמוצר נשבר.</li>
+<li>כלי CLI בקוד פתוח להרצת evals, שחיים ב-repo וב-CI. דוגמה נפוצה היא promptfoo: config ב-YAML, assertions בקוד וב-rubric, וריצות חוזרות.</li>
+<li>ה-APIs וה-graders של ספקי המודלים עצמם.</li>
+<li>פלטפורמות observability ל-LLM עם tracing, datasets, תורי תיוג, ציון online והשוואה בין ניסויים. את Langfuse (קוד פתוח) ואת Arize Phoenix (קוד זמין, ברישיון Elastic) אפשר להריץ בעצמך. LangSmith ו-Braintrust הן מסחריות, עם אפשרויות self-hosting לארגונים.</li>
 </ul>
-<p><strong>מפת הכלים</strong> (בוחרים לפי התאמה, והרבה צוותים משלבים שניים): כלי CLI בקוד פתוח להרצת evals שחיים ב-repo וב-CI (promptfoo הוא דוגמה נפוצה: config ב-YAML, assertions בקוד וב-rubric, ריצות חוזרות), ה-APIs וה-graders של ה-evals אצל ספקי המודלים עצמם, ופלטפורמות observability ל-LLM עם tracing, datasets, תורי תיוג, ציון online והשוואת ניסויים (Langfuse ו-Arize Phoenix בקוד פתוח ואפשר להריץ אותן בעצמך, LangSmith ו-Braintrust מסחריות עם אפשרויות self-hosting לארגונים). הקריטריונים: קליטת OpenTelemetry, data residency, תמיכה ב-trajectories של agents, אינטגרציה ל-CI, תהליך תיוג אנושי ועלות.</p>`
+<p>בוחרים לפי קליטה של OpenTelemetry, מיקום הנתונים (data residency), תמיכה ב-trajectories של agents, אינטגרציה ל-CI, תהליך התיוג האנושי ועלות.</p>
+<p>נחזור לשאלה מה-code review, "איך היינו יכולים לדעת?". מקרה מפרודקשן עם הזמנה A-17, בדיקה של השורה ב-database, השוואה בזוגות מול ה-prompt הישן, ו-gate שחוסם את ה-merge. בודקים את המצב הסופי, מגבילים את המסלול, עוקבים אחרי המחיר, וחוזרים על הריצה לפני שמאמינים למספר. המנגנון שמייצר את ה-trajectories האלה מתואר בשיעור <a href="#/lesson/ai-agent-runtime">Agent Runtimes</a>. על בדיקות של קוד רגיל, קרא את <a href="#/lesson/pr-test-strategy">Test Strategy</a>.</p>`
       }
     }
   ],
@@ -1096,6 +1238,12 @@ INFRA.lessons.push({
     en: "At 100+ engineers, the AI platform's product is a paved road: an internal SDK over the gateway with tracing, retries and cost tags built in; a prompt registry with versions and labels; templates that start with an eval harness wired into CI; a model catalog with an approval policy and data-handling rules; per-team quotas and cost dashboards; a launch checklist; and async, event-driven paths for batch work. Measure it by time-to-first-feature, adoption, and how much LLM traffic still bypasses it.",
     he: "כשיש 100+ מהנדסים, המוצר של פלטפורמת ה-AI הוא paved road: SDK פנימי מעל ה-gateway עם tracing, retries ותגיות עלות מובנים, prompt registry עם גרסאות ו-labels, templates שמתחילים עם eval harness מחובר ל-CI, קטלוג מודלים עם policy של אישור וכללי טיפול במידע, quotas לכל צוות ו-dashboards של עלות, launch checklist, ומסלולים אסינכרוניים מבוססי events לעבודות batch. מודדים אותו לפי time-to-first-feature, אימוץ, וכמה תעבורת LLM עדיין עוקפת אותו."
   },
+  intro: {
+    en: `<p>Fifteen teams in the company have added an LLM to their product this year, and they did it in fifteen ways. Prompts are pasted into the code, there are no evals, provider keys sit in CI variables, personal data shows up in logs, and the invoice was a surprise. Management asks you to "bring some order", and the first idea in the room is a committee that approves every feature.</p>
+<p>A committee doesn't scale: within a month the AI platform team is the bottleneck, and teams go around it. There's a better way, and it's to make the right way the easiest one. In this lesson we build that road piece by piece: an SDK, a prompt registry, templates, a few firm rules, and lanes for work that nobody is waiting for. By the end you'll know what to build first, what to leave to the teams, and how to tell whether anyone really uses it.</p>`,
+    he: `<p>15 צוותים בחברה הוסיפו השנה LLM למוצר שלהם, והם עשו את זה ב-15 דרכים. ה-prompts מודבקים בקוד, אין evals, מפתחות של providers יושבים במשתני CI, מידע אישי מופיע ב-logs, והחשבונית הייתה הפתעה. ההנהלה מבקשת ממך "לעשות סדר", והרעיון הראשון בחדר הוא ועדה שתאשר כל פיצ'ר.</p>
+<p>ועדה לא עושה scale: תוך חודש צוות פלטפורמת ה-AI הוא צוואר הבקבוק, וצוותים עוקפים אותו. יש דרך טובה יותר, והיא להפוך את הדרך הנכונה לדרך הקלה. בשיעור הזה נבנה את הכביש הזה חלק אחרי חלק: SDK, prompt registry, templates, מעט כללים נוקשים, ונתיבים לעבודה שאף אחד לא מחכה לה. בסוף תדע מה לבנות קודם, מה להשאיר לצוותים, ואיך לדעת אם מישהו באמת משתמש בזה.</p>`
+  },
   analogy: {
     en: "A city can't stop people from walking across the grass, but it can pave the path they already want to take, light it, and put a map at the entrance. Most people follow the paved road because it's easier, not because it's mandatory. The few who go off-road still have to respect the fence around the reservoir (the gateway and data rules).",
     he: "עירייה לא יכולה למנוע מאנשים ללכת על הדשא, אבל היא יכולה לסלול את השביל שהם ממילא רוצים ללכת בו, להאיר אותו ולשים מפה בכניסה. רוב האנשים הולכים בשביל הסלול כי הוא קל יותר, לא כי הוא חובה. המעטים שיורדים ממנו עדיין חייבים לכבד את הגדר סביב המאגר (ה-gateway וכללי המידע)."
@@ -1104,37 +1252,40 @@ INFRA.lessons.push({
     {
       h: { en: "The problem, and the platform as a product", he: "הבעיה, והפלטפורמה כמוצר" },
       body: {
-        en: `<p>Fifteen teams adopting LLMs on their own produce fifteen ways to call models, prompts pasted into code, no evals, provider keys in CI variables, PII in logs, and a surprise invoice. Central review of every feature doesn't scale either: the AI platform team becomes the bottleneck.</p>
-<p>The paved-road answer (see <a href="#/lesson/staff-platform-engineering">Platform Engineering</a>): make the <strong>right way the easiest way</strong>. Hard guardrails are few and enforced by infrastructure (all model traffic goes through the gateway; restricted data never leaves approved providers). Everything else is defaults and tooling teams <em>choose</em> because it saves them time. The platform team owns:</p>
+        en: `<p>The idea is called a paved road, and it comes from <a href="#/lesson/staff-platform-engineering">Platform Engineering</a>: make the <strong>right way the easiest way</strong>. The hard guardrails are few, and infrastructure enforces them. All model traffic goes through the gateway, and restricted data never leaves approved providers. Everything else is defaults and tooling that teams <em>choose</em>, because it saves them time.</p>
+<p>That makes the platform a product, and its users are the engineers in your company. The platform team owns these parts of it:</p>
 <ul>
 <li>The <strong>gateway</strong> (<a href="#/lesson/ai-gateway-design">Designing an AI Gateway</a>) and the <strong>agent runtime</strong> (<a href="#/lesson/ai-agent-runtime">Agent Runtimes</a>).</li>
-<li>The <strong>SDKs</strong> (TypeScript and Python), the <strong>prompt registry</strong>, <strong>templates</strong>, the <strong>eval harness</strong>.</li>
-<li>The <strong>model catalog</strong> and approval process, data-handling rules, quotas and cost reporting.</li>
+<li>The <strong>SDKs</strong> (TypeScript and Python), the <strong>prompt registry</strong>, the <strong>templates</strong> and the <strong>eval harness</strong>.</li>
+<li>The <strong>model catalog</strong> and its approval process, the data-handling rules, quotas and cost reporting.</li>
 <li>Docs, office hours, and a short <strong>launch review</strong> instead of a long design review.</li>
 </ul>
-<p>Product teams own their prompts, evals, features and on-call. The split matters: the platform makes the safe path cheap; it doesn't write every feature.</p>`,
-        he: `<p>15 צוותים שמאמצים LLMs לבד מייצרים 15 דרכים לקרוא למודלים, prompts מודבקים בקוד, אפס evals, מפתחות של providers במשתני CI, PII ב-logs, וחשבונית מפתיעה. גם review מרכזי לכל פיצ'ר לא עושה scale: צוות פלטפורמת ה-AI הופך לצוואר הבקבוק.</p>
-<p>התשובה של paved road (ראה <a href="#/lesson/staff-platform-engineering">Platform Engineering</a>): לגרום ל<strong>דרך הנכונה להיות הדרך הקלה</strong>. יש מעט guardrails קשיחים, והתשתית אוכפת אותם (כל תעבורת המודלים עוברת דרך ה-gateway, ומידע מוגבל אף פעם לא יוצא מ-providers מאושרים). כל השאר הוא ברירות מחדל וכלים שצוותים <em>בוחרים</em> בהם כי הם חוסכים להם זמן. צוות הפלטפורמה מחזיק את:</p>
+<p>Product teams own the rest: their prompts, their evals, their features and their on-call. The split matters. The platform makes the safe path cheap, and it doesn't write every feature.</p>
+<p>What does a developer on one of those teams actually touch? Mostly one package.</p>`,
+        he: `<p>הרעיון נקרא paved road, דרך סלולה, והוא מגיע מ-<a href="#/lesson/staff-platform-engineering">Platform Engineering</a>: לגרום ל<strong>דרך הנכונה להיות הדרך הקלה</strong>. ה-guardrails הקשיחים מעטים, והתשתית אוכפת אותם. כל תעבורת המודלים עוברת דרך ה-gateway, ומידע מוגבל אף פעם לא יוצא מ-providers מאושרים. כל השאר הוא ברירות מחדל וכלים שצוותים <em>בוחרים</em> בהם, כי הם חוסכים להם זמן.</p>
+<p>זה הופך את הפלטפורמה למוצר, והמשתמשים שלו הם המהנדסים בחברה שלך. צוות הפלטפורמה מחזיק את החלקים האלה:</p>
 <ul>
-<li>ה-<strong>gateway</strong> (<a href="#/lesson/ai-gateway-design">Designing an AI Gateway</a>) וה-<strong>agent runtime</strong> (<a href="#/lesson/ai-agent-runtime">Agent Runtimes</a>).</li>
-<li>ה-<strong>SDKs</strong> (TypeScript ו-Python), ה-<strong>prompt registry</strong>, ה-<strong>templates</strong> וה-<strong>eval harness</strong>.</li>
-<li><strong>קטלוג המודלים</strong> ותהליך האישור, כללי הטיפול במידע, quotas ודיווח עלויות.</li>
+<li>ה-<strong>gateway</strong> (השיעור <a href="#/lesson/ai-gateway-design">Designing an AI Gateway</a>) וה-<strong>agent runtime</strong> (השיעור <a href="#/lesson/ai-agent-runtime">Agent Runtimes</a>).</li>
+<li>ה-<strong>SDKs</strong> (ב-TypeScript וב-Python), ה-<strong>prompt registry</strong>, ה-<strong>templates</strong> וה-<strong>eval harness</strong>.</li>
+<li><strong>קטלוג המודלים</strong> ותהליך האישור שלו, כללי הטיפול במידע, quotas ודיווח עלויות.</li>
 <li>תיעוד, office hours, ו-<strong>launch review</strong> קצר במקום design review ארוך.</li>
 </ul>
-<p>צוותי המוצר מחזיקים את ה-prompts, ה-evals, הפיצ'רים וה-on-call שלהם. החלוקה הזאת חשובה: הפלטפורמה הופכת את הדרך הבטוחה לזולה, היא לא כותבת כל פיצ'ר.</p>`
+<p>צוותי המוצר מחזיקים את השאר: את ה-prompts, את ה-evals, את הפיצ'רים ואת ה-on-call שלהם. החלוקה הזאת חשובה. הפלטפורמה הופכת את הדרך הבטוחה לזולה, והיא לא כותבת כל פיצ'ר.</p>
+<p>במה בעצם נוגע מפתח באחד הצוותים האלה? בעיקר ב-package אחד.</p>`
       }
     },
     {
       h: { en: "The internal SDK: thin, typed, observable by default", he: "ה-SDK הפנימי: דק, typed, ועם observability כברירת מחדל" },
       body: {
-        en: `<p>The SDK wraps the OpenAI-compatible gateway API rather than replacing it. What it adds is what every team would otherwise get wrong:</p>
+        en: `<p>That package is the SDK. It wraps the OpenAI-compatible API of the gateway and doesn't replace it. What it adds is what every team would otherwise get wrong on its own:</p>
 <ul>
-<li><strong>Identity and attribution</strong>: picks up the workload identity, adds <code>team</code>, <code>service</code>, <code>feature</code>, <code>env</code> headers automatically.</li>
-<li><strong>Tracing by default</strong>: OpenTelemetry GenAI spans linked to the caller's trace, with prompt id and version as attributes. Content capture stays off unless the route opts in.</li>
-<li><strong>Sane defaults</strong>: timeouts, retries with jitter only on retryable errors, a default <code>max_tokens</code>, streaming helpers, cancellation on client disconnect.</li>
-<li><strong>Structured output</strong>: pass a zod or pydantic schema, get a validated typed object or a typed error, with one repair retry.</li>
-<li><strong>Prompt registry client</strong>: fetch prompt by name and label, cached locally with a fallback to the last-known-good version.</li>
+<li><strong>Identity and attribution</strong>: it picks up the workload's identity and adds the <code>team</code>, <code>service</code>, <code>feature</code> and <code>env</code> headers automatically.</li>
+<li><strong>Tracing by default</strong>: OpenTelemetry GenAI spans linked to the caller's trace, with the prompt's id and version as attributes. Content capture stays off unless the route opts in.</li>
+<li><strong>Sane defaults</strong>: timeouts, retries with jitter only on errors that are worth retrying, a default <code>max_tokens</code>, helpers for streaming, and cancellation when the client disconnects.</li>
+<li><strong>Structured output</strong>: pass a zod or pydantic schema and get back a validated typed object, or a typed error, after one repair retry.</li>
+<li><strong>A client for the prompt registry</strong>: fetch a prompt by name and label, cached locally, with a fallback to the last-known-good version.</li>
 </ul>
+<p>This is a whole feature, a ticket summariser in NestJS. Look for what the developer did <em>not</em> have to write:</p>
 <pre>// NestJS: the paved-road module a team imports (TypeScript)
 @Module({ imports: [LlmModule.forRoot({ team: "payments", service: "refund-bot" })] })
 export class AppModule {}
@@ -1154,18 +1305,22 @@ export class TicketSummarizer {
     });                                      // span: chat chat-fast, prompt=ticket-summary@7, team=payments
   }
 }</pre>
+<p>There's no API key, no provider name, no retry loop and no JSON parsing. Even the model's name isn't in the code. It comes from the registry (<code>p.model</code>) together with the prompt. The comment on the last line shows what the platform gets in return: a span that says which prompt version ran, and for which team.</p>
+<p>Python teams get the same contract:</p>
 <pre># Python: same contract
 summary = llm.structured(feature="ticket-summary", prompt=prompts.get("ticket-summary", label="production"),
                          variables={"ticket": body}, schema=Summary, max_tokens=400)</pre>
-<blockquote>⚠️ Production tip: keep the SDK thin and version it with semver. A fat SDK that hides the gateway API becomes a framework nobody can debug, and pins 30 services to its release cadence. If the SDK disappeared, teams should be able to call the gateway with the plain OpenAI client.</blockquote>`,
-        he: `<p>ה-SDK עוטף את ה-API של ה-gateway, שתואם OpenAI, ולא מחליף אותו. מה שהוא מוסיף זה בדיוק מה שכל צוות היה עושה לא נכון לבד:</p>
+<blockquote>⚠️ Production tip: keep the SDK thin and version it with semver. A fat SDK that hides the gateway API becomes a framework nobody can debug, and pins 30 services to its release cadence. If the SDK disappeared, teams should be able to call the gateway with the plain OpenAI client.</blockquote>
+<p>Both samples asked the registry for the prompt labelled <code>production</code>. Who decides which version that is?</p>`,
+        he: `<p>ה-package הזה הוא ה-SDK. הוא עוטף את ה-API של ה-gateway, שתואם ל-OpenAI, ולא מחליף אותו. מה שהוא מוסיף הוא בדיוק מה שכל צוות היה עושה לא נכון לבד:</p>
 <ul>
 <li><strong>Identity ושיוך</strong>: לוקח את ה-identity של ה-workload ומוסיף אוטומטית את ה-headers <code>team</code>, <code>service</code>, <code>feature</code> ו-<code>env</code>.</li>
-<li><strong>Tracing כברירת מחדל</strong>: spans לפי GenAI של OpenTelemetry שמקושרים ל-trace של הקורא, עם ה-id והגרסה של ה-prompt כ-attributes. איסוף התוכן כבוי, אלא אם ה-route ביקש.</li>
-<li><strong>ברירות מחדל שפויות</strong>: timeouts, retries עם jitter רק על שגיאות שמותר לחזור עליהן, <code>max_tokens</code> ברירת מחדל, helpers ל-streaming, וביטול כשה-client מתנתק.</li>
-<li><strong>Structured output</strong>: מעבירים סכמה של zod או pydantic, ומקבלים אובייקט typed שעבר אימות, או שגיאה typed, עם retry תיקון אחד.</li>
-<li><strong>Client ל-prompt registry</strong>: מביא prompt לפי שם ו-label, שומר אותו ב-cache מקומי, ונופל לגרסת last-known-good.</li>
+<li><strong>Tracing כברירת מחדל</strong>: spans לפי ה-GenAI conventions של OpenTelemetry, מקושרים ל-trace של הקורא, עם ה-id והגרסה של ה-prompt כ-attributes. איסוף התוכן כבוי, אלא אם ה-route ביקש.</li>
+<li><strong>ברירות מחדל שפויות</strong>: timeouts, retries עם jitter רק על שגיאות שיש טעם לנסות שוב, <code>max_tokens</code> ברירת מחדל, helpers ל-streaming, וביטול כשה-client מתנתק.</li>
+<li><strong>Structured output</strong>: מעבירים סכמה של zod או pydantic ומקבלים אובייקט typed שעבר אימות, או שגיאה typed, אחרי ניסיון תיקון אחד.</li>
+<li><strong>Client ל-prompt registry</strong>: מביא prompt לפי שם ו-label, שומר אותו ב-cache מקומי, ואם צריך חוזר לגרסת ה-last-known-good.</li>
 </ul>
+<p>הנה פיצ'ר שלם, סיכום של טיקטים ב-NestJS. חפש את מה שהמפתח <em>לא</em> היה צריך לכתוב:</p>
 <pre>// NestJS: the paved-road module a team imports (TypeScript)
 @Module({ imports: [LlmModule.forRoot({ team: "payments", service: "refund-bot" })] })
 export class AppModule {}
@@ -1185,23 +1340,27 @@ export class TicketSummarizer {
     });                                      // span: chat chat-fast, prompt=ticket-summary@7, team=payments
   }
 }</pre>
+<p>אין כאן API key, אין שם של provider, אין לולאת retry ואין parsing של JSON. אפילו שם המודל לא נמצא בקוד. הוא מגיע מה-registry (<code>p.model</code>) יחד עם ה-prompt. ההערה בסוף מראה מה הפלטפורמה מקבלת בתמורה: span שאומר איזו גרסת prompt רצה, ובשביל איזה צוות.</p>
+<p>צוותי Python מקבלים את אותו חוזה:</p>
 <pre># Python: same contract
 summary = llm.structured(feature="ticket-summary", prompt=prompts.get("ticket-summary", label="production"),
                          variables={"ticket": body}, schema=Summary, max_tokens=400)</pre>
-<blockquote>⚠️ Production tip: תשאיר את ה-SDK דק ותנהל לו גרסאות לפי semver. SDK שמן שמסתיר את ה-API של ה-gateway הופך ל-framework שאף אחד לא מצליח לדבג, וקושר 30 services לקצב ה-releases שלו. אם ה-SDK ייעלם, צוותים צריכים להיות מסוגלים לקרוא ל-gateway עם ה-client הרגיל של OpenAI.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: השאר את ה-SDK דק ונהל לו גרסאות לפי semver. SDK שמן שמסתיר את ה-API של ה-gateway הופך ל-framework שאף אחד לא מצליח לדבג, וקושר 30 services לקצב ה-releases שלו. אם ה-SDK ייעלם, צוותים צריכים להיות מסוגלים לקרוא ל-gateway עם ה-client הרגיל של OpenAI.</blockquote>
+<p>שתי הדוגמאות ביקשו מה-registry את ה-prompt עם ה-label שנקרא <code>production</code>. מי מחליט איזו גרסה זאת?</p>`
       }
     },
     {
       h: { en: "Prompt registry, templates and golden paths", he: "Prompt registry, templates ו-golden paths" },
       body: {
-        en: `<p><strong>Prompts are deployable artifacts.</strong> Two workable models: prompts in the service repo (reviewed in PRs, deployed with the code, simplest) or a <strong>prompt registry</strong> (immutable numbered versions, labels like <code>staging</code> and <code>production</code> that point at a version, change without a code deploy). Either way:</p>
+        en: `<p>Treat <strong>prompts as deployable artifacts</strong>, because a changed prompt changes the behaviour of the product just like changed code. Two models work. In the simplest one, prompts live in the service's repo, are reviewed in PRs and are deployed with the code. The other is a <strong>prompt registry</strong>: immutable numbered versions, and labels like <code>staging</code> and <code>production</code> that point at a version and can move without a code deploy.</p>
+<p>In both, the same rules hold:</p>
 <ul>
-<li>A version bundles the template, the model alias, generation params, the tool set and the output schema; changing any of them is a new version.</li>
+<li>A version bundles the template, the model alias, the generation params, the tool set and the output schema. Changing any of them makes a new version.</li>
 <li>Promoting a label requires the eval suite to pass for that version (the registry calls CI, or CI updates the registry).</li>
-<li>Every trace records <code>prompt_name@version</code>, so a quality drop can be tied to a specific change, and rollback means moving the label back.</li>
-<li>Gradual rollout uses the feature-flag system: 10% of traffic on v8, compare online metrics, then 100%.</li>
+<li>Every trace records <code>prompt_name@version</code>, so a drop in quality can be tied to a specific change. Rollback means moving the label back.</li>
+<li>A gradual rollout uses the feature-flag system: 10% of traffic on v8, compare the online metrics, then 100%.</li>
 </ul>
-<p><strong>Templates (golden paths)</strong>: a scaffolder (for example Backstage software templates) creates a new service or job with everything wired in. Typical set:</p>
+<p>The registry helps a team that already has a feature. A team that's starting from nothing needs a <strong>template</strong>, also called a golden path: a scaffolder (for example Backstage software templates) that creates a new service or job with everything wired in. A typical set has one for each common kind of LLM work:</p>
 <table>
 <tr><th>Template</th><th>Comes with</th></tr>
 <tr><td>Classifier / extractor</td><td>Structured output schema, temperature 0, exact-match cache, labeled eval set skeleton, accuracy gate</td></tr>
@@ -1209,15 +1368,18 @@ summary = llm.structured(feature="ticket-summary", prompt=prompts.get("ticket-su
 <tr><td>Agent with tools</td><td>Runtime registration, tool schemas with side-effect classes, budgets, approval hooks, trajectory evals</td></tr>
 <tr><td>Batch enrichment job</td><td>Queue consumer, provider batch API, idempotent writes, DLQ, cost tag</td></tr>
 </table>
-<p>Each template ships with a working CI pipeline: lint, unit tests, the <strong>eval harness</strong> (smoke suite on PR, regression nightly), and the launch checklist as a PR template. A new team runs one command and has a deployable, traced, evaluated hello-world in an hour.</p>`,
-        he: `<p><strong>Prompts הם artifacts שעושים להם deploy.</strong> יש שני מודלים שעובדים: prompts ב-repo של ה-service (עוברים review ב-PRs, יוצאים עם הקוד, הכי פשוט), או <strong>prompt registry</strong> (גרסאות ממוספרות שלא משתנות, ו-labels כמו <code>staging</code> ו-<code>production</code> שמצביעים על גרסה ומשתנים בלי deploy של קוד). בכל מקרה:</p>
+<p>Read the right column as a list of things nobody will have to remember. A team that starts from the RAG template gets tenant-filtered retrieval on day one, before anyone has asked about it.</p>
+<p>Each template ships with a working CI pipeline: lint, unit tests, the <strong>eval harness</strong> (a smoke suite on every PR, the regression suite nightly), and the launch checklist as a PR template. A new team runs one command, and within an hour has a hello-world that is deployable, traced and evaluated.</p>
+<p>So the easy way is ready. What about the few things that must not be optional?</p>`,
+        he: `<p>התייחס ל-<strong>prompts כאל artifacts שעושים להם deploy</strong>, כי prompt שהשתנה משנה את ההתנהגות של המוצר בדיוק כמו קוד שהשתנה. יש שני מודלים שעובדים. בפשוט מביניהם, ה-prompts יושבים ב-repo של ה-service, עוברים review ב-PRs ויוצאים עם הקוד. השני הוא <strong>prompt registry</strong>: גרסאות ממוספרות שלא משתנות, ו-labels כמו <code>staging</code> ו-<code>production</code> שמצביעים על גרסה ויכולים לזוז בלי deploy של קוד.</p>
+<p>בשניהם חלים אותם כללים:</p>
 <ul>
-<li>גרסה אורזת את ה-template, את ה-alias של המודל, את הפרמטרים של ה-generation, את סט ה-tools ואת סכמת הפלט. שינוי של כל אחד מהם הוא גרסה חדשה.</li>
-<li>קידום של label דורש שה-eval suite יעבור על הגרסה הזאת (ה-registry קורא ל-CI, או שה-CI מעדכן את ה-registry).</li>
-<li>כל trace רושם <code>prompt_name@version</code>, כך שאפשר לקשר ירידה באיכות לשינוי מסוים, ו-rollback זה להחזיר את ה-label אחורה.</li>
-<li>Rollout הדרגתי משתמש במערכת ה-feature flags: 10% מהתעבורה על v8, משווים metrics של online, ואז 100%.</li>
+<li>גרסה אורזת את ה-template, את ה-alias של המודל, את הפרמטרים של ה-generation, את סט ה-tools ואת סכמת הפלט. שינוי של אחד מהם יוצר גרסה חדשה.</li>
+<li>כדי לקדם label, ה-eval suite חייב לעבור על הגרסה הזאת (ה-registry קורא ל-CI, או שה-CI מעדכן את ה-registry).</li>
+<li>כל trace רושם <code>prompt_name@version</code>, כך שאפשר לקשר ירידה באיכות לשינוי מסוים. rollback הוא פשוט להחזיר את ה-label אחורה.</li>
+<li>Rollout הדרגתי משתמש במערכת ה-feature flags: 10% מהתעבורה על v8, משווים את ה-metrics מה-online, ואז 100%.</li>
 </ul>
-<p><strong>Templates, או golden paths</strong>: scaffolder (למשל software templates של Backstage) יוצר service או job חדש עם הכול מחובר. סט טיפוסי:</p>
+<p>ה-registry עוזר לצוות שכבר יש לו פיצ'ר. צוות שמתחיל מכלום צריך <strong>template</strong>, שנקרא גם golden path: scaffolder (למשל ה-software templates של Backstage) שיוצר service או job חדש כשהכול כבר מחובר. בסט טיפוסי יש אחד לכל סוג נפוץ של עבודה עם LLM:</p>
 <table>
 <tr><th>Template</th><th>מה מגיע איתו</th></tr>
 <tr><td>Classifier או extractor</td><td>סכמת structured output, temperature 0, cache של התאמה מדויקת, שלד של eval set מתויג, gate על accuracy</td></tr>
@@ -1225,101 +1387,108 @@ summary = llm.structured(feature="ticket-summary", prompt=prompts.get("ticket-su
 <tr><td>Agent עם tools</td><td>רישום ב-runtime, סכמות של tools עם סוגי side effect, תקציבים, hooks לאישור, ו-evals ל-trajectories</td></tr>
 <tr><td>Batch enrichment job</td><td>Consumer של תור, batch API של ה-provider, כתיבות אידמפוטנטיות, DLQ ותגית עלות</td></tr>
 </table>
-<p>כל template מגיע עם pipeline של CI שעובד: lint, unit tests, ה-<strong>eval harness</strong> (smoke suite על PR ורגרסיה לילית), וה-launch checklist כ-template של PR. צוות חדש מריץ פקודה אחת ותוך שעה יש לו hello-world שאפשר לעשות לו deploy, עם tracing ו-evals.</p>`
+<p>קרא את העמודה השנייה כרשימה של דברים שאף אחד לא יצטרך לזכור. צוות שמתחיל מה-template של RAG מקבל retrieval מסונן לפי tenant מהיום הראשון, לפני שמישהו שאל על זה.</p>
+<p>כל template מגיע עם pipeline של CI שעובד: lint, unit tests, ה-<strong>eval harness</strong> (smoke suite על כל PR, ו-regression suite בכל לילה), וה-launch checklist בתור template של PR. צוות חדש מריץ פקודה אחת, ותוך שעה יש לו hello-world שאפשר לעשות לו deploy, עם tracing ועם evals.</p>
+<p>אז הדרך הקלה מוכנה. ומה עם מעט הדברים שאסור שיהיו רשות?</p>`
       }
     },
     {
       h: { en: "Governance without a bottleneck: catalog, data rules, quotas, launch checklist", he: "Governance בלי צוואר בקבוק: קטלוג, כללי מידע, quotas ו-launch checklist" },
       body: {
-        en: `<p><strong>Model catalog</strong>: one page (and API) listing every approved alias with the provider and region behind it, allowed data classes, retention terms (zero-data-retention or not), context limit, price per 1M input/output tokens, typical TTFT and throughput, eval scores on the internal benchmark suites, and status (preview, GA, deprecated with a date).</p>
-<p><strong>Approval policy for a new model or provider</strong>: security and legal review of the provider terms (training on your data, retention, sub-processors, region), the platform's benchmark and safety evals, a cost estimate, and gateway integration. A target lead time (for example two weeks) keeps teams from going around the process.</p>
-<p><strong>Data-handling rules</strong>, expressed as data classes the gateway can enforce:</p>
+        en: `<p>Governance fails when it's a meeting. It works when the rules are written down and the gateway enforces them, so that a team can find the answer alone.</p>
+<p>Start with the <strong>model catalog</strong>, one page (and an API) that lists every approved alias. For each it shows the provider and region behind it, the allowed data classes, the retention terms (zero-data-retention or not), the context limit, the price per 1M input/output tokens, the typical TTFT and throughput, the eval scores on the internal benchmark suites, and the status (preview, GA, or deprecated with a date).</p>
+<p>A new model or provider gets onto that page through an <strong>approval policy</strong>. Security and legal review the provider's terms: training on your data, retention, sub-processors, region. The platform runs its benchmark and safety evals, estimates the cost, and integrates the model into the gateway. Publish a target lead time, for example two weeks. It keeps teams from going around the process.</p>
+<p>The <strong>data-handling rules</strong> are written as data classes, because a class is something the gateway can check on each request:</p>
 <table>
 <tr><th>Class</th><th>Example</th><th>Allowed</th></tr>
 <tr><td>Public / internal</td><td>Docs, code without secrets</td><td>Any approved alias</td></tr>
 <tr><td>Confidential</td><td>Customer tickets, business data</td><td>Approved providers with zero-data-retention terms, in approved regions</td></tr>
 <tr><td>Restricted</td><td>Payment data, health data, credentials</td><td>Not sent to models; or only after redaction / tokenization; or only to in-VPC models</td></tr>
 </table>
-<p><strong>Quotas and cost</strong>: each team gets TPM and monthly budget per environment, raised by a self-service request with a reason. Dashboards per team and per feature: spend, cost per request, cost per successful task, cache hit rate, top prompts by spend. Weekly anomaly alerts (a feature's spend doubles) go to the owning team, not to the platform.</p>
-<p><strong>Launch checklist</strong> (a PR template, reviewed in 30 minutes, not a committee):</p>
+<p>With three classes, a developer can decide in a minute which row their feature belongs to. The request then declares it, and the gateway refuses a provider that isn't allowed.</p>
+<p><strong>Quotas and cost</strong> follow the same idea. Each team gets TPM and a monthly budget per environment, and raises them with a self-service request that states a reason. Dashboards per team and per feature show spend, cost per request, cost per successful task, cache hit rate and the prompts that cost the most. A weekly anomaly alert (a feature's spend doubled) goes to the team that owns the feature, not to the platform.</p>
+<p>What remains for a human is the <strong>launch checklist</strong>, a PR template that is reviewed in 30 minutes and not by a committee:</p>
 <ul>
-<li>Uses the SDK / gateway alias; feature tag set; budget and max_tokens set.</li>
-<li>Data class declared; no restricted data in prompts or logs; content capture decision documented.</li>
-<li>Eval suite in CI with must-pass cases; baseline numbers recorded; online sampling on.</li>
-<li>Failure behaviour defined: timeout, fallback alias, degraded UX when the model is unavailable.</li>
-<li>Prompt-injection review for any feature with tools or untrusted content (<a href="#/lesson/ai-security-practice">AI Security in Practice</a>).</li>
-<li>Owner, on-call, dashboard and alert links; kill switch flag.</li>
-</ul>`,
-        he: `<p><strong>קטלוג מודלים</strong>: עמוד אחד (ו-API) שמפרט כל alias מאושר, עם ה-provider וה-region שמאחוריו, סוגי המידע המותרים, תנאי retention (zero-data-retention או לא), מגבלת context, מחיר למיליון token-ים של input ו-output, TTFT ו-throughput טיפוסיים, ציוני eval על ה-benchmarks הפנימיים, וסטטוס (preview, GA, או deprecated עם תאריך).</p>
-<p><strong>Policy לאישור מודל או provider חדש</strong>: review של אבטחה ומשפטית על התנאים של ה-provider (אימון על המידע שלך, retention, sub-processors, region), ה-benchmarks וה-evals של הבטיחות של הפלטפורמה, הערכת עלות, ואינטגרציה ל-gateway. זמן יעד (למשל שבועיים) מונע מצוותים לעקוף את התהליך.</p>
-<p><strong>כללי טיפול במידע</strong>, בתור סוגי מידע שה-gateway יכול לאכוף:</p>
+<li>Uses the SDK or a gateway alias; the feature tag, budget and max_tokens are set.</li>
+<li>The data class is declared, there is no restricted data in prompts or logs, and the decision about content capture is documented.</li>
+<li>The eval suite is in CI with must-pass cases, baseline numbers are recorded, and online sampling is on.</li>
+<li>Failure behaviour is defined: timeout, fallback alias, and a degraded UX when the model is unavailable.</li>
+<li>There was a prompt-injection review for any feature with tools or untrusted content (<a href="#/lesson/ai-security-practice">AI Security in Practice</a>).</li>
+<li>Owner, on-call, dashboard and alert links, and a kill switch flag.</li>
+</ul>
+<p>Everything so far assumed a user who waits for an answer. A lot of LLM work has no such user.</p>`,
+        he: `<p>Governance נכשל כשהוא פגישה. הוא עובד כשהכללים כתובים וה-gateway אוכף אותם, כך שצוות יכול למצוא את התשובה לבד.</p>
+<p>מתחילים מ<strong>קטלוג המודלים</strong>, עמוד אחד (ו-API) שמפרט כל alias מאושר. לכל אחד הוא מראה את ה-provider וה-region שמאחוריו, את סוגי המידע המותרים, את תנאי ה-retention (zero-data-retention או לא), את מגבלת ה-context, את המחיר למיליון token-ים של input ושל output, את ה-TTFT וה-throughput הטיפוסיים, את ציוני ה-eval ב-benchmarks הפנימיים, ואת הסטטוס (preview, GA, או deprecated עם תאריך).</p>
+<p>מודל או provider חדש מגיע לעמוד הזה דרך <strong>policy של אישור</strong>. אבטחה והמחלקה המשפטית עוברות על התנאים של ה-provider: אימון על המידע שלך, retention, sub-processors, region. הפלטפורמה מריצה את ה-benchmarks ואת ה-evals של הבטיחות, מעריכה את העלות ומחברת את המודל ל-gateway. פרסם זמן יעד, למשל שבועיים. זה מונע מצוותים לעקוף את התהליך.</p>
+<p><strong>כללי הטיפול במידע</strong> כתובים בתור סוגי מידע, כי סוג הוא משהו שה-gateway יכול לבדוק בכל בקשה:</p>
 <table>
 <tr><th>סוג</th><th>דוגמה</th><th>מה מותר</th></tr>
 <tr><td>Public או internal</td><td>תיעוד, קוד בלי secrets</td><td>כל alias מאושר</td></tr>
 <tr><td>Confidential</td><td>טיקטים של לקוחות, מידע עסקי</td><td>Providers מאושרים עם תנאי zero-data-retention, ב-regions מאושרים</td></tr>
 <tr><td>Restricted</td><td>מידע תשלומים, מידע רפואי, credentials</td><td>לא נשלח למודלים. או רק אחרי השחרה או tokenization, או רק למודלים בתוך ה-VPC</td></tr>
 </table>
-<p><strong>Quotas ועלות</strong>: כל צוות מקבל TPM ותקציב חודשי לכל סביבה, ומגדיל אותם בבקשת self-service עם נימוק. Dashboards לכל צוות ולכל פיצ'ר: הוצאה, עלות לבקשה, עלות למשימה מוצלחת, cache hit rate, וה-prompts הכי יקרים. התראות anomaly שבועיות (ההוצאה של פיצ'ר הוכפלה) הולכות לצוות שמחזיק את הפיצ'ר, לא לפלטפורמה.</p>
-<p><strong>Launch checklist</strong> (template של PR, עובר review בחצי שעה, לא ועדה):</p>
+<p>כשיש שלושה סוגים, מפתח יכול להחליט תוך דקה לאיזו שורה הפיצ'ר שלו שייך. הבקשה מצהירה על זה, וה-gateway מסרב ל-provider שלא מותר.</p>
+<p><strong>Quotas ועלות</strong> הולכים לפי אותו רעיון. כל צוות מקבל TPM ותקציב חודשי לכל סביבה, ומגדיל אותם בבקשת self-service עם נימוק. dashboards לכל צוות ולכל פיצ'ר מראים הוצאה, עלות לבקשה, עלות למשימה מוצלחת, cache hit rate ואת ה-prompts הכי יקרים. התראת anomaly שבועית (ההוצאה של פיצ'ר הוכפלה) הולכת לצוות שמחזיק את הפיצ'ר, לא לפלטפורמה.</p>
+<p>מה שנשאר לבן אדם הוא ה-<strong>launch checklist</strong>, template של PR שעובר review בחצי שעה, ולא בוועדה:</p>
 <ul>
-<li>משתמש ב-SDK או ב-alias של ה-gateway, תגית פיצ'ר מוגדרת, תקציב ו-max_tokens מוגדרים.</li>
+<li>משתמשים ב-SDK או ב-alias של ה-gateway, ומוגדרים תגית פיצ'ר, תקציב ו-max_tokens.</li>
 <li>סוג המידע הוצהר, אין מידע restricted ב-prompts או ב-logs, וההחלטה לגבי איסוף תוכן מתועדת.</li>
-<li>Eval suite ב-CI עם מקרי must-pass, מספרי baseline מתועדים, דגימה online פעילה.</li>
-<li>התנהגות בכשל מוגדרת: timeout, alias ל-fallback, ו-UX מנוון כשהמודל לא זמין.</li>
-<li>Review של prompt injection לכל פיצ'ר עם tools או עם תוכן לא אמין (<a href="#/lesson/ai-security-practice">AI Security in Practice</a>).</li>
-<li>בעלים, on-call, לינקים ל-dashboard ולהתראות, ו-flag של kill switch.</li>
-</ul>`
+<li>ה-eval suite נמצא ב-CI עם מקרי must-pass, מספרי ה-baseline מתועדים, והדגימה online פעילה.</li>
+<li>ההתנהגות בכשל מוגדרת: timeout, alias ל-fallback, ו-UX מצומצם כשהמודל לא זמין.</li>
+<li>היה review של prompt injection לכל פיצ'ר עם tools או עם תוכן לא אמין (<a href="#/lesson/ai-security-practice">AI Security in Practice</a>).</li>
+<li>יש בעלים, on-call, לינקים ל-dashboard ולהתראות, ו-flag של kill switch.</li>
+</ul>
+<p>כל מה שראינו עד עכשיו הניח שיש משתמש שמחכה לתשובה. בהרבה מהעבודה של LLM אין משתמש כזה.</p>`
       }
     },
     {
-      h: { en: "Event-driven pieces: async jobs, batch inference, outbox", he: "החלקים מבוססי ה-events: jobs אסינכרוניים, batch inference ו-outbox" },
+      h: { en: "Work nobody is waiting for: async jobs, batch and the outbox", he: "עבודה שאף אחד לא מחכה לה: jobs אסינכרוניים, batch ו-outbox" },
       body: {
-        en: `<p>Not every LLM call belongs in a request path. Give teams three paved lanes:</p>
+        en: `<p>If all of it goes down the same lane, a nightly job eats the quota and the customer-facing assistant gets 429s. So give teams three lanes:</p>
 <ul>
-<li><strong>Interactive (sync)</strong>: user waiting, streaming, tight timeouts, high gateway priority.</li>
-<li><strong>Async jobs</strong>: "summarize this 200-page contract", "enrich this ticket". The API enqueues a job (SQS, Kafka, or the durable engine) and returns <code>202</code> with a job id; workers call the gateway; the result arrives by webhook, event or polling. Retries and timeouts belong to the queue, not the user's browser.</li>
-<li><strong>Batch inference</strong>: nightly classification of 2M records, embedding a corpus. Use the providers' batch APIs where latency allows (typically about half price, results within hours, up to a 24 h window), or a low-priority gateway class that only uses spare TPM. Consumers should read rate-limit headroom and slow down instead of hammering into 429s.</li>
+<li><strong>Interactive (sync)</strong>: a user is waiting. Streaming, tight timeouts, high priority at the gateway.</li>
+<li><strong>Async jobs</strong>: "summarize this 200-page contract", "enrich this ticket". The API puts a job on a queue (SQS, Kafka, or the durable engine) and returns <code>202</code> with a job id. Workers call the gateway, and the result arrives by webhook, event or polling. Retries and timeouts belong to the queue, not to the user's browser.</li>
+<li><strong>Batch inference</strong>: a nightly classification of 2M records, or embedding a corpus. Use the providers' batch APIs where the latency allows it (typically about half the price, with results within hours, up to a 24 h window), or a low-priority class at the gateway that only uses spare TPM. Consumers should read how much of the rate limit is left and slow down, instead of hammering into 429s.</li>
 </ul>
-<p><strong>Event-driven correctness</strong> (see <a href="#/lesson/arch-event-driven">Event-Driven Architecture</a> and <a href="#/lesson/arch-queues">Queues</a>):</p>
-<ul>
-<li><strong>Outbox</strong>: when a feature writes a business row and must trigger LLM work ("ticket created, summarize it"), write the row and an outbox event in the same DB transaction; a relay publishes the event. No lost or phantom jobs.</li>
-<li><strong>Idempotent consumers</strong>: LLM results are written with a key like <code>(entity_id, prompt_version)</code>, so redelivery doesn't duplicate work or overwrite a newer result with an older one.</li>
-<li><strong>DLQ for poison inputs</strong>: a document that always exceeds the context limit or always trips a guardrail goes to a DLQ after N attempts, with the reason, instead of burning tokens forever.</li>
-<li><strong>Usage events</strong> from the gateway are themselves an event stream feeding chargeback, anomaly detection and the eval flywheel.</li>
-</ul>
+<p>The last two lanes are event-driven systems, with the usual ways to lose or repeat work. (The background is in <a href="#/lesson/arch-event-driven">Event-Driven Architecture</a> and in <a href="#/lesson/arch-queues">Queues</a>.) The platform should solve them once, in the templates.</p>
+<p>Losing work happens at the start. A ticket is saved, the process crashes, and the job that should summarise it is never sent. The <strong>outbox</strong> pattern fixes this: write the business row and an event in the same DB transaction, and let a separate relay publish the event. Look at what sits between <code>BEGIN</code> and <code>COMMIT</code>:</p>
 <pre>-- Outbox in the same transaction as the business write (Postgres)
 BEGIN;
 INSERT INTO tickets (id, body, tenant_id) VALUES ($1, $2, $3);
 INSERT INTO outbox (aggregate_id, type, payload)
   VALUES ($1, 'ticket.created', jsonb_build_object('ticket_id', $1, 'task', 'summarize'));
 COMMIT;
--- relay -&gt; Kafka topic llm.jobs -&gt; worker -&gt; gateway (priority=batch) -&gt; UPSERT summaries ON CONFLICT (ticket_id, prompt_version)</pre>`,
-        he: `<p>לא כל קריאה ל-LLM שייכת למסלול של בקשה. נותנים לצוותים שלושה מסלולים סלולים:</p>
+-- relay -&gt; Kafka topic llm.jobs -&gt; worker -&gt; gateway (priority=batch) -&gt; UPSERT summaries ON CONFLICT (ticket_id, prompt_version)</pre>
+<p>Both rows are saved, or neither is, so there are no lost jobs and no phantom ones. The last comment shows the rest of the way, and it ends with an UPSERT for a reason. A queue may deliver the same job twice, so consumers must be <strong>idempotent</strong>. Results are written with a key like <code>(entity_id, prompt_version)</code>, and a redelivery doesn't duplicate work or overwrite a newer result with an older one.</p>
+<p>Some inputs will never succeed: a document that always exceeds the context limit, or one that always trips a guardrail. After N attempts it goes to a <strong>dead-letter queue</strong> (DLQ) with the reason, instead of burning tokens forever.</p>
+<p>And the gateway's own <strong>usage events</strong> are one more stream of this kind. They feed chargeback, anomaly detection and the eval flywheel.</p>
+<p>The road now has all its lanes. Is anyone driving on it?</p>`,
+        he: `<p>אם כל העבודה נוסעת באותו נתיב, job לילי אוכל את ה-quota, וה-assistant שמול הלקוחות מקבל 429. לכן נותנים לצוותים שלושה נתיבים:</p>
 <ul>
-<li><strong>אינטראקטיבי (sync)</strong>: משתמש מחכה, streaming, timeouts הדוקים, עדיפות גבוהה ב-gateway.</li>
-<li><strong>Jobs אסינכרוניים</strong>: "תסכם את החוזה של 200 העמודים", "תעשיר את הטיקט". ה-API מכניס job לתור (SQS, Kafka או ה-durable engine) ומחזיר <code>202</code> עם job id. Workers קוראים ל-gateway, והתוצאה מגיעה ב-webhook, ב-event או ב-polling. ה-retries וה-timeouts שייכים לתור, לא לדפדפן של המשתמש.</li>
-<li><strong>Batch inference</strong>: סיווג לילי של 2M רשומות, embedding של קורפוס. משתמשים ב-batch APIs של ה-providers כשה-latency מאפשר (בדרך כלל בערך חצי מחיר, תוצאות תוך שעות, עם חלון של עד 24 שעות), או ב-class של עדיפות נמוכה ב-gateway שמשתמש רק ב-TPM פנוי. ה-consumers צריכים לקרוא את המרווח שנשאר ב-rate limit ולהאט, במקום לדפוק עד 429.</li>
+<li><strong>אינטראקטיבי (sync)</strong>: משתמש מחכה. Streaming, timeouts הדוקים, עדיפות גבוהה ב-gateway.</li>
+<li><strong>Jobs אסינכרוניים</strong>: "תסכם את החוזה הזה של 200 עמודים", "תעשיר את הטיקט הזה". ה-API מכניס job לתור (SQS, Kafka או ה-durable engine) ומחזיר <code>202</code> עם job id. ה-workers קוראים ל-gateway, והתוצאה מגיעה ב-webhook, ב-event או ב-polling. ה-retries וה-timeouts שייכים לתור, לא לדפדפן של המשתמש.</li>
+<li><strong>Batch inference</strong>: סיווג לילי של 2M רשומות, או embedding של קורפוס. משתמשים ב-batch APIs של ה-providers כשה-latency מאפשר (בדרך כלל בערך חצי מחיר, עם תוצאות תוך שעות ובחלון של עד 24 שעות), או ב-class של עדיפות נמוכה ב-gateway שמשתמש רק ב-TPM פנוי. ה-consumers צריכים לקרוא כמה נשאר מה-rate limit ולהאט, במקום לדפוק עד שמקבלים 429.</li>
 </ul>
-<p><strong>נכונות במערכת מבוססת events</strong> (ראה <a href="#/lesson/arch-event-driven">Event-Driven Architecture</a> ו-<a href="#/lesson/arch-queues">Queues</a>):</p>
-<ul>
-<li><strong>Outbox</strong>: כשפיצ'ר כותב שורה עסקית וצריך להפעיל עבודת LLM ("נוצר טיקט, תסכם אותו"), כותבים את השורה ו-event של outbox באותה טרנזקציה ב-DB, ו-relay מפרסם את ה-event. אין jobs שהולכים לאיבוד ואין jobs רפאים.</li>
-<li><strong>Consumers אידמפוטנטיים</strong>: תוצאות LLM נכתבות עם מפתח כמו <code>(entity_id, prompt_version)</code>, כך ש-redelivery לא משכפל עבודה ולא דורס תוצאה חדשה עם ישנה.</li>
-<li><strong>DLQ לקלט רעיל</strong>: מסמך שתמיד חורג ממגבלת ה-context או תמיד מפעיל guardrail הולך ל-DLQ אחרי N ניסיונות, עם הסיבה, במקום לשרוף token-ים לנצח.</li>
-<li><strong>Usage events</strong> מה-gateway הם בעצמם stream של events שמזין chargeback, זיהוי anomalies וגלגל ה-evals.</li>
-</ul>
+<p>שני הנתיבים האחרונים הם מערכות מבוססות events, עם הדרכים הרגילות לאבד עבודה או לחזור עליה. (הרקע נמצא בשיעור <a href="#/lesson/arch-event-driven">Event-Driven Architecture</a> ובשיעור <a href="#/lesson/arch-queues">Queues</a>.) הפלטפורמה צריכה לפתור אותן פעם אחת, בתוך ה-templates.</p>
+<p>עבודה הולכת לאיבוד בהתחלה. טיקט נשמר, התהליך קורס, וה-job שהיה אמור לסכם אותו לא נשלח אף פעם. התבנית <strong>outbox</strong> פותרת את זה: כותבים את השורה העסקית ו-event באותה טרנזקציה ב-DB, ונותנים ל-relay נפרד לפרסם את ה-event. הסתכל מה נמצא בין <code>BEGIN</code> ל-<code>COMMIT</code>:</p>
 <pre>-- Outbox in the same transaction as the business write (Postgres)
 BEGIN;
 INSERT INTO tickets (id, body, tenant_id) VALUES ($1, $2, $3);
 INSERT INTO outbox (aggregate_id, type, payload)
   VALUES ($1, 'ticket.created', jsonb_build_object('ticket_id', $1, 'task', 'summarize'));
 COMMIT;
--- relay -&gt; Kafka topic llm.jobs -&gt; worker -&gt; gateway (priority=batch) -&gt; UPSERT summaries ON CONFLICT (ticket_id, prompt_version)</pre>`
+-- relay -&gt; Kafka topic llm.jobs -&gt; worker -&gt; gateway (priority=batch) -&gt; UPSERT summaries ON CONFLICT (ticket_id, prompt_version)</pre>
+<p>שתי השורות נשמרות, או ששתיהן לא, ולכן אין jobs שהולכים לאיבוד ואין jobs רפאים. ההערה האחרונה מראה את המשך הדרך, ולא במקרה היא נגמרת ב-UPSERT. תור יכול למסור את אותו job פעמיים, ולכן ה-consumers חייבים להיות <strong>אידמפוטנטיים</strong>. התוצאות נכתבות עם מפתח כמו <code>(entity_id, prompt_version)</code>, ומסירה חוזרת לא משכפלת עבודה ולא דורסת תוצאה חדשה עם ישנה.</p>
+<p>יש קלט שלא יצליח אף פעם: מסמך שתמיד חורג ממגבלת ה-context, או כזה שתמיד מפעיל guardrail. אחרי N ניסיונות הוא הולך ל-<strong>dead-letter queue</strong> (DLQ) עם הסיבה, במקום לשרוף token-ים לנצח.</p>
+<p>וגם ה-<strong>usage events</strong> של ה-gateway עצמו הם stream כזה. הם מזינים chargeback, זיהוי anomalies ואת הגלגל של ה-evals.</p>
+<p>עכשיו לכביש יש את כל הנתיבים. האם מישהו נוסע עליו?</p>`
       }
     },
     {
       h: { en: "Platform metrics: is the road actually used?", he: "Metrics של הפלטפורמה: האם באמת נוסעים על הכביש?" },
       body: {
-        en: `<table>
+        en: `<p>A platform is judged like any product, by whether people use it and whether it helps them. These are the numbers to follow. If you can only start with one row, take adoption:</p>
+<table>
 <tr><th>Metric</th><th>How to measure</th><th>A reasonable target</th></tr>
 <tr><td>Time to first call</td><td>From template run to the first traced gateway call in a dev environment</td><td>Under a day</td></tr>
 <tr><td>Time to first feature</td><td>From kickoff to the first LLM feature in production behind a flag</td><td>Weeks, not quarters</td></tr>
@@ -1329,8 +1498,11 @@ COMMIT;
 <tr><td>Reliability</td><td>Gateway availability and overhead, fallback rate, LLM-caused incidents</td><td>Gateway 99.95%+, overhead p99 in single-digit to low-double-digit ms</td></tr>
 <tr><td>Developer satisfaction</td><td>Quarterly survey, support tickets per team, office-hours themes</td><td>Rising; recurring questions turned into docs or features</td></tr>
 </table>
-<p>Watch for the anti-metric: high adoption achieved by mandate while teams quietly work around the SDK. "Shadow AI" (provider keys in a team's own account, direct calls from laptops) shows up in the egress proxy logs and in expense reports; treat it as feedback that the road is missing a lane, not only as a policy violation.</p>`,
-        he: `<table>
+<p>That row also needs a warning. Close to 100% adoption looks like success, but it can be <strong>the wrong kind of success</strong>: a mandate from above, while teams quietly work around the SDK. The signs appear elsewhere. "Shadow AI" (provider keys in a team's own account, direct calls from laptops) shows up in the logs of the egress proxy and in expense reports. Treat it as feedback that the road is missing a lane, and not only as a violation of policy. The survey row tells you the same thing earlier, if you turn recurring questions into docs or features.</p>
+<p>So here is the answer to "bring some order". You don't need a committee. Put a gateway in front of the traffic, give teams a thin SDK and a template with evals inside, write the few firm rules where the gateway can enforce them, and then watch who drives beside the road and ask why. If the right way isn't the easy way, teams will pave their own.</p>
+<p>The first thing to build is the gateway, in <a href="#/lesson/ai-gateway-design">Designing an AI Gateway</a>. The thing teams will find hardest is the evals, in <a href="#/lesson/ai-agent-evals">Evaluating Agents</a>.</p>`,
+        he: `<p>פלטפורמה נמדדת כמו כל מוצר, לפי השאלה אם אנשים משתמשים בה ואם היא עוזרת להם. אלה המספרים שכדאי לעקוב אחריהם. אם אתה יכול להתחיל רק עם שורה אחת, קח את האימוץ:</p>
+<table>
 <tr><th>Metric</th><th>איך מודדים</th><th>יעד סביר</th></tr>
 <tr><td>Time to first call</td><td>מהרצת ה-template ועד הקריאה הראשונה ל-gateway עם trace בסביבת dev</td><td>פחות מיום</td></tr>
 <tr><td>Time to first feature</td><td>מה-kickoff ועד פיצ'ר ה-LLM הראשון בפרודקשן מאחורי flag</td><td>שבועות, לא רבעונים</td></tr>
@@ -1340,7 +1512,9 @@ COMMIT;
 <tr><td>אמינות</td><td>זמינות ה-gateway והתקורה שלו, שיעור fallback, ותקלות שנגרמו מ-LLM</td><td>Gateway ב-99.95% ומעלה, תקורה ב-p99 של אלפיות שנייה בודדות עד עשרות בודדות</td></tr>
 <tr><td>שביעות רצון של מפתחים</td><td>סקר רבעוני, טיקטים של support לכל צוות, הנושאים שעולים ב-office hours</td><td>במגמת עלייה, ושאלות חוזרות הופכות לתיעוד או לפיצ'רים</td></tr>
 </table>
-<p>שים לב ל-anti-metric: אימוץ גבוה שהושג בכפייה, בזמן שצוותים עוקפים בשקט את ה-SDK. "Shadow AI" (מפתחות של providers בחשבון של הצוות, קריאות ישירות מ-laptops) מופיע ב-logs של ה-egress proxy ובדוחות ההוצאות. תתייחס לזה כ-feedback שחסר נתיב בכביש, ולא רק כהפרת policy.</p>`
+<p>אותה שורה דורשת גם אזהרה. אימוץ שקרוב ל-100% נראה כמו הצלחה, אבל הוא יכול להיות <strong>הצלחה מהסוג הלא נכון</strong>: הוראה מלמעלה, בזמן שצוותים עוקפים בשקט את ה-SDK. הסימנים מופיעים במקום אחר. "Shadow AI" (מפתחות של providers בחשבון של הצוות, קריאות ישירות מ-laptops) מופיע ב-logs של ה-egress proxy ובדוחות ההוצאות. התייחס אליו כאל feedback על נתיב שחסר בכביש, ולא רק כהפרת policy. השורה של הסקר אומרת לך את אותו דבר מוקדם יותר, אם אתה הופך שאלות חוזרות לתיעוד או לפיצ'רים.</p>
+<p>אז הנה התשובה ל"תעשה סדר". לא צריך ועדה. שמים gateway לפני התעבורה, נותנים לצוותים SDK דק ו-template עם evals בפנים, כותבים את מעט הכללים הנוקשים במקום שבו ה-gateway יכול לאכוף אותם, ואז מסתכלים מי נוסע ליד הכביש ושואלים למה. אם הדרך הנכונה היא לא הדרך הקלה, צוותים יסללו דרך משלהם.</p>
+<p>הדבר הראשון לבנות הוא ה-gateway, בשיעור <a href="#/lesson/ai-gateway-design">Designing an AI Gateway</a>. הדבר שלצוותים יהיה הכי קשה איתו הוא ה-evals, בשיעור <a href="#/lesson/ai-agent-evals">Evaluating Agents</a>.</p>`
       }
     }
   ],

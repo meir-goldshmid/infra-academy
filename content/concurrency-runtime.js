@@ -13,21 +13,30 @@ INFRA.lessons.push({
     en: "Every runtime sizes its threads from the CPUs it thinks it has. Inside a container that number may be the node's 64 cores while the cgroup allows 2. Get it wrong and CFS quota throttling turns bursts into 80+ ms stalls; size every pool with Little's law (pool = throughput × latency) and isolate pools with bulkheads so one slow dependency can't drain them all.",
     he: "כל runtime קובע כמה threads להריץ לפי מספר ה-CPUs שהוא חושב שיש לו. בתוך container המספר הזה יכול להיות 64 ה-cores של ה-node, בזמן שה-cgroup מרשה רק 2. אם זה לא מכויל, ה-CFS quota הופך כל burst לעצירה של 80 ms ומעלה. את גודל כל pool קובעים לפי Little's law (pool = throughput × latency), ומפרידים pools עם bulkheads כדי שתלות איטית אחת לא תרוקן את כולם."
   },
+  intro: {
+    en: `<p>The platform team replaces the old 8-core nodes with 64-core ones, and everyone expects things to get faster. The next morning your service's p99 has gone from 40 ms to 300 ms. The code is the same, the Pod is the same, its CPU limit is still 2, and the CPU graph shows a calm 35%.</p>
+<p>What changed is a number that your runtime read when it started: how many CPUs there are. From that number it decided how many threads to run, and it decided wrong. In this lesson we follow the number through Go, the JVM, Node, .NET and Python, do the arithmetic that turns extra threads into 87 ms of silence, and then size the other pools of the service, those for connections and for waiting. By the end you'll be able to explain that morning, and to choose pool sizes with a formula and not by feel.</p>`,
+    he: `<p>צוות הפלטפורמה מחליף את ה-nodes הישנים של 8 cores ב-nodes של 64, וכולם מצפים שהכול יהיה מהיר יותר. למחרת בבוקר ה-p99 של השירות שלך עלה מ-40 ms ל-300 ms. הקוד אותו קוד, ה-Pod אותו Pod, ה-CPU limit שלו עדיין 2, וגרף ה-CPU מראה 35% רגועים.</p>
+<p>מה שהשתנה הוא מספר שה-runtime שלך קרא כשהוא עלה: כמה CPUs יש. לפי המספר הזה הוא החליט כמה threads להריץ, והוא החליט לא נכון. בשיעור הזה נעקוב אחרי המספר דרך Go, ה-JVM, Node, .NET ו-Python, נעשה את החשבון שהופך threads מיותרים ל-87 ms של שקט, ואז נקבע גודל גם ל-pools האחרים של השירות, אלה של החיבורים ואלה של ההמתנה. בסוף תוכל להסביר את הבוקר ההוא, ולבחור גדלים של pools לפי נוסחה ולא לפי תחושה.</p>`
+  },
   analogy: {
-    en: "A restaurant kitchen is told it has 64 cooks because the building has 64 stoves, but the landlord only pays for 2 stoves' worth of gas per hour. All 64 cooks start at once, burn the hour's gas in eight minutes, and then everyone stands still until the next hour. Meanwhile the waiters (connection pools) keep taking orders until every table is full of people waiting for food that isn't coming.",
-    he: "אומרים למטבח של מסעדה שיש לו 64 טבחים, כי בבניין יש 64 כיריים. אבל בעל הבית משלם על גז רק לשתי כיריים בשעה. כל 64 הטבחים מתחילים יחד, שורפים את הגז של כל השעה בשמונה דקות, ואז כולם עומדים עד השעה הבאה. בינתיים המלצרים (ה-connection pools) ממשיכים לקבל הזמנות, עד שכל השולחנות מלאים באנשים שמחכים לאוכל שלא מגיע."
+    en: "A restaurant kitchen is told it has 64 cooks because the building has 64 stoves, but the landlord only pays for 2 stoves' worth of gas per hour. All 64 cooks start at once, burn the hour's gas in about two minutes, and then everyone stands still until the next hour. Meanwhile the waiters (connection pools) keep taking orders until every table is full of people waiting for food that isn't coming.",
+    he: "אומרים למטבח של מסעדה שיש לו 64 טבחים, כי בבניין יש 64 כיריים. אבל בעל הבית משלם על גז רק לשתי כיריים בשעה. כל 64 הטבחים מתחילים יחד, שורפים את הגז של כל השעה בערך בשתי דקות, ואז כולם עומדים עד השעה הבאה. בינתיים המלצרים (ה-connection pools) ממשיכים לקבל הזמנות, עד שכל השולחנות מלאים באנשים שמחכים לאוכל שלא מגיע."
   },
   sections: [
     {
       h: { en: "What the runtime sees vs what the cgroup allows", he: "מה ה-runtime רואה מול מה שה-cgroup מרשה" },
       body: {
-        en: `<p>A container is just a process in a cgroup. <code>nproc</code>, <code>/proc/cpuinfo</code> and <code>sched_getaffinity()</code> show the CPUs the process <em>may run on</em> (usually all of the node's cores). The Kubernetes CPU <strong>limit</strong> is a different thing: a CFS bandwidth quota in <code>cpu.max</code>. The CPU <strong>request</strong> becomes <code>cpu.weight</code>, a relative share that no runtime uses for sizing.</p>
+        en: `<p>A container is just a process in a cgroup, the kernel feature that limits what a group of processes may use. <code>nproc</code>, <code>/proc/cpuinfo</code> and <code>sched_getaffinity()</code> show the CPUs the process <em>may run on</em>, which are usually all of the node's cores. The Kubernetes CPU <strong>limit</strong> is a different thing. It's a quota of CPU time (CFS bandwidth), and it's written in <code>cpu.max</code>. The CPU <strong>request</strong> becomes <code>cpu.weight</code>, a relative share that no runtime uses for sizing.</p>
+<p>Compare the first two answers in this Pod, which has a limit of 2:</p>
 <pre>$ nproc
 64
 $ cat /sys/fs/cgroup/cpu.max          # quota period (µs): limit = 200000/100000 = 2 CPUs
 200000 100000
 $ cat /sys/fs/cgroup/cpu.weight       # from the request, used only under contention
 79</pre>
+<p>The same container says 64 and says 2, and both are true. It may run on any of 64 cores, but only for a total of 2 CPUs' worth of time. (The 79 comes from the older formula for a 2-CPU request. Newer versions of runc and crun convert it differently, and you'll see 174 there. The meaning is the same.)</p>
+<p>So which of the two does your runtime read? In the table, start with the column "Container-aware?":</p>
 <table>
 <tr><th>Runtime</th><th>What it sizes from CPU count</th><th>Container-aware?</th><th>Override</th></tr>
 <tr><td>Go</td><td><code>GOMAXPROCS</code> (Ps that run Go code), GC workers (25% of GOMAXPROCS)</td><td>Since Go 1.25: reads the cgroup CPU limit, rounds up, and re-checks periodically</td><td><code>GOMAXPROCS=2</code>; before 1.25 <code>go.uber.org/automaxprocs</code></td></tr>
@@ -36,14 +45,19 @@ $ cat /sys/fs/cgroup/cpu.weight       # from the request, used only under conten
 <tr><td>.NET</td><td>Thread pool minimum = processor count; Server GC heaps = processor count</td><td>Yes, <code>Environment.ProcessorCount</code> respects the limit (rounded up)</td><td><code>DOTNET_PROCESSOR_COUNT</code>, <code>SetMinThreads</code></td></tr>
 <tr><td>Python</td><td><code>os.cpu_count()</code> → Gunicorn configs, <code>ProcessPoolExecutor</code>, <code>ThreadPoolExecutor</code> default <code>min(32, cpu+4)</code></td><td>No: returns host CPUs (3.13 added <code>os.process_cpu_count()</code>, affinity only, not quota)</td><td>Set worker counts explicitly from an env var</td></tr>
 </table>
-<blockquote>💡 Real world: the bug is never "the app is slow". It is "p99 jumped from 40 ms to 300 ms after we moved to the bigger 64-core nodes". Same pod, same limit; the runtime simply saw more cores and started more threads.</blockquote>`,
-        he: `<p>Container הוא בסך הכל process בתוך cgroup. הפקודה <code>nproc</code>, הקובץ <code>/proc/cpuinfo</code> והקריאה <code>sched_getaffinity()</code> מראים על אילו CPUs ה-process <em>רשאי לרוץ</em>, ובדרך כלל אלה כל ה-cores של ה-node. ה-CPU <strong>limit</strong> של Kubernetes זה משהו אחר: quota של CFS bandwidth בקובץ <code>cpu.max</code>. ה-CPU <strong>request</strong> הופך ל-<code>cpu.weight</code>, משקל יחסי שאף runtime לא משתמש בו כדי לקבוע גדלים.</p>
+<p>New versions of Go, the JVM and .NET read the quota. Python reads the cores of the node, and Node.js doesn't look at all. The version matters as much as the language.</p>
+<blockquote>💡 Real world: the bug is never "the app is slow". It is "p99 jumped from 40 ms to 300 ms after we moved to the bigger 64-core nodes". Same pod, same limit; the runtime simply saw more cores and started more threads.</blockquote>
+<p>What exactly did it start? Let's look at Go and the JVM first, because they derive the most from this number.</p>`,
+        he: `<p>Container הוא בסך הכול process בתוך cgroup, היכולת של ה-kernel להגביל במה קבוצת processes משתמשת. הפקודה <code>nproc</code>, הקובץ <code>/proc/cpuinfo</code> והקריאה <code>sched_getaffinity()</code> מראים על אילו CPUs ה-process <em>רשאי לרוץ</em>, ובדרך כלל אלה כל ה-cores של ה-node. ה-CPU <strong>limit</strong> של Kubernetes הוא דבר אחר. הוא quota של זמן CPU (CFS bandwidth), והוא כתוב בקובץ <code>cpu.max</code>. ה-CPU <strong>request</strong> הופך ל-<code>cpu.weight</code>, משקל יחסי שאף runtime לא משתמש בו כדי לקבוע גדלים.</p>
+<p>השווה בין שתי התשובות הראשונות ב-Pod הזה, שיש לו limit של 2:</p>
 <pre>$ nproc
 64
 $ cat /sys/fs/cgroup/cpu.max          # quota period (µs): limit = 200000/100000 = 2 CPUs
 200000 100000
 $ cat /sys/fs/cgroup/cpu.weight       # from the request, used only under contention
 79</pre>
+<p>אותו container אומר 64 ואומר 2, ושניהם נכונים. מותר לו לרוץ על כל אחד מ-64 ה-cores, אבל רק בסך כולל של זמן ששווה ל-2 CPUs. (ה-79 מגיע מהנוסחה הישנה עבור request של 2 CPUs. גרסאות חדשות של runc ושל crun ממירות אותו אחרת, ושם תראה 174. המשמעות זהה.)</p>
+<p>אז איזה משני המספרים ה-runtime שלך קורא? בטבלה, התחל מהעמודה "מודע ל-container?":</p>
 <table>
 <tr><th>Runtime</th><th>מה נקבע לפי מספר ה-CPUs</th><th>מודע ל-container?</th><th>Override</th></tr>
 <tr><td>Go</td><td><code>GOMAXPROCS</code> (ה-Ps שמריצים קוד Go), ה-workers של ה-GC (25% מ-GOMAXPROCS)</td><td>מאז Go 1.25: קורא את ה-CPU limit של ה-cgroup, מעגל למעלה ובודק מחדש מדי פעם</td><td><code>GOMAXPROCS=2</code>; לפני 1.25 <code>go.uber.org/automaxprocs</code></td></tr>
@@ -52,78 +66,101 @@ $ cat /sys/fs/cgroup/cpu.weight       # from the request, used only under conten
 <tr><td>.NET</td><td>המינימום של ה-thread pool שווה למספר המעבדים; כך גם מספר ה-heaps ב-Server GC</td><td>כן, <code>Environment.ProcessorCount</code> מכבד את ה-limit (מעוגל למעלה)</td><td><code>DOTNET_PROCESSOR_COUNT</code>, <code>SetMinThreads</code></td></tr>
 <tr><td>Python</td><td><code>os.cpu_count()</code> קובע הגדרות של Gunicorn, את <code>ProcessPoolExecutor</code>, ואת ברירת המחדל של <code>ThreadPoolExecutor</code> שהיא <code>min(32, cpu+4)</code></td><td>לא: מחזיר את ה-CPUs של ה-host. ב-3.13 נוסף <code>os.process_cpu_count()</code>, אבל הוא מכבד רק affinity, לא quota</td><td>לקבוע את מספר ה-workers במפורש ממשתנה סביבה</td></tr>
 </table>
-<blockquote>💡 Real world: הבאג אף פעם לא נראה כמו "האפליקציה איטית". הוא נראה כמו "ה-p99 קפץ מ-40 ms ל-300 ms אחרי שעברנו ל-nodes הגדולים של 64 cores". אותו Pod, אותו limit. ה-runtime פשוט ראה יותר cores והרים יותר threads.</blockquote>`
+<p>גרסאות חדשות של Go, של ה-JVM ושל .NET קוראות את ה-quota. Python קורא את ה-cores של ה-node, ו-Node.js לא מסתכל בכלל. הגרסה חשובה לא פחות מהשפה.</p>
+<blockquote>💡 מהשטח: הבאג אף פעם לא נראה כמו "האפליקציה איטית". הוא נראה כמו "ה-p99 קפץ מ-40 ms ל-300 ms אחרי שעברנו ל-nodes הגדולים של 64 cores". אותו Pod, אותו limit. ה-runtime פשוט ראה יותר cores והרים יותר threads.</blockquote>
+<p>מה בדיוק הוא הרים? נתחיל עם Go ועם ה-JVM, כי הם גוזרים מהמספר הזה הכי הרבה.</p>`
       }
     },
     {
       h: { en: "Go and the JVM: GOMAXPROCS, common pool, GC threads", he: "Go וה-JVM: GOMAXPROCS, ה-common pool ו-threads של GC" },
       body: {
-        en: `<p><strong>Go.</strong> Before 1.25, <code>GOMAXPROCS</code> defaulted to the number of usable cores. On a 64-core node with a 2-CPU limit, 64 Ps run goroutines in parallel, the GC's background workers take 25% of 64 = 16 threads, and the whole pod hits its quota in a few milliseconds. Go 1.25 made the default container-aware on Linux: it uses the cgroup limit, rounds fractional limits up (1.5 → 2), never goes below 2 when the machine has more cores, and updates <code>GOMAXPROCS</code> if the limit changes at runtime. It still ignores the CPU request. Setting <code>GOMAXPROCS</code> yourself turns that logic off; <code>GODEBUG=containermaxprocs=0</code> restores the old behaviour.</p>
+        en: `<p><strong>Go.</strong> <code>GOMAXPROCS</code> is how many goroutines may run at the same instant. Before 1.25 it defaulted to the number of usable cores. On a 64-core node with a 2-CPU limit, that means 64 threads running goroutines in parallel, plus GC background workers that take 25% of 64, so 16 of them. The whole pod uses up its quota in a few milliseconds.</p>
+<p>Go 1.25 made the default container-aware on Linux. It uses the cgroup limit, rounds fractional limits up (1.5 → 2), never goes below 2 when the machine has more cores, and updates <code>GOMAXPROCS</code> if the limit changes at runtime. It still ignores the CPU request. Setting <code>GOMAXPROCS</code> yourself turns that logic off, and <code>GODEBUG=containermaxprocs=0</code> restores the old behaviour.</p>
+<p>On an older version, one import fixes it. Add the log line in any version, because it tells you at startup what you got:</p>
 <pre>// Go &lt; 1.25: one import, at startup it sets GOMAXPROCS from cpu.max
 import _ "go.uber.org/automaxprocs"
 
 // any version: log what you got
 log.Printf("GOMAXPROCS=%d NumCPU=%d", runtime.GOMAXPROCS(0), runtime.NumCPU())</pre>
-<p><strong>JVM.</strong> With container support on, <code>availableProcessors()</code> returns the limit (JDK 19+ ignores CPU shares, so a pod with only a request sees all node CPUs). Everything flows from that number:</p>
+<p>If the log says <code>GOMAXPROCS=64</code> on a Pod with a limit of 2, you've found your 300 ms.</p>
+<p><strong>JVM.</strong> With container support on, <code>availableProcessors()</code> returns the limit. (JDK 19+ ignores CPU shares, so a pod with only a request sees all node CPUs.) Everything flows from that number:</p>
 <ul>
-<li><code>ForkJoinPool.commonPool()</code> parallelism = CPUs − 1. It runs parallel streams and every <code>CompletableFuture.supplyAsync()</code> without an executor. With a 2-CPU limit that is <strong>one</strong> thread: one blocking HTTP call inside <code>supplyAsync</code> stalls every other async task in the JVM.</li>
-<li>G1 <code>ParallelGCThreads</code> = CPUs up to 8, then 8 + 5/8 of the rest; <code>ConcGCThreads</code> about a quarter of that. A JVM that sees 64 CPUs starts 43 parallel GC threads that all burst during a pause.</li>
-<li>Below 2 CPUs or 1792 MB the JVM silently picks SerialGC. A <code>500m</code> limit gives you a single-threaded collector.</li>
-<li>Virtual threads (JDK 21+) run on their own ForkJoinPool with parallelism = CPUs. They fix "one thread per request", not CPU math; and before JDK 24, <code>synchronized</code> blocks pin the carrier thread.</li>
+<li><code>ForkJoinPool.commonPool()</code> has a parallelism of CPUs − 1, so with a 2-CPU limit it's <strong>one</strong> thread. It runs parallel streams, and also <code>CompletableFuture.supplyAsync()</code> when you don't pass an executor. From JDK 25 that's always so, and then one blocking HTTP call inside <code>supplyAsync</code> stalls every other async task in the JVM. Older JDKs start a new thread for each task when the common pool is this small, which has the opposite problem. Pass your own executor for blocking work.</li>
+<li>G1's <code>ParallelGCThreads</code> = CPUs up to 8, then 8 + 5/8 of the rest; <code>ConcGCThreads</code> is about a quarter of that. A JVM that sees 64 CPUs starts 43 parallel GC threads that all burst during a pause.</li>
+<li>Up to JDK 26, below 2 CPUs or 1792 MB the JVM silently picks SerialGC, so a <code>500m</code> limit gives you a single-threaded collector. From JDK 27, G1 is the default everywhere.</li>
+<li>Virtual threads (JDK 21+) run on their own ForkJoinPool with parallelism = CPUs. They fix "one thread per request", not CPU math. And before JDK 24, <code>synchronized</code> blocks pin the carrier thread.</li>
 </ul>
+<p>You don't have to calculate any of this. Ask the JVM what it decided. The first command prints how many CPUs it thinks it has, and the others show what it built from that:</p>
 <pre>java -XshowSettings:system -version          # "Effective CPU Count: 2", memory limit
 jcmd 1 VM.flags | tr ' ' '\\n' | grep -E 'ActiveProcessorCount|ParallelGCThreads|ConcGCThreads|Use.*GC'
-jcmd 1 Thread.print | grep -c 'ForkJoinPool.commonPool'</pre>`,
-        he: `<p><strong>Go.</strong> לפני 1.25, ברירת המחדל של <code>GOMAXPROCS</code> הייתה מספר ה-cores הזמינים. על node של 64 cores עם limit של 2 CPUs, 64 Ps מריצים goroutines במקביל, ה-workers של ה-GC לוקחים 25% מ-64, כלומר 16 threads, וכל ה-Pod גומר את ה-quota תוך כמה מילישניות. ב-Go 1.25 ברירת המחדל נהייתה מודעת ל-container ב-Linux: היא משתמשת ב-limit של ה-cgroup, מעגלת limit שבור למעלה (1.5 הופך ל-2), לא יורדת מתחת ל-2 כשיש למכונה יותר cores, ומעדכנת את <code>GOMAXPROCS</code> אם ה-limit משתנה תוך כדי ריצה. את ה-CPU request היא עדיין מתעלמת ממנו. אם אתה קובע <code>GOMAXPROCS</code> בעצמך, הלוגיקה הזו כבויה; <code>GODEBUG=containermaxprocs=0</code> מחזיר את ההתנהגות הישנה.</p>
+jcmd 1 Thread.print | grep -c 'ForkJoinPool.commonPool'</pre>
+<p>Too many threads is one kind of trouble. The next three runtimes tend to suffer from the opposite: too few threads, all of them waiting.</p>`,
+        he: `<p><strong>Go.</strong> המשתנה <code>GOMAXPROCS</code> קובע כמה goroutines יכולים לרוץ באותו רגע. לפני 1.25 ברירת המחדל שלו הייתה מספר ה-cores הזמינים. על node של 64 cores עם limit של 2 CPUs, אלה 64 threads שמריצים goroutines במקביל, ועוד workers של ה-GC שלוקחים 25% מ-64, כלומר 16. כל ה-Pod גומר את ה-quota תוך כמה מילישניות.</p>
+<p>ב-Go 1.25 ברירת המחדל נהייתה מודעת ל-container ב-Linux. היא משתמשת ב-limit של ה-cgroup, מעגלת limit שבור למעלה (1.5 הופך ל-2), לא יורדת מתחת ל-2 כשיש למכונה יותר cores, ומעדכנת את <code>GOMAXPROCS</code> אם ה-limit משתנה תוך כדי ריצה. מה-CPU request היא עדיין מתעלמת. אם אתה קובע <code>GOMAXPROCS</code> בעצמך, הלוגיקה הזו נכבית, ו-<code>GODEBUG=containermaxprocs=0</code> מחזיר את ההתנהגות הישנה.</p>
+<p>בגרסה ישנה יותר, import אחד פותר את זה. את שורת ה-log הוסף בכל גרסה, כי היא אומרת לך כבר בעלייה מה קיבלת:</p>
 <pre>// Go &lt; 1.25: one import, at startup it sets GOMAXPROCS from cpu.max
 import _ "go.uber.org/automaxprocs"
 
 // any version: log what you got
 log.Printf("GOMAXPROCS=%d NumCPU=%d", runtime.GOMAXPROCS(0), runtime.NumCPU())</pre>
-<p><strong>JVM.</strong> כשתמיכת ה-container פעילה, <code>availableProcessors()</code> מחזיר את ה-limit. מ-JDK 19 ה-JVM מתעלם מ-CPU shares, אז Pod שיש לו רק request רואה את כל ה-CPUs של ה-node. כל השאר נגזר מהמספר הזה:</p>
+<p>אם ב-log כתוב <code>GOMAXPROCS=64</code> על Pod עם limit של 2, מצאת את ה-300 ms שלך.</p>
+<p><strong>JVM.</strong> כשתמיכת ה-container פעילה, <code>availableProcessors()</code> מחזיר את ה-limit. (מ-JDK 19 ה-JVM מתעלם מ-CPU shares, ולכן Pod שיש לו רק request רואה את כל ה-CPUs של ה-node.) כל השאר נגזר מהמספר הזה:</p>
 <ul>
-<li>ה-parallelism של <code>ForkJoinPool.commonPool()</code> הוא מספר ה-CPUs פחות 1. הוא מריץ parallel streams וכל <code>CompletableFuture.supplyAsync()</code> בלי executor. עם limit של 2 CPUs זה thread <strong>אחד</strong>: קריאת HTTP חוסמת אחת בתוך <code>supplyAsync</code> תוקעת כל משימה אסינכרונית אחרת ב-JVM.</li>
-<li>ב-G1, <code>ParallelGCThreads</code> שווה למספר ה-CPUs עד 8, ומעל זה 8 ועוד 5/8 מהשאר; <code>ConcGCThreads</code> הוא בערך רבע מזה. JVM שרואה 64 CPUs מרים 43 threads של GC שכולם עושים burst בזמן pause.</li>
-<li>מתחת ל-2 CPUs או ל-1792 MB ה-JVM בוחר בשקט ב-SerialGC. limit של <code>500m</code> נותן לך collector עם thread יחיד.</li>
-<li>Virtual threads (JDK 21+) רצים על ForkJoinPool משלהם עם parallelism ששווה למספר ה-CPUs. הם פותרים את "thread לכל request", לא את חשבון ה-CPU. ולפני JDK 24, בלוק <code>synchronized</code> מצמיד את ה-carrier thread.</li>
+<li>ה-parallelism של <code>ForkJoinPool.commonPool()</code> הוא מספר ה-CPUs פחות 1, ולכן עם limit של 2 CPUs זה thread <strong>אחד</strong>. הוא מריץ parallel streams, וגם <code>CompletableFuture.supplyAsync()</code> כשלא מעבירים executor. מ-JDK 25 זה תמיד ככה, ואז קריאת HTTP חוסמת אחת בתוך <code>supplyAsync</code> תוקעת כל משימה אסינכרונית אחרת ב-JVM. גרסאות JDK ישנות יותר פותחות thread חדש לכל משימה כשה-common pool כל כך קטן, וזו הבעיה ההפוכה. לעבודה חוסמת, העבר executor משלך.</li>
+<li>ב-G1, <code>ParallelGCThreads</code> שווה למספר ה-CPUs עד 8, ומעל זה 8 ועוד 5/8 מהשאר. <code>ConcGCThreads</code> הוא בערך רבע מזה. JVM שרואה 64 CPUs מרים 43 threads של GC שכולם עושים burst בזמן pause.</li>
+<li>עד JDK 26, מתחת ל-2 CPUs או ל-1792 MB ה-JVM בוחר בשקט ב-SerialGC, ולכן limit של <code>500m</code> נותן לך collector עם thread יחיד. מ-JDK 27, ברירת המחדל היא G1 בכל מקום.</li>
+<li>Virtual threads (מ-JDK 21) רצים על ForkJoinPool משלהם עם parallelism ששווה למספר ה-CPUs. הם פותרים את "thread לכל request", לא את חשבון ה-CPU. ולפני JDK 24, בלוק <code>synchronized</code> מצמיד את ה-carrier thread.</li>
 </ul>
+<p>לא צריך לחשב שום דבר מזה. שאל את ה-JVM מה הוא החליט. הפקודה הראשונה מדפיסה כמה CPUs הוא חושב שיש לו, והאחרות מראות מה הוא בנה מזה:</p>
 <pre>java -XshowSettings:system -version          # "Effective CPU Count: 2", memory limit
 jcmd 1 VM.flags | tr ' ' '\\n' | grep -E 'ActiveProcessorCount|ParallelGCThreads|ConcGCThreads|Use.*GC'
-jcmd 1 Thread.print | grep -c 'ForkJoinPool.commonPool'</pre>`
+jcmd 1 Thread.print | grep -c 'ForkJoinPool.commonPool'</pre>
+<p>יותר מדי threads זה סוג אחד של צרה. שלושת ה-runtimes הבאים נוטים לסבול מההפך: מעט מדי threads, וכולם מחכים.</p>`
       }
     },
     {
-      h: { en: "Node's libuv pool, .NET starvation, Python's GIL and Gunicorn", he: "ה-pool של libuv ב-Node, starvation ב-.NET, וה-GIL ו-Gunicorn ב-Python" },
+      h: { en: "Node, .NET and Python: too few threads, or too many processes", he: "Node, .NET ו-Python: מעט מדי threads, או יותר מדי processes" },
       body: {
-        en: `<p><strong>Node.js.</strong> The event loop is one thread, but libuv keeps a hidden pool of <strong>4 threads</strong> (<code>UV_THREADPOOL_SIZE</code>, max 1024) for work the OS can't do asynchronously: <code>dns.lookup()</code> (which is what <code>http.get</code> uses by default), all <code>fs.*</code> calls, <code>crypto.pbkdf2/scrypt/randomBytes</code>, and async <code>zlib</code>. Network sockets do <em>not</em> use it (they go through epoll). So four slow password hashes, or four <code>getaddrinfo</code> calls to a slow resolver, delay every file read and every DNS lookup in the process. Typical symptom: outbound HTTP calls show 200 ms of "DNS" time while the resolver itself answers in 1 ms.</p>
+        en: `<p><strong>Node.js.</strong> The event loop is one thread, but libuv, the library under Node, keeps a hidden pool of <strong>4 threads</strong> (<code>UV_THREADPOOL_SIZE</code>, max 1024) for work the OS can't do asynchronously. That's <code>dns.lookup()</code> (which is what <code>http.get</code> uses by default), all <code>fs.*</code> calls, <code>crypto.pbkdf2/scrypt/randomBytes</code>, and async <code>zlib</code>. Network sockets do <em>not</em> use it; they go through epoll.</p>
+<p>So four slow password hashes, or four <code>getaddrinfo</code> calls to a slow resolver, delay every file read and every DNS lookup in the process. The typical symptom is confusing: outbound HTTP calls show 200 ms of "DNS" time while the resolver itself answers in 1 ms. A bigger pool is one variable away:</p>
 <pre># must be set before the pool is first used; env var is safest
 UV_THREADPOOL_SIZE=16 node server.js</pre>
-<p><strong>.NET.</strong> The thread pool starts at <code>min threads = processor count</code>. Above that it adds threads slowly (hill climbing plus starvation detection, roughly one or two threads per second). <strong>Sync-over-async</strong> (<code>.Result</code>, <code>.Wait()</code>, <code>GetAwaiter().GetResult()</code>) blocks a pool thread while it waits for a continuation that needs... a pool thread. With a 2-CPU limit, a burst of 200 requests that each block on <code>.Result</code> parks every thread; the queue grows, the pool injects a thread every half second, and latency climbs to tens of seconds while CPU stays near 0%. Fix the code (async all the way); <code>ThreadPool.SetMinThreads</code> only buys time.</p>
+<p><strong>.NET.</strong> The thread pool starts at <code>min threads = processor count</code>, and above that it adds threads slowly (hill climbing plus starvation detection, roughly one or two threads per second). The trouble begins with <strong>sync-over-async</strong>: <code>.Result</code>, <code>.Wait()</code> and <code>GetAwaiter().GetResult()</code> block a pool thread while it waits for a continuation that needs... a pool thread.</p>
+<p>With a 2-CPU limit, a burst of 200 requests that each block on <code>.Result</code> parks every thread. The queue grows, the pool injects a thread every half second, and latency climbs to tens of seconds while CPU stays near 0%. Since .NET 6 the pool reacts faster to some of these waits, so the freeze is shorter, but it still happens. Look for a growing queue, a slowly growing thread count and an idle CPU, all at once:</p>
 <pre>dotnet-counters monitor -n MyApi --counters System.Runtime
 #  ThreadPool Queue Length        4,812     &lt;- growing = starvation
 #  ThreadPool Thread Count          37      &lt;- creeping up slowly
 #  CPU Usage (%)                     3      &lt;- idle CPU, stuck app</pre>
-<p><strong>Python.</strong> With the GIL, only one thread runs Python bytecode at a time, so threads help with IO only. The free-threaded build (<code>python3.13t</code> experimental, officially supported but not the default in 3.14) removes the GIL at a single-thread cost and needs C extensions that declare support. In production you still scale with <strong>processes</strong>: Gunicorn's classic advice <code>workers = 2 × cores + 1</code> computed from <code>os.cpu_count()</code> gives 129 workers on a 64-core node with a 2-CPU limit: 129 copies of your app in memory (OOMKill) fighting over 2 CPUs (throttling). In a container, set <code>--workers</code> from the limit (often 2-4) and use <code>--threads</code> or an async worker for IO concurrency.</p>`,
-        he: `<p><strong>Node.js.</strong> ה-event loop הוא thread אחד, אבל libuv מחזיק pool נסתר של <strong>4 threads</strong> (<code>UV_THREADPOOL_SIZE</code>, עד 1024) לעבודה שמערכת ההפעלה לא יודעת לעשות אסינכרונית: <code>dns.lookup()</code> (וזה מה ש-<code>http.get</code> משתמש בו כברירת מחדל), כל קריאות <code>fs.*</code>, <code>crypto.pbkdf2/scrypt/randomBytes</code>, ו-<code>zlib</code> אסינכרוני. ה-sockets של הרשת <em>לא</em> משתמשים בו, הם עוברים דרך epoll. לכן ארבעה hashes איטיים של סיסמאות, או ארבע קריאות <code>getaddrinfo</code> ל-resolver איטי, מעכבים כל קריאת קובץ וכל DNS lookup ב-process. סימפטום טיפוסי: קריאות HTTP יוצאות מראות 200 ms של זמן "DNS", בזמן שה-resolver עצמו עונה תוך 1 ms.</p>
+<p>(On .NET 9 and later the same counters are called <code>dotnet.thread_pool.queue.length</code> and <code>dotnet.thread_pool.thread.count</code>.) Fix the code, async all the way. <code>ThreadPool.SetMinThreads</code> only buys time.</p>
+<p><strong>Python.</strong> With the GIL, a lock inside the interpreter, only one thread runs Python bytecode at a time, so threads help with IO only. The free-threaded build (<code>python3.13t</code> experimental, officially supported but not the default in 3.14) removes the GIL at a single-thread cost, and needs C extensions that declare support.</p>
+<p>In production you still scale with <strong>processes</strong>, and here the number of cores comes back. Gunicorn's classic advice, <code>workers = 2 × cores + 1</code>, computed from <code>os.cpu_count()</code>, gives 129 workers on a 64-core node with a 2-CPU limit. That's 129 copies of your app in memory (OOMKill) fighting over 2 CPUs (throttling). In a container, set <code>--workers</code> from the limit (often 2-4), and use <code>--threads</code> or an async worker for IO concurrency.</p>
+<p>We've said "throttling" a few times now. Why does it hurt p99 so much, when the average CPU looks fine?</p>`,
+        he: `<p><strong>Node.js.</strong> ה-event loop הוא thread אחד, אבל libuv, הספרייה שמתחת ל-Node, מחזיקה pool נסתר של <strong>4 threads</strong> (<code>UV_THREADPOOL_SIZE</code>, עד 1024) לעבודה שמערכת ההפעלה לא יודעת לעשות אסינכרונית. אלה <code>dns.lookup()</code> (וזה מה ש-<code>http.get</code> משתמש בו כברירת מחדל), כל קריאות <code>fs.*</code>, <code>crypto.pbkdf2/scrypt/randomBytes</code>, ו-<code>zlib</code> אסינכרוני. ה-sockets של הרשת <em>לא</em> משתמשים בו, הם עוברים דרך epoll.</p>
+<p>לכן ארבעה hashes איטיים של סיסמאות, או ארבע קריאות <code>getaddrinfo</code> ל-resolver איטי, מעכבים כל קריאת קובץ וכל DNS lookup ב-process. הסימפטום הטיפוסי מבלבל: קריאות HTTP יוצאות מראות 200 ms של זמן "DNS", בזמן שה-resolver עצמו עונה תוך 1 ms. להגדיל את ה-pool זה עניין של משתנה אחד:</p>
 <pre># must be set before the pool is first used; env var is safest
 UV_THREADPOOL_SIZE=16 node server.js</pre>
-<p><strong>.NET.</strong> ה-thread pool מתחיל עם מינימום threads ששווה למספר המעבדים. מעל זה הוא מוסיף threads לאט (hill climbing ועוד זיהוי starvation, בערך thread או שניים בשנייה). <strong>Sync-over-async</strong> (<code>.Result</code>, <code>.Wait()</code>, <code>GetAwaiter().GetResult()</code>) חוסם thread מה-pool בזמן שהוא מחכה ל-continuation שצריך... thread מה-pool. עם limit של 2 CPUs, burst של 200 requests שכל אחד מהם נחסם על <code>.Result</code> תוקע את כל ה-threads. התור גדל, ה-pool מוסיף thread כל חצי שנייה, וה-latency מטפס לעשרות שניות בזמן שה-CPU כמעט על 0%. התיקון הוא בקוד (async עד הסוף). <code>ThreadPool.SetMinThreads</code> רק קונה זמן.</p>
+<p><strong>.NET.</strong> ה-thread pool מתחיל עם מינימום threads ששווה למספר המעבדים, ומעל זה הוא מוסיף threads לאט (hill climbing ועוד זיהוי starvation, בערך thread או שניים בשנייה). הצרות מתחילות עם <strong>sync-over-async</strong>: הקריאות <code>.Result</code>, <code>.Wait()</code> ו-<code>GetAwaiter().GetResult()</code> חוסמות thread מה-pool בזמן שהוא מחכה ל-continuation שצריך... thread מה-pool.</p>
+<p>עם limit של 2 CPUs, burst של 200 requests שכל אחד מהם נחסם על <code>.Result</code> תוקע את כל ה-threads. התור גדל, ה-pool מוסיף thread כל חצי שנייה, וה-latency מטפס לעשרות שניות בזמן שה-CPU כמעט על 0%. מאז .NET 6 ה-pool מגיב מהר יותר לחלק מההמתנות האלה, כך שהקיפאון קצר יותר, אבל הוא עדיין קורה. חפש תור שגדל, מספר threads שעולה לאט ו-CPU פנוי, הכול בבת אחת:</p>
 <pre>dotnet-counters monitor -n MyApi --counters System.Runtime
 #  ThreadPool Queue Length        4,812     &lt;- growing = starvation
 #  ThreadPool Thread Count          37      &lt;- creeping up slowly
 #  CPU Usage (%)                     3      &lt;- idle CPU, stuck app</pre>
-<p><strong>Python.</strong> עם ה-GIL רק thread אחד מריץ bytecode של Python בכל רגע, אז threads עוזרים רק ל-IO. ה-build ה-free-threaded (<code>python3.13t</code> ניסיוני; ב-3.14 נתמך רשמית אבל לא ברירת מחדל) מוריד את ה-GIL במחיר מסוים לביצועי thread יחיד, ודורש C extensions שמצהירות על תמיכה. בפרודקשן עדיין מגדילים עם <strong>processes</strong>. העצה הקלאסית של Gunicorn, <code>workers = 2 × cores + 1</code>, כשהיא מחושבת מ-<code>os.cpu_count()</code>, נותנת 129 workers על node של 64 cores עם limit של 2 CPUs. כלומר 129 עותקים של האפליקציה בזיכרון (OOMKill) שנלחמים על 2 CPUs (throttling). ב-container תקבע את <code>--workers</code> לפי ה-limit (לרוב 2 עד 4), ותשתמש ב-<code>--threads</code> או ב-worker אסינכרוני בשביל concurrency של IO.</p>`
+<p>(מ-.NET 9 לאותם counters קוראים <code>dotnet.thread_pool.queue.length</code> ו-<code>dotnet.thread_pool.thread.count</code>.) התיקון הוא בקוד, async עד הסוף. <code>ThreadPool.SetMinThreads</code> רק קונה זמן.</p>
+<p><strong>Python.</strong> בגלל ה-GIL, מנעול בתוך ה-interpreter, רק thread אחד מריץ bytecode של Python בכל רגע, ולכן threads עוזרים רק ל-IO. ה-build ה-free-threaded (<code>python3.13t</code> ניסיוני; ב-3.14 נתמך רשמית אבל לא ברירת מחדל) מוריד את ה-GIL במחיר מסוים לביצועי thread יחיד, ודורש C extensions שמצהירות על תמיכה.</p>
+<p>בפרודקשן עדיין מגדילים עם <strong>processes</strong>, וכאן חוזר מספר ה-cores. העצה הקלאסית של Gunicorn, <code>workers = 2 × cores + 1</code>, כשהיא מחושבת מ-<code>os.cpu_count()</code>, נותנת 129 workers על node של 64 cores עם limit של 2 CPUs. כלומר 129 עותקים של האפליקציה בזיכרון (OOMKill) שנלחמים על 2 CPUs (throttling). ב-container, קבע את <code>--workers</code> לפי ה-limit (לרוב 2 עד 4), והשתמש ב-<code>--threads</code> או ב-worker אסינכרוני בשביל concurrency של IO.</p>
+<p>אמרנו כבר כמה פעמים "throttling". למה זה פוגע כל כך ב-p99, כשה-CPU הממוצע נראה תקין?</p>`
       }
     },
     {
       h: { en: "CFS quota math: why 16 threads on a 2-CPU limit wreck p99", he: "החשבון של CFS quota: למה 16 threads על limit של 2 CPUs הורסים את ה-p99" },
       body: {
-        en: `<p>CFS bandwidth control hands the cgroup a budget per <strong>100 ms period</strong>. A 2-CPU limit = 200 ms of CPU time per 100 ms of wall time, shared by <em>all</em> threads. If 16 threads are runnable on a 64-core node, they consume 16 ms of CPU every 1 ms of wall time:</p>
+        en: `<p>Because the quota isn't counted per minute. The kernel hands the cgroup a budget for every <strong>100 ms period</strong>. A 2-CPU limit means 200 ms of CPU time per 100 ms of wall time, shared by <em>all</em> threads. If 16 threads are runnable on a 64-core node, they consume 16 ms of CPU every 1 ms of wall time. The rest is division, and the line to look at is the last one:</p>
 <pre>budget per period      = 2 CPUs × 100 ms   = 200 ms CPU
 burn rate              = 16 threads busy   = 16 ms CPU per 1 ms wall
 budget gone after      = 200 / 16          = 12.5 ms
 then throttled for     = 100 − 12.5        = 87.5 ms   (nothing in the pod runs)</pre>
-<p>A request that arrives at the wrong moment waits up to 87.5 ms before any of its code runs, even though average CPU over a minute is 30%. That's why throttling shows up as <strong>tail latency</strong>, not as high CPU. The cure is fewer parallel threads (correct <code>GOMAXPROCS</code>/<code>ActiveProcessorCount</code>), a higher or no CPU limit for latency-sensitive services, or <code>cpu.max.burst</code> where your platform exposes it.</p>
+<p>A request that arrives at the wrong moment waits up to 87.5 ms before any of its code runs, even though the average CPU over a minute is 30%. That's why throttling shows up as <strong>tail latency</strong> and not as high CPU. With 64 threads and not 16, the budget is gone after about 3 ms.</p>
+<p>The kernel counts it for you, in a file inside every container. The two lines to compare are <code>nr_periods</code> and <code>nr_throttled</code>:</p>
 <pre>$ cat /sys/fs/cgroup/cpu.stat
 usage_usec 81234567
 user_usec 70011223
@@ -131,17 +168,21 @@ system_usec 11223344
 nr_periods 36000          # 100 ms periods seen (1 hour)
 nr_throttled 10080        # 28% of periods hit the quota
 throttled_usec 612000000  # 612 s of stall in 1 hour</pre>
+<p>In more than a quarter of the periods this container ran out of budget and stood still. The same ratio is available as a metric, so you can graph it and alert on it:</p>
 <pre># PromQL: share of periods throttled, per container
 sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total[5m]))
   / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total[5m]))
 # alert when &gt; 0.25 for 15m on a latency-sensitive service</pre>
-<blockquote>⚠️ Production tip: <code>kubectl top pod</code> shows a 1-minute-ish average from metrics-server. A pod at 600m of a 2000m limit can still be throttled in a quarter of its periods. Always graph throttled periods next to p99.</blockquote>`,
-        he: `<p>ה-CFS bandwidth control נותן ל-cgroup תקציב לכל <strong>period של 100 ms</strong>. limit של 2 CPUs שווה 200 ms של זמן CPU לכל 100 ms של זמן אמיתי, ו-<em>כל</em> ה-threads חולקים אותו. אם 16 threads מוכנים לרוץ על node של 64 cores, הם צורכים 16 ms של CPU בכל מילישנייה אמיתית:</p>
+<p>The cure is fewer parallel threads (a correct <code>GOMAXPROCS</code> or <code>ActiveProcessorCount</code>), a higher CPU limit or none at all for latency-sensitive services, or <code>cpu.max.burst</code> where your platform exposes it.</p>
+<blockquote>⚠️ Production tip: <code>kubectl top pod</code> shows a 1-minute-ish average from metrics-server. A pod at 600m of a 2000m limit can still be throttled in a quarter of its periods. Always graph throttled periods next to p99.</blockquote>
+<p>That settles the threads that compute. A service also has threads and connections that mostly wait, and for those the number of CPUs says nothing. How many of them do you need?</p>`,
+        he: `<p>כי את ה-quota לא סופרים לפי דקה. ה-kernel נותן ל-cgroup תקציב לכל <strong>period של 100 ms</strong>. limit של 2 CPUs אומר 200 ms של זמן CPU לכל 100 ms של זמן אמיתי, ו-<em>כל</em> ה-threads חולקים אותו. אם 16 threads מוכנים לרוץ על node של 64 cores, הם צורכים 16 ms של CPU בכל מילישנייה אמיתית. השאר הוא חילוק, והשורה שצריך להסתכל עליה היא האחרונה:</p>
 <pre>budget per period      = 2 CPUs × 100 ms   = 200 ms CPU
 burn rate              = 16 threads busy   = 16 ms CPU per 1 ms wall
 budget gone after      = 200 / 16          = 12.5 ms
 then throttled for     = 100 − 12.5        = 87.5 ms   (nothing in the pod runs)</pre>
-<p>Request שמגיע ברגע הלא נכון מחכה עד 87.5 ms לפני ששורה אחת מהקוד שלו רצה, גם אם ה-CPU הממוצע לאורך דקה הוא 30%. לכן throttling מופיע כ-<strong>tail latency</strong> ולא כ-CPU גבוה. התרופה: פחות threads מקבילים (<code>GOMAXPROCS</code> או <code>ActiveProcessorCount</code> נכונים), limit גבוה יותר או בלי limit בכלל לשירותים רגישים ל-latency, או <code>cpu.max.burst</code> איפה שהפלטפורמה חושפת אותו.</p>
+<p>Request שמגיע ברגע הלא נכון מחכה עד 87.5 ms לפני ששורה אחת מהקוד שלו רצה, גם אם ה-CPU הממוצע לאורך דקה הוא 30%. לכן throttling מופיע כ-<strong>tail latency</strong> ולא כ-CPU גבוה. עם 64 threads במקום 16, התקציב נגמר אחרי בערך 3 ms.</p>
+<p>ה-kernel סופר את זה בשבילך, בקובץ שנמצא בכל container. שתי השורות שצריך להשוות הן <code>nr_periods</code> ו-<code>nr_throttled</code>:</p>
 <pre>$ cat /sys/fs/cgroup/cpu.stat
 usage_usec 81234567
 user_usec 70011223
@@ -149,17 +190,20 @@ system_usec 11223344
 nr_periods 36000          # 100 ms periods seen (1 hour)
 nr_throttled 10080        # 28% of periods hit the quota
 throttled_usec 612000000  # 612 s of stall in 1 hour</pre>
+<p>ביותר מרבע מה-periods נגמר ל-container הזה התקציב, והוא עמד במקום. אותו יחס קיים גם כ-metric, כך שאפשר לשים אותו בגרף ולהתריע עליו:</p>
 <pre># PromQL: share of periods throttled, per container
 sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total[5m]))
   / sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total[5m]))
 # alert when &gt; 0.25 for 15m on a latency-sensitive service</pre>
-<blockquote>⚠️ Production tip: <code>kubectl top pod</code> מראה ממוצע של בערך דקה מ-metrics-server. Pod שצורך 600m מתוך limit של 2000m עדיין יכול להיות throttled ברבע מה-periods. תמיד תשים גרף של throttled periods ליד ה-p99.</blockquote>`
+<p>התרופה היא פחות threads מקבילים (<code>GOMAXPROCS</code> או <code>ActiveProcessorCount</code> נכונים), limit גבוה יותר או בלי limit בכלל לשירותים רגישים ל-latency, או <code>cpu.max.burst</code> איפה שהפלטפורמה חושפת אותו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>kubectl top pod</code> מראה ממוצע של בערך דקה מ-metrics-server. Pod שצורך 600m מתוך limit של 2000m עדיין יכול להיות throttled ברבע מה-periods. תמיד שים גרף של throttled periods ליד ה-p99.</blockquote>
+<p>זה סוגר את העניין של threads שמחשבים. לשירות יש גם threads וחיבורים שבעיקר מחכים, ולגביהם מספר ה-CPUs לא אומר כלום. כמה מהם צריך?</p>`
       }
     },
     {
       h: { en: "Sizing pools with Little's law", he: "לקבוע גודל של pools עם Little's law" },
       body: {
-        en: `<p><strong>L = λ × W</strong>: items in flight = arrival rate × time each one is held. Applied to pools: <strong>pool size = throughput × hold time</strong>, plus headroom for bursts.</p>
+        en: `<p>There's a formula for this, Little's law: <strong>L = λ × W</strong>. The number of items in flight equals the arrival rate times the time each one is held. Applied to pools, <strong>pool size = throughput × hold time</strong>, plus headroom for bursts. Compare the first two rows, which are the same pool on a good day and on a bad one:</p>
 <table>
 <tr><th>Pool</th><th>Numbers</th><th>Size</th></tr>
 <tr><td>DB connections per pod</td><td>500 queries/s per pod × 8 ms held (query + network)</td><td>4 busy on average → pool of 8-10</td></tr>
@@ -167,19 +211,23 @@ sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_tot
 <tr><td>Outbound HTTP to a partner API</td><td>200 calls/s × 150 ms</td><td>30 connections in flight</td></tr>
 <tr><td>Worker threads for blocking IO</td><td>300 req/s × 50 ms of blocking</td><td>15 threads</td></tr>
 </table>
-<p>Two lessons hide in that table. First, the pool must fit <em>the downstream</em>, not just you: total connections = pool × replicas × services, and it must stay under the DB's limit (or go through PgBouncer/RDS Proxy). HikariCP's own advice for the DB side is roughly <code>cores × 2 + spindles</code> connections on the database server, far smaller than people expect. Second, a bigger pool doesn't fix a slow dependency: it lets more requests pile onto it. Pair every pool with a short <strong>acquire timeout</strong> so callers fail fast instead of queueing.</p>
-<p>Client defaults that bite:</p>
+<p>The traffic didn't change between those rows. The database became 25 times slower, so 25 times more connections are needed for the same work. Two lessons hide here.</p>
+<p>First, the pool must fit <em>the downstream</em>, and not just you. Total connections = pool × replicas × services, and that must stay under the DB's limit (or go through PgBouncer or RDS Proxy). HikariCP's own advice for the DB side is roughly <code>cores × 2 + spindles</code> connections on the database server, far smaller than people expect.</p>
+<p>Second, a bigger pool doesn't fix a slow dependency. It lets more requests pile onto it. Pair every pool with a short <strong>acquire timeout</strong>, so callers fail fast instead of queueing.</p>
+<p>And even if you never chose a pool size, your HTTP client chose one for you. These defaults bite:</p>
 <ul>
-<li>Go <code>http.Transport</code>: <code>MaxIdleConnsPerHost</code> = 2. At 30 concurrent calls, 28 connections are closed after each use and re-dialled (TLS handshake each time, TIME_WAIT pile-up). Set it to your Little's-law number.</li>
+<li>Go <code>http.Transport</code>: <code>MaxIdleConnsPerHost</code> = 2. At 30 concurrent calls, 28 connections are closed after each use and re-dialled (a TLS handshake each time, and a TIME_WAIT pile-up). Set it to your Little's-law number.</li>
 <li>Apache HttpClient 5 pooling manager: 5 per route, 25 total. A service calling one host at 30 in flight queues 25 of them.</li>
-<li>Node <code>http.Agent</code>: <code>maxSockets</code> = Infinity. No queueing at all, so a slow partner gets an unbounded number of sockets from you.</li>
+<li>Node <code>http.Agent</code>: <code>maxSockets</code> = Infinity. There's no queueing at all, so a slow partner gets an unbounded number of sockets from you.</li>
 </ul>
+<p>Here are the settings for the numbers above, first for the DB pool and then for a Go client. Note that each has a size and also a time limit:</p>
 <pre>// HikariCP
 maximumPoolSize=10
 connectionTimeout=500        # ms to wait for a connection, then fail
 // Go
-tr := &amp;http.Transport{MaxIdleConnsPerHost: 32, MaxConnsPerHost: 64, IdleConnTimeout: 90 * time.Second}</pre>`,
-        he: `<p><strong>L = λ × W</strong>: מספר הפריטים בטיפול = קצב ההגעה × הזמן שכל אחד מוחזק. על pools זה אומר: <strong>גודל ה-pool = throughput × זמן החזקה</strong>, ועוד מרווח ל-bursts.</p>
+tr := &amp;http.Transport{MaxIdleConnsPerHost: 32, MaxConnsPerHost: 64, IdleConnTimeout: 90 * time.Second}</pre>
+<p>Now every pool has the right size for a normal day. On the bad day, though, they all share the same service, and one slow dependency can take it down.</p>`,
+        he: `<p>יש לזה נוסחה, Little's law: <strong>L = λ × W</strong>. מספר הפריטים בטיפול שווה לקצב ההגעה כפול הזמן שכל אחד מוחזק. על pools זה אומר: <strong>גודל ה-pool = throughput × זמן החזקה</strong>, ועוד מרווח ל-bursts. השווה בין שתי השורות הראשונות, שהן אותו pool ביום טוב וביום רע:</p>
 <table>
 <tr><th>Pool</th><th>מספרים</th><th>גודל</th></tr>
 <tr><td>חיבורי DB לכל Pod</td><td>500 queries בשנייה ל-Pod × 8 ms החזקה (query ועוד רשת)</td><td>4 תפוסים בממוצע, כלומר pool של 8-10</td></tr>
@@ -187,34 +235,39 @@ tr := &amp;http.Transport{MaxIdleConnsPerHost: 32, MaxConnsPerHost: 64, IdleConn
 <tr><td>HTTP יוצא ל-API של שותף</td><td>200 קריאות בשנייה × 150 ms</td><td>30 חיבורים בטיפול</td></tr>
 <tr><td>Worker threads ל-IO חוסם</td><td>300 requests בשנייה × 50 ms חסימה</td><td>15 threads</td></tr>
 </table>
-<p>בטבלה הזו מסתתרים שני שיעורים. ראשון: ה-pool צריך להתאים <em>ל-downstream</em>, לא רק לך. סך החיבורים = pool × replicas × services, והוא חייב להישאר מתחת ל-limit של ה-DB (או לעבור דרך PgBouncer או RDS Proxy). ההמלצה של HikariCP עצמה לצד ה-DB היא בערך <code>cores × 2 + spindles</code> חיבורים על שרת ה-DB, הרבה פחות ממה שאנשים מצפים. שני: pool גדול יותר לא מתקן תלות איטית, הוא רק נותן ליותר requests להיערם עליה. תצמיד לכל pool <strong>acquire timeout</strong> קצר, כדי שה-callers ייכשלו מהר במקום לחכות בתור.</p>
-<p>ברירות מחדל של clients שנושכות:</p>
+<p>התעבורה לא השתנתה בין שתי השורות. ה-database נהיה איטי פי 25, ולכן צריך פי 25 חיבורים בשביל אותה עבודה. מסתתרים כאן שני לקחים.</p>
+<p>הראשון: ה-pool צריך להתאים <em>ל-downstream</em>, ולא רק לך. סך החיבורים הוא <code>pool × replicas × services</code>, והוא חייב להישאר מתחת ל-limit של ה-DB (או לעבור דרך PgBouncer או RDS Proxy). ההמלצה של HikariCP עצמה לצד ה-DB היא בערך <code>cores × 2 + spindles</code> חיבורים על שרת ה-DB, הרבה פחות ממה שאנשים מצפים.</p>
+<p>השני: pool גדול יותר לא מתקן תלות איטית. הוא נותן ליותר requests להיערם עליה. הצמד לכל pool <strong>acquire timeout</strong> קצר, כדי שה-callers ייכשלו מהר במקום לחכות בתור.</p>
+<p>וגם אם אף פעם לא בחרת גודל של pool, ה-HTTP client שלך בחר בשבילך. ברירות המחדל האלה נושכות:</p>
 <ul>
-<li>ב-Go, <code>http.Transport</code>: <code>MaxIdleConnsPerHost</code> הוא 2. עם 30 קריאות במקביל, 28 חיבורים נסגרים אחרי כל שימוש ונפתחים מחדש (TLS handshake כל פעם, והצטברות של TIME_WAIT). תקבע אותו למספר שיוצא מ-Little's law.</li>
-<li>ב-Apache HttpClient 5, ה-pooling manager נותן 5 לכל route ו-25 בסך הכל. שירות שקורא ל-host אחד עם 30 בטיפול שם 25 מהם בתור.</li>
-<li>ב-Node, <code>http.Agent</code>: <code>maxSockets</code> הוא Infinity. אין תור בכלל, אז שותף איטי מקבל ממך מספר לא מוגבל של sockets.</li>
+<li>ב-Go, <code>http.Transport</code>: <code>MaxIdleConnsPerHost</code> הוא 2. עם 30 קריאות במקביל, 28 חיבורים נסגרים אחרי כל שימוש ונפתחים מחדש (TLS handshake כל פעם, והצטברות של TIME_WAIT). קבע אותו למספר שיוצא מ-Little's law.</li>
+<li>ב-Apache HttpClient 5, ה-pooling manager נותן 5 לכל route ו-25 בסך הכול. שירות שקורא ל-host אחד עם 30 בטיפול שם 25 מהם בתור.</li>
+<li>ב-Node, <code>http.Agent</code>: <code>maxSockets</code> הוא Infinity. אין תור בכלל, ולכן שותף איטי מקבל ממך מספר לא מוגבל של sockets.</li>
 </ul>
+<p>הנה ההגדרות למספרים שראינו, קודם ל-pool של ה-DB ואחר כך ל-client של Go. שים לב שלכל אחת יש גם גודל וגם מגבלת זמן:</p>
 <pre>// HikariCP
 maximumPoolSize=10
 connectionTimeout=500        # ms to wait for a connection, then fail
 // Go
-tr := &amp;http.Transport{MaxIdleConnsPerHost: 32, MaxConnsPerHost: 64, IdleConnTimeout: 90 * time.Second}</pre>`
+tr := &amp;http.Transport{MaxIdleConnsPerHost: 32, MaxConnsPerHost: 64, IdleConnTimeout: 90 * time.Second}</pre>
+<p>עכשיו לכל pool יש גודל נכון ליום רגיל. אבל ביום הרע כולם חולקים את אותו שירות, ותלות איטית אחת יכולה להפיל אותו.</p>`
       }
     },
     {
-      h: { en: "Pool exhaustion as a cascading failure, and bulkheads", he: "מיצוי pool כ-cascading failure, ו-bulkheads" },
+      h: { en: "When one slow dependency takes everything: cascading failure and bulkheads", he: "כשתלות איטית אחת לוקחת הכול: cascading failure ו-bulkheads" },
       body: {
-        en: `<p>The pattern: service A has one shared pool of 200 request threads. Dependency C (say, a recommendations API) slows from 50 ms to 5 s. By Little's law, 40 req/s to C now needs 200 threads, so within seconds <em>every</em> thread in A is waiting on C. Requests that never touch C (login, checkout) can't get a thread either. A's health check times out, Kubernetes restarts A, the restarted pods receive the full load cold, and A's callers start piling up the same way. CPU is low across the board; everything is waiting.</p>
+        en: `<p>Service A has one shared pool of 200 request threads. Dependency C (say, a recommendations API) slows from 50 ms to 5 s. By Little's law, 40 req/s to C now needs 200 threads, so within seconds <em>every</em> thread in A is waiting on C. Look at the last line of the drawing, which has nothing to do with C:</p>
 <pre>  callers ──▶ [ A: 200 threads ] ──▶ C (slow: 5 s)
                ████████████████  all 200 blocked on C
                login / checkout  → no thread → timeout → caller retries (×3 load)</pre>
-<p><strong>Bulkheads</strong> (ship compartments) cap how much of A any one dependency can hold:</p>
+<p>Login and checkout never touch C, and they can't get a thread either. Then it spreads. A's health check times out, Kubernetes restarts A, the restarted pods receive the full load cold, and A's callers start piling up the same way. CPU is low across the board, because everything is waiting.</p>
+<p>The defence is called a <strong>bulkhead</strong>, after the watertight compartments of a ship: it caps how much of A any one dependency can hold. You can build one at several levels:</p>
 <ul>
-<li>Separate pool or semaphore per dependency: C gets at most 20 concurrent calls; call 21 fails immediately with a fallback (empty recommendations).</li>
+<li>A separate pool or semaphore per dependency. C gets at most 20 concurrent calls, and call 21 fails immediately with a fallback (empty recommendations).</li>
 <li>Separate connection pools per downstream and per traffic class (user traffic vs batch jobs on the same DB).</li>
-<li>At the platform level: separate deployments for critical and non-critical endpoints, per-tenant queues.</li>
-<li>Combine with timeouts shorter than the caller's, circuit breakers, and retries with budgets so the bulkhead isn't refilled by retries.</li>
+<li>At the platform level, separate deployments for critical and non-critical endpoints, and per-tenant queues.</li>
 </ul>
+<p>Combine them with timeouts shorter than the caller's, circuit breakers, and retries with budgets, so that the bulkhead isn't refilled by retries. In Go, the semaphore is a channel with 20 places. The line that makes it a bulkhead and not a queue is <code>default</code>:</p>
 <pre>// Go: a 20-slot bulkhead around one dependency
 var recSem = make(chan struct{}, 20)
 func getRecs(ctx context.Context) ([]Item, error) {
@@ -227,18 +280,21 @@ func getRecs(ctx context.Context) ([]Item, error) {
     ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
     defer cancel()
     return recClient.Get(ctx)
-}</pre>`,
-        he: `<p>התבנית: לשירות A יש pool משותף אחד של 200 threads ל-requests. התלות C (נגיד API של המלצות) מאטה מ-50 ms ל-5 שניות. לפי Little's law, 40 requests בשנייה ל-C צריכים עכשיו 200 threads, אז תוך שניות <em>כל</em> ה-threads של A מחכים ל-C. גם requests שלא נוגעים ב-C בכלל (login, checkout) לא מקבלים thread. ה-health check של A עושה timeout, Kubernetes מפעיל את A מחדש, ה-Pods החדשים מקבלים את כל העומס כשהם קרים, וה-callers של A מתחילים להיערם באותה צורה. ה-CPU נמוך בכל מקום, כולם פשוט מחכים.</p>
+}</pre>
+<p>When all 20 places are taken, the function doesn't wait. It returns an error at once, and the page is shown without recommendations. The other 180 threads keep serving login and checkout.</p>
+<p>Back to that morning. The runtime saw 64 cores, started threads for 64, and the quota of 2 stopped them all for most of every 100 ms. The fix is to upgrade Go or set the number yourself, and to put the throttling graph next to p99. Remember where each size comes from: threads that compute come from the CPU limit, pools that wait come from throughput × hold time, and every dependency gets its own compartment. To see how the quota itself works, read <a href="#/lesson/linux-cgroups-v2">cgroups v2</a>. To decide on the limit in the first place, read <a href="#/lesson/k8s-resources">Kubernetes requests and limits</a>.</p>`,
+        he: `<p>לשירות A יש pool משותף אחד של 200 threads ל-requests. התלות C (נגיד API של המלצות) מאטה מ-50 ms ל-5 שניות. לפי Little's law, 40 requests בשנייה ל-C צריכים עכשיו 200 threads, ולכן תוך שניות <em>כל</em> ה-threads של A מחכים ל-C. הסתכל על השורה האחרונה בציור, שאין לה שום קשר ל-C:</p>
 <pre>  callers ──▶ [ A: 200 threads ] ──▶ C (slow: 5 s)
                ████████████████  all 200 blocked on C
                login / checkout  → no thread → timeout → caller retries (×3 load)</pre>
-<p><strong>Bulkheads</strong> (התאים האטומים של אונייה) מגבילים כמה מ-A כל תלות יכולה לתפוס:</p>
+<p>ה-login וה-checkout לא נוגעים ב-C בכלל, וגם הם לא מקבלים thread. ואז זה מתפשט. ה-health check של A עושה timeout, Kubernetes מפעיל את A מחדש, ה-Pods החדשים מקבלים את כל העומס כשהם קרים, וה-callers של A מתחילים להיערם באותה צורה. ה-CPU נמוך בכל מקום, כי כולם מחכים.</p>
+<p>להגנה הזו קוראים <strong>bulkhead</strong>, על שם התאים האטומים של אונייה: היא מגבילה כמה מ-A כל תלות יכולה לתפוס. אפשר לבנות אותה בכמה רמות:</p>
 <ul>
-<li>Pool או semaphore נפרד לכל תלות: C מקבל לכל היותר 20 קריאות במקביל; קריאה מספר 21 נכשלת מיד עם fallback (רשימת המלצות ריקה).</li>
+<li>Pool או semaphore נפרד לכל תלות. C מקבל לכל היותר 20 קריאות במקביל, וקריאה מספר 21 נכשלת מיד עם fallback (רשימת המלצות ריקה).</li>
 <li>Connection pools נפרדים לכל downstream ולכל סוג תעבורה (תעבורת משתמשים מול batch jobs על אותו DB).</li>
-<li>ברמת הפלטפורמה: deployments נפרדים ל-endpoints קריטיים ולא קריטיים, ותורים נפרדים לכל tenant.</li>
-<li>לשלב עם timeouts קצרים יותר משל ה-caller, circuit breakers, ו-retries עם תקציב, כדי שה-retries לא ימלאו את ה-bulkhead מחדש.</li>
+<li>ברמת הפלטפורמה, deployments נפרדים ל-endpoints קריטיים ולא קריטיים, ותורים נפרדים לכל tenant.</li>
 </ul>
+<p>שלב אותם עם timeouts קצרים יותר משל ה-caller, עם circuit breakers, ועם retries שיש להם תקציב, כדי שה-retries לא ימלאו את ה-bulkhead מחדש. ב-Go, ה-semaphore הוא channel עם 20 מקומות. השורה שהופכת אותו ל-bulkhead ולא לתור היא <code>default</code>:</p>
 <pre>// Go: a 20-slot bulkhead around one dependency
 var recSem = make(chan struct{}, 20)
 func getRecs(ctx context.Context) ([]Item, error) {
@@ -251,7 +307,9 @@ func getRecs(ctx context.Context) ([]Item, error) {
     ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
     defer cancel()
     return recClient.Get(ctx)
-}</pre>`
+}</pre>
+<p>כשכל 20 המקומות תפוסים, הפונקציה לא מחכה. היא מחזירה שגיאה מיד, והדף מוצג בלי המלצות. 180 ה-threads האחרים ממשיכים לשרת login ו-checkout.</p>
+<p>נחזור לבוקר ההוא. ה-runtime ראה 64 cores, הרים threads בשביל 64, וה-quota של 2 עצר את כולם לרוב הזמן בכל 100 ms. התיקון הוא לשדרג את Go או לקבוע את המספר בעצמך, ולשים את גרף ה-throttling ליד ה-p99. זכור מאיפה מגיע כל גודל: threads שמחשבים נקבעים לפי ה-CPU limit, pools שמחכים נקבעים לפי throughput כפול זמן החזקה, וכל תלות מקבלת תא משלה. כדי לראות איך ה-quota עצמו עובד, קרא את השיעור על <a href="#/lesson/linux-cgroups-v2">cgroups v2</a>. כדי להחליט על ה-limit מלכתחילה, קרא את השיעור על <a href="#/lesson/k8s-resources">requests ו-limits ב-Kubernetes</a>.</p>`
       }
     }
   ],
@@ -361,6 +419,12 @@ INFRA.lessons.push({
     en: "Compare-and-swap means \"change it only if it's still what I read\". The CPU does it on one cache line with LOCK CMPXCHG; Postgres does it with WHERE version = 7; HTTP with If-Match; DynamoDB with a condition expression; Kubernetes with resourceVersion and a 409. Same idea, same rule: on conflict, re-read and retry. Choose pessimistic locks when conflicts are common or the work can't be redone.",
     he: "Compare-and-swap אומר \"תשנה רק אם זה עדיין מה שקראתי\". ה-CPU עושה את זה על cache line אחד עם LOCK CMPXCHG; Postgres עושה את זה עם WHERE version = 7; HTTP עם If-Match; DynamoDB עם condition expression; Kubernetes עם resourceVersion ו-409. אותו רעיון ואותו כלל: כשיש conflict, קוראים מחדש ומנסים שוב. בוחרים ב-locks פסימיים כש-conflicts נפוצים או כשאי אפשר לעשות את העבודה מחדש."
   },
+  intro: {
+    en: `<p>Two admins open the same product at 10:00, and both see a stock of 10. One sells 3 and saves 7. A second later the other sells 2 and saves 8. Five units left the shelf, the database says 8, and there's no error in any log.</p>
+<p>The same thing happens in other places. Two threads add 1 to a counter and it grows by 1. Two controllers update one Kubernetes object, and one of them gets a strange 409. In this lesson we see that all of these are one problem, and that one idea solves it: change the value only if it's still what I read. We start with a single variable in memory, climb to SQL, HTTP and Kubernetes, and finish with the cases where it's better to lock. By the end you'll recognise the pattern wherever it appears, and know what to do when you lose the race.</p>`,
+    he: `<p>שני admins פותחים את אותו מוצר ב-10:00, ושניהם רואים מלאי של 10. אחד מוכר 3 ושומר 7. שנייה אחר כך השני מוכר 2 ושומר 8. חמש יחידות ירדו מהמדף, ב-database כתוב 8, ואין שגיאה בשום log.</p>
+<p>אותו דבר קורה גם במקומות אחרים. שני threads מוסיפים 1 למונה, והוא גדל ב-1. שני controllers מעדכנים אובייקט אחד ב-Kubernetes, ואחד מהם מקבל 409 מוזר. בשיעור הזה נראה שכל אלה הם בעיה אחת, ושרעיון אחד פותר אותה: שנה את הערך רק אם הוא עדיין מה שקראתי. נתחיל ממשתנה אחד בזיכרון, נעלה ל-SQL, ל-HTTP ול-Kubernetes, ונסיים במקרים שבהם עדיף לנעול. בסוף תזהה את התבנית בכל מקום שבו היא מופיעה, ותדע מה לעשות כשהפסדת במרוץ.</p>`
+  },
   analogy: {
     en: "Two people edit the same shared spreadsheet cell. The pessimistic way: put a sticky note \"I'm editing\" and everyone else waits. The optimistic way: everyone edits freely, but when you save, the sheet checks \"is the cell still the value you started from?\" If not, you get \"someone changed this, reload\" and you redo your edit on the new value. The optimistic way is faster when people rarely collide, and miserable when everyone edits the same cell all day.",
     he: "שני אנשים עורכים את אותו תא בגיליון משותף. הדרך הפסימית: שמים פתק \"אני עורך\" וכל השאר מחכים. הדרך האופטימית: כולם עורכים חופשי, אבל כששומרים, הגיליון בודק \"האם התא עדיין בערך שממנו התחלת?\" אם לא, מקבלים \"מישהו שינה את זה, תטען מחדש\" ועושים את העריכה שוב על הערך החדש. הדרך האופטימית מהירה כשאנשים כמעט לא מתנגשים, וסיוט כשכולם עורכים את אותו תא כל היום."
@@ -369,7 +433,9 @@ INFRA.lessons.push({
     {
       h: { en: "Memory models: why done = true can loop forever", he: "Memory models: למה done = true יכול להיתקע בלולאה לנצח" },
       body: {
-        en: `<p>Without synchronization, nothing guarantees that a write by one thread is ever <em>seen</em> by another, or seen in the order it was written. Three layers reorder: the <strong>compiler/JIT</strong> (hoists a read out of a loop), the <strong>CPU</strong> (store buffers, out-of-order execution), and <strong>caches</strong>. x86 is fairly strict (TSO: only a store followed by a load to a different address can be reordered); ARM, including Graviton and Apple silicon, reorders much more. Code that "worked for years" on x86 can break on arm64 nodes.</p>
+        en: `<p>We start at the bottom, with a surprise. Without synchronization, nothing guarantees that a write by one thread is ever <em>seen</em> by another, or seen in the order it was written. Three layers reorder things: the <strong>compiler/JIT</strong> (hoists a read out of a loop), the <strong>CPU</strong> (store buffers, out-of-order execution), and the <strong>caches</strong>.</p>
+<p>How much gets reordered depends on the processor. x86 is fairly strict (TSO: only a store followed by a load to a different address can be reordered). ARM, including Graviton and Apple silicon, reorders much more. Code that "worked for years" on x86 can break on arm64 nodes.</p>
+<p>The simplest victim is a flag that asks a thread to stop. Read this Java class as the compiler does, looking only at <code>run()</code>:</p>
 <pre>// Java: may never terminate
 class Worker {
     boolean done = false;                 // plain field
@@ -377,18 +443,30 @@ class Worker {
     void stop() { done = true; }
 }
 // Fix: volatile boolean done;   (or AtomicBoolean)</pre>
+<p>Inside the loop nobody changes <code>done</code>, so the JIT is allowed to read it once and never again. <code>volatile</code> forbids that. Go has the same trap and a tool that finds it:</p>
 <pre>// Go: a data race; the compiler may compile the loop as an infinite loop
 var done bool
 go func() { for !done { } }()
 done = true
 // Fix: var done atomic.Bool;  for !done.Load() {};  done.Store(true)
 // 'go test -race' reports the original version</pre>
+<p>And in C#, with the fix written in two ways:</p>
 <pre>// C#: same story
 while (!_done) { }                        // may be hoisted by the JIT
 // Fix: volatile bool _done;  or  while (!Volatile.Read(ref _done)) { }</pre>
-<p>The rule that makes concurrent code reasonable is <strong>happens-before</strong>: if write W happens-before read R, R sees W (and everything before W). You create happens-before edges with synchronization: unlocking a mutex happens-before the next lock of it; a <code>volatile</code>/atomic write happens-before a read that observes it; a channel send happens-before the matching receive; starting a thread happens-before its first action. No edge = data race = in Java and Go, surprising values; in C/C++ and Rust <code>unsafe</code>, undefined behaviour.</p>
-<blockquote>💡 Real world: the classic victim is double-checked locking for a lazy singleton without <code>volatile</code>. Another thread can see a non-null reference to an object whose constructor writes aren't visible yet.</blockquote>`,
-        he: `<p>בלי סנכרון, שום דבר לא מבטיח שכתיבה של thread אחד בכלל <em>תיראה</em> ל-thread אחר, או שתיראה בסדר שבו היא נכתבה. שלוש שכבות משנות סדר: ה-<strong>compiler או ה-JIT</strong> (מוציאים קריאה אל מחוץ ללולאה), ה-<strong>CPU</strong> (store buffers, ביצוע out-of-order), וה-<strong>caches</strong>. x86 די קפדני (TSO: רק store ואחריו load לכתובת אחרת יכולים להתחלף); ARM, כולל Graviton ו-Apple silicon, משנה סדר הרבה יותר. קוד ש"עבד שנים" על x86 יכול להישבר על nodes של arm64.</p>
+<p>The rule that makes concurrent code reasonable is <strong>happens-before</strong>: if write W happens-before read R, then R sees W, and everything before W. You create such an edge with synchronization:</p>
+<ul>
+<li>Unlocking a mutex happens-before the next lock of it.</li>
+<li>A <code>volatile</code> or atomic write happens-before a read that observes it.</li>
+<li>A channel send happens-before the matching receive.</li>
+<li>Starting a thread happens-before its first action.</li>
+</ul>
+<p>No edge means a data race. In Java and Go you get surprising values; in C/C++ and Rust <code>unsafe</code>, it's undefined behaviour.</p>
+<blockquote>💡 Real world: the classic victim is double-checked locking for a lazy singleton without <code>volatile</code>. Another thread can see a non-null reference to an object whose constructor writes aren't visible yet.</blockquote>
+<p>Now a thread can see the latest value. That's still not enough for our stock, because between seeing 10 and writing 7 somebody else can write too. How do you close that gap?</p>`,
+        he: `<p>נתחיל מלמטה, עם הפתעה. בלי סנכרון, שום דבר לא מבטיח שכתיבה של thread אחד בכלל <em>תיראה</em> ל-thread אחר, או שתיראה בסדר שבו היא נכתבה. שלוש שכבות משנות סדר: ה-<strong>compiler או ה-JIT</strong> (מוציאים קריאה אל מחוץ ללולאה), ה-<strong>CPU</strong> (store buffers, ביצוע out-of-order), וה-<strong>caches</strong>.</p>
+<p>כמה סדר משתנה תלוי במעבד. x86 די קפדני (TSO: רק store ואחריו load לכתובת אחרת יכולים להתחלף). ARM, כולל Graviton ו-Apple silicon, משנה סדר הרבה יותר. קוד ש"עבד שנים" על x86 יכול להישבר על nodes של arm64.</p>
+<p>הקורבן הפשוט ביותר הוא flag שמבקש מ-thread לעצור. קרא את מחלקת ה-Java הזו כמו שה-compiler קורא אותה, והסתכל רק על <code>run()</code>:</p>
 <pre>// Java: may never terminate
 class Worker {
     boolean done = false;                 // plain field
@@ -396,23 +474,34 @@ class Worker {
     void stop() { done = true; }
 }
 // Fix: volatile boolean done;   (or AtomicBoolean)</pre>
+<p>בתוך הלולאה אף אחד לא משנה את <code>done</code>, ולכן ל-JIT מותר לקרוא אותו פעם אחת ולא לחזור אליו. <code>volatile</code> אוסר את זה. ב-Go יש אותה מלכודת, וכלי שמוצא אותה:</p>
 <pre>// Go: a data race; the compiler may compile the loop as an infinite loop
 var done bool
 go func() { for !done { } }()
 done = true
 // Fix: var done atomic.Bool;  for !done.Load() {};  done.Store(true)
 // 'go test -race' reports the original version</pre>
+<p>וב-C#, עם התיקון כתוב בשתי דרכים:</p>
 <pre>// C#: same story
 while (!_done) { }                        // may be hoisted by the JIT
 // Fix: volatile bool _done;  or  while (!Volatile.Read(ref _done)) { }</pre>
-<p>הכלל שהופך קוד מקבילי לניתן להבנה הוא <strong>happens-before</strong>: אם כתיבה W קורית לפני קריאה R במובן הזה, R רואה את W (ואת כל מה שקרה לפני W). את הקשתות האלה יוצרים עם סנכרון: unlock של mutex קורה לפני ה-lock הבא שלו; כתיבה ל-<code>volatile</code> או ל-atomic קורית לפני קריאה שרואה אותה; שליחה ל-channel קורית לפני הקבלה שמתאימה לה; הפעלת thread קורית לפני הפעולה הראשונה שלו. אין קשת? זה data race. ב-Java וב-Go מקבלים ערכים מפתיעים; ב-C/C++ ובקוד <code>unsafe</code> של Rust זה undefined behaviour.</p>
-<blockquote>💡 Real world: הקורבן הקלאסי הוא double-checked locking ל-singleton עצל בלי <code>volatile</code>. thread אחר יכול לראות reference שאינו null לאובייקט שהכתיבות של ה-constructor שלו עוד לא נראות.</blockquote>`
+<p>הכלל שהופך קוד מקבילי לניתן להבנה הוא <strong>happens-before</strong>: אם כתיבה W קורית לפני קריאה R במובן הזה, R רואה את W, ואת כל מה שקרה לפני W. קשת כזו יוצרים עם סנכרון:</p>
+<ul>
+<li>Unlock של mutex קורה לפני ה-lock הבא שלו.</li>
+<li>כתיבה ל-<code>volatile</code> או ל-atomic קורית לפני קריאה שרואה אותה.</li>
+<li>שליחה ל-channel קורית לפני הקבלה שמתאימה לה.</li>
+<li>הפעלת thread קורית לפני הפעולה הראשונה שלו.</li>
+</ul>
+<p>אין קשת? זה data race. ב-Java וב-Go מקבלים ערכים מפתיעים. ב-C וב-C++, ובקוד <code>unsafe</code> של Rust, זה undefined behaviour.</p>
+<blockquote>💡 מהשטח: הקורבן הקלאסי הוא double-checked locking ל-singleton עצל בלי <code>volatile</code>. Thread אחר יכול לראות reference שאינו null לאובייקט שהכתיבות של ה-constructor שלו עוד לא נראות.</blockquote>
+<p>עכשיו thread יכול לראות את הערך האחרון. זה עדיין לא מספיק למלאי שלנו, כי בין הרגע שראית 10 לרגע שכתבת 7, גם מישהו אחר יכול לכתוב. איך סוגרים את הפער הזה?</p>`
       }
     },
     {
-      h: { en: "Atomics and the CAS loop, and the ABA problem", he: "Atomics, לולאת CAS ובעיית ABA" },
+      h: { en: "Closing the gap: atomics, the CAS loop, and the ABA problem", he: "לסגור את הפער: atomics, לולאת CAS ובעיית ABA" },
       body: {
-        en: `<p>An <strong>atomic</strong> operation is indivisible and comes with visibility guarantees. The building block is <strong>compare-and-swap</strong>: "if the value is still <code>old</code>, set it to <code>new</code>, and tell me whether it worked". On x86 it's <code>LOCK CMPXCHG</code>; on ARMv8.1+ it's <code>CAS</code> (older ARM used LL/SC). Everything else (increment, max, push onto a lock-free stack) is a <strong>CAS loop</strong>: read, compute, try to swap, retry if someone beat you.</p>
+        en: `<p>With an <strong>atomic</strong> operation, which is indivisible and comes with visibility guarantees. The building block is <strong>compare-and-swap</strong> (CAS): "if the value is still <code>old</code>, set it to <code>new</code>, and tell me whether it worked". On x86 it's the instruction <code>LOCK CMPXCHG</code>; on ARMv8.1+ it's <code>CAS</code> (older ARM used LL/SC).</p>
+<p>Everything else (increment, max, push onto a lock-free stack) can be built as a <strong>CAS loop</strong>: read, compute, try to swap, and retry if someone beat you. All four steps are in this Go function. Notice that the value is loaded again on every round:</p>
 <pre>// Go: lock-free "record the max latency seen"
 var maxLat atomic.Int64
 func observe(v int64) {
@@ -423,20 +512,26 @@ func observe(v int64) {
         }   // lost the race: reload and retry
     }
 }</pre>
+<p>If another goroutine changed <code>maxLat</code> in the middle, <code>CompareAndSwap</code> returns false and we try again with the new value. No update gets lost. Java wraps the same loop in one method, and adds a counter made for heavy traffic:</p>
 <pre>// Java
 AtomicLong max = new AtomicLong();
 max.accumulateAndGet(v, Math::max);       // the CAS loop, built in
 LongAdder hits = new LongAdder();          // striped counter for heavy contention
 hits.increment();  long total = hits.sum();</pre>
+<p>C# has the parts, and you write the loop. It succeeded when the value that came back equals the one you read:</p>
 <pre>// C#
 long _max;
 long cur;
 do { cur = Volatile.Read(ref _max); if (v &lt;= cur) break; }
 while (Interlocked.CompareExchange(ref _max, v, cur) != cur);
 Interlocked.Increment(ref _hits);</pre>
-<p>Cost: an uncontended atomic on a modern core is a few nanoseconds. Under contention the cache line ping-pongs between cores and each operation can cost 100 ns or more, so 32 threads hammering one counter can be <em>slower</em> than one thread. That is why <code>LongAdder</code> stripes the counter across cells, and why per-core or per-goroutine counters merged later win.</p>
-<p><strong>ABA</strong>: thread 1 reads top-of-stack = A, gets paused; thread 2 pops A, pops B, pushes A back. Thread 1's CAS(A → B) succeeds because the pointer is A again, but B is gone: the stack is corrupted. Fixes: pair the pointer with a version counter (Java <code>AtomicStampedReference</code>, 128-bit <code>CMPXCHG16B</code>), hazard pointers, or epoch-based reclamation. In GC languages ABA on pointers is much rarer, because a node can't be freed and reused while you still hold a reference to it; it bites in C/C++ and with recycled object pools. The same bug at system scale: a version that can go back to an old value (a status flipping READY → BUSY → READY) is not a safe CAS token; use a counter that only increases.</p>`,
-        he: `<p>פעולה <strong>atomic</strong> היא בלתי ניתנת לחלוקה ומגיעה עם הבטחות visibility. אבן הבניין היא <strong>compare-and-swap</strong>: "אם הערך עדיין <code>old</code>, תשנה אותו ל-<code>new</code>, ותגיד לי אם זה הצליח". ב-x86 זה <code>LOCK CMPXCHG</code>; ב-ARMv8.1 ומעלה זה <code>CAS</code> (ב-ARM ישן השתמשו ב-LL/SC). כל השאר (increment, max, push למחסנית lock-free) הוא <strong>לולאת CAS</strong>: קוראים, מחשבים, מנסים להחליף, ואם מישהו הקדים אותך, מנסים שוב.</p>
+<p><strong>What does it cost?</strong> An uncontended atomic on a modern core is a few nanoseconds. Under contention the cache line ping-pongs between cores and each operation can cost 100 ns or more, so 32 threads hammering one counter can be <em>slower</em> than one thread. That's why <code>LongAdder</code> stripes the counter across cells, and why counters per core or per goroutine that are merged later win.</p>
+<p>CAS also has a blind spot, called <strong>ABA</strong>. It checks that the value is the same, and not that nothing happened. Thread 1 reads top-of-stack = A and gets paused. Thread 2 pops A, pops B, and pushes A back. Thread 1's CAS(A → B) succeeds because the pointer is A again, but B is gone, and the stack is corrupted.</p>
+<p>The fixes are to pair the pointer with a version counter (Java <code>AtomicStampedReference</code>, 128-bit <code>CMPXCHG16B</code>), hazard pointers, or epoch-based reclamation. In GC languages ABA on pointers is much rarer, because a node can't be freed and reused while you still hold a reference to it. It bites in C/C++ and with recycled object pools.</p>
+<p>Keep this one in mind for later, because the same bug exists at system scale. A version that can go back to an old value (a status flipping READY → BUSY → READY) isn't a safe CAS token. Use a counter that only increases.</p>
+<p>A CAS loop never takes a lock. Does that mean we should stop using locks?</p>`,
+        he: `<p>עם פעולה <strong>atomic</strong>, שהיא בלתי ניתנת לחלוקה ומגיעה עם הבטחות visibility. אבן הבניין היא <strong>compare-and-swap</strong> (CAS): "אם הערך עדיין <code>old</code>, שנה אותו ל-<code>new</code>, ותגיד לי אם זה הצליח". ב-x86 זו הפקודה <code>LOCK CMPXCHG</code>, וב-ARMv8.1 ומעלה זו <code>CAS</code> (ב-ARM ישן השתמשו ב-LL/SC).</p>
+<p>את כל השאר (increment, max, push למחסנית lock-free) אפשר לבנות כ-<strong>לולאת CAS</strong>: קוראים, מחשבים, מנסים להחליף, ואם מישהו הקדים אותך, מנסים שוב. כל ארבעת הצעדים נמצאים בפונקציית ה-Go הזו. שים לב שהערך נטען מחדש בכל סיבוב:</p>
 <pre>// Go: lock-free "record the max latency seen"
 var maxLat atomic.Int64
 func observe(v int64) {
@@ -447,52 +542,78 @@ func observe(v int64) {
         }   // lost the race: reload and retry
     }
 }</pre>
+<p>אם goroutine אחר שינה את <code>maxLat</code> באמצע, <code>CompareAndSwap</code> מחזיר false ואנחנו מנסים שוב עם הערך החדש. אף עדכון לא הולך לאיבוד. Java עוטפת את אותה לולאה במתודה אחת, ומוסיפה מונה שנבנה לתעבורה כבדה:</p>
 <pre>// Java
 AtomicLong max = new AtomicLong();
 max.accumulateAndGet(v, Math::max);       // the CAS loop, built in
 LongAdder hits = new LongAdder();          // striped counter for heavy contention
 hits.increment();  long total = hits.sum();</pre>
+<p>ב-C# יש את החלקים, ואת הלולאה כותבים לבד. היא הצליחה כשהערך שחזר שווה לערך שקראת:</p>
 <pre>// C#
 long _max;
 long cur;
 do { cur = Volatile.Read(ref _max); if (v &lt;= cur) break; }
 while (Interlocked.CompareExchange(ref _max, v, cur) != cur);
 Interlocked.Increment(ref _hits);</pre>
-<p>עלות: atomic בלי תחרות על core מודרני לוקח כמה ננו-שניות. תחת תחרות ה-cache line קופץ בין cores, וכל פעולה יכולה לעלות 100 ns ויותר. לכן 32 threads שמפציצים מונה אחד יכולים להיות <em>איטיים</em> יותר מ-thread אחד. בגלל זה <code>LongAdder</code> מפצל את המונה לכמה תאים, ובגלל זה מונים לכל core או לכל goroutine שמתמזגים בסוף מנצחים.</p>
-<p><strong>ABA</strong>: thread 1 קורא שראש המחסנית הוא A ומושהה. thread 2 מוציא את A, מוציא את B, ומחזיר את A. ה-CAS של thread 1 (A ← B) מצליח כי המצביע שוב A, אבל B כבר לא קיים: המחסנית נהרסה. פתרונות: לצמד למצביע מונה גרסה (<code>AtomicStampedReference</code> ב-Java, <code>CMPXCHG16B</code> של 128 ביט), hazard pointers, או epoch-based reclamation. בשפות עם GC בעיית ABA על מצביעים נדירה הרבה יותר, כי אי אפשר לשחרר node ולמחזר אותו כל עוד מחזיקים אליו reference. היא נושכת ב-C/C++ וב-object pools ממוחזרים. אותו באג בקנה מידה של מערכת: גרסה שיכולה לחזור לערך ישן (סטטוס שעובר READY ← BUSY ← READY) היא לא token בטוח ל-CAS. תשתמש במונה שרק עולה.</p>`
+<p><strong>כמה זה עולה?</strong> atomic בלי תחרות על core מודרני לוקח כמה ננו-שניות. תחת תחרות ה-cache line קופץ בין cores, וכל פעולה יכולה לעלות 100 ns ויותר. לכן 32 threads שמפציצים מונה אחד יכולים להיות <em>איטיים</em> יותר מ-thread אחד. בגלל זה <code>LongAdder</code> מפצל את המונה לכמה תאים, ובגלל זה מנצחים מונים נפרדים, לכל core או לכל goroutine, שמתמזגים בסוף.</p>
+<p>ל-CAS יש גם נקודה עיוורת, שנקראת <strong>ABA</strong>. הוא בודק שהערך זהה, ולא שלא קרה כלום. Thread 1 קורא שראש המחסנית הוא A ומושהה. Thread 2 מוציא את A, מוציא את B, ומחזיר את A. ה-CAS של thread 1, מ-A ל-B, מצליח כי המצביע שוב A, אבל B כבר לא קיים, והמחסנית נהרסה.</p>
+<p>הפתרונות הם לצמד למצביע מונה גרסה (<code>AtomicStampedReference</code> ב-Java, <code>CMPXCHG16B</code> של 128 ביט), hazard pointers, או epoch-based reclamation. בשפות עם GC בעיית ABA על מצביעים נדירה הרבה יותר, כי אי אפשר לשחרר node ולמחזר אותו כל עוד מחזיקים אליו reference. היא נושכת ב-C וב-C++, וב-object pools ממוחזרים.</p>
+<p>זכור את זה להמשך, כי אותו באג קיים בקנה מידה של מערכת. גרסה שיכולה לחזור לערך ישן (סטטוס שעובר READY ← BUSY ← READY) היא לא token בטוח ל-CAS. השתמש במונה שרק עולה.</p>
+<p>לולאת CAS לא לוקחת lock אף פעם. זה אומר שצריך להפסיק להשתמש ב-locks?</p>`
       }
     },
     {
-      h: { en: "Lock-free, wait-free, false sharing, and when not to bother", he: "מתי לא להתאמץ: lock-free, wait-free ו-false sharing" },
+      h: { en: "Lock-free, wait-free, false sharing, and when a mutex is enough", he: "Lock-free, wait-free, false sharing, ומתי mutex מספיק" },
       body: {
-        en: `<table>
+        en: `<p>Usually not. First, the words. What separates these three is what happens when one thread is paused at a bad moment:</p>
+<table>
 <tr><th>Guarantee</th><th>Meaning</th><th>Example</th></tr>
 <tr><td>Blocking</td><td>A paused lock holder can stop everyone</td><td><code>sync.Mutex</code>, <code>synchronized</code></td></tr>
 <tr><td>Lock-free</td><td>Some thread always makes progress; an individual thread may retry forever</td><td>CAS-loop stack/queue, <code>ConcurrentLinkedQueue</code></td></tr>
 <tr><td>Wait-free</td><td>Every thread finishes in a bounded number of steps</td><td>Single <code>fetch_add</code> on hardware that supports it (<code>LOCK XADD</code>); some specialised queues</td></tr>
 </table>
-<p><strong>False sharing</strong>: CPUs move memory in 64-byte cache lines (128 bytes on Apple M-series; Intel also prefetches adjacent pairs). Two atomics updated by different cores but living in the same line cause the line to bounce as if they were one variable. Pad hot per-thread fields to their own line (Java <code>@Contended</code> with <code>-XX:-RestrictContended</code>, Go <code>_ [56]byte</code> padding, C++ <code>alignas(64)</code>). The <code>memory-hierarchy</code> lesson shows the benchmark.</p>
-<p><strong>When not to bother:</strong> an uncontended mutex in Go or Java costs about as much as one atomic (tens of ns). Lock-free structures are hard to get right (ABA, memory reclamation, ordering), hard to test, and only win under heavy contention on a hot path. Use the standard library's concurrent maps/queues, use a mutex for anything touching more than one variable, and reach for atomics for single counters, flags and pointers that are swapped whole (config hot reload via <code>atomic.Pointer[Config]</code>). Measure with a profiler before going lock-free.</p>`,
-        he: `<table>
+<p>Lock-free is a promise about progress, and not about speed. The hardware can still slow you down, through <strong>false sharing</strong>. CPUs move memory in 64-byte cache lines (128 bytes on Apple M-series; Intel also prefetches adjacent pairs). Two atomics that are updated by different cores but live in the same line make the line bounce, as if they were one variable.</p>
+<p>The fix is to pad hot per-thread fields to their own line: Java <code>@Contended</code> with <code>-XX:-RestrictContended</code>, Go <code>_ [56]byte</code> padding, C++ <code>alignas(64)</code>. The lesson <a href="#/lesson/memory-hierarchy"><code>memory-hierarchy</code></a> shows the benchmark.</p>
+<p><strong>So when should you not bother?</strong> An uncontended mutex in Go or Java costs about as much as one atomic (tens of ns). Lock-free structures are hard to get right (ABA, memory reclamation, ordering), hard to test, and only win under heavy contention on a hot path. In practice:</p>
+<ul>
+<li>For maps and queues, use the concurrent ones in the standard library.</li>
+<li>For anything touching more than one variable, use a mutex.</li>
+<li>For single counters, flags, and pointers that are swapped whole, use atomics. Hot reload of a config through <code>atomic.Pointer[Config]</code> is a good example.</li>
+</ul>
+<p>And measure with a profiler before going lock-free.</p>
+<p>Inside one process, then, CAS is a specialist's tool. Between processes the balance changes. The two admins sit behind different servers, and no mutex covers both.</p>`,
+        he: `<p>בדרך כלל לא. קודם המילים. מה שמבדיל בין השלוש הוא מה קורה כש-thread אחד מושהה ברגע רע:</p>
+<table>
 <tr><th>הבטחה</th><th>משמעות</th><th>דוגמה</th></tr>
 <tr><td>Blocking</td><td>מי שמחזיק lock ומושהה יכול לעצור את כולם</td><td><code>sync.Mutex</code>, <code>synchronized</code></td></tr>
 <tr><td>Lock-free</td><td>תמיד thread כלשהו מתקדם; thread מסוים יכול לנסות שוב לנצח</td><td>מחסנית או תור עם לולאת CAS, <code>ConcurrentLinkedQueue</code></td></tr>
 <tr><td>Wait-free</td><td>כל thread מסיים במספר צעדים חסום</td><td><code>fetch_add</code> בודד על חומרה שתומכת (<code>LOCK XADD</code>); כמה תורים מיוחדים</td></tr>
 </table>
-<p><strong>False sharing</strong>: ה-CPUs מזיזים זיכרון ב-cache lines של 64 bytes (128 ב-Apple M-series; ו-Intel גם עושה prefetch לזוגות סמוכים). שני atomics שמתעדכנים מ-cores שונים אבל יושבים באותה שורה גורמים לשורה לקפוץ ביניהם כאילו הם משתנה אחד. תרפד שדות חמים של כל thread לשורה משלהם (<code>@Contended</code> ב-Java עם <code>-XX:-RestrictContended</code>, ריפוד <code>_ [56]byte</code> ב-Go, <code>alignas(64)</code> ב-C++). השיעור <code>memory-hierarchy</code> מראה את ה-benchmark.</p>
-<p><strong>מתי לא להתאמץ:</strong> mutex בלי תחרות ב-Go או ב-Java עולה בערך כמו atomic אחד (עשרות ננו-שניות). מבנים lock-free קשה לכתוב נכון (ABA, שחרור זיכרון, סדר), קשה לבדוק, והם מנצחים רק תחת תחרות כבדה על hot path. תשתמש ב-maps ובתורים המקביליים של הספרייה הסטנדרטית, ב-mutex לכל דבר שנוגע ביותר ממשתנה אחד, וב-atomics למונים בודדים, ל-flags ולמצביעים שמוחלפים בשלמותם (hot reload של config דרך <code>atomic.Pointer[Config]</code>). תמדוד עם profiler לפני שאתה הולך על lock-free.</p>`
+<p>Lock-free היא הבטחה על התקדמות, לא על מהירות. החומרה עדיין יכולה להאט אותך, דרך <strong>false sharing</strong>. ה-CPUs מזיזים זיכרון ב-cache lines של 64 bytes (ב-Apple M-series אלה 128, ו-Intel גם עושה prefetch לזוגות סמוכים). שני atomics שמתעדכנים מ-cores שונים אבל יושבים באותה שורה גורמים לשורה לקפוץ ביניהם, כאילו הם משתנה אחד.</p>
+<p>התיקון הוא לרפד שדות חמים של כל thread, כך שלכל אחד תהיה שורה משלו: <code>@Contended</code> ב-Java עם <code>-XX:-RestrictContended</code>, ריפוד <code>_ [56]byte</code> ב-Go, או <code>alignas(64)</code> ב-C++. השיעור <a href="#/lesson/memory-hierarchy"><code>memory-hierarchy</code></a> מראה את ה-benchmark.</p>
+<p><strong>אז מתי לא כדאי להתאמץ?</strong> mutex בלי תחרות ב-Go או ב-Java עולה בערך כמו atomic אחד (עשרות ננו-שניות). מבנים lock-free קשה לכתוב נכון (ABA, שחרור זיכרון, סדר), קשה לבדוק, והם מנצחים רק תחת תחרות כבדה על hot path. בפועל:</p>
+<ul>
+<li>בשביל maps ותורים, השתמש בגרסאות המקביליות של הספרייה הסטנדרטית.</li>
+<li>לכל דבר שנוגע ביותר ממשתנה אחד, השתמש ב-mutex.</li>
+<li>למונים בודדים, ל-flags ולמצביעים שמוחלפים בשלמותם, השתמש ב-atomics. דוגמה טובה היא hot reload של config דרך <code>atomic.Pointer[Config]</code>.</li>
+</ul>
+<p>ומדוד עם profiler לפני שאתה הולך על lock-free.</p>
+<p>בתוך process אחד, אם כן, CAS הוא כלי של מומחים. בין processes המאזן משתנה. שני ה-admins נמצאים מאחורי שרתים שונים, ואין mutex שמכסה את שניהם.</p>`
       }
     },
     {
       h: { en: "The same CAS at system scale: SQL, HTTP, DynamoDB, Redis", he: "אותו CAS בקנה מידה של מערכת: SQL, HTTP, DynamoDB, Redis" },
       body: {
-        en: `<p>Optimistic concurrency control (OCC) = read a value plus its version, do your work without holding a lock, then write <em>only if the version is unchanged</em>. It prevents the <strong>lost update</strong>: two admins load stock = 10, one sells 3, one sells 2, last writer wins with 8 instead of 5.</p>
+        en: `<p>At this scale the idea has a name, <strong>optimistic concurrency control</strong> (OCC). Read a value plus its version, do your work without holding a lock, then write <em>only if the version is unchanged</em>. It prevents the <strong>lost update</strong> from the opening of the lesson: both admins load stock = 10, one sells 3, one sells 2, and the last writer wins with 8 instead of 5.</p>
+<p>The cache line becomes a row and the CPU instruction becomes a <code>WHERE</code>. The comment after the <code>UPDATE</code> is what your code has to check:</p>
 <pre>-- SQL: version column (JPA @Version, EF Core [ConcurrencyCheck]/rowversion do this for you)
 SELECT id, stock, version FROM items WHERE id = 42;          -- stock 10, version 7
 UPDATE items SET stock = 7, version = version + 1
  WHERE id = 42 AND version = 7;
 -- "UPDATE 1" = you won.  "UPDATE 0" = someone else changed it: re-read, recompute, retry
 -- (or for simple counters skip OCC: UPDATE items SET stock = stock - 3 WHERE id = 42 AND stock &gt;= 3)</pre>
+<p>The second admin's update matches zero rows, because the version is already 8. There's no exception, only a count of 0, and code that ignores it loses the sale silently.</p>
+<p>When the client is a browser or another company's service, the version travels in HTTP headers. An <code>ETag</code> goes out with the data, and comes back in <code>If-Match</code>:</p>
 <pre># HTTP: ETag + If-Match
 GET /api/items/42            -&gt;  200, ETag: "v7"
 PUT /api/items/42  If-Match: "v7"
@@ -500,12 +621,14 @@ PUT /api/items/42  If-Match: "v7"
 PUT /api/items/43  If-None-Match: *     # create only if it doesn't exist
 # APIs can return 428 Precondition Required to force clients to send If-Match.
 # S3 supports both conditional headers on PutObject (since 2024).</pre>
+<p>The 412 is the same "UPDATE 0", in the language of HTTP. DynamoDB puts the condition in the write itself:</p>
 <pre># DynamoDB conditional write
 aws dynamodb update-item --table-name items --key '{"id":{"S":"42"}}' \\
   --update-expression "SET stock = :s, version = :new" \\
   --condition-expression "version = :old" \\
   --expression-attribute-values '{":s":{"N":"7"},":new":{"N":"8"},":old":{"N":"7"}}'
 # loser gets ConditionalCheckFailedException (HTTP 400); retry after re-reading</pre>
+<p>Redis watches the key for you. The check happens only at <code>EXEC</code>, and what you do after losing is the same as everywhere: read again and try again.</p>
 <pre># Redis: WATCH = optimistic lock for a MULTI/EXEC transaction
 WATCH stock:42
 GET stock:42                # "10"
@@ -513,14 +636,18 @@ MULTI
 SET stock:42 7
 EXEC                        # (nil) if stock:42 changed after WATCH -&gt; retry
 # For single-key logic prefer a Lua script/function: atomic, no retry loop</pre>
-<blockquote>⚠️ Production tip: every retry loop needs a cap and jitter. Under heavy contention on one row or key, OCC degrades into a retry storm where most work is wasted; that's the signal to switch to a pessimistic lock, an atomic server-side update, or to shard the hot key.</blockquote>`,
-        he: `<p>Optimistic concurrency control (OCC): קוראים ערך יחד עם הגרסה שלו, עושים את העבודה בלי להחזיק lock, ואז כותבים <em>רק אם הגרסה לא השתנתה</em>. זה מונע את ה-<strong>lost update</strong>: שני admins טוענים מלאי של 10, אחד מוכר 3, השני מוכר 2, והכותב האחרון מנצח עם 8 במקום 5.</p>
+<blockquote>⚠️ Production tip: every retry loop needs a cap and jitter. Under heavy contention on one row or key, OCC degrades into a retry storm where most work is wasted; that's the signal to switch to a pessimistic lock, an atomic server-side update, or to shard the hot key.</blockquote>
+<p>There's one more system built entirely on this, and you probably use it every day. It's the source of that strange 409.</p>`,
+        he: `<p>בקנה המידה הזה לרעיון יש שם, <strong>optimistic concurrency control</strong> (OCC). קוראים ערך יחד עם הגרסה שלו, עושים את העבודה בלי להחזיק lock, ואז כותבים <em>רק אם הגרסה לא השתנתה</em>. זה מונע את ה-<strong>lost update</strong> מתחילת השיעור: שני ה-admins טוענים מלאי של 10, אחד מוכר 3, השני מוכר 2, והכותב האחרון מנצח עם 8 במקום 5.</p>
+<p>ה-cache line הופך לשורה בטבלה, והפקודה של ה-CPU הופכת ל-<code>WHERE</code>. ההערה שאחרי ה-<code>UPDATE</code> היא מה שהקוד שלך צריך לבדוק:</p>
 <pre>-- SQL: version column (JPA @Version, EF Core [ConcurrencyCheck]/rowversion do this for you)
 SELECT id, stock, version FROM items WHERE id = 42;          -- stock 10, version 7
 UPDATE items SET stock = 7, version = version + 1
  WHERE id = 42 AND version = 7;
 -- "UPDATE 1" = you won.  "UPDATE 0" = someone else changed it: re-read, recompute, retry
 -- (or for simple counters skip OCC: UPDATE items SET stock = stock - 3 WHERE id = 42 AND stock &gt;= 3)</pre>
+<p>ה-update של ה-admin השני לא מתאים לאף שורה, כי הגרסה היא כבר 8. אין exception, יש רק ספירה של 0, וקוד שמתעלם ממנה מאבד את המכירה בשקט.</p>
+<p>כשה-client הוא דפדפן או service של חברה אחרת, הגרסה נוסעת ב-headers של HTTP. ה-<code>ETag</code> יוצא יחד עם המידע, וחוזר בתוך <code>If-Match</code>:</p>
 <pre># HTTP: ETag + If-Match
 GET /api/items/42            -&gt;  200, ETag: "v7"
 PUT /api/items/42  If-Match: "v7"
@@ -528,12 +655,14 @@ PUT /api/items/42  If-Match: "v7"
 PUT /api/items/43  If-None-Match: *     # create only if it doesn't exist
 # APIs can return 428 Precondition Required to force clients to send If-Match.
 # S3 supports both conditional headers on PutObject (since 2024).</pre>
+<p>ה-412 הוא אותו "UPDATE 0", בשפה של HTTP. ב-DynamoDB התנאי נמצא בכתיבה עצמה:</p>
 <pre># DynamoDB conditional write
 aws dynamodb update-item --table-name items --key '{"id":{"S":"42"}}' \\
   --update-expression "SET stock = :s, version = :new" \\
   --condition-expression "version = :old" \\
   --expression-attribute-values '{":s":{"N":"7"},":new":{"N":"8"},":old":{"N":"7"}}'
 # loser gets ConditionalCheckFailedException (HTTP 400); retry after re-reading</pre>
+<p>Redis משגיח על ה-key בשבילך. הבדיקה קורית רק ב-<code>EXEC</code>, ומה שעושים אחרי שמפסידים זהה בכל המערכות: קוראים שוב ומנסים שוב.</p>
 <pre># Redis: WATCH = optimistic lock for a MULTI/EXEC transaction
 WATCH stock:42
 GET stock:42                # "10"
@@ -541,17 +670,19 @@ MULTI
 SET stock:42 7
 EXEC                        # (nil) if stock:42 changed after WATCH -&gt; retry
 # For single-key logic prefer a Lua script/function: atomic, no retry loop</pre>
-<blockquote>⚠️ Production tip: כל לולאת retry צריכה תקרה ו-jitter. תחת תחרות כבדה על שורה או key אחד, OCC מתדרדר לסערת retries שבה רוב העבודה מתבזבזת. זה הסימן לעבור ל-lock פסימי, לעדכון atomic בצד השרת, או לפצל את ה-key החם.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: כל לולאת retry צריכה תקרה ו-jitter. תחת תחרות כבדה על שורה או key אחד, OCC מתדרדר לסערת retries שבה רוב העבודה מתבזבזת. זה הסימן לעבור ל-lock פסימי, לעדכון atomic בצד השרת, או לפצל את ה-key החם.</blockquote>
+<p>יש עוד מערכת אחת שבנויה כולה על זה, וכנראה אתה משתמש בה כל יום. היא המקור של ה-409 המוזר ההוא.</p>`
       }
     },
     {
       h: { en: "Kubernetes: resourceVersion, 409 Conflict and RetryOnConflict", he: "Kubernetes: resourceVersion, 409 Conflict ו-RetryOnConflict" },
       body: {
-        en: `<p>Every Kubernetes object carries <code>metadata.resourceVersion</code>, derived from etcd's revision. An <strong>update</strong> (PUT) sends the version you read; the API server does an etcd transaction "write only if mod_revision is still X". If someone (another controller, the HPA, kubectl) wrote in between, you get:</p>
+        en: `<p>Every Kubernetes object carries <code>metadata.resourceVersion</code>, derived from etcd's revision. An <strong>update</strong> (PUT) sends the version you read, and the API server does an etcd transaction: "write only if mod_revision is still X". If someone (another controller, the HPA, kubectl) wrote in between, you get this message:</p>
 <pre>Error from server (Conflict): Operation cannot be fulfilled on deployments.apps "web":
 the object has been modified; please apply your changes to the latest version and try again
 # HTTP 409, reason: Conflict</pre>
-<p>Controllers see this constantly because they read from an informer cache that may be a few ms behind. The idiom is to re-GET and re-apply your mutation inside a bounded retry:</p>
+<p>It isn't a failure of the cluster. It's the "UPDATE 0" of Kubernetes, and the text even tells you what to do. Controllers see it constantly, because they read from an informer cache that may be a few ms behind.</p>
+<p>The idiom is to GET again and re-apply your change inside a bounded retry. In this code, check what's <em>inside</em> the function that gets retried:</p>
 <pre>import "k8s.io/client-go/util/retry"
 
 err := retry.RetryOnConflict(retry.DefaultRetry, func() error {   // 5 tries, ~10 ms backoff + jitter
@@ -561,17 +692,21 @@ err := retry.RetryOnConflict(retry.DefaultRetry, func() error {   // 5 tries, ~1
     _, err = cs.AppsV1().Deployments("prod").Update(ctx, d, metav1.UpdateOptions{})
     return err                                  // a 409 triggers another round
 })</pre>
+<p>The <code>Get</code> is inside. Every round starts from a fresh copy, and applies the intent ("6 replicas") to it.</p>
+<p>A few cases behave differently, and it's good to know them:</p>
 <ul>
-<li>In controller-runtime reconcilers you usually just return the error (or <code>Requeue</code>); the next reconcile reads fresh state.</li>
-<li><strong>Patches</strong> (merge, strategic, JSON) without a <code>resourceVersion</code> skip the check, so they don't conflict, but can overwrite each other on the same field. Add <code>resourceVersion</code> to the patch or a JSON-patch <code>test</code> op when you need CAS semantics.</li>
-<li><strong>Server-side apply</strong> tracks field ownership: two managers setting the same field get a 409 "Apply failed with 1 conflict" naming the other manager; you resolve with <code>--force-conflicts</code> or by giving up the field.</li>
-<li>Leader election is CAS too: candidates update the <code>Lease</code> object with its last resourceVersion; exactly one write wins.</li>
-</ul>`,
-        he: `<p>לכל אובייקט ב-Kubernetes יש <code>metadata.resourceVersion</code>, שנגזר מה-revision של etcd. <strong>update</strong> (PUT) שולח את הגרסה שקראת; ה-API server מבצע transaction ב-etcd: "תכתוב רק אם ה-mod_revision עדיין X". אם מישהו (controller אחר, ה-HPA, kubectl) כתב באמצע, מקבלים:</p>
+<li>In controller-runtime reconcilers you usually just return the error (or <code>Requeue</code>), and the next reconcile reads fresh state.</li>
+<li><strong>Patches</strong> (merge, strategic, JSON) without a <code>resourceVersion</code> skip the check. They don't conflict, but they can overwrite each other on the same field. Add <code>resourceVersion</code> to the patch, or a JSON-patch <code>test</code> op, when you need CAS semantics.</li>
+<li><strong>Server-side apply</strong> tracks field ownership. Two managers setting the same field get a 409 "Apply failed with 1 conflict" naming the other manager; you resolve it with <code>--force-conflicts</code> or by giving up the field.</li>
+<li>Leader election is CAS too. Candidates update the <code>Lease</code> object with its last resourceVersion, and exactly one write wins.</li>
+</ul>
+<p>All of this works because trying again is cheap. What if it isn't?</p>`,
+        he: `<p>לכל אובייקט ב-Kubernetes יש <code>metadata.resourceVersion</code>, שנגזר מה-revision של etcd. פעולת <strong>update</strong> (PUT) שולחת את הגרסה שקראת, וה-API server מבצע transaction ב-etcd: "כתוב רק אם ה-mod_revision עדיין X". אם מישהו (controller אחר, ה-HPA, kubectl) כתב באמצע, מקבלים את ההודעה הזו:</p>
 <pre>Error from server (Conflict): Operation cannot be fulfilled on deployments.apps "web":
 the object has been modified; please apply your changes to the latest version and try again
 # HTTP 409, reason: Conflict</pre>
-<p>Controllers נתקלים בזה כל הזמן, כי הם קוראים מ-informer cache שיכול לפגר בכמה מילישניות. הדרך המקובלת היא GET מחדש והחלה מחדש של השינוי בתוך retry מוגבל:</p>
+<p>זו לא תקלה ב-cluster. זה ה-"UPDATE 0" של Kubernetes, והטקסט אפילו אומר לך מה לעשות. Controllers נתקלים בזה כל הזמן, כי הם קוראים מ-informer cache שיכול לפגר בכמה מילישניות.</p>
+<p>הדרך המקובלת היא GET מחדש והחלה מחדש של השינוי בתוך retry מוגבל. בקוד הזה, בדוק מה נמצא <em>בתוך</em> הפונקציה שחוזרים עליה:</p>
 <pre>import "k8s.io/client-go/util/retry"
 
 err := retry.RetryOnConflict(retry.DefaultRetry, func() error {   // 5 tries, ~10 ms backoff + jitter
@@ -581,18 +716,21 @@ err := retry.RetryOnConflict(retry.DefaultRetry, func() error {   // 5 tries, ~1
     _, err = cs.AppsV1().Deployments("prod").Update(ctx, d, metav1.UpdateOptions{})
     return err                                  // a 409 triggers another round
 })</pre>
+<p>ה-<code>Get</code> נמצא בפנים. כל סיבוב מתחיל מעותק טרי, ומחיל עליו את הכוונה ("6 replicas").</p>
+<p>כמה מקרים מתנהגים אחרת, וטוב להכיר אותם:</p>
 <ul>
 <li>ב-reconcilers של controller-runtime בדרך כלל פשוט מחזירים את השגיאה (או <code>Requeue</code>), וה-reconcile הבא קורא state טרי.</li>
-<li><strong>Patches</strong> (merge, strategic, JSON) בלי <code>resourceVersion</code> מדלגים על הבדיקה. לכן אין להם conflicts, אבל הם יכולים לדרוס זה את זה על אותו שדה. כשצריך סמנטיקה של CAS, תוסיף <code>resourceVersion</code> ל-patch או פעולת <code>test</code> ב-JSON patch.</li>
-<li><strong>Server-side apply</strong> עוקב אחרי בעלות על שדות: שני managers שקובעים את אותו שדה מקבלים 409 עם "Apply failed with 1 conflict" ושם ה-manager השני. פותרים עם <code>--force-conflicts</code> או בוויתור על השדה.</li>
-<li>גם leader election הוא CAS: המועמדים מעדכנים את אובייקט ה-<code>Lease</code> עם ה-resourceVersion האחרון שלו, ורק כתיבה אחת מנצחת.</li>
-</ul>`
+<li><strong>Patches</strong> (merge, strategic, JSON) בלי <code>resourceVersion</code> מדלגים על הבדיקה. אין להם conflicts, אבל הם יכולים לדרוס זה את זה על אותו שדה. כשצריך סמנטיקה של CAS, הוסף <code>resourceVersion</code> ל-patch או פעולת <code>test</code> ב-JSON patch.</li>
+<li><strong>Server-side apply</strong> עוקב אחרי בעלות על שדות. שני managers שקובעים את אותו שדה מקבלים 409 עם "Apply failed with 1 conflict" ושם ה-manager השני. פותרים עם <code>--force-conflicts</code> או בוויתור על השדה.</li>
+<li>גם leader election הוא CAS. המועמדים מעדכנים את אובייקט ה-<code>Lease</code> עם ה-resourceVersion האחרון שלו, ורק כתיבה אחת מנצחת.</li>
+</ul>
+<p>כל זה עובד כי לנסות שוב זה זול. ומה אם זה לא?</p>`
       }
     },
     {
-      h: { en: "Pessimistic for contrast: Terraform state locks, SELECT FOR UPDATE, and how to choose", he: "פסימי לשם השוואה: נעילת state ב-Terraform, SELECT FOR UPDATE, ואיך לבחור" },
+      h: { en: "When to lock after all: SELECT FOR UPDATE, Terraform state, and how to choose", he: "מתי בכל זאת לנעול: SELECT FOR UPDATE, ה-state של Terraform, ואיך לבחור" },
       body: {
-        en: `<p><strong>Pessimistic locking</strong> takes the lock <em>before</em> reading, so conflicts can't happen, at the cost of waiting, deadlocks and stuck locks.</p>
+        en: `<p>Then you lock. <strong>Pessimistic locking</strong> takes the lock <em>before</em> reading, so conflicts can't happen. You pay with waiting, deadlocks and stuck locks. In Postgres it's two words at the end of a <code>SELECT</code>:</p>
 <pre>-- Postgres row lock for a read-modify-write
 BEGIN;
 SELECT stock FROM items WHERE id = 42 FOR UPDATE;            -- others block here
@@ -600,10 +738,13 @@ UPDATE items SET stock = stock - 3 WHERE id = 42;
 COMMIT;
 -- FOR UPDATE NOWAIT   -&gt; error instead of waiting
 -- FOR UPDATE SKIP LOCKED -&gt; job-queue pattern: each worker grabs different rows</pre>
-<p><strong>Terraform</strong> locks the whole state for every plan/apply, because a 20-minute apply can't be "retried on conflict". With the S3 backend, <code>use_lockfile = true</code> (Terraform 1.10+) writes a <code>.tflock</code> object using S3 conditional writes; the older <code>dynamodb_table</code> lock is deprecated. A crashed CI job leaves the lock behind:</p>
+<p>The second admin's <code>SELECT</code> waits until the first one commits, and then reads 7 and not 10.</p>
+<p><strong>Terraform</strong> locks the whole state for every plan and apply, because a 20-minute apply can't be "retried on conflict". With the S3 backend, <code>use_lockfile = true</code> (Terraform 1.10+) writes a <code>.tflock</code> object using S3 conditional writes. So the lock itself is taken with a CAS. The older <code>dynamodb_table</code> lock is deprecated. This is what you see when a crashed CI job leaves the lock behind:</p>
 <pre>Error: Error acquiring the state lock
 Lock Info:  ID: 3f2a...  Operation: OperationTypeApply  Who: dev@ci-runner-7
 $ terraform force-unlock 3f2a...      # only after confirming that run is really dead</pre>
+<p>The database releases a lock when the connection dies. A file in S3 stays until somebody removes it, so check <code>Who</code> before you force anything.</p>
+<p>How do you choose? Find the rows that describe your case:</p>
 <table>
 <tr><th>Choose optimistic when</th><th>Choose pessimistic when</th></tr>
 <tr><td>Conflicts are rare (different users edit different rows)</td><td>Conflicts are frequent (hot row, single counter, popular seat)</td></tr>
@@ -611,8 +752,9 @@ $ terraform force-unlock 3f2a...      # only after confirming that run is really
 <tr><td>Long think-time between read and write (a user editing a form for minutes, over HTTP)</td><td>Short critical section inside one transaction</td></tr>
 <tr><td>No lock service available, or across stateless HTTP/APIs</td><td>You can tolerate blocking and have lock timeouts / deadlock detection</td></tr>
 </table>
-<p>Often the best answer is neither: make the change a single atomic operation on the server (<code>UPDATE ... SET stock = stock - 3 WHERE stock &gt;= 3</code>, <code>INCRBY</code>, DynamoDB <code>ADD</code>), or route all writes for a key through one owner (partitioned consumer, actor). No read-then-write gap means nothing to conflict on.</p>`,
-        he: `<p><strong>Pessimistic locking</strong> לוקח את ה-lock <em>לפני</em> הקריאה, ולכן conflicts לא יכולים לקרות. המחיר: המתנה, deadlocks ו-locks תקועים.</p>
+<p>Often the best answer is neither. Make the change a single atomic operation on the server (<code>UPDATE ... SET stock = stock - 3 WHERE stock &gt;= 3</code>, <code>INCRBY</code>, DynamoDB <code>ADD</code>), or route all writes for a key through one owner (a partitioned consumer, an actor). With no gap between the read and the write, there's nothing to conflict on.</p>
+<p>That's also the best fix for our two admins. They didn't want to set the stock to 7 or to 8. They wanted to subtract 3 and subtract 2, and two subtractions on the server give 5. For the other fields on the page, like the description, the version column is enough, together with a polite "someone changed this, reload". Remember the one sentence that repeats from the CPU to Kubernetes: write only if it's still what I read, and if you lost, read again. For how transactions do this inside the database, read <a href="#/lesson/db-transactions">the lesson on transactions</a>. For locks, races and deadlocks in code, read <a href="#/lesson/pr-race-deadlock">the lesson on race conditions</a>.</p>`,
+        he: `<p>אז נועלים. <strong>Pessimistic locking</strong> לוקח את ה-lock <em>לפני</em> הקריאה, ולכן conflicts לא יכולים לקרות. משלמים בהמתנה, ב-deadlocks וב-locks תקועים. ב-Postgres אלה שתי מילים בסוף של <code>SELECT</code>:</p>
 <pre>-- Postgres row lock for a read-modify-write
 BEGIN;
 SELECT stock FROM items WHERE id = 42 FOR UPDATE;            -- others block here
@@ -620,10 +762,13 @@ UPDATE items SET stock = stock - 3 WHERE id = 42;
 COMMIT;
 -- FOR UPDATE NOWAIT   -&gt; error instead of waiting
 -- FOR UPDATE SKIP LOCKED -&gt; job-queue pattern: each worker grabs different rows</pre>
-<p><strong>Terraform</strong> נועל את כל ה-state בכל plan או apply, כי apply של 20 דקות אי אפשר "לנסות שוב כשיש conflict". עם ה-backend של S3, <code>use_lockfile = true</code> (Terraform 1.10 ומעלה) כותב אובייקט <code>.tflock</code> בעזרת conditional writes של S3; ה-lock הישן דרך <code>dynamodb_table</code> הוא deprecated. CI job שקרס משאיר את ה-lock מאחור:</p>
+<p>ה-<code>SELECT</code> של ה-admin השני מחכה עד שהראשון עושה commit, ואז קורא 7 ולא 10.</p>
+<p><strong>Terraform</strong> נועל את כל ה-state בכל plan או apply, כי apply של 20 דקות אי אפשר "לנסות שוב כשיש conflict". עם ה-backend של S3, <code>use_lockfile = true</code> (מ-Terraform 1.10) כותב אובייקט <code>.tflock</code> בעזרת conditional writes של S3. כלומר גם את ה-lock עצמו לוקחים עם CAS. ה-lock הישן דרך <code>dynamodb_table</code> הוא deprecated. ככה זה נראה כש-CI job קרס והשאיר את ה-lock מאחור:</p>
 <pre>Error: Error acquiring the state lock
 Lock Info:  ID: 3f2a...  Operation: OperationTypeApply  Who: dev@ci-runner-7
 $ terraform force-unlock 3f2a...      # only after confirming that run is really dead</pre>
+<p>ה-database משחרר lock כשהחיבור מת. קובץ ב-S3 נשאר עד שמישהו מוחק אותו, אז בדוק את <code>Who</code> לפני שאתה משחרר משהו בכוח.</p>
+<p>איך בוחרים? מצא את השורות שמתארות את המקרה שלך:</p>
 <table>
 <tr><th>תבחר אופטימי כש...</th><th>תבחר פסימי כש...</th></tr>
 <tr><td>Conflicts נדירים (משתמשים שונים עורכים שורות שונות)</td><td>Conflicts נפוצים (שורה חמה, מונה יחיד, מושב פופולרי)</td></tr>
@@ -631,7 +776,8 @@ $ terraform force-unlock 3f2a...      # only after confirming that run is really
 <tr><td>יש זמן ארוך בין הקריאה לכתיבה (משתמש שעורך טופס כמה דקות, דרך HTTP)</td><td>קטע קריטי קצר בתוך transaction אחת</td></tr>
 <tr><td>אין שירות locks, או שעובדים מעל HTTP ו-APIs בלי state</td><td>אפשר לסבול חסימה ויש lock timeouts וזיהוי deadlocks</td></tr>
 </table>
-<p>הרבה פעמים התשובה הכי טובה היא אף אחד מהם: להפוך את השינוי לפעולה atomic אחת בצד השרת (<code>UPDATE ... SET stock = stock - 3 WHERE stock &gt;= 3</code>, <code>INCRBY</code>, <code>ADD</code> ב-DynamoDB), או להעביר את כל הכתיבות של key דרך בעלים יחיד (consumer לפי partition, actor). אין פער בין קריאה לכתיבה, אז אין על מה להתנגש.</p>`
+<p>הרבה פעמים התשובה הכי טובה היא אף אחד מהם. הפוך את השינוי לפעולה atomic אחת בצד השרת (<code>UPDATE ... SET stock = stock - 3 WHERE stock &gt;= 3</code>, <code>INCRBY</code>, <code>ADD</code> ב-DynamoDB), או העבר את כל הכתיבות של key דרך בעלים יחיד (consumer לפי partition, actor). כשאין פער בין הקריאה לכתיבה, אין על מה להתנגש.</p>
+<p>זה גם התיקון הטוב ביותר לשני ה-admins שלנו. הם לא רצו לקבוע את המלאי ל-7 או ל-8. הם רצו להוריד 3 ולהוריד 2, ושתי הורדות בצד השרת נותנות 5. לשאר השדות בדף, כמו התיאור, עמודת הגרסה מספיקה, יחד עם הודעה מנומסת "מישהו שינה את זה, טען מחדש". זכור את המשפט האחד שחוזר מה-CPU ועד Kubernetes: כתוב רק אם זה עדיין מה שקראתי, ואם הפסדת, קרא שוב. איך transactions עושות את זה בתוך ה-database, תמצא ב<a href="#/lesson/db-transactions">שיעור על transactions</a>. על locks, מרוצים ו-deadlocks בקוד, קרא את <a href="#/lesson/pr-race-deadlock">השיעור על race conditions</a>.</p>`
       }
     }
   ],
