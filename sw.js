@@ -3,7 +3,7 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "4650d13ab09a9edc";
+const VERSION = "4c4946e02313e013";
 const FILES = {
  "content/agents-build.js": "feae3394bbddc326",
  "content/agents-llm.js": "5bfffdf23719821a",
@@ -168,7 +168,7 @@ const FILES = {
  "content/lang-rust.js": "e2e0d6fd9901180b",
  "content/languages-2.js": "6f9116474e91eacc",
  "content/languages.js": "4bdf39819ae4c3a4",
- "content/lesson-dates.js": "06af48204f477960",
+ "content/lesson-dates.js": "069276c221e753d9",
  "content/libs-ai-ts.js": "25adb48dfcd6b7a1",
  "content/linux-deep.js": "71311eec7dde6c30",
  "content/linux-more.js": "cadec350651bc301",
@@ -231,8 +231,8 @@ const FILES = {
  "content/roles-data.js": "ac5f5d90f2dbff0a",
  "content/roles-dba.js": "03cb712ae9e723f0",
  "content/roles-mobile.js": "8b8878c9a8800078",
- "content/roles.js": "61afbfad0b750d07",
- "content/runnable.js": "13ba98d5361c5376",
+ "content/roles.js": "578d6e2c4c60e28e",
+ "content/runnable.js": "a355380c2533e961",
  "content/saas-private-connectivity.js": "76d3ebeacc535d88",
  "content/scenarios-k8s.js": "044a9d8d38dd5c73",
  "content/scenarios-staff.js": "49befa028f284b5d",
@@ -246,7 +246,7 @@ const FILES = {
  "content/sql.js": "1228faada116ec3a",
  "content/staff-distributed.js": "516963a2f3fe7458",
  "content/staff-leadership.js": "1233a8a20b64b096",
- "content/staff-platform.js": "4c2f007afd672d12",
+ "content/staff-platform.js": "e5d0021dafba7578",
  "content/static-hosting.js": "a7f06214f5389401",
  "content/static-hosts-gcp-aws-gitlab.js": "7595ff1787e59d0a",
  "content/static-hosts-more.js": "a3a2548522cb4102",

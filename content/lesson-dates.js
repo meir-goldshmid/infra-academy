@@ -679,7 +679,7 @@ INFRA.lessonDates = {
   "staff-service-mesh":"2026-12-24",
   "staff-supply-chain":"2026-12-24",
   "staff-tech-strategy":"2026-11-17",
-  "staff-terraform-at-scale":"2026-12-24",
+  "staff-terraform-at-scale":"2026-12-25",
   "staff-time-ordering":"2026-12-24",
   "staff-zero-downtime-migrations":"2026-12-24",
   "staff-zero-trust-secrets":"2026-12-24",

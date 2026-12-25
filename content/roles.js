@@ -72,7 +72,7 @@
     t("secops", "run", "🚨", "Security operations (SOC)", "תפעול אבטחה (SOC)", "Detect an attack, understand it and stop it.", "לזהות תקיפה, להבין אותה ולעצור אותה.",
       "ops-noc-soc-sre sec-security-roles sec-soc-operations sec-edr-deep sec-ndr-network-detection sec-identity-attacks sec-threat-intel", "net-traffic-mirroring-flows sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security aisec-hidden-text"),
     t("netdeep", "run", "🛰", "Network engineering", "הנדסת רשתות", "Switching, routing, isolation and traffic across regions.", "switching, ניתוב, בידוד ותעבורה בין regions.",
-      "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
+      "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation net-policy-vs-firewalls", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
     t("finops", "run", "💰", "Cloud cost", "עלויות ענן", "Find what you pay for and don't use.", "למצוא על מה אתה משלם ולא משתמש.",
       "cloud-finops math-cost-arithmetic k8s-cost cloud-data-transfer-costs", "cloud-commitments cloud-spot-instances cloud-storage-lifecycle k8s-rightsizing-tools"),
     // ---- AI

@@ -2580,7 +2580,7 @@ ${TF_POLICY}
         { en: "It can't; DynamoDB is required", he: "הוא לא יכול; DynamoDB חובה" },
         { en: "use_lockfile = true, using S3 conditional writes for a lock object", he: "use_lockfile = true, שמשתמש ב-conditional writes של S3 לאובייקט lock" },
         { en: "By enabling bucket versioning", he: "ע״י הפעלת versioning ב-bucket" },
-        { en: "With -lock=false", he: "עם -lock=false" }
+        { en: "With <code>-lock=false</code>", he: "עם <code>-lock=false</code>" }
       ], answer: 1,
       explain: { en: "S3-native locking writes a .tflock object with conditional writes; DynamoDB-based locking is deprecated. Versioning is for recovery, not locking.", he: "Locking native של S3 כותב אובייקט .tflock עם conditional writes; locking מבוסס DynamoDB הוא deprecated. Versioning נועד לשחזור, לא לנעילה." }
     }
