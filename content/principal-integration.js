@@ -716,7 +716,7 @@ aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:123456789012:
 <table>
 <tr><th>Product</th><th>Model</th><th>Ordering</th><th>Replay</th><th>Sweet spot</th><th>Watch out</th></tr>
 <tr><td>AWS SQS</td><td>Work queue (pull)</td><td>Standard: none; FIFO: per group</td><td>No</td><td>Zero-ops task queues on AWS</td><td>1 MiB max message, 15 min max delay, no fan-out alone</td></tr>
-<tr><td>AWS SNS</td><td>Pub/sub (push)</td><td>FIFO topics per group</td><td>No (archive in FIFO)</td><td>Fan-out to SQS/Lambda/HTTP/SMS/email</td><td>Not durable for slow subscribers → pair with SQS</td></tr>
+<tr><td>AWS SNS</td><td>Pub/sub (push)</td><td>FIFO topics per group</td><td>No (archive in FIFO)</td><td>Fan-out to SQS, Lambda, HTTP, SMS, email</td><td>Not durable for slow subscribers → pair with SQS</td></tr>
 <tr><td>RabbitMQ</td><td>Exchanges → queues (push), streams</td><td>Per queue</td><td>Streams only</td><td>Flexible routing, priorities, RPC, on-prem</td><td>Large backlogs hurt; use quorum queues for HA</td></tr>
 <tr><td>Apache Kafka</td><td>Partitioned log (pull)</td><td>Per partition (key)</td><td>Yes, by retention</td><td>Event streaming, CDC, high throughput, many consumers</td><td>Ops-heavy; partitions cap a consumer group's parallelism; no per-message delay, and per-message ack only in share groups (4.2+)</td></tr>
 <tr><td>NATS / JetStream</td><td>Pub/sub core + persistent streams</td><td>Per stream/subject</td><td>JetStream yes</td><td>Low-latency, edge/IoT, lightweight, request-reply</td><td>Core NATS is at-most-once</td></tr>
@@ -732,7 +732,7 @@ aws sqs start-message-move-task --source-arn arn:aws:sqs:eu-west-1:123456789012:
 <table>
 <tr><th>מוצר</th><th>מודל</th><th>סדר</th><th>Replay</th><th>הכי מתאים ל</th><th>שים לב</th></tr>
 <tr><td>AWS SQS</td><td>Work queue (pull)</td><td>Standard: אין; FIFO: לכל group</td><td>לא</td><td>תורי משימות בלי תפעול ב-AWS</td><td>הודעה עד 1 MiB, השהיה עד 15 דקות, אין fan-out לבד</td></tr>
-<tr><td>AWS SNS</td><td>Pub/sub (push)</td><td>FIFO topics לכל group</td><td>לא (archive ב-FIFO)</td><td>Fan-out ל-SQS/Lambda/HTTP/SMS/email</td><td>לא עמיד ל-subscribers איטיים ← לצרף SQS</td></tr>
+<tr><td>AWS SNS</td><td>Pub/sub (push)</td><td>FIFO topics לכל group</td><td>לא (archive ב-FIFO)</td><td>Fan-out ל-SQS, Lambda, HTTP, SMS, email</td><td>לא עמיד ל-subscribers איטיים ← לצרף SQS</td></tr>
 <tr><td>RabbitMQ</td><td>Exchanges שמפנים ל-queues (push), וגם streams</td><td>לכל תור</td><td>רק streams</td><td>Routing גמיש, עדיפויות, RPC, on-prem</td><td>Backlogs גדולים מזיקים; quorum queues ל-HA</td></tr>
 <tr><td>Apache Kafka</td><td>Log עם partitions (pull)</td><td>לכל partition (key)</td><td>כן, לפי retention</td><td>Event streaming, CDC, throughput גבוה, הרבה consumers</td><td>כבד לתפעול; partitions מגבילים את המקביליות של consumer group; אין delay להודעה בודדת, ו-ack להודעה בודדת קיים רק ב-share groups (מגרסה 4.2)</td></tr>
 <tr><td>NATS / JetStream</td><td>Pub/sub בליבה + streams עמידים</td><td>לכל stream/subject</td><td>ב-JetStream כן</td><td>Latency נמוך, edge/IoT, קל משקל, request-reply</td><td>Core NATS הוא at-most-once</td></tr>
