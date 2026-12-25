@@ -14,15 +14,22 @@ INFRA.lessons.push({
     en: "Pick the runtime by workload shape (IO-bound vs CPU-bound), latency/memory budget, startup needs and — most of all — the team that will run it for five years; benchmarks are the tie-breaker, not the decision.",
     he: "בוחרים runtime לפי צורת העומס (IO-bound מול CPU-bound), תקציב latency/זיכרון, צורכי startup, ובעיקר — הצוות שיתחזק את זה חמש שנים; benchmarks הם שובר שוויון, לא ההחלטה."
   },
+  intro: {
+    en: `<p>Architecture review, first item: a team wants to write its new service in Rust. They bring a benchmark chart where Rust is far above everything else. The rest of the company runs Node.js and Java, and nobody on call has ever debugged a Rust process. You're asked to approve or reject.</p>
+<p>The chart is true, and it answers the wrong question. We'll look at what really differs between the platforms, put rough numbers on it, and see where one of them breaks. By the end you'll have a short table and one question that together settle most of these reviews.</p>`,
+    he: `<p>Architecture review, נושא ראשון: צוות רוצה לכתוב את השירות החדש שלו ב-Rust. הם מביאים גרף benchmark שבו Rust נמצאת הרבה מעל כל השאר. שאר החברה מריצה Node.js ו-Java, ואף אחד מה-on-call לא דיבג אף פעם process של Rust. מבקשים ממך לאשר או לדחות.</p>
+<p>הגרף נכון, והוא עונה על השאלה הלא נכונה. נראה מה באמת שונה בין הפלטפורמות, ניתן לזה מספרים גסים, ונראה איפה אחת מהן נשברת. בסוף יהיו לך טבלה קצרה ושאלה אחת, שיחד סוגרות את רוב הדיונים האלה.</p>`
+  },
   analogy: {
     en: "Node.js is one super-fast waiter who never waits at a table — he takes an order, hands it to the kitchen and moves on; great until a customer asks him to cook (CPU work), then the whole restaurant stalls. Java is a big hotel kitchen: slow to open in the morning (JVM warm-up), but once hot it feeds thousands with industrial efficiency. Go is a food truck fleet: small, cheap, starts instantly, every truck the same simple menu. .NET is Java's twin kitchen with a different brand of appliances. Python is the friendly home cook with every recipe book in the world (data/ML libraries) — but only one burner at a time (the GIL). Rust is a Michelin chef: perfect, no waste (no GC), but training takes years.",
     he: "Node.js זה מלצר אחד מהיר במיוחד שאף פעם לא מחכה ליד שולחן — לוקח הזמנה, מעביר למטבח וממשיך הלאה; מעולה עד שלקוח מבקש ממנו לבשל (עבודת CPU), ואז כל המסעדה נתקעת. Java זה מטבח של מלון גדול: לוקח זמן להתחמם בבוקר (JVM warm-up), אבל כשהוא חם הוא מאכיל אלפים ביעילות תעשייתית. Go זה צי של פוד-טראקים: קטנים, זולים, מתניעים מיד, לכולם אותו תפריט פשוט. .NET זה התאום של Java עם מותג מכשירים אחר. Python זה הטבח הביתי החביב עם כל ספרי המתכונים בעולם (ספריות data/ML) — אבל רק להבה אחת בכל פעם (ה-GIL). Rust זה שף מישלן: מושלם, בלי בזבוז (בלי GC), אבל ההכשרה לוקחת שנים."
   },
   sections: [
     {
-      h: { en: "Runtime models: the thing that actually differs", he: "מודלי runtime: מה שבאמת שונה" },
+      h: { en: "What really differs: how the runtime waits", he: "מה באמת שונה: איך ה-runtime מחכה" },
       body: {
-        en: `<table>
+        en: `<p>A typical service spends most of its time waiting for a database or another service. So the first thing to compare is what each runtime does while it waits. Read the "Concurrency model" column first:</p>
+<table>
 <tr><th>Platform</th><th>Concurrency model</th><th>Memory mgmt</th><th>Compiled to</th></tr>
 <tr><td>Node.js</td><td>1 event loop thread + libuv pool (4)</td><td>GC (V8)</td><td>JIT (V8)</td></tr>
 <tr><td>Java 21+</td><td>OS threads + virtual threads (Loom)</td><td>GC (G1/ZGC)</td><td>JIT (HotSpot) / native (GraalVM)</td></tr>
@@ -31,9 +38,11 @@ INFRA.lessons.push({
 <tr><td>Python</td><td>threads (GIL) / asyncio / processes</td><td>refcount + GC</td><td>bytecode interpreter</td></tr>
 <tr><td>Rust</td><td>OS threads / async (tokio)</td><td>ownership, no GC</td><td>native binary</td></tr>
 </table>
-<p>Everything else — speed, memory, failure modes — follows from this table. A Node service with one blocked event loop serves <em>nobody</em>; a Java service with 200 platform threads blocked on a slow DB serves nobody either, but for a different reason (thread pool exhaustion). Go and Java virtual threads let you write simple blocking code that scales like async.</p>
-<blockquote>💡 Real world: "PHP/Ruby" run one request per process/thread (PHP-FPM, Puma). Simple and robust — a crash kills one request — but memory per worker (30–100 MB) caps concurrency per box.</blockquote>`,
-        he: `<table>
+<p>Speed, memory and failure modes follow from this table. A Node service with one blocked event loop serves <em>nobody</em>. A Java service whose 200 platform threads all wait on a slow DB serves nobody either, for a different reason: the thread pool ran out. Goroutines and Java's virtual threads avoid both. They are cheap threads that share a few OS threads (M:N), so simple blocking code scales like async.</p>
+<blockquote>💡 Real world: PHP and Ruby run one request per process or thread (PHP-FPM, Puma). It's simple and robust, since a crash kills one request, but 30–100 MB per worker caps the concurrency of each box.</blockquote>
+<p>How much do these models differ in numbers?</p>`,
+        he: `<p>שירות טיפוסי מבלה את רוב הזמן בהמתנה ל-DB או לשירות אחר. לכן הדבר הראשון להשוות הוא מה כל runtime עושה בזמן שהוא מחכה. קרא קודם את העמודה "מודל מקביליות":</p>
+<table>
 <tr><th>פלטפורמה</th><th>מודל מקביליות</th><th>ניהול זיכרון</th><th>מקומפל ל-</th></tr>
 <tr><td>Node.js</td><td>thread אחד של event loop + libuv pool (4)</td><td>GC (V8)</td><td>JIT (V8)</td></tr>
 <tr><td>Java 21+</td><td>OS threads + virtual threads (Loom)</td><td>GC (G1/ZGC)</td><td>JIT (HotSpot) / native (GraalVM)</td></tr>
@@ -42,14 +51,15 @@ INFRA.lessons.push({
 <tr><td>Python</td><td>threads (GIL) / asyncio / processes</td><td>refcount + GC</td><td>interpreter של bytecode</td></tr>
 <tr><td>Rust</td><td>OS threads / async (tokio)</td><td>ownership, בלי GC</td><td>native binary</td></tr>
 </table>
-<p>כל השאר — מהירות, זיכרון, דרכי כשל — נובע מהטבלה הזאת. שירות Node עם event loop חסום לא משרת <em>אף אחד</em>; שירות Java עם 200 platform threads שתקועים על DB איטי גם לא משרת אף אחד, אבל מסיבה אחרת (מיצוי ה-thread pool). Go ו-virtual threads של Java מאפשרים לכתוב קוד blocking פשוט שמתנהג בסקייל כמו async.</p>
-<blockquote>💡 מהשטח: PHP/Ruby מריצים בקשה אחת לכל process/thread (PHP-FPM, Puma). פשוט ועמיד — קריסה הורגת בקשה אחת — אבל זיכרון לכל worker (30–100 MB) מגביל את המקביליות לכל מכונה.</blockquote>`
+<p>המהירות, הזיכרון ודרכי הכשל נובעים מהטבלה הזאת. שירות Node עם event loop חסום לא משרת <em>אף אחד</em>. גם שירות Java שכל 200 ה-platform threads שלו מחכים ל-DB איטי לא משרת אף אחד, אבל מסיבה אחרת: ה-thread pool נגמר. ה-goroutines וה-virtual threads של Java נמנעים משתי הבעיות. אלה threads זולים שחולקים כמה OS threads (מודל M:N), ולכן קוד blocking פשוט מתנהג בסקייל כמו async.</p>
+<blockquote>💡 מהשטח: PHP ו-Ruby מריצים בקשה אחת לכל process או thread (PHP-FPM, Puma). זה פשוט ועמיד, כי קריסה הורגת בקשה אחת, אבל 30 עד 100 MB לכל worker מגבילים את המקביליות של כל מכונה.</blockquote>
+<p>בכמה המודלים האלה שונים במספרים?</p>`
       }
     },
     {
-      h: { en: "Numbers: throughput, latency, startup, memory", he: "מספרים: throughput, latency, startup, זיכרון" },
+      h: { en: "The numbers behind the benchmark chart", he: "המספרים שמאחורי גרף ה-benchmark" },
       body: {
-        en: `<p>Ballpark for a simple JSON "hello + one DB call" API on 2 vCPU. Real numbers vary ±2x with framework and tuning — use them for orders of magnitude, not marketing.</p>
+        en: `<p>This is a rough ceiling for a tiny JSON response with no database call. Real numbers depend a lot on hardware, framework and tuning, and one DB call per request lowers all of them, so use the table only to compare the platforms with each other. Compare the req/s column with the memory and cold start columns:</p>
 <table>
 <tr><th>Platform</th><th>req/s (JSON)</th><th>Idle RSS</th><th>Cold start</th><th>p99 risk</th></tr>
 <tr><td>Rust (axum)</td><td>150k+</td><td>5–10 MB</td><td>~5 ms</td><td>lowest</td></tr>
@@ -59,9 +69,10 @@ INFRA.lessons.push({
 <tr><td>Node.js (Fastify)</td><td>30–60k</td><td>40–60 MB</td><td>~100–300 ms</td><td>blocked loop</td></tr>
 <tr><td>Python (FastAPI)</td><td>5–15k/worker</td><td>40–80 MB</td><td>0.5–2 s</td><td>GIL, CPU</td></tr>
 </table>
-<p>Translate to money: 10k req/s at peak needs ~1 Go pod but ~2–4 Python pods (with 4 workers each). At 100 services that difference is real cloud spend — but usually still smaller than one engineer's salary.</p>
-<blockquote>⚠️ Production tip: In serverless (Lambda, Cloud Run scale-to-zero) cold start dominates: a 4 s Spring Boot start on every scale-up is user-visible. Use Go/Node/Rust, GraalVM native image, .NET AOT, or SnapStart/min instances.</blockquote>`,
-        he: `<p>הערכת סדר גודל ל-API פשוט של "JSON + קריאת DB אחת" על 2 vCPU. מספרים אמיתיים משתנים פי 2 לכל כיוון לפי framework ו-tuning — השתמש בהם לסדרי גודל, לא לשיווק.</p>
+<p>The team's chart shows the first column. Translate it to money before you react: 10k req/s at peak needs ~1 Go pod, or ~2–4 Python pods (4 workers each) once you leave some headroom. Across 100 services that's real cloud spend, and usually still less than one engineer's salary.</p>
+<blockquote>⚠️ Production tip: in serverless (Lambda, Cloud Run scale-to-zero) the cold start column dominates, because users feel a 4 s Spring Boot start on every scale-up. Use Go/Node/Rust, a GraalVM native image, .NET AOT, or SnapStart/min instances.</blockquote>
+<p>The last column, p99 risk, is where services get hurt in production. Take its Node.js entry, "blocked loop", as the example.</p>`,
+        he: `<p>זו תקרה משוערת לתשובת JSON קטנה, בלי קריאה ל-database. המספרים האמיתיים תלויים מאוד בחומרה, ב-framework וב-tuning, וקריאת DB אחת בכל בקשה מורידה את כולם, אז השתמש בטבלה רק כדי להשוות בין הפלטפורמות. השווה את העמודה req/s לעמודות של הזיכרון ושל ה-cold start:</p>
 <table>
 <tr><th>פלטפורמה</th><th>req/s (JSON)</th><th>RSS במנוחה</th><th>Cold start</th><th>סיכון p99</th></tr>
 <tr><td>Rust (axum)</td><td>150k+</td><td>5–10 MB</td><td>~5 ms</td><td>הכי נמוך</td></tr>
@@ -71,17 +82,16 @@ INFRA.lessons.push({
 <tr><td>Node.js (Fastify)</td><td>30–60k</td><td>40–60 MB</td><td>~100–300 ms</td><td>loop חסום</td></tr>
 <tr><td>Python (FastAPI)</td><td>5–15k ל-worker</td><td>40–80 MB</td><td>0.5–2 s</td><td>GIL, CPU</td></tr>
 </table>
-<p>בתרגום לכסף: 10k req/s בשיא דורשים ~pod אחד של Go אבל ~2–4 pods של Python (עם 4 workers כל אחד). ב-100 שירותים זה הבדל אמיתי בחשבון הענן — אבל בדרך כלל עדיין קטן ממשכורת של מהנדס אחד.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-serverless (Lambda, Cloud Run עם scale-to-zero) ה-cold start שולט: startup של 4 שניות של Spring Boot בכל scale-up מורגש אצל המשתמש. השתמש ב-Go/Node/Rust, GraalVM native image, .NET AOT, או SnapStart/min instances.</blockquote>`
+<p>הגרף של הצוות מראה את העמודה הראשונה. לפני שאתה מגיב, תרגם אותה לכסף: 10k req/s בשיא דורשים בערך pod אחד של Go, או 2 עד 4 pods של Python (עם 4 workers בכל אחד) אם משאירים קצת מרווח. ב-100 שירותים זה כסף אמיתי בחשבון הענן, ובדרך כלל עדיין פחות ממשכורת של מהנדס אחד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-serverless (Lambda, או Cloud Run עם scale-to-zero) עמודת ה-cold start קובעת, כי המשתמשים מרגישים startup של 4 שניות של Spring Boot בכל scale-up. השתמש ב-Go/Node/Rust, ב-GraalVM native image, ב-.NET AOT, או ב-SnapStart ו-min instances.</blockquote>
+<p>העמודה האחרונה, סיכון p99, היא המקום שבו שירותים נפגעים בפרודקשן. ניקח כדוגמה את השורה של Node.js, "loop חסום".</p>`
       }
     },
     {
-      h: { en: "Node.js: where it shines and where it hurts", he: "Node.js: איפה הוא זורח ואיפה הוא כואב" },
+      h: { en: "One blocked loop: where Node.js shines and where it hurts", he: "לולאה אחת חסומה: איפה Node.js זורח ואיפה הוא כואב" },
       body: {
-        en: `<ul>
-<li><strong>Shines</strong>: IO-heavy APIs that mostly wait on DBs and other services, BFF/API aggregation, realtime (WebSockets, SSE — one process holds 10k+ idle sockets), SSR for React/Next.js, sharing TypeScript types between frontend and backend, fast iteration and huge npm ecosystem.</li>
-<li><strong>Hurts</strong>: CPU-bound work on the main thread — image resizing, big JSON parsing, PDF generation, crypto, ML. 200 ms of CPU = every other request waits 200 ms.</li>
-</ul>
+        en: `<p>Node <strong>shines</strong> when the work is mostly waiting: APIs over databases and other services, a BFF (a backend that aggregates APIs for one frontend), realtime (one process holds 10k+ idle WebSocket or SSE connections), and SSR for React/Next.js. Frontend and backend can share TypeScript types, and the npm ecosystem is huge.</p>
+<p>It <strong>hurts</strong> when the main thread has to compute: resizing images, parsing big JSON, generating PDFs, crypto, ML. If one request uses 200 ms of CPU, every other request waits 200 ms. See what happens here to <code>/health</code>, which has nothing to do with the report:</p>
 <pre>// One CPU-heavy route freezes the whole server
 app.get("/report", (req, res) =&gt; {
   const rows = buildHugeReport();   // 800 ms of pure CPU
@@ -94,12 +104,12 @@ app.get("/report", (req, res) =&gt; {
   const w = new Worker("./report-worker.js");
   w.once("message", (rows) =&gt; res.json(rows));
 });</pre>
-<p>Other Node realities: single-threaded per process, so use all cores with multiple pods or the <code>cluster</code> module; <code>--max-old-space-size</code> must match the container limit; npm supply chain (left-pad, event-stream) means lockfiles and audits are mandatory.</p>
-<blockquote>💡 Real world: Netflix, PayPal and LinkedIn moved edge/BFF layers to Node for developer speed, while keeping heavy back-end services on the JVM. Polyglot by layer is normal.</blockquote>`,
-        he: `<ul>
-<li><strong>זורח</strong>: APIs עם הרבה IO שבעיקר מחכים ל-DB ולשירותים אחרים, BFF/אגרגציה של APIs, realtime (WebSockets, SSE — process אחד מחזיק 10k+ sockets רדומים), SSR ל-React/Next.js, שיתוף טיפוסי TypeScript בין frontend ל-backend, איטרציה מהירה ואקוסיסטם npm ענק.</li>
-<li><strong>כואב</strong>: עבודת CPU על ה-main thread — שינוי גודל תמונות, parsing של JSON ענק, יצירת PDF, קריפטו, ML. 200 ms של CPU = כל בקשה אחרת מחכה 200 ms.</li>
-</ul>
+<p>In the first version the report holds the only thread for 800 ms, and even the health check waits. In the second, a worker thread does the computing and the loop stays free. The report isn't faster, but it stops hurting everyone else.</p>
+<p>Three more things come with running Node. One process uses one thread for your code, so use all the cores with several pods or the <code>cluster</code> module. Match <code>--max-old-space-size</code> to the container limit. And npm's supply chain incidents (left-pad, event-stream) make lockfiles and audits mandatory.</p>
+<blockquote>💡 Real world: Netflix, PayPal and LinkedIn moved edge/BFF layers to Node for developer speed and kept heavy back-end services on the JVM. Different languages for different layers are normal.</blockquote>
+<p>Every platform has a weak spot like this one. Can you spot it by reading the code?</p>`,
+        he: `<p>Node <strong>זורח</strong> כשהעבודה היא בעיקר המתנה: APIs מעל DB ומעל שירותים אחרים, BFF (קיצור של backend for frontend, שמאגד APIs ל-frontend אחד), realtime (process אחד מחזיק 10k+ connections רדומים של WebSocket או SSE), ו-SSR ל-React או ל-Next.js. ה-frontend וה-backend יכולים לחלוק טיפוסי TypeScript, והאקוסיסטם של npm ענק.</p>
+<p>הוא <strong>כואב</strong> כשה-main thread צריך לחשב: שינוי גודל של תמונות, parsing של JSON ענק, יצירת PDF, קריפטו, ML. אם בקשה אחת צורכת 200 ms של CPU, כל בקשה אחרת מחכה 200 ms. ראה מה קורה כאן ל-<code>/health</code>, שאין לו שום קשר לדוח:</p>
 <pre>// One CPU-heavy route freezes the whole server
 app.get("/report", (req, res) =&gt; {
   const rows = buildHugeReport();   // 800 ms of pure CPU
@@ -112,14 +122,17 @@ app.get("/report", (req, res) =&gt; {
   const w = new Worker("./report-worker.js");
   w.once("message", (rows) =&gt; res.json(rows));
 });</pre>
-<p>עוד מציאות של Node: single-threaded לכל process, אז כדי לנצל את כל הליבות מריצים כמה pods או את מודול <code>cluster</code>; <code>--max-old-space-size</code> חייב להתאים ל-limit של הקונטיינר; ה-supply chain של npm (left-pad, event-stream) אומר ש-lockfiles ו-audits הם חובה.</p>
-<blockquote>💡 מהשטח: Netflix, PayPal ו-LinkedIn העבירו שכבות edge/BFF ל-Node בשביל מהירות פיתוח, והשאירו את שירותי ה-backend הכבדים על JVM. Polyglot לפי שכבה זה נורמלי.</blockquote>`
+<p>בגרסה הראשונה הדוח תופס את ה-thread היחיד ל-800 ms, ואפילו ה-health check מחכה. בשנייה, worker thread עושה את החישוב וה-loop נשאר פנוי. הדוח לא נהיה מהיר יותר, אבל הוא מפסיק לפגוע בכל השאר.</p>
+<p>עוד שלושה דברים באים עם הרצה של Node. ל-process אחד יש thread אחד לקוד שלך, ולכן כדי לנצל את כל הליבות מריצים כמה pods או משתמשים במודול <code>cluster</code>. את <code>--max-old-space-size</code> צריך להתאים ל-limit של הקונטיינר. ואירועי ה-supply chain של npm (left-pad, event-stream) הופכים lockfiles ו-audits לחובה.</p>
+<blockquote>💡 מהשטח: Netflix, PayPal ו-LinkedIn העבירו שכבות edge/BFF ל-Node בשביל מהירות פיתוח, והשאירו את שירותי ה-backend הכבדים על ה-JVM. שפות שונות לשכבות שונות זה דבר נורמלי.</blockquote>
+<p>לכל פלטפורמה יש נקודת חולשה כזאת. האם אפשר לזהות אותה מקריאת הקוד?</p>`
       }
     },
     {
-      h: { en: "The same endpoint in six languages", he: "אותו endpoint בשש שפות" },
+      h: { en: "Six languages, one endpoint, no visible difference", he: "שש שפות, endpoint אחד, ואין הבדל שרואים" },
       body: {
-        en: `<pre>// Node.js (Fastify)
+        en: `<p>Here is the same <code>/ping</code> endpoint on all six platforms. Look for anything that would make you prefer one:</p>
+<pre>// Node.js (Fastify)
 fastify.get("/ping", async () =&gt; ({ ok: true }));
 
 // Go
@@ -141,8 +154,9 @@ async def ping(): return {"ok": True}
 
 // Rust (axum)
 async fn ping() -&gt; Json&lt;Value&gt; { Json(json!({"ok": true})) }</pre>
-<p>Notice: the hello-world looks the same everywhere. The differences appear in month 6 — profiling a memory leak, tuning GC, handling 5k concurrent connections, building a 30 MB vs 300 MB image, onboarding a new hire.</p>`,
-        he: `<pre>// Node.js (Fastify)
+<p>There's almost nothing to find; the hello-world looks the same everywhere. The differences appear in month 6: profiling a memory leak, tuning GC, handling 5k concurrent connections, shipping a 30 MB image or a 300 MB one, onboarding a new hire. A demo won't show you any of that, so the decision needs other inputs.</p>`,
+        he: `<p>הנה אותו endpoint, <code>/ping</code>, בכל שש הפלטפורמות. חפש משהו שיגרום לך להעדיף אחת מהן:</p>
+<pre>// Node.js (Fastify)
 fastify.get("/ping", async () =&gt; ({ ok: true }));
 
 // Go
@@ -164,13 +178,14 @@ async def ping(): return {"ok": True}
 
 // Rust (axum)
 async fn ping() -&gt; Json&lt;Value&gt; { Json(json!({"ok": true})) }</pre>
-<p>שים לב: ה-hello-world נראה אותו דבר בכל מקום. ההבדלים מופיעים בחודש השישי — profiling של memory leak, tuning של GC, טיפול ב-5k חיבורים במקביל, image של 30 MB מול 300 MB, קליטה של עובד חדש.</p>`
+<p>כמעט אין מה למצוא. ה-hello-world נראה אותו דבר בכל מקום. ההבדלים מופיעים בחודש השישי: לאתר memory leak, לכוון את ה-GC, לטפל ב-5k חיבורים במקביל, להוציא image של 30 MB או של 300 MB, לקלוט עובד חדש. דמו לא יראה לך שום דבר מזה, ולכן ההחלטה צריכה נתונים אחרים.</p>`
       }
     },
     {
-      h: { en: "The decision table a principal actually uses", he: "טבלת ההחלטה ש-Principal באמת משתמש בה" },
+      h: { en: "Approve or reject? The table, then the team", he: "לאשר או לדחות? קודם הטבלה, אחר כך הצוות" },
       body: {
-        en: `<table>
+        en: `<p>Start from the shape of the workload. Find the row that describes the new service:</p>
+<table>
 <tr><th>If the workload is…</th><th>Lean towards</th></tr>
 <tr><td>IO-heavy API, BFF, realtime, full-stack TS team</td><td>Node.js (TypeScript)</td></tr>
 <tr><td>Infra tooling, CLIs, proxies, k8s operators, small fast services</td><td>Go</td></tr>
@@ -179,9 +194,12 @@ async fn ping() -&gt; Json&lt;Value&gt; { Json(json!({"ok": true})) }</pre>
 <tr><td>Hot path where every µs and MB counts, safety-critical, edge</td><td>Rust</td></tr>
 <tr><td>Serverless with spiky traffic</td><td>Node / Go / Python (small), or native-compiled JVM/.NET</td></tr>
 </table>
-<p>Then apply the non-technical filters, which usually win: <strong>what does the team already know and operate?</strong> Every new language costs CI templates, base images, security scanning, observability libs, on-call knowledge and hiring. A principal's default answer is "use the paved road unless the gain is big and measurable".</p>
-<blockquote>⚠️ Production tip: Rewriting for speed is rarely the right first move. Profile first — most "slow Node/Python" services are slow because of N+1 queries, missing indexes or no connection pooling, which a rewrite copies faithfully.</blockquote>`,
-        he: `<table>
+<p>The table gives you a candidate. Then come the non-technical filters, which usually win: <strong>what does the team already know and operate?</strong> Every new language costs CI templates, base images, security scanning, observability libraries, on-call knowledge and hiring. A principal's default answer is "use the paved road unless the gain is big and measurable".</p>
+<p>So ask the Rust team where every µs and MB counts in their service. If it's a hot path at the edge and they can show the gain, approve it, together with a plan for who will be on call. If it's an API that waits for a database, the chart was measuring something their users will never feel, and the company's Node.js or Java will do.</p>
+<blockquote>⚠️ Production tip: the same goes for rewriting an existing service. Profile first. Most "slow Node/Python" services are slow because of N+1 queries, missing indexes or no connection pooling, and a rewrite copies those faithfully.</blockquote>
+<p>What to remember: the workload narrows the list, the team picks from it, and the benchmark breaks ties. To see the blocked loop from the inside, continue to <a href="#/lesson/pr-event-loop">the event loop</a>. For the "GC" entries in the tables, read <a href="#/lesson/pr-garbage-collection">garbage collection</a>.</p>`,
+        he: `<p>התחל מהצורה של העומס. מצא את השורה שמתארת את השירות החדש:</p>
+<table>
 <tr><th>אם העומס הוא…</th><th>נוטים ל-</th></tr>
 <tr><td>API עם הרבה IO, BFF, realtime, צוות full-stack ב-TS</td><td>Node.js (TypeScript)</td></tr>
 <tr><td>כלי תשתית, CLIs, proxies, k8s operators, שירותים קטנים ומהירים</td><td>Go</td></tr>
@@ -190,8 +208,10 @@ async fn ping() -&gt; Json&lt;Value&gt; { Json(json!({"ok": true})) }</pre>
 <tr><td>Hot path שבו כל µs ו-MB חשובים, safety-critical, edge</td><td>Rust</td></tr>
 <tr><td>Serverless עם תעבורה קופצנית</td><td>Node / Go / Python (קטנים), או JVM/.NET מקומפל native</td></tr>
 </table>
-<p>אחר כך מפעילים את הפילטרים הלא-טכניים, שבדרך כלל מנצחים: <strong>מה הצוות כבר יודע ומתפעל?</strong> כל שפה חדשה עולה ב-CI templates, base images, סריקות אבטחה, ספריות observability, ידע של on-call וגיוס. התשובה הדיפולטית של Principal: "משתמשים ב-paved road, אלא אם הרווח גדול ומדיד".</p>
-<blockquote>⚠️ טיפ לפרודקשן: שכתוב בשביל מהירות הוא כמעט אף פעם לא הצעד הראשון הנכון. קודם profiling — רוב שירותי ה-"Node/Python האיטיים" איטיים בגלל N+1 queries, אינדקסים חסרים או חוסר ב-connection pooling, ושכתוב פשוט מעתיק אותם בנאמנות.</blockquote>`
+<p>הטבלה נותנת לך מועמדת. אחריה מגיעים הפילטרים הלא טכניים, שבדרך כלל מנצחים: <strong>מה הצוות כבר יודע ומתפעל?</strong> כל שפה חדשה עולה ב-CI templates, ב-base images, בסריקות אבטחה, בספריות observability, בידע של ה-on-call ובגיוס. תשובת ברירת המחדל של Principal היא "משתמשים ב-paved road, אלא אם הרווח גדול ומדיד".</p>
+<p>אז שאל את הצוות של Rust איפה בשירות שלהם חשוב כל µs וכל MB. אם זה hot path ב-edge והם יכולים להראות את הרווח, אשר, יחד עם תוכנית שאומרת מי יהיה on-call. אם זה API שמחכה ל-DB, הגרף מדד משהו שהמשתמשים שלהם לא ירגישו אף פעם, ו-Node.js או Java של החברה יספיקו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אותו כלל נכון גם לשכתוב של שירות קיים. קודם profiling. רוב השירותים ה"איטיים" ב-Node או ב-Python איטיים בגלל N+1 queries, אינדקסים חסרים או היעדר connection pooling, ושכתוב מעתיק את כל אלה בנאמנות.</blockquote>
+<p>מה לזכור: העומס מצמצם את הרשימה, הצוות בוחר מתוכה, וה-benchmark שובר שוויון. כדי לראות את ה-loop החסום מבפנים, המשך אל השיעור על <a href="#/lesson/pr-event-loop">ה-event loop</a>. כדי להבין את מה שכתוב בטבלאות על GC, קרא את השיעור על <a href="#/lesson/pr-garbage-collection">garbage collection</a>.</p>`
       }
     }
   ],
@@ -254,15 +274,22 @@ INFRA.lessons.push({
     en: "When data no longer fits one machine, you move the computation to the data: split files into blocks, process partitions in parallel (MapReduce → Spark), stream events with event-time windows (Flink), and store everything as columnar files in a lake with table formats (Iceberg/Delta).",
     he: "כשהנתונים כבר לא נכנסים למכונה אחת, מזיזים את החישוב אל הנתונים: מפצלים קבצים לבלוקים, מעבדים partitions במקביל (MapReduce ← Spark), מזרימים events עם חלונות לפי event-time (Flink), ושומרים הכול כקבצים עמודתיים ב-lake עם table formats (Iceberg/Delta)."
   },
+  intro: {
+    en: `<p>The nightly revenue report now finishes at ten in the morning, and finance is waiting. A consultant recommends a Hadoop cluster, a colleague says "Spark", and marketing asks for the same numbers live. Each of them says "big data", and each means something else.</p>
+<p>We'll check whether you have big data at all, and then follow the ideas in the order they appeared: split the work over many machines, keep it in memory, compute while events arrive, and store the result so that queries stay cheap. By the end you'll know what each tool is for, and when one ordinary server is enough.</p>`,
+    he: `<p>דוח ההכנסות הלילי מסתיים עכשיו בעשר בבוקר, ובכספים מחכים. יועץ ממליץ על cluster של Hadoop, קולגה אומר "Spark", והשיווק מבקש את אותם מספרים בזמן אמת. כל אחד מהם אומר "big data", וכל אחד מתכוון למשהו אחר.</p>
+<p>נבדוק אם בכלל יש לך big data, ואז נעקוב אחרי הרעיונות לפי הסדר שבו הופיעו: לחלק את העבודה בין הרבה מכונות, להחזיק אותה בזיכרון, לחשב בזמן שה-events מגיעים, ולשמור את התוצאה כך ששאילתות יישארו זולות. בסוף תדע בשביל מה קיים כל כלי, ומתי מספיק שרת אחד רגיל.</p>`
+  },
   analogy: {
     en: "Counting every word in a national library: one librarian would take 50 years. Instead you give each of 1,000 volunteers one shelf (map), each writes a tally sheet, then sorters collect all sheets for the letter A to one table, B to another (shuffle), and each table sums its letter (reduce). Hadoop is that, with the rule that volunteers sit next to their shelf (data locality). Spark is the same volunteers keeping their notes on the desk instead of filing them in the basement between every step (in-memory). Streaming is counting words in books as they arrive by conveyor belt — you must decide when 'the 9:00–9:05 batch' is complete even though some books arrive late (watermarks).",
     he: "לספור כל מילה בספרייה הלאומית: ספרן אחד יעבוד 50 שנה. במקום זה נותנים לכל אחד מ-1,000 מתנדבים מדף אחד (map), כל אחד כותב דף ספירה, ואז ממיינים אוספים את כל הדפים של האות א' לשולחן אחד, ב' לשולחן אחר (shuffle), וכל שולחן סוכם את האות שלו (reduce). Hadoop זה בדיוק זה, עם הכלל שכל מתנדב יושב ליד המדף שלו (data locality). Spark זה אותם מתנדבים שמשאירים את הפתקים על השולחן במקום לתייק אותם במרתף בין כל שלב (in-memory). Streaming זה לספור מילים בספרים שמגיעים על מסוע — צריך להחליט מתי 'המנה של 9:00–9:05' הסתיימה למרות שחלק מהספרים מגיעים באיחור (watermarks)."
   },
   sections: [
     {
-      h: { en: "What makes data 'big' — and when it isn't", he: "מה הופך data ל-'big' — ומתי זה לא" },
+      h: { en: "Do you have big data at all?", he: "האם בכלל יש לך big data?" },
       body: {
-        en: `<p>The classic <strong>Vs</strong>: <strong>Volume</strong> (TBs–PBs), <strong>Velocity</strong> (100k+ events/s), <strong>Variety</strong> (JSON, logs, images, CSV), plus <strong>Veracity</strong> (dirty data) and <strong>Value</strong>. Practical definition: it's big when one machine can't store it, scan it fast enough, or keep up with its arrival rate.</p>
+        en: `<p>The usual definition is a list of <strong>Vs</strong>: <strong>Volume</strong> (TBs–PBs), <strong>Velocity</strong> (100k+ events/s), <strong>Variety</strong> (JSON, logs, images, CSV), plus <strong>Veracity</strong> (dirty data) and <strong>Value</strong>. A practical one is shorter: data is big when one machine can't store it, scan it fast enough, or keep up with its arrival rate.</p>
+<p>So measure before you choose. Find your row by size:</p>
 <table>
 <tr><th>Size</th><th>Right tool</th></tr>
 <tr><td>&lt; 100 GB</td><td>Postgres, DuckDB, pandas/Polars on a laptop</td></tr>
@@ -270,8 +297,11 @@ INFRA.lessons.push({
 <tr><td>10 TB – PBs</td><td>Lake (S3/GCS) + Spark/Trino + Iceberg/Delta</td></tr>
 <tr><td>Continuous 100k+ ev/s</td><td>Kafka + Flink / Kafka Streams / Spark Structured Streaming</td></tr>
 </table>
-<blockquote>💡 Real world: A single modern server has 1–2 TB RAM and 64+ cores; DuckDB scans 1 billion rows in seconds. Many "big data" clusters exist because of 2012 habits. Start small, scale when the numbers force you.</blockquote>`,
-        he: `<p>ה-<strong>Vs</strong> הקלאסיים: <strong>Volume</strong> (TBs–PBs), <strong>Velocity</strong> (100k+ events/s), <strong>Variety</strong> (JSON, לוגים, תמונות, CSV), ועוד <strong>Veracity</strong> (data מלוכלך) ו-<strong>Value</strong>. הגדרה מעשית: זה big כשמכונה אחת לא יכולה לאחסן את זה, לסרוק את זה מספיק מהר, או לעמוד בקצב ההגעה.</p>
+<p>If the revenue report reads 50 GB, it belongs in the first row, and a cluster would only make it more complicated.</p>
+<blockquote>💡 Real world: a single modern server has 1–2 TB RAM and 64+ cores, and DuckDB scans 1 billion rows in seconds. Many "big data" clusters exist because of 2012 habits. Start small, and scale when the numbers force you.</blockquote>
+<p>Suppose they do force you. How do many machines work on one file?</p>`,
+        he: `<p>ההגדרה המקובלת היא רשימה של <strong>Vs</strong>: <strong>Volume</strong> (מ-TBs ועד PBs), <strong>Velocity</strong> (מעל 100k events בשנייה), <strong>Variety</strong> (JSON, לוגים, תמונות, CSV), ועוד <strong>Veracity</strong> (data מלוכלך) ו-<strong>Value</strong>. ההגדרה המעשית קצרה יותר: data הוא big כשמכונה אחת לא יכולה לאחסן אותו, לסרוק אותו מספיק מהר, או לעמוד בקצב ההגעה שלו.</p>
+<p>לכן מדוד לפני שאתה בוחר. מצא את השורה שלך לפי הגודל:</p>
 <table>
 <tr><th>גודל</th><th>הכלי הנכון</th></tr>
 <tr><td>&lt; 100 GB</td><td>Postgres, DuckDB, pandas/Polars על לפטופ</td></tr>
@@ -279,17 +309,16 @@ INFRA.lessons.push({
 <tr><td>10 TB – PBs</td><td>Lake (S3/GCS) + Spark/Trino + Iceberg/Delta</td></tr>
 <tr><td>זרם רציף של 100k+ ev/s</td><td>Kafka + Flink / Kafka Streams / Spark Structured Streaming</td></tr>
 </table>
-<blockquote>💡 מהשטח: שרת מודרני אחד מגיע עם 1–2 TB RAM ו-64+ ליבות; DuckDB סורק מיליארד שורות בשניות. הרבה קלאסטרים של "big data" קיימים בגלל הרגלים מ-2012. מתחילים קטן, ומגדילים כשהמספרים מכריחים.</blockquote>`
+<p>אם דוח ההכנסות קורא 50 GB, הוא שייך לשורה הראשונה, ו-cluster רק יסבך אותו.</p>
+<blockquote>💡 מהשטח: שרת מודרני אחד מגיע עם 1 עד 2 TB של RAM ועם 64 ליבות ויותר, ו-DuckDB סורק מיליארד שורות בשניות. הרבה clusters של "big data" קיימים בגלל הרגלים מ-2012. התחל קטן, והגדל כשהמספרים מכריחים.</blockquote>
+<p>נניח שהם באמת מכריחים. איך הרבה מכונות עובדות על קובץ אחד?</p>`
       }
     },
     {
-      h: { en: "Hadoop: HDFS + MapReduce + YARN", he: "Hadoop: HDFS + MapReduce + YARN" },
+      h: { en: "Hadoop: bring the computation to the data", he: "הגישה של Hadoop: להביא את החישוב אל הנתונים" },
       body: {
-        en: `<ul>
-<li><strong>HDFS</strong>: files split into 128 MB blocks, each replicated <strong>3×</strong> across DataNodes (rack-aware: 2 in one rack, 1 in another). The <strong>NameNode</strong> holds the metadata (which blocks, where) in RAM — the historic single point of failure, later fixed with HA standby + JournalNodes. Small files kill it: 100M tiny files = 100M objects in NameNode memory.</li>
-<li><strong>MapReduce</strong>: map (emit key/value) → shuffle &amp; sort by key over the network → reduce (aggregate per key). Every stage writes to disk.</li>
-<li><strong>YARN</strong>: the cluster resource manager that schedules containers (it became the "Kubernetes of Hadoop").</li>
-</ul>
+        en: `<p>Hadoop answered with three parts. <strong>HDFS</strong> stores the file: it cuts it into 128 MB blocks and keeps each block <strong>3×</strong> on different DataNodes (rack-aware: 2 in one rack, 1 in another). The <strong>NameNode</strong> remembers in RAM which block is where. It was the historic single point of failure, later fixed with an HA standby and JournalNodes, and small files still hurt it: 100M tiny files are 100M objects in its memory.</p>
+<p><strong>YARN</strong> hands out the cluster's resources by scheduling containers (the "Kubernetes of Hadoop"). <strong>MapReduce</strong> does the work in three steps: map emits key/value pairs, shuffle &amp; sort brings equal keys together over the network, and reduce aggregates each key. Counting words shows all of it. Notice that the reducer relies on its input being sorted:</p>
 <pre># Word count — Hadoop Streaming with Python
 # mapper.py
 import sys
@@ -307,12 +336,11 @@ for line in sys.stdin:
         cur, n = w, 0
     n += int(c)
 if cur: print(f"{cur}\\t{n}")</pre>
-<p>The big idea that survived: <strong>move compute to data</strong> (schedule the mapper on the node holding the block) and <strong>shared-nothing parallelism</strong>. HDFS itself has mostly been replaced by object storage (S3/GCS/ADLS) which separates storage from compute.</p>`,
-        he: `<ul>
-<li><strong>HDFS</strong>: קבצים מפוצלים לבלוקים של 128 MB, כל בלוק משוכפל <strong>פי 3</strong> בין DataNodes (rack-aware: 2 ב-rack אחד, 1 באחר). ה-<strong>NameNode</strong> מחזיק את המטא-דאטה (אילו בלוקים, איפה) ב-RAM — ה-SPOF ההיסטורי, שתוקן אחר כך עם standby ב-HA ו-JournalNodes. קבצים קטנים הורגים אותו: 100M קבצים זעירים = 100M אובייקטים בזיכרון של ה-NameNode.</li>
-<li><strong>MapReduce</strong>: map (פולט key/value) ← shuffle ומיון לפי key על הרשת ← reduce (אגרגציה לכל key). כל שלב כותב לדיסק.</li>
-<li><strong>YARN</strong>: מנהל המשאבים של הקלאסטר שמתזמן containers (הוא היה ה-"Kubernetes של Hadoop").</li>
-</ul>
+<p>The reducer can emit a total as soon as the word changes, because the shuffle already put equal words side by side. The price is that every stage writes to disk.</p>
+<p>Two ideas survived. One is <strong>shared-nothing parallelism</strong>. The other is to <strong>move compute to data</strong>, by running the mapper on the node that holds the block. HDFS itself was mostly replaced by object storage (S3/GCS/ADLS), which separates storage from compute.</p>
+<p>A real report has ten steps, not one. With a disk write after each, who can wait?</p>`,
+        he: `<p>Hadoop ענה בשלושה חלקים. <strong>HDFS</strong> מאחסן את הקובץ: הוא חותך אותו לבלוקים של 128 MB ושומר כל בלוק <strong>3 פעמים</strong> על DataNodes שונים (באופן שמכיר racks: שניים ב-rack אחד, ואחד באחר). ה-<strong>NameNode</strong> זוכר ב-RAM איזה בלוק נמצא איפה. הוא היה ה-SPOF ההיסטורי, שתוקן אחר כך עם standby ב-HA ועם JournalNodes, וקבצים קטנים עדיין פוגעים בו: 100M קבצים זעירים הם 100M אובייקטים בזיכרון שלו.</p>
+<p><strong>YARN</strong> מחלק את המשאבים של ה-cluster ומתזמן containers (ה-"Kubernetes של Hadoop"). <strong>MapReduce</strong> עושה את העבודה בשלושה שלבים: map פולט זוגות של key/value, אחריו shuffle ומיון מביאים keys זהים לאותו מקום דרך הרשת, ו-reduce מסכם כל key. ספירת מילים מראה את הכול. שים לב שה-reducer מסתמך על כך שהקלט שלו ממוין:</p>
 <pre># Word count — Hadoop Streaming with Python
 # mapper.py
 import sys
@@ -330,13 +358,15 @@ for line in sys.stdin:
         cur, n = w, 0
     n += int(c)
 if cur: print(f"{cur}\\t{n}")</pre>
-<p>הרעיון הגדול ששרד: <strong>להזיז את החישוב אל הנתונים</strong> (לתזמן את ה-mapper על ה-node שמחזיק את הבלוק) ו-<strong>shared-nothing parallelism</strong>. HDFS עצמו הוחלף ברובו ב-object storage (S3/GCS/ADLS), שמפריד בין storage ל-compute.</p>`
+<p>ה-reducer יכול לפלוט סכום ברגע שהמילה מתחלפת, כי ה-shuffle כבר שם מילים זהות זו ליד זו. המחיר הוא שכל שלב כותב לדיסק.</p>
+<p>שני רעיונות שרדו. אחד הוא <strong>shared-nothing parallelism</strong>. השני הוא <strong>להזיז את החישוב אל הנתונים</strong>, כלומר להריץ את ה-mapper על ה-node שמחזיק את הבלוק. HDFS עצמו הוחלף ברובו ב-object storage (S3/GCS/ADLS), שמפריד בין storage ל-compute.</p>
+<p>בדוח אמיתי יש עשרה שלבים, לא אחד. עם כתיבה לדיסק אחרי כל אחד מהם, למי יש סבלנות?</p>`
       }
     },
     {
-      h: { en: "Spark: why it replaced MapReduce", he: "Spark: למה הוא החליף את MapReduce" },
+      h: { en: "Spark: plan the whole job, keep it in memory", he: "השיפור של Spark: לתכנן את כל ה-job ולהחזיק אותו בזיכרון" },
       body: {
-        en: `<p>Spark builds a <strong>DAG</strong> of transformations, keeps intermediate data <strong>in memory</strong>, and only executes on an action (lazy evaluation). Iterative jobs (ML, graph) went 10–100× faster than disk-bound MapReduce, and the API is SQL/DataFrames instead of hand-written mappers.</p>
+        en: `<p>Spark first collects all your steps into a <strong>DAG</strong> (a graph of transformations) and runs nothing until you ask for a result. This is lazy evaluation. It then executes the plan with intermediate data <strong>in memory</strong>. Iterative jobs (ML, graph) became 10–100× faster than with MapReduce, and you write SQL or DataFrames instead of mappers. Here is our revenue report; try to find the line where the work really starts:</p>
 <pre>from pyspark.sql import SparkSession, functions as F
 spark = SparkSession.builder.appName("orders").getOrCreate()
 
@@ -348,9 +378,11 @@ daily = (orders
 
 daily.write.mode("overwrite") \\
   .partitionBy("day").parquet("s3://lake/daily_rev/")  # action</pre>
-<p>Key concepts: <strong>partitions</strong> (unit of parallelism — aim for 100–200 MB each), <strong>narrow vs wide</strong> transformations (filter is narrow; groupBy/join cause a <strong>shuffle</strong> over the network — the expensive part), <strong>broadcast join</strong> for a small table, <strong>data skew</strong> (one key with 40% of rows = one task runs for hours; fix with salting or AQE skew join).</p>
-<blockquote>⚠️ Production tip: In the Spark UI, look at the stage with the longest task vs the median. Max ≫ median = skew. Too many tiny tasks = too many partitions/small files; call <code>coalesce</code>/<code>repartition</code>.</blockquote>`,
-        he: `<p>Spark בונה <strong>DAG</strong> של טרנספורמציות, מחזיק נתוני ביניים <strong>בזיכרון</strong>, ומריץ רק כשיש action (lazy evaluation). Jobs איטרטיביים (ML, גרפים) נהיו מהירים פי 10–100 מ-MapReduce שכבול לדיסק, וה-API הוא SQL/DataFrames במקום mappers שכותבים ביד.</p>
+<p>Everything up to <code>daily.write</code> only builds the plan. Spark splits the data into <strong>partitions</strong>, the unit of parallelism (aim for 100–200 MB each). The <code>filter</code> is a <strong>narrow</strong> step: each partition handles itself. The <code>groupBy</code> is <strong>wide</strong>: rows with the same key must meet, which means a <strong>shuffle</strong> over the network, the expensive part.</p>
+<p>Most tuning is about that shuffle. When you join with a small table, a <strong>broadcast join</strong> copies it to every node and avoids the shuffle. The common trap is <strong>data skew</strong>: if one key has 40% of the rows, one task runs for hours while the rest are done. Salting the key or AQE skew join splits it.</p>
+<blockquote>⚠️ Production tip: in the Spark UI, compare the longest task in a stage with the median. Max ≫ median means skew. A crowd of tiny tasks means too many partitions or small files; use <code>coalesce</code>/<code>repartition</code>.</blockquote>
+<p>Finance has its report early again. Marketing still wants the number now, before the day is over.</p>`,
+        he: `<p>Spark קודם אוסף את כל השלבים שלך ל-<strong>DAG</strong> (גרף של טרנספורמציות), ולא מריץ כלום עד שאתה מבקש תוצאה. לזה קוראים lazy evaluation. אחר כך הוא מבצע את התוכנית כשנתוני הביניים <strong>בזיכרון</strong>. Jobs איטרטיביים (ML, גרפים) נהיו מהירים פי 10 עד 100 לעומת MapReduce, וכותבים SQL או DataFrames במקום mappers. הנה דוח ההכנסות שלנו. נסה למצוא את השורה שבה העבודה באמת מתחילה:</p>
 <pre>from pyspark.sql import SparkSession, functions as F
 spark = SparkSession.builder.appName("orders").getOrCreate()
 
@@ -362,20 +394,17 @@ daily = (orders
 
 daily.write.mode("overwrite") \\
   .partitionBy("day").parquet("s3://lake/daily_rev/")  # action</pre>
-<p>מושגי מפתח: <strong>partitions</strong> (יחידת המקביליות — מכוונים ל-100–200 MB כל אחד), טרנספורמציות <strong>narrow מול wide</strong> (filter הוא narrow; groupBy/join גורמים ל-<strong>shuffle</strong> על הרשת — החלק היקר), <strong>broadcast join</strong> לטבלה קטנה, <strong>data skew</strong> (key אחד עם 40% מהשורות = task אחד שרץ שעות; מתקנים עם salting או AQE skew join).</p>
-<blockquote>⚠️ טיפ לפרודקשן: ב-Spark UI, הסתכל על ה-stage עם ה-task הארוך ביותר מול החציון. Max ≫ median = skew. המון tasks זעירים = יותר מדי partitions/קבצים קטנים; קוראים ל-<code>coalesce</code>/<code>repartition</code>.</blockquote>`
+<p>כל מה שלפני <code>daily.write</code> רק בונה את התוכנית. Spark מחלק את הנתונים ל-<strong>partitions</strong>, יחידת המקביליות (כדאי לכוון ל-100 עד 200 MB לכל אחד). ה-<code>filter</code> הוא שלב <strong>narrow</strong>: כל partition מטפל בעצמו. ה-<code>groupBy</code> הוא <strong>wide</strong>: שורות עם אותו key חייבות להיפגש, וזה אומר <strong>shuffle</strong> על הרשת, החלק היקר.</p>
+<p>רוב ה-tuning עוסק ב-shuffle הזה. כשעושים join עם טבלה קטנה, <strong>broadcast join</strong> מעתיק אותה לכל node וחוסך את ה-shuffle. המלכודת הנפוצה היא <strong>data skew</strong>: אם ל-key אחד יש 40% מהשורות, task אחד רץ שעות בזמן שכל השאר סיימו. מפצלים אותו עם salting של ה-key או עם AQE skew join.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-Spark UI השווה את ה-task הארוך ביותר ב-stage לחציון. אם המקסימום גדול בהרבה מהחציון, יש skew. המון tasks זעירים אומרים שיש יותר מדי partitions או קבצים קטנים, ואז משתמשים ב-<code>coalesce</code> או ב-<code>repartition</code>.</blockquote>
+<p>בכספים מקבלים שוב את הדוח מוקדם. בשיווק עדיין רוצים את המספר עכשיו, לפני שהיום נגמר.</p>`
       }
     },
     {
-      h: { en: "Streaming: event time, windows, watermarks", he: "Streaming: event time, חלונות ו-watermarks" },
+      h: { en: "Streaming: when is \"the last five minutes\" over?", he: "ה-streaming: מתי \"חמש הדקות האחרונות\" נגמרות?" },
       body: {
-        en: `<p>Stream processors (Flink, Kafka Streams, Spark Structured Streaming) compute continuously over unbounded data. The hard part is <strong>time</strong>:</p>
-<ul>
-<li><strong>Event time</strong> (when it happened on the phone) ≠ <strong>processing time</strong> (when it reached the server). A phone offline in a tunnel sends 10-minute-old events.</li>
-<li><strong>Windows</strong>: tumbling (fixed 5-min buckets), sliding (5 min every 1 min), session (gap-based, e.g. 30 min of inactivity).</li>
-<li><strong>Watermark</strong>: "I believe I've seen all events up to 09:04:30" — lets a window close and emit; events later than the allowed lateness go to a side output.</li>
-<li><strong>State + checkpoints</strong>: Flink snapshots operator state (RocksDB) to S3 so a crash resumes exactly-once with Kafka transactions.</li>
-</ul>
+        en: `<p>Stream processors (Flink, Kafka Streams, Spark Structured Streaming) compute continuously over data that never ends. The hard part is <strong>time</strong>. A phone in a tunnel sends events that are 10 minutes old, so the moment something happened (<strong>event time</strong>) differs from the moment it reached you (<strong>processing time</strong>). Business numbers need the first.</p>
+<p>To sum an endless stream you cut it into <strong>windows</strong>: tumbling (fixed 5-min buckets), sliding (5 min, every 1 min) or session (closed by a gap, e.g. 30 min of inactivity). A <strong>watermark</strong> says when a window may close. It is a claim such as "I believe I've seen all events up to 09:04:30", and events later than the allowed lateness go to a side output. In this Flink query, find both the window and the watermark:</p>
 <pre>-- Flink SQL: revenue per country per 5 minutes, 30 s lateness
 CREATE TABLE orders (
   country STRING, total_cents BIGINT, ts TIMESTAMP(3),
@@ -386,14 +415,11 @@ SELECT window_start, country, SUM(total_cents)
 FROM TABLE(TUMBLE(TABLE orders, DESCRIPTOR(ts),
                   INTERVAL '5' MINUTES))
 GROUP BY window_start, window_end, country;</pre>
-<p><strong>Lambda architecture</strong>: a batch layer (accurate, recomputed nightly) + a speed layer (approximate, real-time) merged at query time — two codebases for the same logic. <strong>Kappa architecture</strong>: one streaming pipeline; to reprocess, replay the Kafka log from the start with the new code. Modern default: Kappa-ish, with the lake as long-term history.</p>`,
-        he: `<p>מעבדי stream (Flink, Kafka Streams, Spark Structured Streaming) מחשבים ברציפות על data בלי סוף. החלק הקשה הוא <strong>זמן</strong>:</p>
-<ul>
-<li><strong>Event time</strong> (מתי זה קרה בטלפון) ≠ <strong>processing time</strong> (מתי זה הגיע לשרת). טלפון שהיה offline במנהרה שולח events בני 10 דקות.</li>
-<li><strong>חלונות</strong>: tumbling (דליים קבועים של 5 דקות), sliding (5 דקות כל דקה), session (לפי פער, למשל 30 דקות בלי פעילות).</li>
-<li><strong>Watermark</strong>: "אני מאמין שראיתי את כל ה-events עד 09:04:30" — מאפשר לסגור חלון ולפלוט תוצאה; events שמאחרים מעבר ל-lateness המותר הולכים ל-side output.</li>
-<li><strong>State + checkpoints</strong>: Flink שומר snapshots של ה-state של האופרטורים (RocksDB) ל-S3, כך שקריסה ממשיכה exactly-once עם Kafka transactions.</li>
-</ul>
+<p>The watermark trails the newest event by 30 seconds, so a five-minute window emits about 30 seconds after it ends. The running sums are <strong>state</strong>. Flink keeps it in RocksDB and checkpoints it to S3, so after a crash it resumes exactly-once, with the help of Kafka transactions.</p>
+<p>Now you have two answers to one question, live and nightly. <strong>Lambda architecture</strong> accepts that: an accurate batch layer and an approximate speed layer are merged at query time, at the price of two codebases for the same logic. <strong>Kappa architecture</strong> keeps one streaming pipeline and, to reprocess, replays the Kafka log with the new code. The modern default is Kappa-ish, with the lake as long-term history.</p>
+<p>That history has to be stored somewhere, in a form that a query can read cheaply.</p>`,
+        he: `<p>מעבדי stream (Flink, Kafka Streams, Spark Structured Streaming) מחשבים ברציפות על data שלא נגמר. החלק הקשה הוא <strong>הזמן</strong>. טלפון במנהרה שולח events בני 10 דקות, ולכן הרגע שבו משהו קרה (<strong>event time</strong>) שונה מהרגע שבו הוא הגיע אליך (<strong>processing time</strong>). מספרים עסקיים צריכים את הראשון.</p>
+<p>כדי לסכם זרם אינסופי חותכים אותו ל<strong>חלונות</strong>: tumbling (דליים קבועים של 5 דקות), sliding (5 דקות, כל דקה) או session (נסגר אחרי הפסקה, למשל 30 דקות בלי פעילות). ה-<strong>watermark</strong> אומר מתי מותר לסגור חלון. זאת טענה כמו "אני מאמין שראיתי את כל ה-events עד 09:04:30", ו-events שמאחרים מעבר למותר הולכים ל-side output. מצא בשאילתת ה-Flink הזאת גם את החלון וגם את ה-watermark:</p>
 <pre>-- Flink SQL: revenue per country per 5 minutes, 30 s lateness
 CREATE TABLE orders (
   country STRING, total_cents BIGINT, ts TIMESTAMP(3),
@@ -404,44 +430,56 @@ SELECT window_start, country, SUM(total_cents)
 FROM TABLE(TUMBLE(TABLE orders, DESCRIPTOR(ts),
                   INTERVAL '5' MINUTES))
 GROUP BY window_start, window_end, country;</pre>
-<p><strong>Lambda architecture</strong>: שכבת batch (מדויקת, מחושבת מחדש כל לילה) + שכבת speed (מקורבת, real-time) שמתמזגות בזמן השאילתה — שני codebases לאותה לוגיקה. <strong>Kappa architecture</strong>: pipeline streaming אחד; כדי לעבד מחדש, עושים replay ל-log של Kafka מההתחלה עם הקוד החדש. ברירת המחדל המודרנית: בערך Kappa, עם ה-lake כהיסטוריה ארוכת טווח.</p>`
+<p>ה-watermark נמצא 30 שניות מאחורי ה-event החדש ביותר, ולכן חלון של חמש דקות מוציא תוצאה בערך 30 שניות אחרי שהסתיים. הסכומים המצטברים הם <strong>state</strong>. Flink שומר אותו ב-RocksDB ועושה לו checkpoints ל-S3, כך שאחרי קריסה הוא ממשיך exactly-once, בעזרת transactions של Kafka.</p>
+<p>עכשיו יש לך שתי תשובות לשאלה אחת, חיה ולילית. <strong>Lambda architecture</strong> משלימה עם זה: שכבת batch מדויקת ושכבת speed מקורבת מתמזגות בזמן השאילתה, והמחיר הוא שני codebases לאותה לוגיקה. <strong>Kappa architecture</strong> מחזיקה pipeline אחד של streaming, וכדי לעבד מחדש עושה replay ל-log של Kafka עם הקוד החדש. ברירת המחדל המודרנית קרובה ל-Kappa, עם ה-lake כהיסטוריה לטווח ארוך.</p>
+<p>את ההיסטוריה הזאת צריך לשמור איפשהו, בצורה ששאילתה יכולה לקרוא בזול.</p>`
       }
     },
     {
-      h: { en: "Lake, warehouse, lakehouse — and ETL vs ELT", he: "Lake, warehouse, lakehouse — ו-ETL מול ELT" },
+      h: { en: "Where it all lands: lake, warehouse or lakehouse", he: "איפה הכול נשמר: lake, warehouse או lakehouse" },
       body: {
-        en: `<table>
+        en: `<p>There are three kinds of storage. The row to compare is ACID / updates, because it's the reason the third column exists:</p>
+<table>
 <tr><th></th><th>Data lake</th><th>Warehouse</th><th>Lakehouse</th></tr>
 <tr><td>Storage</td><td>files on S3/GCS (any format)</td><td>proprietary managed</td><td>Parquet on S3 + table format</td></tr>
 <tr><td>Schema</td><td>on read</td><td>on write</td><td>on write, evolvable</td></tr>
 <tr><td>ACID / updates</td><td>no</td><td>yes</td><td>yes (Iceberg, Delta, Hudi)</td></tr>
 <tr><td>Examples</td><td>raw S3 bucket</td><td>Snowflake, BigQuery, Redshift</td><td>Databricks, Iceberg + Trino/Spark</td></tr>
 </table>
-<p><strong>Parquet</strong> is columnar + compressed: a query reading 3 of 80 columns reads ~4% of the bytes; min/max stats per row group let engines skip whole chunks. <strong>Iceberg/Delta</strong> add a transaction log on top: atomic commits, time travel (<code>FOR VERSION AS OF</code>), schema evolution, hidden partitioning, compaction.</p>
-<p><strong>ETL</strong> transforms before loading (old: Informatica, custom Spark). <strong>ELT</strong> loads raw first, then transforms inside the warehouse with SQL (Fivetran/Airbyte → dbt). Orchestrate DAGs of jobs with <strong>Airflow</strong>, Dagster or Prefect: dependencies, retries, backfills, SLAs.</p>
+<p>A lakehouse keeps the cheap files and adds what was missing. <strong>Parquet</strong> stores data by column and compressed, so a query on 3 of 80 columns reads ~4% of the bytes, and min/max stats per row group let engines skip whole chunks. <strong>Iceberg/Delta</strong> add a transaction log on top: atomic commits, time travel (<code>FOR VERSION AS OF</code>), schema evolution, hidden partitioning and compaction.</p>
+<p>The order of loading changed too. <strong>ETL</strong> transforms before loading (Informatica, custom Spark). <strong>ELT</strong> loads the raw data first and transforms it inside the warehouse with SQL (Fivetran/Airbyte → dbt). Either way you get a DAG of jobs, and <strong>Airflow</strong>, Dagster or Prefect runs it: dependencies, retries, backfills, alerts on late jobs.</p>
+<p>To see what a lake costs, follow this clickstream from users to dollars:</p>
 <pre>Sizing example: clickstream
  50M users x 40 events/day = 2B events/day ~ 23k ev/s avg, 70k peak
  1 KB JSON each = 2 TB/day raw -&gt; Parquet+zstd ~ 10x = 200 GB/day
  1 year = 73 TB in S3 ~ $1,700/month (standard), less with tiers
  Kafka: 70k ev/s x 1 KB = 70 MB/s -&gt; ~24 partitions, 3 brokers+
  Partition lake by event_date (and maybe hour); target 256 MB files</pre>
-<blockquote>⚠️ Production tip: The <strong>small-files problem</strong> is the #1 lake killer — a streaming job writing every 10 s creates 8,640 files/day per partition. Schedule compaction (Iceberg <code>rewrite_data_files</code>, Delta <code>OPTIMIZE</code>).</blockquote>`,
-        he: `<table>
+<p>Parquet with compression does most of the saving: 2 TB a day becomes 200 GB.</p>
+<blockquote>⚠️ Production tip: the <strong>small-files problem</strong> is the #1 lake killer. A streaming job that writes every 10 s creates 8,640 files/day per partition. Schedule compaction (Iceberg <code>rewrite_data_files</code>, Delta <code>OPTIMIZE</code>).</blockquote>
+<p>So what do you tell the meeting? Measure the report's data first. If it fits one server, use DuckDB, Postgres or a warehouse, and nobody needs Hadoop. If it doesn't, put Parquet on object storage and let Spark run the nightly job. Add Flink only if marketing will really act on a number within minutes.</p>
+<p>What to remember: split the work, avoid the shuffle, use event time, store in columns. For the log that feeds all this, read <a href="#/lesson/staff-kafka-deep">Kafka in depth</a>; to choose the database next to it, see <a href="#/lesson/pr-db-landscape">the database landscape</a>.</p>`,
+        he: `<p>יש שלושה סוגי אחסון. השורה שכדאי להשוות היא ACID ועדכונים, כי בגללה קיימת העמודה השלישית:</p>
+<table>
 <tr><th></th><th>Data lake</th><th>Warehouse</th><th>Lakehouse</th></tr>
 <tr><td>אחסון</td><td>קבצים על S3/GCS (כל פורמט)</td><td>managed קנייני</td><td>Parquet על S3 + table format</td></tr>
 <tr><td>Schema</td><td>on read</td><td>on write</td><td>on write, ניתן לשינוי</td></tr>
 <tr><td>ACID / עדכונים</td><td>לא</td><td>כן</td><td>כן (Iceberg, Delta, Hudi)</td></tr>
 <tr><td>דוגמאות</td><td>bucket גולמי ב-S3</td><td>Snowflake, BigQuery, Redshift</td><td>Databricks, Iceberg + Trino/Spark</td></tr>
 </table>
-<p><strong>Parquet</strong> הוא עמודתי + דחוס: שאילתה שקוראת 3 מתוך 80 עמודות קוראת ~4% מה-bytes; סטטיסטיקות min/max לכל row group מאפשרות למנועים לדלג על chunks שלמים. <strong>Iceberg/Delta</strong> מוסיפים מעליו transaction log: commits אטומיים, time travel (<code>FOR VERSION AS OF</code>), schema evolution, hidden partitioning, compaction.</p>
-<p><strong>ETL</strong> מבצע טרנספורמציה לפני הטעינה (הישן: Informatica, Spark מותאם). <strong>ELT</strong> טוען קודם גולמי, ואז מבצע טרנספורמציה בתוך ה-warehouse עם SQL (Fivetran/Airbyte ← dbt). מתזמרים DAGs של jobs עם <strong>Airflow</strong>, Dagster או Prefect: תלויות, retries, backfills, SLAs.</p>
+<p>ה-lakehouse משאיר את הקבצים הזולים ומוסיף את מה שהיה חסר. <strong>Parquet</strong> שומר נתונים לפי עמודות ודחוסים, ולכן שאילתה על 3 מתוך 80 עמודות קוראת בערך 4% מה-bytes, וסטטיסטיקות min/max לכל row group מאפשרות למנוע לדלג על chunks שלמים. <strong>Iceberg/Delta</strong> מוסיפים מעליו transaction log, ואיתו commits אטומיים, time travel (<code>FOR VERSION AS OF</code>), schema evolution, hidden partitioning ו-compaction.</p>
+<p>גם סדר הטעינה השתנה. <strong>ETL</strong> מבצע טרנספורמציה לפני הטעינה (Informatica, או Spark שכתבו במיוחד). <strong>ELT</strong> טוען קודם את הנתונים הגולמיים, ואז מבצע את הטרנספורמציה בתוך ה-warehouse ב-SQL (Fivetran או Airbyte לטעינה, ואחריהם dbt). בשני המקרים מתקבל DAG של jobs, ומי שמריץ אותו הוא <strong>Airflow</strong>, Dagster או Prefect: תלויות, retries, backfills והתראות על jobs שמאחרים.</p>
+<p>כדי לראות כמה עולה lake, עקוב אחרי ה-clickstream הזה, מהמשתמשים ועד הדולרים:</p>
 <pre>Sizing example: clickstream
  50M users x 40 events/day = 2B events/day ~ 23k ev/s avg, 70k peak
  1 KB JSON each = 2 TB/day raw -&gt; Parquet+zstd ~ 10x = 200 GB/day
  1 year = 73 TB in S3 ~ $1,700/month (standard), less with tiers
  Kafka: 70k ev/s x 1 KB = 70 MB/s -&gt; ~24 partitions, 3 brokers+
  Partition lake by event_date (and maybe hour); target 256 MB files</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <strong>בעיית הקבצים הקטנים</strong> היא רוצחת ה-lake מספר 1 — job של streaming שכותב כל 10 שניות יוצר 8,640 קבצים ביום לכל partition. מתזמנים compaction (ב-Iceberg <code>rewrite_data_files</code>, ב-Delta <code>OPTIMIZE</code>).</blockquote>`
+<p>את רוב החיסכון עושה Parquet עם דחיסה: 2 TB ביום הופכים ל-200 GB.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <strong>בעיית הקבצים הקטנים</strong> היא הרוצחת מספר 1 של lakes. Job של streaming שכותב כל 10 שניות יוצר 8,640 קבצים ביום לכל partition. תזמן compaction (ב-Iceberg זה <code>rewrite_data_files</code>, וב-Delta זה <code>OPTIMIZE</code>).</blockquote>
+<p>אז מה אומרים בישיבה? קודם מודדים את הנתונים של הדוח. אם הם נכנסים לשרת אחד, משתמשים ב-DuckDB, ב-Postgres או ב-warehouse, ואף אחד לא צריך Hadoop. אם לא, שמים Parquet על object storage ונותנים ל-Spark להריץ את ה-job הלילי. את Flink מוסיפים רק אם בשיווק באמת יפעלו לפי מספר תוך דקות.</p>
+<p>מה לזכור: לחלק את העבודה, להימנע מ-shuffle, להשתמש ב-event time, ולשמור בעמודות. על ה-log שמזין את כל זה, קרא את השיעור על <a href="#/lesson/staff-kafka-deep">Kafka לעומק</a>. כדי לבחור את ה-DB שלידו, המשך אל השיעור על <a href="#/lesson/pr-db-landscape">מפת מסדי הנתונים</a>.</p>`
       }
     }
   ],
@@ -455,7 +493,7 @@ MapReduce:  [split]->map->disk->shuffle/sort->reduce->disk (per step)
 Spark:      DAG of stages, intermediate data in memory, shuffle only on wide ops`,
   handsOn: [
     { cmd: "pip install duckdb && python -c \"import duckdb;print(duckdb.sql('select count(*), sum(i) from range(100000000) t(i)'))\"", what: { en: "Feel how far one machine goes: DuckDB aggregates 100M rows in about a second.", he: "תרגיש כמה רחוק מכונה אחת מגיעה: DuckDB מסכם 100M שורות בערך בשנייה." } },
-    { cmd: "docker run -it --rm -p 4040:4040 apache/spark-py /opt/spark/bin/pyspark", what: { en: "Start a local PySpark shell, run a groupBy, and open the Spark UI at localhost:4040 to see stages and shuffles.", he: "הרץ PySpark מקומי, תריץ groupBy, ופתח את Spark UI ב-localhost:4040 כדי לראות stages ו-shuffles." } },
+    { cmd: "docker run -it --rm -p 4040:4040 apache/spark:python3 /opt/spark/bin/pyspark", what: { en: "Start a local PySpark shell, run a groupBy, and open the Spark UI at localhost:4040 to see stages and shuffles.", he: "הרץ PySpark מקומי, תריץ groupBy, ופתח את Spark UI ב-localhost:4040 כדי לראות stages ו-shuffles." } },
     { cmd: "hdfs fsck /data/events -files -blocks -locations | head -40", what: { en: "On a Hadoop cluster: see how a file is split into blocks and where the 3 replicas live.", he: "בקלאסטר Hadoop: לראות איך קובץ מפוצל לבלוקים ואיפה נמצאים 3 העותקים." } },
     { cmd: "python -c \"import pyarrow.parquet as pq;f=pq.ParquetFile('data.parquet');print(f.metadata);print(f.metadata.row_group(0).column(0).statistics)\"", what: { en: "Inspect a Parquet file's row groups and min/max statistics — the reason column stores skip data so well.", he: "בדוק row groups וסטטיסטיקות min/max של קובץ Parquet — הסיבה ש-column stores מדלגים על data כל כך טוב." } }
   ],
@@ -504,15 +542,22 @@ INFRA.lessons.push({
     en: "A backup strategy is defined by the restore you can prove: map every data store to an RPO/RTO, keep 3 copies on 2 media with 1 off-site, 1 immutable and 0 restore errors — and drill the restore on a schedule.",
     he: "אסטרטגיית גיבוי מוגדרת לפי השחזור שאפשר להוכיח: ממפים כל מאגר נתונים ל-RPO/RTO, שומרים 3 עותקים על 2 מדיות, 1 מחוץ לאתר, 1 immutable ו-0 שגיאות שחזור — ומתרגלים שחזור לפי לוח זמנים."
   },
+  intro: {
+    en: `<p>At 14:32 someone runs an <code>UPDATE</code> on the payments table and forgets the <code>WHERE</code>. A second later every row holds the same value. "Relax", says a colleague, "we have three replicas." You check them, and all three hold the same wrong value too.</p>
+<p>From here on, only one thing counts: what you can restore, and how fast. We'll see which copies survive which disaster, how to get back to 14:31:59, and how to keep an attacker away from the copies. At the end you'll have a plan for all your systems, with a way to prove that it works.</p>`,
+    he: `<p>ב-14:32 מישהו מריץ <code>UPDATE</code> על טבלת התשלומים ושוכח את ה-<code>WHERE</code>. שנייה אחר כך יש בכל השורות אותו ערך. "תירגע", אומר קולגה, "יש לנו שלושה replicas". אתה בודק אותם, וגם בשלושתם נמצא אותו ערך שגוי.</p>
+<p>מכאן והלאה חשוב רק דבר אחד: מה אתה יכול לשחזר, וכמה מהר. נראה אילו עותקים שורדים איזה אסון, איך חוזרים ל-14:31:59, ואיך מרחיקים תוקף מהעותקים. בסוף תהיה לך תוכנית לכל המערכות שלך, עם דרך להוכיח שהיא עובדת.</p>`
+  },
   analogy: {
     en: "Backups are a parachute. Nobody cares how beautifully it was folded — only whether it opens. RAID and replicas are a second engine: great when one engine dies, useless when the pilot (a bad migration, ransomware, rm -rf) flies the plane into the ground, because both engines obey the same pilot. An immutable off-site copy is the parachute locked in a box the pilot himself can't open.",
     he: "גיבויים הם מצנח. לאף אחד לא אכפת כמה יפה הוא קופל — רק אם הוא נפתח. RAID ו-replicas הם מנוע שני: מעולה כשמנוע אחד מת, חסר תועלת כשהטייס (מיגרציה גרועה, ransomware, rm -rf) מטיס את המטוס לקרקע, כי שני המנועים מצייתים לאותו טייס. עותק immutable מחוץ לאתר הוא מצנח נעול בקופסה שאפילו הטייס עצמו לא יכול לפתוח."
   },
   sections: [
     {
-      h: { en: "Replication is not backup — the threat model", he: "Replication זה לא גיבוי — מודל האיומים" },
+      h: { en: "Why the replicas didn't help", he: "למה ה-replicas לא עזרו" },
       body: {
-        en: `<table>
+        en: `<p>A replica's job is to copy every change at once, including the bad ones. That protects you from a dead disk, and does nothing about a mistake. Each kind of copy covers different threats, so read this table row by row, and stop at the third:</p>
+<table>
 <tr><th>Threat</th><th>Replica / RAID</th><th>Snapshot, same account</th><th>Immutable off-site backup</th></tr>
 <tr><td>Disk/node dies</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>AZ/region outage</td><td>✅ (if cross-region)</td><td>❌ (same region)</td><td>✅</td></tr>
@@ -520,9 +565,11 @@ INFRA.lessons.push({
 <tr><td>Ransomware / stolen admin creds</td><td>❌</td><td>❌ attacker deletes them</td><td>✅</td></tr>
 <tr><td>Silent corruption found 3 weeks later</td><td>❌</td><td>depends on retention</td><td>✅ with long retention</td></tr>
 </table>
-<p>The <strong>3-2-1-1-0</strong> rule: <strong>3</strong> copies of data, on <strong>2</strong> different media/services, <strong>1</strong> off-site (other region/account), <strong>1</strong> offline or immutable, <strong>0</strong> errors in verified restores.</p>
-<blockquote>💡 Real world: GitLab 2017 — an engineer ran <code>rm -rf</code> on the primary DB directory; 5 backup mechanisms turned out to be broken or never configured. They restored from a staging copy 6 hours old. The lesson everybody quotes: an untested backup is a hope, not a backup.</blockquote>`,
-        he: `<table>
+<p>Only the last column survives everything, and it takes three properties: the copy is elsewhere, it can't be changed, and it's kept long enough. The <strong>3-2-1-1-0</strong> rule sums that up: <strong>3</strong> copies of the data, on <strong>2</strong> different media/services, <strong>1</strong> off-site (another region/account), <strong>1</strong> offline or immutable, and <strong>0</strong> errors in verified restores.</p>
+<blockquote>💡 Real world: at GitLab in 2017 an engineer ran <code>rm -rf</code> on the primary DB directory, and 5 backup mechanisms turned out to be broken or never configured. They restored from a staging copy 6 hours old. The lesson everybody quotes: an untested backup is a hope, not a backup.</blockquote>
+<p>So we need real backups. Which kind?</p>`,
+        he: `<p>התפקיד של replica הוא להעתיק מיד כל שינוי, כולל השינויים הגרועים. זה מגן מפני דיסק מת, ולא עושה כלום נגד טעות. כל סוג של עותק מכסה איומים אחרים, אז קרא את הטבלה שורה אחרי שורה, ועצור בשלישית:</p>
+<table>
 <tr><th>איום</th><th>Replica / RAID</th><th>Snapshot באותו account</th><th>גיבוי immutable מחוץ לאתר</th></tr>
 <tr><td>דיסק/node מת</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>נפילת AZ/region</td><td>✅ (אם cross-region)</td><td>❌ (אותו region)</td><td>✅</td></tr>
@@ -530,14 +577,16 @@ INFRA.lessons.push({
 <tr><td>Ransomware / גניבת credentials של admin</td><td>❌</td><td>❌ התוקף מוחק אותם</td><td>✅</td></tr>
 <tr><td>השחתה שקטה שמתגלה אחרי 3 שבועות</td><td>❌</td><td>תלוי ב-retention</td><td>✅ עם retention ארוך</td></tr>
 </table>
-<p>כלל <strong>3-2-1-1-0</strong>: <strong>3</strong> עותקים של הנתונים, על <strong>2</strong> מדיות/שירותים שונים, <strong>1</strong> מחוץ לאתר (region/account אחר), <strong>1</strong> offline או immutable, <strong>0</strong> שגיאות בשחזורים מאומתים.</p>
-<blockquote>💡 מהשטח: GitLab ב-2017 — מהנדס הריץ <code>rm -rf</code> על תיקיית ה-DB הראשי; 5 מנגנוני גיבוי התבררו כשבורים או שאף פעם לא הוגדרו. הם שחזרו מעותק staging בן 6 שעות. הלקח שכולם מצטטים: גיבוי שלא נבדק הוא תקווה, לא גיבוי.</blockquote>`
+<p>רק העמודה האחרונה שורדת הכול, ובשביל זה צריך שלוש תכונות: העותק נמצא במקום אחר, אי אפשר לשנות אותו, והוא נשמר מספיק זמן. הכלל <strong>3-2-1-1-0</strong> מסכם את זה: <strong>3</strong> עותקים של הנתונים, על <strong>2</strong> מדיות או שירותים שונים, <strong>1</strong> מחוץ לאתר (region או account אחר), <strong>1</strong> שהוא offline או immutable, ו-<strong>0</strong> שגיאות בשחזורים מאומתים.</p>
+<blockquote>💡 מהשטח: ב-GitLab ב-2017 מהנדס הריץ <code>rm -rf</code> על תיקיית ה-DB הראשי, ו-5 מנגנוני גיבוי התבררו כשבורים או שאף פעם לא הוגדרו. הם שחזרו מעותק staging בן 6 שעות. הלקח שכולם מצטטים: גיבוי שלא נבדק הוא תקווה, לא גיבוי.</blockquote>
+<p>אז צריך גיבויים אמיתיים. מאיזה סוג?</p>`
       }
     },
     {
-      h: { en: "Kinds of backups: full, incremental, differential, snapshot, logical, physical", he: "סוגי גיבוי: full, incremental, differential, snapshot, לוגי, פיזי" },
+      h: { en: "Six kinds of backup, judged by the restore", he: "שישה סוגי גיבוי, לפי השחזור שלהם" },
       body: {
-        en: `<table>
+        en: `<p>The first three rows are about how much you copy each time, and the last three about how the copy is made. The third column, what a restore needs, is the one you'll care about during an incident:</p>
+<table>
 <tr><th>Kind</th><th>What</th><th>Restore needs</th><th>Trade-off</th></tr>
 <tr><td>Full</td><td>everything</td><td>1 set</td><td>slow, big</td></tr>
 <tr><td>Incremental</td><td>changes since last backup (any)</td><td>full + every incr.</td><td>small/fast backup, slower restore</td></tr>
@@ -546,8 +595,10 @@ INFRA.lessons.push({
 <tr><td>Logical</td><td>SQL/JSON dump (pg_dump, mongodump)</td><td>replay statements</td><td>portable across versions, slow for TBs</td></tr>
 <tr><td>Physical</td><td>data files + WAL (pgBackRest, XtraBackup)</td><td>copy files back</td><td>fast for TBs, same major version</td></tr>
 </table>
-<p><strong>Crash-consistent</strong> = like pulling the power cord (the DB will run recovery). <strong>Application-consistent</strong> = the DB flushed/froze first (fsfreeze, VSS on Windows, <code>pg_backup_start</code>). For databases prefer the DB's own physical backup tool over raw disk snapshots.</p>`,
-        he: `<table>
+<p>One difference isn't obvious from the table. A <strong>crash-consistent</strong> copy looks as if someone pulled the power cord: every block is from the same instant, and the DB has to run recovery. An <strong>application-consistent</strong> copy was taken after the DB flushed or froze (fsfreeze, VSS on Windows, <code>pg_backup_start</code>). For databases, prefer the DB's own physical backup tool over raw disk snapshots.</p>
+<p>All six share a limit: they return you to the moment they were taken. If that was last night, today's payments are gone.</p>`,
+        he: `<p>שלוש השורות הראשונות עוסקות בכמה מעתיקים בכל פעם, ושלוש האחרונות באיך העותק נוצר. העמודה השלישית, מה צריך לשחזור, היא זאת שתעניין אותך בזמן תקלה:</p>
+<table>
 <tr><th>סוג</th><th>מה</th><th>מה צריך לשחזור</th><th>Trade-off</th></tr>
 <tr><td>Full</td><td>הכול</td><td>סט אחד</td><td>איטי, גדול</td></tr>
 <tr><td>Incremental</td><td>שינויים מאז הגיבוי האחרון (כל סוג)</td><td>full + כל ה-incr.</td><td>גיבוי קטן ומהיר, שחזור איטי יותר</td></tr>
@@ -556,13 +607,14 @@ INFRA.lessons.push({
 <tr><td>לוגי</td><td>dump של SQL/JSON (pg_dump, mongodump)</td><td>הרצה מחדש של פקודות</td><td>נייד בין גרסאות, איטי ל-TBs</td></tr>
 <tr><td>פיזי</td><td>קבצי data + WAL (pgBackRest, XtraBackup)</td><td>להעתיק את הקבצים חזרה</td><td>מהיר ל-TBs, אותה major version</td></tr>
 </table>
-<p><strong>Crash-consistent</strong> = כמו לשלוף את כבל החשמל (ה-DB יריץ recovery). <strong>Application-consistent</strong> = ה-DB עשה flush/הוקפא קודם (fsfreeze, VSS ב-Windows, <code>pg_backup_start</code>). ל-databases עדיף את כלי הגיבוי הפיזי של ה-DB עצמו על פני snapshots גולמיים של דיסק.</p>`
+<p>הבדל אחד לא רואים בטבלה. עותק <strong>crash-consistent</strong> נראה כאילו מישהו שלף את כבל החשמל: כל הבלוקים הם מאותו רגע, וה-DB צריך להריץ recovery. עותק <strong>application-consistent</strong> נלקח אחרי שה-DB עשה flush או הוקפא (fsfreeze, או VSS ב-Windows, או <code>pg_backup_start</code>). ל-databases העדף את כלי הגיבוי הפיזי של ה-DB עצמו על פני snapshots גולמיים של דיסק.</p>
+<p>לכל השישה יש מגבלה משותפת: הם מחזירים אותך לרגע שבו הם נלקחו. אם זה היה אתמול בלילה, התשלומים של היום אבדו.</p>`
       }
     },
     {
-      h: { en: "Point-in-time recovery (PITR) with WAL", he: "Point-in-time recovery (PITR) עם WAL" },
+      h: { en: "Back to 14:31:59: point-in-time recovery", he: "לחזור ל-14:31:59: שחזור לנקודת זמן" },
       body: {
-        en: `<p>A nightly full backup gives RPO = 24 h. Add continuous <strong>WAL archiving</strong> (every committed change shipped to object storage) and you can restore to <em>any second</em> — e.g. 14:31:59, one second before someone ran the bad <code>UPDATE</code> at 14:32.</p>
+        en: `<p>The amount of data you can afford to lose, measured in time, is the <strong>RPO</strong>. A nightly full backup gives RPO = 24 h. To shrink it, archive the <strong>WAL</strong>, the log where Postgres writes every change, and ship it to object storage continuously. A restore then takes the last backup and replays the log up to <em>any second</em> you choose. This is point-in-time recovery (PITR). Look at the <code>--target</code> in the last command:</p>
 <pre># pgBackRest: weekly full, daily diff, WAL continuous
 # /etc/pgbackrest/pgbackrest.conf
 [global]
@@ -585,9 +637,10 @@ pgbackrest --stanza=main info
 pgbackrest --stanza=main --delta \\
   --type=time "--target=2026-11-13 14:31:59+02" \\
   --target-action=promote restore</pre>
-<p>WAL-G and Barman do the same; managed DBs (RDS, Cloud SQL, Azure Flexible Server) give PITR with a retention window (1–35 days) — but they restore into a <em>new</em> instance, so practice the DNS/connection-string switch too.</p>
-<blockquote>⚠️ Production tip: Monitor <code>pg_stat_archiver.failed_count</code> and the age of the last archived WAL. A silently failing archive_command means your RPO is quietly growing to "last full backup" — and pg_wal fills the disk.</blockquote>`,
-        he: `<p>גיבוי full כל לילה נותן RPO = 24 שעות. מוסיפים <strong>WAL archiving</strong> רציף (כל שינוי שעשה commit נשלח ל-object storage) ואפשר לשחזר ל-<em>כל שנייה</em> — למשל 14:31:59, שנייה לפני שמישהו הריץ את ה-<code>UPDATE</code> הגרוע ב-14:32.</p>
+<p>The backups run on a schedule, <code>archive_command</code> pushes each WAL file as it fills, and the restore stops one second before the bad <code>UPDATE</code>. WAL-G and Barman work the same way. Managed DBs (RDS, Cloud SQL, Azure Flexible Server) offer PITR within a retention window (1–35 days), but they restore into a <em>new</em> instance, so practice the DNS/connection-string switch too.</p>
+<blockquote>⚠️ Production tip: monitor <code>pg_stat_archiver.failed_count</code> and the age of the last archived WAL. When archive_command fails silently, your RPO grows back to "the last full backup", and pg_wal fills the disk.</blockquote>
+<p>That covers an honest mistake. An attacker with your admin rights would delete the archive first.</p>`,
+        he: `<p>כמות הנתונים שמותר לך לאבד, במונחי זמן, נקראת <strong>RPO</strong>. גיבוי full כל לילה נותן RPO של 24 שעות. כדי לצמצם אותו שומרים בארכיון את ה-<strong>WAL</strong>, הלוג שאליו Postgres כותב כל שינוי, ושולחים אותו ברציפות ל-object storage. השחזור לוקח את הגיבוי האחרון ומריץ עליו את הלוג עד <em>כל שנייה</em> שתבחר. לזה קוראים point-in-time recovery (PITR). הסתכל על ה-<code>--target</code> בפקודה האחרונה:</p>
 <pre># pgBackRest: weekly full, daily diff, WAL continuous
 # /etc/pgbackrest/pgbackrest.conf
 [global]
@@ -610,19 +663,18 @@ pgbackrest --stanza=main info
 pgbackrest --stanza=main --delta \\
   --type=time "--target=2026-11-13 14:31:59+02" \\
   --target-action=promote restore</pre>
-<p>WAL-G ו-Barman עושים אותו דבר; DBs מנוהלים (RDS, Cloud SQL, Azure Flexible Server) נותנים PITR עם חלון retention (1–35 ימים) — אבל משחזרים ל-instance <em>חדש</em>, אז תתרגל גם את המעבר של DNS/connection string.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תנטר את <code>pg_stat_archiver.failed_count</code> ואת הגיל של ה-WAL האחרון שנשמר בארכיון. archive_command שנכשל בשקט אומר שה-RPO שלך גדל בשקט ל-"גיבוי ה-full האחרון" — ו-pg_wal ממלא את הדיסק.</blockquote>`
+<p>הגיבויים רצים לפי לוח זמנים, <code>archive_command</code> דוחף כל קובץ WAL כשהוא מתמלא, והשחזור עוצר שנייה אחת לפני ה-<code>UPDATE</code> הגרוע. WAL-G ו-Barman עובדים באותה דרך. DBs מנוהלים (RDS, Cloud SQL, Azure Flexible Server) מציעים PITR בתוך חלון retention (מיום אחד ועד 35 ימים), אבל הם משחזרים ל-instance <em>חדש</em>, אז תרגל גם את המעבר של ה-DNS או של ה-connection string.</p>
+<blockquote>⚠️ טיפ לפרודקשן: נטר את <code>pg_stat_archiver.failed_count</code> ואת הגיל של ה-WAL האחרון בארכיון. כש-archive_command נכשל בשקט, ה-RPO שלך גדל חזרה עד "גיבוי ה-full האחרון", ו-pg_wal ממלא את הדיסק.</blockquote>
+<p>זה מכסה טעות תמימה. תוקף עם הרשאות ה-admin שלך ימחק קודם כול את הארכיון.</p>`
       }
     },
     {
-      h: { en: "Immutability, isolation and retention", he: "Immutability, בידוד ו-retention" },
+      h: { en: "Copies that even an admin can't delete", he: "עותקים שגם admin לא יכול למחוק" },
       body: {
-        en: `<ul>
-<li><strong>Object Lock / WORM</strong>: S3 Object Lock in <em>compliance</em> mode (nobody, not even root, can delete before the date), Azure immutable blob policies, GCS bucket lock. This is the ransomware answer.</li>
-<li><strong>Separate account + separate credentials</strong>: backups copied into a dedicated "vault" account (AWS Backup vault lock, cross-account copy). Production admins can't delete them.</li>
-<li><strong>Encryption + key backup</strong>: backups encrypted with KMS keys — and the keys themselves must survive (multi-region keys, documented escrow). Losing the key = losing the backup.</li>
-<li><strong>Retention: GFS</strong> (grandfather-father-son): daily for 14 days, weekly for 8 weeks, monthly for 12 months, yearly for 7 years (only if compliance requires). Balance against privacy: a deleted user lives on in backups (see crypto-shredding in the privacy lesson).</li>
-</ul>
+        en: `<p>That is what happens in most ransomware incidents: the attackers use the domain admin or cloud root they already hold to find and delete the backups. Two layers stop them. <strong>Object Lock / WORM</strong> makes the copy immutable. In S3's <em>compliance</em> mode nobody, not even root, can delete it before the date; Azure has immutable blob policies and GCS has bucket lock. A <strong>separate account with separate credentials</strong>, a "vault" that receives copies (cross-account copy, AWS Backup vault lock), keeps production admins out.</p>
+<p>Backups are also encrypted, so the <strong>keys must survive</strong> too (multi-region keys, documented escrow). Losing the key means losing the backup.</p>
+<p>How long to keep it all? A common answer is <strong>GFS</strong> (grandfather-father-son): daily for 14 days, weekly for 8 weeks, monthly for 12 months, and yearly for 7 years only if compliance requires it. Longer isn't always better, because a deleted user lives on in old backups. The <a href="#/lesson/pr-privacy">privacy lesson</a> solves that with crypto-shredding.</p>
+<p>Kubernetes needs the same care. In this Velero example, look at the retention (<code>--ttl</code>) and at where the restore goes:</p>
 <pre># Kubernetes: Velero backs up API objects + PV snapshots
 velero schedule create nightly \\
   --schedule="0 2 * * *" --ttl 720h \\
@@ -631,13 +683,13 @@ velero backup describe nightly-20261113020000 --details
 velero restore create \\
   --from-backup nightly-20261113020000 \\
   --namespace-mappings payments:payments-restore</pre>
-<blockquote>💡 Real world: In most ransomware incidents the attackers first find and delete backups using the same domain admin / cloud root they already own. Isolation (different account, different identity, MFA delete, Object Lock) is what separates "restore in 2 days" from "pay".</blockquote>`,
-        he: `<ul>
-<li><strong>Object Lock / WORM</strong>: S3 Object Lock במצב <em>compliance</em> (אף אחד, אפילו לא root, לא יכול למחוק לפני התאריך), immutable blob policies ב-Azure, bucket lock ב-GCS. זו התשובה ל-ransomware.</li>
-<li><strong>Account נפרד + credentials נפרדים</strong>: גיבויים מועתקים ל-account ייעודי של "כספת" (AWS Backup vault lock, cross-account copy). ה-admins של פרודקשן לא יכולים למחוק אותם.</li>
-<li><strong>הצפנה + גיבוי מפתחות</strong>: גיבויים מוצפנים עם מפתחות KMS — והמפתחות עצמם חייבים לשרוד (multi-region keys, escrow מתועד). לאבד את המפתח = לאבד את הגיבוי.</li>
-<li><strong>Retention: GFS</strong> (סבא-אבא-בן): יומי ל-14 יום, שבועי ל-8 שבועות, חודשי ל-12 חודשים, שנתי ל-7 שנים (רק אם רגולציה דורשת). צריך לאזן מול פרטיות: משתמש שנמחק ממשיך לחיות בגיבויים (ראה crypto-shredding בשיעור על פרטיות).</li>
-</ul>
+<p>The schedule keeps 30 days of API objects and PV snapshots (720h). The restore lands in <code>payments-restore</code>, next to the live namespace, so you can test it without touching production.</p>
+<blockquote>💡 Real world: a different account, a different identity, MFA delete and Object Lock are what separates "restore in 2 days" from "pay".</blockquote>
+<p>One database is safe now. What about everything else you run?</p>`,
+        he: `<p>זה מה שקורה ברוב אירועי ה-ransomware: התוקפים משתמשים ב-domain admin או ב-cloud root שכבר בידיהם כדי למצוא את הגיבויים ולמחוק אותם. שתי שכבות עוצרות אותם. <strong>Object Lock / WORM</strong> הופך את העותק ל-immutable. במצב <em>compliance</em> של S3 אף אחד, אפילו לא root, לא יכול למחוק אותו לפני התאריך. ב-Azure יש immutable blob policies, וב-GCS יש bucket lock. <strong>Account נפרד עם credentials נפרדים</strong>, "כספת" שמקבלת עותקים (cross-account copy, או AWS Backup vault lock), משאיר את ה-admins של פרודקשן בחוץ.</p>
+<p>הגיבויים גם מוצפנים, ולכן <strong>המפתחות חייבים לשרוד</strong> גם הם (multi-region keys, escrow מתועד). לאבד את המפתח פירושו לאבד את הגיבוי.</p>
+<p>כמה זמן לשמור את הכול? תשובה נפוצה היא <strong>GFS</strong> (סבא-אבא-בן): יומי ל-14 יום, שבועי ל-8 שבועות, חודשי ל-12 חודשים, ושנתי ל-7 שנים רק אם הרגולציה דורשת. ארוך יותר הוא לא תמיד טוב יותר, כי משתמש שנמחק ממשיך לחיות בגיבויים ישנים. <a href="#/lesson/pr-privacy">השיעור על פרטיות</a> פותר את זה עם crypto-shredding.</p>
+<p>גם Kubernetes צריך טיפול כזה. בדוגמה הזאת של Velero, הסתכל על ה-retention (<code>--ttl</code>) ועל המקום שאליו משחזרים:</p>
 <pre># Kubernetes: Velero backs up API objects + PV snapshots
 velero schedule create nightly \\
   --schedule="0 2 * * *" --ttl 720h \\
@@ -646,13 +698,16 @@ velero backup describe nightly-20261113020000 --details
 velero restore create \\
   --from-backup nightly-20261113020000 \\
   --namespace-mappings payments:payments-restore</pre>
-<blockquote>💡 מהשטח: ברוב אירועי ה-ransomware התוקפים קודם מוצאים ומוחקים גיבויים בעזרת אותו domain admin / cloud root שכבר בידיהם. בידוד (account אחר, זהות אחרת, MFA delete, Object Lock) הוא מה שמבדיל בין "משחזרים ביומיים" לבין "משלמים".</blockquote>`
+<p>ה-schedule שומר 30 יום של API objects ושל snapshots של PVs (כלומר 720h). השחזור נוחת ב-<code>payments-restore</code>, ליד ה-namespace החי, וכך אפשר לבדוק אותו בלי לגעת בפרודקשן.</p>
+<blockquote>💡 מהשטח: Account אחר, זהות אחרת, MFA delete ו-Object Lock הם מה שמבדיל בין "משחזרים ביומיים" לבין "משלמים".</blockquote>
+<p>DB אחד כבר מוגן. מה עם כל שאר הדברים שאתה מריץ?</p>`
       }
     },
     {
-      h: { en: "The plan: inventory, RPO/RTO mapping, drills, cost", he: "התוכנית: מלאי, מיפוי RPO/RTO, תרגולים ועלות" },
+      h: { en: "The plan: list everything, then prove the restore", he: "התוכנית: רושמים הכול, ואז מוכיחים שהשחזור עובד" },
       body: {
-        en: `<table>
+        en: `<p>Write an inventory, and agree with the business on two numbers for each asset: the RPO, and the <strong>RTO</strong>, how long the restore may take. The mechanism follows from the numbers. Notice that one row needs no backup at all:</p>
+<table>
 <tr><th>Asset</th><th>RPO</th><th>RTO</th><th>Mechanism</th></tr>
 <tr><td>Payments Postgres</td><td>&lt; 1 min</td><td>30 min</td><td>PITR (WAL) + cross-region replica + vault copy</td></tr>
 <tr><td>User uploads (S3)</td><td>0</td><td>hours</td><td>versioning + CRR + Object Lock</td></tr>
@@ -661,10 +716,12 @@ velero restore create \\
 <tr><td>K8s manifests</td><td>0</td><td>1 h</td><td>Git (GitOps) + Velero for PVs/secrets</td></tr>
 <tr><td>Terraform state, secrets, DNS, CI config</td><td>daily</td><td>hours</td><td>versioned bucket, Vault snapshots, zone exports</td></tr>
 </table>
-<p>Things people forget to back up: <strong>Terraform state</strong>, <strong>Vault/KMS keys</strong>, <strong>DNS zone</strong> records, <strong>IdP/SSO config</strong>, CI/CD pipelines and their secrets, SaaS data (Jira, Google Workspace, GitHub org), and the <strong>restore runbook</strong> — stored somewhere that is not the system that's down.</p>
-<p><strong>Restore drills</strong>: automate a weekly job that restores the latest backup into an isolated environment, runs checksums/row counts/app smoke tests, records the time taken (your <em>real</em> RTO) and alerts on failure. Do a full DR game day twice a year.</p>
-<p><strong>Cost</strong>: 10 TB DB, daily diff ~3%, 30-day retention ≈ 4 fulls (40 TB) + 30 diffs (9 TB) ≈ 49 TB raw → compressed ~20 TB → S3 Standard-IA ≈ $250/month; yearly copies in Glacier cost pennies. Backups are cheap; downtime and lost data aren't.</p>`,
-        he: `<table>
+<p>The last row is the one people forget. Check also for <strong>Vault/KMS keys</strong>, <strong>IdP/SSO config</strong>, pipelines and their secrets, SaaS data (Jira, Google Workspace, GitHub org), and the <strong>restore runbook</strong> itself, which must not live on the system that is down.</p>
+<p>Then prove it with <strong>restore drills</strong>. Automate a weekly job that restores the latest backup into an isolated environment, runs checksums, row counts and app smoke tests, records the time (your <em>real</em> RTO) and alerts on failure. Do a full DR game day twice a year.</p>
+<p>The <strong>cost</strong> is rarely the obstacle. A 10 TB DB with daily incrementals of ~3% and 30-day retention holds about 4 fulls (40 TB) + 30 incrementals (9 TB) ≈ 49 TB raw. Compressed to ~20 TB, that is ≈ $250/month in S3 Standard-IA, and yearly copies in Glacier add very little.</p>
+<p>Back at 14:32, the replicas can't help, and the plan can: restore payments to 14:31:59 on a new instance, compare, switch. If you drilled it last week, you even know how long it will take. That's the line to remember: a backup strategy is the restore you can prove. For the database side in detail, read <a href="#/lesson/db-backups">database backups</a>; for a whole region going down, continue to <a href="#/lesson/rel-bcdr">business continuity and DR</a>.</p>`,
+        he: `<p>כתוב רשימת מלאי, והסכם עם הביזנס על שני מספרים לכל נכס: ה-RPO, וה-<strong>RTO</strong>, כלומר כמה זמן מותר שהשחזור ייקח. המנגנון נגזר מהמספרים. שים לב ששורה אחת לא צריכה גיבוי בכלל:</p>
+<table>
 <tr><th>נכס</th><th>RPO</th><th>RTO</th><th>מנגנון</th></tr>
 <tr><td>Postgres של תשלומים</td><td>&lt; 1 min</td><td>30 min</td><td>PITR (WAL) + replica ב-region אחר + עותק בכספת</td></tr>
 <tr><td>קבצים שמשתמשים העלו (S3)</td><td>0</td><td>שעות</td><td>versioning + CRR + Object Lock</td></tr>
@@ -673,9 +730,10 @@ velero restore create \\
 <tr><td>K8s manifests</td><td>0</td><td>שעה</td><td>Git (GitOps) + Velero ל-PVs/secrets</td></tr>
 <tr><td>Terraform state, secrets, DNS, קונפיג CI</td><td>יומי</td><td>שעות</td><td>bucket עם versioning, snapshots של Vault, export של zones</td></tr>
 </table>
-<p>דברים שאנשים שוכחים לגבות: <strong>Terraform state</strong>, <strong>מפתחות Vault/KMS</strong>, רשומות ה-<strong>DNS zone</strong>, <strong>קונפיג IdP/SSO</strong>, pipelines של CI/CD וה-secrets שלהם, data ב-SaaS (Jira, Google Workspace, GitHub org), וה-<strong>runbook לשחזור</strong> — שמור במקום שהוא לא המערכת שנפלה.</p>
-<p><strong>תרגולי שחזור</strong>: אוטומציה של job שבועי שמשחזר את הגיבוי האחרון לסביבה מבודדת, מריץ checksums/ספירת שורות/smoke tests של האפליקציה, רושם כמה זמן זה לקח (ה-RTO <em>האמיתי</em> שלך) ומתריע על כשל. Game day מלא של DR פעמיים בשנה.</p>
-<p><strong>עלות</strong>: DB של 10 TB, diff יומי ~3%, retention של 30 יום ≈ 4 fulls (40 TB) + 30 diffs (9 TB) ≈ 49 TB גולמי ← דחוס ~20 TB ← S3 Standard-IA ≈ $250 לחודש; עותקים שנתיים ב-Glacier עולים אגורות. גיבויים זולים; downtime ונתונים שאבדו — לא.</p>`
+<p>את השורה האחרונה אנשים שוכחים. בדוק גם את <strong>מפתחות Vault/KMS</strong>, את <strong>קונפיג ה-IdP/SSO</strong>, את ה-pipelines וה-secrets שלהם, את ה-data ב-SaaS (Jira, Google Workspace, GitHub org), ואת ה-<strong>runbook לשחזור</strong> עצמו, שאסור לו לשבת על המערכת שנפלה.</p>
+<p>אחר כך הוכח את זה עם <strong>תרגולי שחזור</strong>. בנה job שבועי אוטומטי שמשחזר את הגיבוי האחרון לסביבה מבודדת, מריץ checksums, ספירת שורות ו-smoke tests של האפליקציה, רושם כמה זמן זה לקח (ה-RTO <em>האמיתי</em> שלך) ומתריע על כישלון. פעמיים בשנה עשה game day מלא של DR.</p>
+<p>ה<strong>עלות</strong> היא רק לעיתים רחוקות המכשול. DB של 10 TB, עם incremental יומי של כ-3% ו-retention של 30 יום, מחזיק בערך 4 גיבויי full (שהם 40 TB) ועוד 30 גיבויי incremental (שהם 9 TB), כלומר 49 TB גולמיים. אחרי דחיסה לכ-20 TB זה יוצא בערך $250 לחודש ב-S3 Standard-IA, ועותקים שנתיים ב-Glacier מוסיפים מעט מאוד.</p>
+<p>נחזור ל-14:32. ה-replicas לא יכולים לעזור, והתוכנית יכולה: משחזרים את התשלומים ל-14:31:59 על instance חדש, משווים ומעבירים אליו את התעבורה. אם תרגלת את זה בשבוע שעבר, אתה אפילו יודע כמה זמן זה ייקח. וזה המשפט לזכור: אסטרטגיית גיבוי היא השחזור שאתה יכול להוכיח. על הצד של ה-DB בפירוט, קרא את השיעור על <a href="#/lesson/db-backups">גיבויים של DB</a>. על נפילה של region שלם, המשך אל השיעור על <a href="#/lesson/rel-bcdr">המשכיות עסקית ו-DR</a>.</p>`
       }
     }
   ],
@@ -740,15 +798,22 @@ INFRA.lessons.push({
     en: "Personal data is a liability, not an asset: collect the minimum, know exactly where every field lives, encrypt and tokenize it, keep it only as long as the purpose needs, and design deletion (including logs and backups) on day one.",
     he: "מידע אישי הוא התחייבות, לא נכס: אוספים את המינימום, יודעים בדיוק איפה כל שדה יושב, מצפינים ועושים לו tokenization, שומרים רק כל עוד המטרה דורשת, ומתכננים מחיקה (כולל לוגים וגיבויים) מהיום הראשון."
   },
+  intro: {
+    en: `<p>A customer writes: "Please delete everything you have about me." A developer runs <code>DELETE FROM users WHERE id = 42</code> and closes the ticket. Three weeks later the same customer gets a marketing email and replies with one line: "So what exactly did you delete?"</p>
+<p>The row was gone from one table. Copies were still in the search index, the data lake, the CRM, the logs and the backups. In this lesson we'll find out what counts as personal data, what the law asks of you, and how to build a system where "delete" really means it. By the end you'll have a checklist for the next design review.</p>`,
+    he: `<p>לקוח כותב: "בבקשה תמחקו את כל מה שיש לכם עליי." מפתח מריץ <code>DELETE FROM users WHERE id = 42</code> וסוגר את הטיקט. שלושה שבועות אחר כך אותו לקוח מקבל מייל שיווקי, ועונה בשורה אחת: "אז מה בדיוק מחקתם?"</p>
+<p>השורה נעלמה מטבלה אחת. עותקים נשארו ב-search index, ב-data lake, ב-CRM, בלוגים ובגיבויים. בשיעור הזה נברר מה נחשב מידע אישי, מה החוק דורש ממך, ואיך בונים מערכת שבה "מחיקה" היא באמת מחיקה. בסוף יהיה לך צ'קליסט ל-design review הבא.</p>`
+  },
   analogy: {
     en: "Personal data is like radioactive material in a lab. Useful for a specific purpose, dangerous to hold, regulated by law. You keep a ledger of every gram and every room it's in (data inventory), you only order what the experiment needs (minimization), you store it in lead boxes (encryption) behind badge-controlled doors (access control + audit), and when the half-life is over you dispose of it properly (retention + deletion). Spilling it (a breach) has a mandatory report deadline. A developer who logs full request bodies is someone carrying uranium in his coat pocket.",
     he: "מידע אישי הוא כמו חומר רדיואקטיבי במעבדה. שימושי למטרה ספציפית, מסוכן להחזיק, ומוסדר בחוק. מנהלים פנקס של כל גרם ובאיזה חדר הוא נמצא (data inventory), מזמינים רק מה שהניסוי צריך (minimization), שומרים בקופסאות עופרת (הצפנה) מאחורי דלתות עם תג (בקרת גישה + audit), וכשזמן מחצית החיים נגמר מסלקים אותו כמו שצריך (retention + מחיקה). דליפה (breach) מחייבת דיווח עד מועד קבוע. מפתח שעושה log לכל ה-request body הוא מישהו שמסתובב עם אורניום בכיס המעיל."
   },
   sections: [
     {
-      h: { en: "Classify first: what is personal data?", he: "קודם מסווגים: מה זה מידע אישי?" },
+      h: { en: "First, know what you hold", he: "קודם כול, לדעת מה יש לך" },
       body: {
-        en: `<table>
+        en: `<p>You can't delete what you can't find, so start by sorting your data into classes. The class decides how each field is handled:</p>
+<table>
 <tr><th>Class</th><th>Examples</th><th>Handling</th></tr>
 <tr><td>Public</td><td>marketing pages, public docs</td><td>none special</td></tr>
 <tr><td>Internal</td><td>service configs, metrics</td><td>auth required</td></tr>
@@ -757,9 +822,11 @@ INFRA.lessons.push({
 <tr><td>PCI</td><td>card number (PAN), CVV</td><td>don't store — tokenize via the payment provider</td></tr>
 <tr><td>Secrets</td><td>passwords, API keys</td><td>hash (argon2/bcrypt) or vault, never logged</td></tr>
 </table>
-<p>Under GDPR, <strong>personal data</strong> is anything relating to an identifiable person — including IP addresses, cookie IDs and "anonymous" user IDs that can be joined back. If you can link it to a person with reasonable effort, it's personal.</p>
-<p>Build a <strong>data inventory</strong> (record of processing): for every store, which fields, which class, purpose, legal basis, retention, who has access, which vendors receive it. Tag columns in the schema/catalog (e.g. <code>COMMENT ON COLUMN users.phone IS 'pii:contact'</code>, or a data catalog like DataHub/Collibra) so tooling can enforce it.</p>`,
-        he: `<table>
+<p>The third row is the wide one. Under GDPR, <strong>personal data</strong> is anything relating to an identifiable person, including IP addresses, cookie IDs and "anonymous" user IDs that can be joined back. If you can link it to a person with reasonable effort, it's personal.</p>
+<p>Next, build a <strong>data inventory</strong> (record of processing). For every store, write down the fields, their class, the purpose, the legal basis, the retention, who has access, and which vendors receive the data. Tag the columns themselves too (e.g. <code>COMMENT ON COLUMN users.phone IS 'pii:contact'</code>, or a data catalog like DataHub/Collibra), so that tools can enforce the rules.</p>
+<p>Purpose and legal basis sound like a lawyer's columns. Why does an engineer need them?</p>`,
+        he: `<p>אי אפשר למחוק את מה שלא מוצאים, ולכן מתחילים במיון של הנתונים לסיווגים. הסיווג קובע איך מטפלים בכל שדה:</p>
+<table>
 <tr><th>סיווג</th><th>דוגמאות</th><th>טיפול</th></tr>
 <tr><td>ציבורי</td><td>דפי שיווק, מסמכים ציבוריים</td><td>שום דבר מיוחד</td></tr>
 <tr><td>פנימי</td><td>קונפיגים של שירותים, מטריקות</td><td>נדרשת הזדהות</td></tr>
@@ -768,41 +835,42 @@ INFRA.lessons.push({
 <tr><td>PCI</td><td>מספר כרטיס (PAN), CVV</td><td>לא שומרים — tokenization דרך ספק התשלומים</td></tr>
 <tr><td>Secrets</td><td>סיסמאות, API keys</td><td>hash (argon2/bcrypt) או vault, אף פעם לא ב-log</td></tr>
 </table>
-<p>לפי GDPR, <strong>מידע אישי</strong> הוא כל דבר שקשור לאדם שניתן לזהות — כולל כתובות IP, cookie IDs ו-user IDs "אנונימיים" שאפשר לחבר בחזרה. אם אפשר לקשר את זה לאדם במאמץ סביר, זה אישי.</p>
-<p>בונים <strong>data inventory</strong> (רשומת עיבוד): לכל מאגר — אילו שדות, איזה סיווג, מטרה, בסיס חוקי, retention, למי יש גישה, ואילו ספקים מקבלים את זה. מתייגים עמודות ב-schema/catalog (למשל <code>COMMENT ON COLUMN users.phone IS 'pii:contact'</code>, או data catalog כמו DataHub/Collibra) כדי שכלים יוכלו לאכוף.</p>`
+<p>השורה השלישית היא הרחבה מכולן. לפי GDPR, <strong>מידע אישי</strong> הוא כל דבר שקשור לאדם שניתן לזהות, כולל כתובות IP, cookie IDs ו-user IDs "אנונימיים" שאפשר לחבר בחזרה. אם אפשר לקשר את זה לאדם במאמץ סביר, זה אישי.</p>
+<p>אחר כך בונים <strong>data inventory</strong> (רשומת עיבוד). לכל מאגר רושמים את השדות, הסיווג, המטרה, הבסיס החוקי, ה-retention, למי יש גישה, ואילו ספקים מקבלים את המידע. תייג גם את העמודות עצמן (למשל <code>COMMENT ON COLUMN users.phone IS 'pii:contact'</code>, או data catalog כמו DataHub או Collibra), כדי שכלים יוכלו לאכוף את הכללים.</p>
+<p>מטרה ובסיס חוקי נשמעים כמו עמודות של עורך דין. למה מהנדס צריך אותן?</p>`
       }
     },
     {
-      h: { en: "The law in one screen: GDPR, CCPA, Israel's Amendment 13", he: "החוק במסך אחד: GDPR, CCPA ותיקון 13 בישראל" },
+      h: { en: "What the law asks of your system", he: "מה החוק דורש מהמערכת שלך" },
       body: {
-        en: `<ul>
-<li><strong>Principles (GDPR Art. 5)</strong>: lawfulness &amp; transparency, <strong>purpose limitation</strong> (data collected for shipping can't silently become ad targeting), <strong>data minimization</strong>, accuracy, <strong>storage limitation</strong>, integrity &amp; confidentiality, accountability.</li>
-<li><strong>Legal bases</strong>: consent, contract, legal obligation, vital interest, public task, legitimate interest. Consent must be freely given, specific, revocable — no pre-ticked boxes.</li>
+        en: `<p>Because they decide what you're allowed to do with a field. GDPR (Art. 5) sets principles, and three of them shape a schema: <strong>purpose limitation</strong> (data collected for shipping can't silently become ad targeting), <strong>data minimization</strong>, and <strong>storage limitation</strong>. The others are lawfulness &amp; transparency, accuracy, integrity &amp; confidentiality, and accountability. Each use also needs a <strong>legal basis</strong>: consent, contract, legal obligation, vital interest, public task or legitimate interest. Consent must be freely given, specific and revocable, with no pre-ticked boxes.</p>
+<p>Some duties come with a deadline or a price, so they belong in your design:</p>
+<ul>
 <li><strong>Data subject rights</strong>: access (export everything about me), rectification, <strong>erasure</strong> ("right to be forgotten"), portability (machine-readable), objection, restriction. Respond within <strong>1 month</strong>.</li>
-<li><strong>Breach notification</strong>: to the regulator within <strong>72 hours</strong> of awareness; to affected people "without undue delay" if high risk.</li>
+<li><strong>Breach notification</strong>: the regulator within <strong>72 hours</strong> of awareness, and the affected people "without undue delay" if the risk is high.</li>
 <li><strong>Fines</strong>: up to €20M or 4% of global annual turnover.</li>
-<li><strong>CCPA/CPRA (California)</strong>: right to know, delete, opt out of "sale/sharing", "Do Not Sell" link.</li>
-<li><strong>Israel — Privacy Protection Law, Amendment 13 (in force Aug 2025)</strong>: broadened definitions closer to GDPR, much larger administrative fines from the Privacy Protection Authority, DPO requirement for certain organizations, plus the existing 2017 Data Security Regulations (security levels, access control, logging, incident reporting).</li>
-<li><strong>Data residency / transfers</strong>: EU data leaving the EU needs an adequacy decision (Israel has one) or SCCs; some sectors (health, government, finance) require in-country storage.</li>
+<li><strong>Transfers</strong>: EU data leaving the EU needs an adequacy decision (Israel has one) or SCCs. Some sectors (health, government, finance) require in-country storage.</li>
 </ul>
-<blockquote>⚠️ Production tip: This is not legal advice and details change — involve your DPO/legal team. Your job as an engineer is to make compliance <em>possible and cheap</em>: inventory, deletion APIs, audit logs, region pinning.</blockquote>`,
-        he: `<ul>
-<li><strong>עקרונות (GDPR סעיף 5)</strong>: חוקיות ושקיפות, <strong>צמצום מטרה</strong> (מידע שנאסף למשלוח לא יכול להפוך בשקט לטירגוט פרסומות), <strong>מזעור נתונים</strong>, דיוק, <strong>הגבלת שמירה</strong>, שלמות וסודיות, אחריותיות.</li>
-<li><strong>בסיסים חוקיים</strong>: הסכמה, חוזה, חובה חוקית, אינטרס חיוני, משימה ציבורית, אינטרס לגיטימי. הסכמה חייבת להיות חופשית, ספציפית, וניתנת לביטול — בלי תיבות מסומנות מראש.</li>
-<li><strong>זכויות נושא המידע</strong>: עיון (ייצוא כל מה שיש עליי), תיקון, <strong>מחיקה</strong> ("הזכות להישכח"), ניידות (פורמט קריא למכונה), התנגדות, הגבלה. עונים תוך <strong>חודש</strong>.</li>
-<li><strong>דיווח על דליפה</strong>: לרגולטור תוך <strong>72 שעות</strong> מרגע הידיעה; לאנשים שנפגעו "ללא דיחוי מיותר" אם הסיכון גבוה.</li>
+<p>Other places have their own versions. <strong>CCPA/CPRA</strong> in California gives the right to know, to delete, and to opt out of "sale/sharing" through a "Do Not Sell" link. In <strong>Israel</strong>, Amendment 13 to the Privacy Protection Law (in force since Aug 2025) moved the definitions closer to GDPR, raised the administrative fines a lot, and requires a DPO in certain organizations. The 2017 Data Security Regulations still apply: security levels, access control, logging, incident reporting.</p>
+<blockquote>⚠️ Production tip: this is not legal advice, and details change, so involve your DPO/legal team. Your job is to make compliance <em>possible and cheap</em>: inventory, deletion APIs, audit logs, region pinning.</blockquote>
+<p>One month to erase a person, then. Where do you start?</p>`,
+        he: `<p>כי הן קובעות מה מותר לך לעשות עם כל שדה. GDPR (בסעיף 5) מגדיר עקרונות, ושלושה מהם משפיעים ישירות על ה-schema: <strong>צמצום מטרה</strong> (מידע שנאסף למשלוח לא יכול להפוך בשקט לטירגוט פרסומות), <strong>מזעור נתונים</strong>, ו<strong>הגבלת שמירה</strong>. האחרים הם חוקיות ושקיפות, דיוק, שלמות וסודיות, ואחריותיות. כל שימוש צריך גם <strong>בסיס חוקי</strong>: הסכמה, חוזה, חובה חוקית, אינטרס חיוני, משימה ציבורית או אינטרס לגיטימי. הסכמה חייבת להיות חופשית, ספציפית וניתנת לביטול, בלי תיבות מסומנות מראש.</p>
+<p>לחלק מהחובות יש דדליין או מחיר, ולכן מקומן בתכנון שלך:</p>
+<ul>
+<li><strong>זכויות נושא המידע</strong>: עיון (ייצוא כל מה שיש עליי), תיקון, <strong>מחיקה</strong> ("הזכות להישכח"), ניידות (בפורמט קריא למכונה), התנגדות והגבלה. עונים תוך <strong>חודש</strong>.</li>
+<li><strong>דיווח על דליפה</strong>: לרגולטור תוך <strong>72 שעות</strong> מרגע הידיעה, ולאנשים שנפגעו "ללא דיחוי מיותר" אם הסיכון גבוה.</li>
 <li><strong>קנסות</strong>: עד 20 מיליון אירו או 4% מהמחזור השנתי העולמי.</li>
-<li><strong>CCPA/CPRA (קליפורניה)</strong>: הזכות לדעת, למחוק, ולבחור לא להשתתף ב-"מכירה/שיתוף", לינק "Do Not Sell".</li>
-<li><strong>ישראל — חוק הגנת הפרטיות, תיקון 13 (בתוקף מאוגוסט 2025)</strong>: הגדרות רחבות יותר וקרובות ל-GDPR, קנסות מנהליים גבוהים בהרבה מהרשות להגנת הפרטיות, חובת ממונה הגנת פרטיות (DPO) לארגונים מסוימים, ובנוסף תקנות אבטחת מידע מ-2017 שכבר קיימות (רמות אבטחה, בקרת גישה, לוגים, דיווח על אירועים).</li>
-<li><strong>Data residency / העברות</strong>: מידע של אירופאים שיוצא מה-EU צריך החלטת adequacy (לישראל יש) או SCCs; סקטורים מסוימים (בריאות, ממשלה, פיננסים) דורשים אחסון בתוך המדינה.</li>
+<li><strong>העברות</strong>: מידע מה-EU שיוצא ממנו צריך החלטת adequacy (לישראל יש) או SCCs. סקטורים מסוימים (בריאות, ממשלה, פיננסים) דורשים אחסון בתוך המדינה.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: זה לא ייעוץ משפטי והפרטים משתנים — תערב את ה-DPO/המחלקה המשפטית. התפקיד שלך כמהנדס הוא להפוך compliance ל-<em>אפשרי וזול</em>: inventory, APIs למחיקה, audit logs, נעיצה ל-region.</blockquote>`
+<p>במקומות אחרים יש גרסאות משלהם. <strong>CCPA/CPRA</strong> בקליפורניה נותן את הזכות לדעת, למחוק, ולסרב ל"מכירה או שיתוף" דרך לינק "Do Not Sell". ב<strong>ישראל</strong>, תיקון 13 לחוק הגנת הפרטיות (בתוקף מאוגוסט 2025) קירב את ההגדרות ל-GDPR, הגדיל מאוד את הקנסות המנהליים, ומחייב ארגונים מסוימים למנות ממונה הגנת פרטיות (DPO). תקנות אבטחת המידע מ-2017 עדיין חלות: רמות אבטחה, בקרת גישה, לוגים ודיווח על אירועים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: זה לא ייעוץ משפטי, והפרטים משתנים, אז ערב את ה-DPO או את המחלקה המשפטית. התפקיד שלך הוא להפוך compliance ל<em>אפשרי ולזול</em>: inventory, ממשקי API למחיקה, audit logs, נעיצה ל-region.</blockquote>
+<p>אם כך, יש חודש כדי למחוק אדם. מאיפה מתחילים?</p>`
       }
     },
     {
-      h: { en: "Implementing erasure across DBs, logs, analytics and backups", he: "מימוש מחיקה ב-DBs, לוגים, אנליטיקה וגיבויים" },
+      h: { en: "Deleting user 42, everywhere", he: "למחוק את משתמש 42, בכל מקום" },
       body: {
-        en: `<p>"Delete user 42" must reach every copy: primary DB, read replicas, caches, search index, data lake, analytics/CRM vendors, logs, and backups. Pattern: an <strong>erasure workflow</strong> driven by an event.</p>
+        en: `<p>The request must reach every copy: primary DB, read replicas, caches, search index, data lake, analytics/CRM vendors, logs and backups. No single service knows them all, so use an <strong>erasure workflow</strong> driven by an event. Each owner deletes its own copy and reports back:</p>
 <pre>POST /privacy/erasure {userId: 42}   -&gt; 202, ticket er-881
   emit UserErasureRequested(42)       (outbox -&gt; Kafka)
   -&gt; users-svc:   delete/anonymize rows, keep orders with
@@ -813,14 +881,17 @@ INFRA.lessons.push({
   -&gt; vendors:     call Mixpanel/Segment/Zendesk deletion APIs
   -&gt; kms:         DESTROY per-user data key  (crypto-shred)
   each service acks; orchestrator tracks; SLA 30 days</pre>
-<p><strong>Crypto-shredding</strong> solves backups and immutable logs: encrypt each user's sensitive fields with a <strong>per-user data key</strong> (envelope encryption — data key wrapped by a KMS master key). To erase, destroy the key: every copy in every backup becomes unreadable ciphertext, without rewriting a single backup.</p>
+<p>Notice what isn't deleted. Orders stay for tax, which is a legal obligation, and only the link to the person is removed. Notice also that there's no line for the backups. You can't rewrite 35 days of immutable backups for each request.</p>
+<p><strong>Crypto-shredding</strong> solves that. Each user's sensitive fields are encrypted with a <strong>per-user data key</strong>, and that key is itself wrapped by a KMS master key (envelope encryption). The tables look like this:</p>
 <pre>-- per-user key table (keys wrapped by KMS)
 user_keys(user_id PK, wrapped_dek BYTEA, destroyed_at)
 -- sensitive columns stored encrypted with that DEK
 users(id, email_enc BYTEA, phone_enc BYTEA,
       email_hash TEXT)   -- HMAC for lookups / uniqueness</pre>
-<blockquote>💡 Real world: Pseudonymize event streams at the source — put a stable random <code>subject_id</code> in events instead of email/phone, and keep the mapping in one service. Erasing the mapping cuts the link for the whole lake.</blockquote>`,
-        he: `<p>"תמחק את משתמש 42" חייב להגיע לכל עותק: DB ראשי, read replicas, caches, search index, data lake, ספקי אנליטיקה/CRM, לוגים וגיבויים. התבנית: <strong>erasure workflow</strong> שמונע על ידי event.</p>
+<p>To erase the user, destroy the key. Every copy in every backup and immutable log becomes unreadable ciphertext, and no backup was rewritten. The <code>email_hash</code> column is there because encrypted emails can't be searched: an HMAC still lets you look up a user or enforce uniqueness.</p>
+<blockquote>💡 Real world: pseudonymize event streams at the source. Put a stable random <code>subject_id</code> in events instead of an email or phone, and keep the mapping in one service. Erasing the mapping cuts the link for the whole lake.</blockquote>
+<p>Encryption did a very specific job here. Which protection fits which threat?</p>`,
+        he: `<p>הבקשה חייבת להגיע לכל עותק: ה-DB הראשי, read replicas, caches, search index, data lake, ספקי אנליטיקה ו-CRM, לוגים וגיבויים. אף שירות לא מכיר את כולם, ולכן משתמשים ב-<strong>erasure workflow</strong> שמונע על ידי event. כל בעלים מוחק את העותק שלו ומדווח בחזרה:</p>
 <pre>POST /privacy/erasure {userId: 42}   -&gt; 202, ticket er-881
   emit UserErasureRequested(42)       (outbox -&gt; Kafka)
   -&gt; users-svc:   delete/anonymize rows, keep orders with
@@ -831,91 +902,110 @@ users(id, email_enc BYTEA, phone_enc BYTEA,
   -&gt; vendors:     call Mixpanel/Segment/Zendesk deletion APIs
   -&gt; kms:         DESTROY per-user data key  (crypto-shred)
   each service acks; orchestrator tracks; SLA 30 days</pre>
-<p><strong>Crypto-shredding</strong> פותר את בעיית הגיבויים והלוגים ה-immutable: מצפינים את השדות הרגישים של כל משתמש עם <strong>data key פר-משתמש</strong> (envelope encryption — ה-data key עטוף במפתח master של KMS). כדי למחוק, משמידים את המפתח: כל עותק בכל גיבוי הופך ל-ciphertext שאי אפשר לקרוא, בלי לשכתב אף גיבוי.</p>
+<p>שים לב מה לא נמחק. ההזמנות נשארות בשביל המס, כי זאת חובה חוקית, ורק הקשר לאדם מוסר. שים לב גם שאין שורה לגיבויים. אי אפשר לשכתב 35 ימים של גיבויים immutable בכל בקשה.</p>
+<p>את זה פותר <strong>crypto-shredding</strong>. מצפינים את השדות הרגישים של כל משתמש עם <strong>data key משלו</strong>, והמפתח הזה עצמו עטוף במפתח master של KMS (שיטה שנקראת envelope encryption). הטבלאות נראות כך:</p>
 <pre>-- per-user key table (keys wrapped by KMS)
 user_keys(user_id PK, wrapped_dek BYTEA, destroyed_at)
 -- sensitive columns stored encrypted with that DEK
 users(id, email_enc BYTEA, phone_enc BYTEA,
       email_hash TEXT)   -- HMAC for lookups / uniqueness</pre>
-<blockquote>💡 מהשטח: עושים pseudonymization ל-event streams כבר במקור — שמים ב-events <code>subject_id</code> אקראי ויציב במקום מייל/טלפון, ושומרים את המיפוי בשירות אחד. מחיקת המיפוי חותכת את הקשר לכל ה-lake.</blockquote>`
+<p>כדי למחוק את המשתמש, משמידים את המפתח. כל עותק, בכל גיבוי ובכל לוג immutable, הופך ל-ciphertext שאי אפשר לקרוא, ואף גיבוי לא שוכתב. העמודה <code>email_hash</code> נמצאת שם כי אי אפשר לחפש במיילים מוצפנים: בעזרת HMAC עדיין אפשר למצוא משתמש או לאכוף ייחודיות.</p>
+<blockquote>💡 מהשטח: עשה pseudonymization ל-event streams כבר במקור. שים ב-events <code>subject_id</code> אקראי ויציב במקום מייל או טלפון, ושמור את המיפוי בשירות אחד. מחיקת המיפוי חותכת את הקשר לכל ה-lake.</blockquote>
+<p>להצפנה היה כאן תפקיד מאוד מסוים. איזו הגנה מתאימה לאיזה איום?</p>`
       }
     },
     {
-      h: { en: "Protecting data: encryption, tokenization, pseudonymization vs anonymization", he: "הגנה על המידע: הצפנה, tokenization, פסאודונימיזציה מול אנונימיזציה" },
+      h: { en: "Encrypted, tokenized, pseudonymous, anonymous", he: "מוצפן, tokenized, פסאודונימי, אנונימי" },
       body: {
-        en: `<ul>
-<li><strong>In transit</strong>: TLS 1.2+/1.3 everywhere, mTLS between services.</li>
-<li><strong>At rest</strong>: disk/volume encryption (KMS) — protects against stolen disks, <em>not</em> against an attacker with DB credentials.</li>
-<li><strong>Field-level / application-level encryption</strong>: the app encrypts specific columns (ID number, health data) so DBAs, backups and SQL-injection dumps see only ciphertext.</li>
-<li><strong>Tokenization</strong>: replace the value with a random token; the real value lives in a hardened vault (Stripe tokens for cards keep you out of most PCI scope).</li>
-<li><strong>Pseudonymization</strong>: replace identifiers with keyed hashes or IDs — still personal data under GDPR because it's reversible with the key/mapping.</li>
-<li><strong>Anonymization</strong>: irreversible — then GDPR no longer applies. Much harder than it looks.</li>
+        en: `<p>Encryption comes in three places. <strong>In transit</strong> means TLS 1.2+/1.3 everywhere and mTLS between services. <strong>At rest</strong> means disk/volume encryption (KMS), which protects against a stolen disk and <em>not</em> against an attacker with DB credentials. For that you need <strong>field-level</strong> encryption: the app encrypts columns such as an ID number or health data, so DBAs, backups and SQL-injection dumps see only ciphertext.</p>
+<p>You can also replace the value, and these three terms are often confused:</p>
+<ul>
+<li><strong>Tokenization</strong> puts a random token in place of the value, which lives in a hardened vault. Stripe's card tokens keep you out of most PCI scope.</li>
+<li><strong>Pseudonymization</strong> replaces identifiers with keyed hashes or IDs. Whoever holds the key or mapping can reverse it, so it's still personal data under GDPR.</li>
+<li><strong>Anonymization</strong> is irreversible, and then GDPR no longer applies. It's much harder than it looks.</li>
 </ul>
-<p>Re-identification is easy: Latanya Sweeney showed that <strong>ZIP code + birth date + gender</strong> uniquely identifies ~87% of Americans; the Netflix Prize "anonymous" ratings were de-anonymized by joining with IMDb reviews; AOL's search logs exposed users by their queries. Techniques: <strong>k-anonymity</strong> (every record indistinguishable from ≥ k−1 others — generalize age to ranges, ZIP to 3 digits), <strong>differential privacy</strong> (add calibrated noise to aggregates — used by Apple, the US Census).</p>
+<p>How hard? Latanya Sweeney showed that <strong>ZIP code + birth date + gender</strong> uniquely identify ~87% of Americans. The "anonymous" Netflix Prize ratings were re-identified by joining them with IMDb reviews, and AOL's search logs exposed users by their queries. Two techniques help. <strong>k-anonymity</strong> makes every record look like at least k−1 others (age ranges, 3-digit ZIP), and <strong>differential privacy</strong> adds calibrated noise to aggregates, as Apple and the US Census do.</p>
+<p>All of this fails if the value also sits in a log file. Here is a filter that cleans messages on their way out. Look at where it's attached:</p>
 <pre># Redact PII before it reaches logs (Python logging filter)
 import logging, re
 EMAIL = re.compile(r"[\\w.+-]+@[\\w-]+\\.[\\w.]+")
 PHONE = re.compile(r"\\+?\\d[\\d -]{7,}\\d")
 class Redact(logging.Filter):
     def filter(self, rec):
-        msg = str(rec.msg)
-        msg = EMAIL.sub("[email]", msg)
-        rec.msg = PHONE.sub("[phone]", msg)
+                msg = EMAIL.sub("[email]", rec.getMessage())
+        rec.msg, rec.args = PHONE.sub("[phone]", msg), ()
         return True
-logging.getLogger().addFilter(Redact())</pre>
-<blockquote>⚠️ Production tip: Logs are the #1 PII leak — request bodies, headers with tokens, SQL with parameters, exception messages with emails. Log IDs, not values; allow-list fields in structured logs; set log retention (e.g. 30 days) shorter than DB retention.</blockquote>`,
-        he: `<ul>
-<li><strong>בתעבורה</strong>: TLS 1.2+/1.3 בכל מקום, mTLS בין שירותים.</li>
-<li><strong>במנוחה</strong>: הצפנת דיסק/volume (KMS) — מגינה מפני דיסקים גנובים, <em>לא</em> מפני תוקף עם credentials של ה-DB.</li>
-<li><strong>הצפנה ברמת שדה / אפליקציה</strong>: האפליקציה מצפינה עמודות ספציפיות (ת"ז, מידע רפואי), כך ש-DBAs, גיבויים ו-dumps של SQL injection רואים רק ciphertext.</li>
-<li><strong>Tokenization</strong>: מחליפים את הערך ב-token אקראי; הערך האמיתי יושב ב-vault מוקשח (tokens של Stripe לכרטיסים מוציאים אותך מרוב ה-scope של PCI).</li>
-<li><strong>Pseudonymization</strong>: מחליפים מזהים ב-hashes עם מפתח או ב-IDs — עדיין מידע אישי לפי GDPR כי זה הפיך עם המפתח/המיפוי.</li>
-<li><strong>Anonymization</strong>: בלתי הפיך — ואז GDPR כבר לא חל. הרבה יותר קשה ממה שזה נראה.</li>
+
+logging.basicConfig(level=logging.INFO)
+for h in logging.getLogger().handlers:   # on the handler: sees every logger
+    h.addFilter(Redact())
+logging.getLogger("orders").info("paid by %s, call %s", "dana@example.com", "+972 50 123 4567")</pre>
+<p>The last line prints <code>paid by [email], call [phone]</code>. The filter sits on the <em>handler</em>, because a filter on the root logger skips records that come from other loggers. It also cleans the final message, after the arguments were inserted. It's a safety net, since a regex will always miss something.</p>
+<blockquote>⚠️ Production tip: logs are the #1 PII leak: request bodies, headers with tokens, SQL with parameters, exception messages with emails. Log IDs and not values, allow-list the fields in structured logs, and keep logs for less time than the DB (e.g. 30 days).</blockquote>
+<p>We now have the parts. What's left is to put them in before the system is built.</p>`,
+        he: `<p>הצפנה קיימת בשלושה מקומות. <strong>בתעבורה</strong>: TLS 1.2 ומעלה בכל מקום, ו-mTLS בין שירותים. <strong>במנוחה</strong>: הצפנת דיסק או volume (KMS), שמגינה מפני דיסק גנוב ו<em>לא</em> מפני תוקף עם credentials של ה-DB. בשביל זה צריך הצפנה <strong>ברמת השדה</strong>: האפליקציה מצפינה עמודות כמו ת"ז או מידע רפואי, כך ש-DBAs, גיבויים ו-dumps של SQL injection רואים רק ciphertext.</p>
+<p>אפשר גם להחליף את הערך, ואת שלושת המונחים האלה הרבה אנשים מבלבלים:</p>
+<ul>
+<li><strong>Tokenization</strong> שמה token אקראי במקום הערך, והערך האמיתי יושב ב-vault מוקשח. ה-tokens של Stripe לכרטיסים מוציאים אותך מרוב ה-scope של PCI.</li>
+<li><strong>Pseudonymization</strong> מחליפה מזהים ב-hashes עם מפתח או ב-IDs. מי שמחזיק את המפתח או את המיפוי יכול להפוך את זה, ולכן זה עדיין מידע אישי לפי GDPR.</li>
+<li><strong>Anonymization</strong> היא בלתי הפיכה, ואז GDPR כבר לא חל. היא הרבה יותר קשה ממה שנראה.</li>
 </ul>
-<p>זיהוי מחדש קל: Latanya Sweeney הראתה ש-<strong>מיקוד + תאריך לידה + מגדר</strong> מזהים באופן ייחודי ~87% מהאמריקאים; הדירוגים ה"אנונימיים" של Netflix Prize זוהו מחדש בחיבור לביקורות ב-IMDb; לוגי החיפוש של AOL חשפו משתמשים לפי השאילתות שלהם. טכניקות: <strong>k-anonymity</strong> (כל רשומה לא ניתנת להבחנה מלפחות k−1 אחרות — מכלילים גיל לטווחים, מיקוד ל-3 ספרות), <strong>differential privacy</strong> (מוסיפים רעש מכויל לאגרגציות — Apple ומפקד האוכלוסין האמריקאי משתמשים בזה).</p>
+<p>כמה קשה? Latanya Sweeney הראתה ש<strong>מיקוד, תאריך לידה ומגדר</strong> ביחד מזהים באופן ייחודי בערך 87% מהאמריקאים. הדירוגים ה"אנונימיים" של Netflix Prize זוהו מחדש בחיבור לביקורות ב-IMDb, ולוגי החיפוש של AOL חשפו משתמשים לפי השאילתות שלהם. שתי טכניקות עוזרות. <strong>k-anonymity</strong> גורמת לכל רשומה להיראות כמו לפחות k−1 אחרות (טווחי גיל, מיקוד של 3 ספרות), ו-<strong>differential privacy</strong> מוסיפה רעש מכויל לאגרגציות, כמו שעושים ב-Apple ובמפקד האוכלוסין האמריקאי.</p>
+<p>כל זה לא שווה הרבה אם הערך יושב גם בקובץ לוג. הנה filter שמנקה הודעות בדרך החוצה. הסתכל איפה הוא מחובר:</p>
 <pre># Redact PII before it reaches logs (Python logging filter)
 import logging, re
 EMAIL = re.compile(r"[\\w.+-]+@[\\w-]+\\.[\\w.]+")
 PHONE = re.compile(r"\\+?\\d[\\d -]{7,}\\d")
 class Redact(logging.Filter):
     def filter(self, rec):
-        msg = str(rec.msg)
-        msg = EMAIL.sub("[email]", msg)
-        rec.msg = PHONE.sub("[phone]", msg)
+                msg = EMAIL.sub("[email]", rec.getMessage())
+        rec.msg, rec.args = PHONE.sub("[phone]", msg), ()
         return True
-logging.getLogger().addFilter(Redact())</pre>
-<blockquote>⚠️ טיפ לפרודקשן: לוגים הם מקור דליפת ה-PII מספר 1 — request bodies, headers עם tokens, SQL עם פרמטרים, הודעות exception עם מיילים. עושים log ל-IDs, לא לערכים; allow-list של שדות ב-structured logs; retention של לוגים (למשל 30 יום) קצר יותר מה-retention של ה-DB.</blockquote>`
+
+logging.basicConfig(level=logging.INFO)
+for h in logging.getLogger().handlers:   # on the handler: sees every logger
+    h.addFilter(Redact())
+logging.getLogger("orders").info("paid by %s, call %s", "dana@example.com", "+972 50 123 4567")</pre>
+<p>השורה האחרונה מדפיסה <code>paid by [email], call [phone]</code>. ה-filter יושב על ה-<em>handler</em>, כי filter על ה-root logger מדלג על רשומות שמגיעות מ-loggers אחרים. הוא גם מנקה את ההודעה הסופית, אחרי שהארגומנטים נכנסו אליה. זאת רשת ביטחון, כי regex תמיד יפספס משהו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: המקור מספר 1 לדליפת PII הוא לוגים: גוף של בקשות, headers עם tokens, פקודות SQL עם פרמטרים, הודעות exception עם מיילים. רשום בלוג IDs ולא ערכים, הגדר allow-list לשדות ב-structured logs, ושמור לוגים לזמן קצר יותר מה-DB (למשל 30 יום).</blockquote>
+<p>יש לנו את כל החלקים. נשאר להכניס אותם לפני שהמערכת נבנית.</p>`
       }
     },
     {
-      h: { en: "Privacy by design checklist for a new system", he: "צ'קליסט Privacy by Design למערכת חדשה" },
+      h: { en: "The checklist for the next design review", he: "הצ'קליסט ל-design review הבא" },
       body: {
-        en: `<ol>
+        en: `<p>Privacy by design means asking these questions while the answers are still cheap. Go through them in order; the first four decide how much data you'll have to protect at all:</p>
+<ol>
 <li><strong>DPIA</strong> (Data Protection Impact Assessment) for anything sensitive, large-scale or new tech (face recognition, profiling, children).</li>
-<li>Minimize: do we need birth date, or just "over 18"? Full address, or city? Store the minimum, derive the rest.</li>
-<li>Inventory and tag every PII field; block new PII columns in CI without a classification tag.</li>
-<li>Retention per data type, enforced by jobs (TTL indexes, partition drops, S3 lifecycle) — not by policy documents.</li>
-<li>Access: least privilege, just-in-time access to prod data, <strong>audit log of who read which record</strong> (and alerts on bulk reads).</li>
-<li>Deletion and export APIs built and tested end-to-end, including vendors and crypto-shredding for backups.</li>
-<li>Non-prod uses synthetic or masked data — never a raw production dump on a laptop.</li>
-<li>Vendors: DPA signed, list of sub-processors, region of processing, deletion on termination.</li>
-<li>Region pinning: EU users' data in EU regions if required; know your cross-border flows.</li>
-<li>Breach runbook: who decides, how to scope (audit logs!), the 72-hour clock, communication templates.</li>
+<li><strong>Minimize</strong>: do we need the birth date, or just "over 18"? Full address, or city?</li>
+<li><strong>Inventory</strong>: tag every PII field, and block new PII columns in CI without a classification tag.</li>
+<li><strong>Retention</strong> per data type, enforced by jobs (TTL indexes, partition drops, S3 lifecycle) and not by policy documents.</li>
+<li><strong>Access</strong>: least privilege, just-in-time access to prod data, an <strong>audit log of who read which record</strong>, and alerts on bulk reads.</li>
+<li><strong>Deletion and export APIs</strong>, tested end-to-end, including vendors and crypto-shredding for backups.</li>
+<li><strong>Non-prod</strong> uses synthetic or masked data, never a raw production dump on a laptop.</li>
+<li><strong>Vendors</strong>: DPA signed, list of sub-processors, region of processing, deletion on termination.</li>
+<li><strong>Region pinning</strong>: EU users' data in EU regions if required; know your cross-border flows.</li>
+<li><strong>Breach runbook</strong>: who decides, how to scope (audit logs!), the 72-hour clock, communication templates.</li>
 </ol>
-<blockquote>💡 Real world: Most fines are not for sophisticated hacks — they're for keeping data too long, unsecured S3 buckets, missing consent and ignoring access/erasure requests. Boring hygiene is the whole game.</blockquote>`,
-        he: `<ol>
-<li><strong>DPIA</strong> (הערכת השפעה על פרטיות) לכל דבר רגיש, בהיקף גדול או טכנולוגיה חדשה (זיהוי פנים, פרופיילינג, ילדים).</li>
-<li>מזעור: צריך תאריך לידה, או רק "מעל 18"? כתובת מלאה, או עיר? שומרים את המינימום וגוזרים את השאר.</li>
-<li>Inventory ותיוג של כל שדה PII; חוסמים ב-CI עמודות PII חדשות בלי תגית סיווג.</li>
-<li>Retention לכל סוג מידע, נאכף על ידי jobs (TTL indexes, הורדת partitions, S3 lifecycle) — לא על ידי מסמכי מדיניות.</li>
-<li>גישה: least privilege, גישת just-in-time ל-data של פרודקשן, <strong>audit log של מי קרא איזו רשומה</strong> (והתראות על קריאות המוניות).</li>
-<li>APIs למחיקה וייצוא שנבנו ונבדקו מקצה לקצה, כולל ספקים ו-crypto-shredding לגיבויים.</li>
-<li>סביבות שאינן פרודקשן משתמשות ב-data סינתטי או ממוסך — אף פעם לא dump גולמי של פרודקשן על לפטופ.</li>
-<li>ספקים: DPA חתום, רשימת sub-processors, region של העיבוד, מחיקה בסיום ההתקשרות.</li>
-<li>נעיצה ל-region: data של משתמשי EU ב-regions של EU אם נדרש; להכיר את הזרימות חוצות הגבולות.</li>
-<li>Runbook לדליפה: מי מחליט, איך קובעים היקף (audit logs!), שעון ה-72 שעות, תבניות תקשורת.</li>
+<blockquote>💡 Real world: most fines are not for sophisticated hacks. They're for keeping data too long, unsecured S3 buckets, missing consent and ignored access/erasure requests.</blockquote>
+<p>With items 3 and 6 in place, the ticket about user 42 ends differently. The inventory lists every copy, the workflow collects an ack from each owner, the CRM is one of them, and the key is destroyed. You can then answer "what exactly did you delete?" with a list. Remember it as a rule: if you can't delete it, you shouldn't have stored it.</p>
+<p>The backup side of this story is in <a href="#/lesson/pr-backups-strategy">backup strategy</a>. For logs that are useful without personal data in them, continue to <a href="#/lesson/obs-logs">logging</a>.</p>`,
+        he: `<p>המשמעות של privacy by design היא לשאול את השאלות האלה כשהתשובות עוד זולות. עבור עליהן לפי הסדר. ארבע הראשונות קובעות על כמה מידע תצטרך להגן בכלל:</p>
+<ol>
+<li><strong>DPIA</strong> (הערכת השפעה על פרטיות) לכל דבר רגיש, בהיקף גדול או עם טכנולוגיה חדשה (זיהוי פנים, פרופיילינג, ילדים).</li>
+<li><strong>מזעור</strong>: צריך תאריך לידה, או רק "מעל 18"? כתובת מלאה, או עיר?</li>
+<li><strong>Inventory</strong>: תייג כל שדה PII, וחסום ב-CI עמודות PII חדשות בלי תגית סיווג.</li>
+<li><strong>Retention</strong> לכל סוג מידע, שנאכף על ידי jobs (TTL indexes, הורדת partitions, S3 lifecycle) ולא על ידי מסמכי מדיניות.</li>
+<li><strong>גישה</strong>: least privilege, גישת just-in-time ל-data של פרודקשן, <strong>audit log של מי קרא איזו רשומה</strong>, והתראות על קריאות המוניות.</li>
+<li><strong>APIs למחיקה ולייצוא</strong>, שנבדקו מקצה לקצה, כולל ספקים ו-crypto-shredding לגיבויים.</li>
+<li><strong>סביבות שאינן פרודקשן</strong> משתמשות ב-data סינתטי או ממוסך, ואף פעם לא ב-dump גולמי של פרודקשן על לפטופ.</li>
+<li><strong>ספקים</strong>: DPA חתום, רשימת sub-processors, ה-region של העיבוד, מחיקה בסיום ההתקשרות.</li>
+<li><strong>נעיצה ל-region</strong>: data של משתמשי EU ב-regions של EU אם זה נדרש. הכר את הזרימות שחוצות גבולות.</li>
+<li><strong>Runbook לדליפה</strong>: מי מחליט, איך קובעים את ההיקף (audit logs!), שעון ה-72 שעות, תבניות תקשורת.</li>
 </ol>
-<blockquote>💡 מהשטח: רוב הקנסות הם לא על פריצות מתוחכמות — הם על שמירת מידע יותר מדי זמן, buckets פתוחים ב-S3, חוסר הסכמה והתעלמות מבקשות עיון/מחיקה. היגיינה משעממת היא כל הסיפור.</blockquote>`
+<blockquote>💡 מהשטח: רוב הקנסות לא ניתנים על פריצות מתוחכמות. הם ניתנים על שמירת מידע יותר מדי זמן, buckets לא מאובטחים ב-S3, חוסר הסכמה, והתעלמות מבקשות עיון ומחיקה.</blockquote>
+<p>כשסעיפים 3 ו-6 קיימים, הטיקט על משתמש 42 נגמר אחרת. ה-inventory מפרט כל עותק, ה-workflow אוסף אישור מכל בעלים, ה-CRM הוא אחד מהם, והמפתח מושמד. על השאלה "מה בדיוק מחקתם?" אפשר לענות עם רשימה. זכור את זה ככלל: אם אי אפשר למחוק את זה, לא היה צריך לשמור את זה.</p>
+<p>הצד של הגיבויים בסיפור הזה נמצא בשיעור על <a href="#/lesson/pr-backups-strategy">אסטרטגיית גיבוי</a>. כדי לכתוב לוגים שימושיים בלי מידע אישי, המשך אל השיעור על <a href="#/lesson/obs-logs">לוגים</a>.</p>`
       }
     }
   ],
@@ -929,7 +1019,7 @@ logging.getLogger().addFilter(Redact())</pre>
   handsOn: [
     { cmd: "grep -rEn '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}' /var/log/app/ | head", what: { en: "Hunt for email addresses leaking into your application logs.", he: "חיפוש כתובות מייל שדולפות ללוגים של האפליקציה." } },
     { cmd: "psql -c \"select table_name, column_name from information_schema.columns where column_name ~* '(email|phone|ssn|id_number|birth|address|ip)'\"", what: { en: "First pass of a data inventory: find columns that probably hold PII.", he: "מעבר ראשון של data inventory: למצוא עמודות שכנראה מחזיקות PII." } },
-    { cmd: "aws kms schedule-key-deletion --key-id alias/user-42-dek --pending-window-in-days 7", what: { en: "Crypto-shredding with KMS (illustrative — at scale you destroy wrapped per-user DEKs in your own table, not one KMS key per user).", he: "Crypto-shredding עם KMS (להמחשה — בסקייל משמידים DEKs עטופים פר-משתמש בטבלה שלך, לא מפתח KMS לכל משתמש)." } },
+    { cmd: "aws kms schedule-key-deletion --key-id 1234abcd-12ab-34cd-56ef-1234567890ab--pending-window-in-days 7", what: { en: "Crypto-shredding with KMS (illustrative — at scale you destroy wrapped per-user DEKs in your own table, not one KMS key per user).", he: "Crypto-shredding עם KMS (להמחשה — בסקייל משמידים DEKs עטופים פר-משתמש בטבלה שלך, לא מפתח KMS לכל משתמש)." } },
     { cmd: "aws s3api get-public-access-block --bucket my-user-uploads", what: { en: "Verify public access is blocked on buckets holding personal data — the most common breach cause.", he: "וידוא שגישה ציבורית חסומה ב-buckets שמחזיקים מידע אישי — הגורם הנפוץ ביותר לדליפות." } }
   ],
   mnemonic: {

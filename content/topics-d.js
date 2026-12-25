@@ -16,34 +16,45 @@ INFRA.lessons.push({
     en: "Every interview design is a remix of ~18 building blocks. Know each one's trigger (when it fits), its price (the trade-off you accept) and the designs where it shows up — then a new question becomes \"which blocks, and why\" instead of a blank whiteboard.",
     he: "כל שאלת design בראיון היא רמיקס של בערך 18 אבני בניין. אם אתה מכיר לכל אחת את הטריגר (מתי היא מתאימה), את המחיר (ה-trade-off שאתה מקבל על עצמך) ובאילו designs היא מופיעה — שאלה חדשה הופכת ל\"אילו אבנים ולמה\" במקום ללוח ריק."
   },
+  intro: {
+    en: `<p>The interviewer says: "Design ticket sales for a big concert. Everyone arrives in the same minute, nobody may be charged twice, and no seat may be sold twice." Then they hand you the marker. The whiteboard is empty, and the first name that comes to mind is Kafka.</p>
+<p>That sentence already contains three hints, and each points to a known building block: a queue for the rush, an idempotency key for the charge, a unique constraint for the seat. Most designs combine about 18 such blocks. By the end of this lesson you'll be able to hear the hint, name the block, and say what it costs.</p>`,
+    he: `<p>המראיין אומר: "תכנן מכירת כרטיסים להופעה גדולה. כולם מגיעים באותה דקה, אסור לחייב אף אחד פעמיים, ואסור למכור מושב פעמיים." ואז הוא נותן לך את הטוש. הלוח ריק, והשם הראשון שעולה לך בראש הוא Kafka.</p>
+<p>במשפט הזה כבר יש שלושה רמזים, וכל אחד מצביע על אבן בניין מוכרת: תור בשביל העומס, idempotency key בשביל החיוב, ו-unique constraint בשביל המושב. רוב ה-designs משלבים בערך 18 אבנים כאלה. בסוף השיעור תוכל לשמוע את הרמז, לקרוא לאבן בשמה, ולהגיד כמה היא עולה.</p>`
+  },
   analogy: {
     en: "A chess master doesn't calculate every move from scratch — they recognize openings and tactics (fork, pin, skewer) and spend their thinking time on what's unique in this position. Patterns are your openings: \"celebrity user → hybrid fan-out\", \"double-charge risk → idempotency key\", \"flash sale → queue + waiting room\". The interview rewards recognizing them fast and then arguing the trade-off out loud.",
     he: "שחמטאי אמן לא מחשב כל מהלך מאפס — הוא מזהה פתיחות וטקטיקות (מזלג, ריתוק) ומשקיע את זמן החשיבה במה שייחודי בעמדה הזאת. ה-patterns הם הפתיחות שלך: \"משתמש סלבריטי ← fan-out היברידי\", \"סכנת חיוב כפול ← idempotency key\", \"מבצע בזק ← תור + חדר המתנה\". הראיון מתגמל זיהוי מהיר ואז הסבר בקול של ה-trade-off."
   },
   sections: [
     {
-      h: { en: "How to use this catalog (and what it is not)", he: "איך להשתמש בקטלוג הזה (ומה הוא לא)" },
+      h: { en: "How to use this catalog", he: "איך להשתמש בקטלוג הזה" },
       body: {
-        en: `<p>The process — clarify, requirements, estimates, API, data model, high-level design, deep dives — lives in the design case <code>sd-framework</code>. This lesson is the toolbox you reach into during the <strong>high-level design</strong> and <strong>deep dive</strong> steps. For each pattern you get three things:</p>
+        en: `<p>This lesson is a toolbox and doesn't teach the process. The process (clarify, requirements, estimates, API, data model, high-level design, deep dives) lives in the design case <code>sd-framework</code>. You reach into the toolbox during the <strong>high-level design</strong> and <strong>deep dive</strong> steps.</p>
+<p>For each pattern, look for three things:</p>
 <ul>
-<li><strong>Trigger</strong> — the requirement or number that should make you think of it (\"read:write 100:1\", \"must never double-charge\", \"one key gets 30% of traffic\").</li>
-<li><strong>Price</strong> — what it costs: extra latency, extra storage, eventual consistency, operational complexity. Naming the price is what separates senior answers from buzzword lists.</li>
-<li><strong>Where it shows up</strong> — design cases in this app that lean on it, so you can see it in context.</li>
+<li><strong>Trigger</strong>: the requirement or number that should make you think of it ("read:write 100:1", "must never double-charge", "one key gets 30% of traffic").</li>
+<li><strong>Price</strong>: extra latency, extra storage, eventual consistency, operational complexity. Naming the price is what separates a senior answer from a list of buzzwords.</li>
+<li><strong>Where it shows up</strong>: the design cases in this app that lean on it.</li>
 </ul>
-<blockquote>💡 Real world: interviewers rarely ask \"do you know CQRS?\". They give you a symptom — \"the balance query is slow and locks the ledger table\" — and wait to see if you reach for the right block and say what it costs.</blockquote>`,
-        he: `<p>התהליך עצמו — הבהרה, דרישות, הערכות, API, מודל נתונים, high-level design, deep dives — נמצא ב-design case <code>sd-framework</code>. השיעור הזה הוא ארגז הכלים שאתה שולף ממנו בשלבי ה-<strong>high-level design</strong> וה-<strong>deep dive</strong>. לכל pattern תקבל שלושה דברים:</p>
+<blockquote>💡 Real world: interviewers rarely ask "do you know CQRS?". They give you a symptom, such as "the balance query is slow and locks the ledger table", and wait to see if you reach for the right block and say what it costs.</blockquote>
+<p>We'll go in the order most designs need them: first how data is read and written fast, then how it stays correct, then what happens at the edges and at large scale.</p>`,
+        he: `<p>השיעור הזה הוא ארגז כלים, והוא לא מלמד את התהליך. התהליך (הבהרה, דרישות, הערכות, API, מודל נתונים, high-level design, deep dives) נמצא ב-design case <code>sd-framework</code>. מהארגז שולפים בשלבי ה-<strong>high-level design</strong> וה-<strong>deep dive</strong>.</p>
+<p>בכל pattern חפש שלושה דברים:</p>
 <ul>
-<li><strong>טריגר</strong> — הדרישה או המספר שאמורים להזכיר לך אותו (\"יחס read:write של 100:1\", \"אסור לחייב פעמיים אף פעם\", \"key אחד מקבל 30% מהתנועה\").</li>
-<li><strong>מחיר</strong> — מה זה עולה: latency נוסף, אחסון נוסף, eventual consistency, מורכבות תפעולית. לקרוא למחיר בשם זה מה שמבדיל תשובה של senior מרשימת buzzwords.</li>
-<li><strong>איפה זה מופיע</strong> — design cases באפליקציה שנשענים עליו, כדי שתראה אותו בהקשר.</li>
+<li><strong>טריגר</strong>: הדרישה או המספר שאמורים להזכיר לך אותו ("יחס read:write של 100:1", "אסור לחייב פעמיים אף פעם", "key אחד מקבל 30% מהתנועה").</li>
+<li><strong>מחיר</strong>: עוד latency, עוד אחסון, eventual consistency, מורכבות תפעולית. מי שקורא למחיר בשמו נותן תשובה של senior, ולא רשימה של buzzwords.</li>
+<li><strong>איפה זה מופיע</strong>: ה-design cases באפליקציה שנשענים עליו.</li>
 </ul>
-<blockquote>💡 מהשטח: מראיינים כמעט אף פעם לא שואלים \"אתה מכיר CQRS?\". הם נותנים סימפטום — \"ה-query של היתרה איטי ונועל את טבלת ה-ledger\" — ומחכים לראות אם תשלוף את האבן הנכונה ותגיד כמה היא עולה.</blockquote>`
+<blockquote>💡 מהשטח: מראיינים כמעט אף פעם לא שואלים "אתה מכיר CQRS?". הם נותנים סימפטום, למשל "ה-query של היתרה איטי ונועל את טבלת ה-ledger", ומחכים לראות אם תשלוף את האבן הנכונה ותגיד כמה היא עולה.</blockquote>
+<p>נעבור עליהם לפי הסדר שבו רוב ה-designs צריכים אותם: קודם איך קוראים וכותבים מהר, אחר כך איך הנתונים נשארים נכונים, ולבסוף מה קורה בקצוות ובסקייל גדול.</p>`
       }
     },
     {
-      h: { en: "Data-path patterns: fan-out, caching, sharding, consistent hashing, precomputation", he: "Patterns של מסלול הנתונים: fan-out, caching, sharding, consistent hashing, חישוב מראש" },
+      h: { en: "Moving data fast: do the work at write time or at read time?", he: "להזיז נתונים מהר: לעבוד בזמן הכתיבה או בזמן הקריאה?" },
       body: {
-        en: `<table>
+        en: `<p>Most of these patterns answer one question: who pays, the writer or the reader? Fan-out, caches and precomputation do work early so that reads are cheap. Sharding and consistent hashing spread the work when one node isn't enough. Read each row as "if I hear the trigger, I accept the price":</p>
+<table>
 <tr><th>Pattern</th><th>Trigger</th><th>Price</th></tr>
 <tr><td><strong>Fan-out on write</strong> (push: write each post into every follower's inbox)</td><td>Read-heavy timelines; reads must be ~10 ms; most users have &lt; 10k followers</td><td>Write amplification: one post by a 50M-follower account = 50M inbox writes. Wasted work for inactive followers</td></tr>
 <tr><td><strong>Fan-out on read</strong> (pull: merge followees' posts at read time)</td><td>Celebrities, rarely-read feeds, cheap writes matter</td><td>Read latency = merge of N sources; hot read path</td></tr>
@@ -54,12 +65,16 @@ INFRA.lessons.push({
 <tr><td><strong>Consistent hashing</strong> (+ virtual nodes)</td><td>Nodes join/leave often; you want to move only ~1/N of keys on change</td><td>More complex than <code>hash % N</code>; still needs vnodes (100-256 per node) for balance</td></tr>
 <tr><td><strong>Precomputation / materialized views</strong></td><td>The same expensive aggregate is read far more than its inputs change (top-K, leaderboards, rollups)</td><td>Freshness lag; storage; a pipeline to keep views correct and rebuildable</td></tr>
 </table>
-<p><strong>Sharding key and hot keys.</strong> Pick the key that (1) appears in your hottest query's WHERE clause so it hits one shard, (2) has high cardinality, (3) spreads writes evenly over time. <code>user_id</code> is usually good; <code>created_at</code> is a classic trap (all writes go to the newest shard); <code>country</code> is too coarse. For hot keys (a celebrity, a flash-sale SKU, one Kafka partition key): split the key (<code>sku#0..sku#15</code> and sum on read), cache it in-process, or route it to a dedicated shard.</p>
+<p>The row that's hardest to undo is sharding, because of the key. Pick one that appears in the WHERE clause of your hottest query (so it hits one shard), has high cardinality, and spreads writes evenly over time. <code>user_id</code> is usually good. <code>created_at</code> is a classic trap, since all writes go to the newest shard, and <code>country</code> is too coarse.</p>
+<p>Even a good key can turn <strong>hot</strong>: a celebrity, a flash-sale SKU, one Kafka partition key. Cache it in-process, route it to a dedicated shard, or split it (<code>sku#0..sku#15</code>) and sum on read. Here is the split for a view counter; see which side pays:</p>
 <pre>hot-key split for a counter:
   write: INCR views:{video_id}:{rand(0..15)}
   read:  SUM(GET views:{video_id}:0 .. views:{video_id}:15)   -- 16x read cost, 16x write spread</pre>
-<blockquote>⚠️ Production tip: consistent hashing moves ~1/N of keys when one of N nodes changes; <code>hash % N</code> going from 10 to 11 nodes remaps ~91% of keys — a cache cold-start that can take your DB down. Play with it in the <code>hashring</code> simulator.</blockquote>`,
-        he: `<table>
+<p>The writes now land on 16 keys and the reader does 16 GETs. That's a good deal for a counter that is written far more than it is read.</p>
+<blockquote>⚠️ Production tip: consistent hashing moves ~1/N of the keys when one of N nodes changes. With <code>hash % N</code>, going from 10 to 11 nodes remaps ~91% of them, a cache cold start that can take your DB down. Try it in the <code>hashring</code> simulator.</blockquote>
+<p>Fast is no use if the customer is charged twice. The next group is about being right.</p>`,
+        he: `<p>רוב ה-patterns האלה עונים על שאלה אחת: מי משלם, הכותב או הקורא? Fan-out, caches וחישוב מראש עושים עבודה מוקדם כדי שהקריאות יהיו זולות. Sharding ו-consistent hashing מפזרים את העבודה כש-node אחד לא מספיק. קרא כל שורה כך: "אם אני שומע את הטריגר, אני מקבל את המחיר":</p>
+<table>
 <tr><th>Pattern</th><th>טריגר</th><th>מחיר</th></tr>
 <tr><td><strong>Fan-out on write</strong> (push: כותבים כל פוסט ל-inbox של כל follower)</td><td>Timelines עם הרבה קריאות; קריאה צריכה להיות ~10ms; לרוב המשתמשים פחות מ-10k followers</td><td>Write amplification: פוסט אחד של חשבון עם 50M followers זה 50M כתיבות ל-inbox. עבודה מבוזבזת על followers לא פעילים</td></tr>
 <tr><td><strong>Fan-out on read</strong> (pull: ממזגים את הפוסטים בזמן הקריאה)</td><td>סלבריטאים, feeds שכמעט לא נקראים, כשכתיבה זולה חשובה</td><td>Latency של קריאה = מיזוג של N מקורות; מסלול קריאה חם</td></tr>
@@ -70,60 +85,59 @@ INFRA.lessons.push({
 <tr><td><strong>Consistent hashing</strong> (+ virtual nodes)</td><td>Nodes מצטרפים ועוזבים הרבה; רוצים להזיז רק בערך 1/N מה-keys בכל שינוי</td><td>מורכב יותר מ-<code>hash % N</code>; עדיין צריך vnodes (100-256 לכל node) בשביל איזון</td></tr>
 <tr><td><strong>חישוב מראש / materialized views</strong></td><td>אותו aggregate יקר נקרא הרבה יותר ממה שהקלט שלו משתנה (top-K, leaderboards, rollups)</td><td>פיגור ב-freshness; אחסון; pipeline שישמור על ה-views נכונים וניתנים לבנייה מחדש</td></tr>
 </table>
-<p><strong>מפתח ה-sharding ו-hot keys.</strong> תבחר key ש-(1) מופיע ב-WHERE של ה-query הכי חם שלך כדי שיפגע ב-shard אחד, (2) עם cardinality גבוה, (3) מפזר כתיבות באופן אחיד לאורך זמן. <code>user_id</code> בדרך כלל טוב; <code>created_at</code> זו מלכודת קלאסית (כל הכתיבות הולכות ל-shard הכי חדש); <code>country</code> גס מדי. ל-hot keys (סלבריטי, SKU במבצע בזק, partition key אחד ב-Kafka): מפצלים את ה-key (<code>sku#0..sku#15</code> וסוכמים בקריאה), שומרים אותו ב-cache בתוך התהליך, או מנתבים אותו ל-shard ייעודי.</p>
+<p>השורה שהכי קשה לחזור ממנה היא sharding, בגלל ה-key. בחר key שמופיע ב-WHERE של ה-query הכי חם שלך (כדי שיפגע ב-shard אחד), עם cardinality גבוה, שמפזר כתיבות באופן אחיד לאורך זמן. <code>user_id</code> הוא בדרך כלל בחירה טובה. <code>created_at</code> הוא מלכודת קלאסית, כי כל הכתיבות הולכות ל-shard הכי חדש, ו-<code>country</code> גס מדי.</p>
+<p>גם key טוב יכול להפוך ל<strong>חם</strong>: סלבריטי, SKU במבצע בזק, partition key אחד ב-Kafka. אפשר לשמור אותו ב-cache בתוך התהליך, לנתב אותו ל-shard ייעודי, או לפצל אותו (<code>sku#0..sku#15</code>) ולסכום בקריאה. הנה הפיצול של מונה צפיות. ראה איזה צד משלם:</p>
 <pre>hot-key split for a counter:
   write: INCR views:{video_id}:{rand(0..15)}
   read:  SUM(GET views:{video_id}:0 .. views:{video_id}:15)   -- 16x read cost, 16x write spread</pre>
-<blockquote>⚠️ טיפ לפרודקשן: consistent hashing מזיז בערך 1/N מה-keys כש-node אחד מתוך N משתנה; מעבר של <code>hash % N</code> מ-10 ל-11 nodes ממפה מחדש בערך 91% מה-keys — cold start של ה-cache שיכול להפיל לך את ה-DB. תשחק עם זה בסימולטור <code>hashring</code>.</blockquote>`
+<p>הכתיבות נוחתות עכשיו על 16 keys, והקורא עושה 16 פעולות GET. זאת עסקה טובה למונה שכותבים אליו הרבה יותר ממה שקוראים אותו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: consistent hashing מזיז בערך 1/N מה-keys כש-node אחד מתוך N משתנה. עם <code>hash % N</code>, מעבר מ-10 ל-11 nodes ממפה מחדש בערך 91% מהם, וזה cold start של ה-cache שיכול להפיל לך את ה-DB. נסה את זה בסימולטור <code>hashring</code>.</blockquote>
+<p>מהירות לא עוזרת אם הלקוח חויב פעמיים. הקבוצה הבאה עוסקת בנכונות.</p>`
       }
     },
     {
-      h: { en: "Correctness patterns: single writer, outbox/CDC, idempotency, sagas, CQRS", he: "Patterns של נכונות: single writer, outbox/CDC, idempotency, sagas, CQRS" },
+      h: { en: "Staying correct when things run twice or stop halfway", he: "להישאר נכון כשדברים רצים פעמיים או נעצרים באמצע" },
       body: {
-        en: `<ul>
-<li><strong>Leader election / single writer.</strong> Trigger: exactly one actor may do X (run the 09:00 cron, own a partition, assign IDs). Use a lease in etcd/ZooKeeper/Consul or a DB row lock, and pass a <strong>fencing token</strong> (monotonic lease epoch) to the storage layer so a paused ex-leader can't write. Price: failover gap = lease TTL (typically 10-15 s), and throughput of one node per key range.</li>
-<li><strong>Queue-based load leveling.</strong> Trigger: bursty input (10x spikes), slow or flaky downstream (transcoding, email providers, webhooks). The queue absorbs the spike; consumers drain at a steady rate. Price: async = the user gets 202 Accepted, not the result; you now need DLQs, retries and lag alerts.</li>
-<li><strong>Transactional outbox / CDC.</strong> Trigger: \"write to the DB <em>and</em> publish an event\" — the dual-write problem. Write the business row and an <code>outbox</code> row in one local transaction; a relay (or Debezium reading the WAL) publishes it. Price: at-least-once delivery (consumers must dedupe), a relay to operate, ~100 ms-seconds of lag.</li>
-<li><strong>Idempotency keys.</strong> Trigger: any retried non-idempotent operation — payments, bookings, sends. Client sends <code>Idempotency-Key: 8f1c…</code>; server stores <code>(key, request_hash, response)</code> with a unique constraint for 24 h-7 days and replays the stored response. Price: a storage lookup on every write; you must define what \"same request\" means.</li>
-<li><strong>Sagas.</strong> Trigger: one business action spans several services that each own their DB (reserve seat → charge card → issue ticket). Each step has a compensating action (release seat, refund). Orchestrated (a coordinator / Temporal workflow) or choreographed (events). Price: no isolation — other readers see intermediate states; compensations can fail and need retries too.</li>
-<li><strong>CQRS.</strong> Trigger: the write model (normalized, transactional) and read model (denormalized, searchable, aggregated) want different shapes or scale 100x differently. Commands go to the write store; events/CDC build one or more read stores (Elasticsearch, Redis, a balance table). Price: read-after-write is eventual — plan \"read your own writes\" (route the writer to the primary for a few seconds, or return the new state in the command response).</li>
-</ul>
+        en: `<p>Follow one ticket purchase through the system, and each problem on the way brings its own pattern.</p>
+<p>The client pays, the network drops, and the client tries again. <strong>Idempotency keys</strong> are for any retried operation that isn't safe to repeat: payments, bookings, sends. The client sends <code>Idempotency-Key: 8f1c…</code>, and the server stores <code>(key, request_hash, response)</code> under a unique constraint for 24 h-7 days and replays the stored response. The price is a storage lookup on every write, and a decision about what "same request" means.</p>
+<p>The payment is saved, and other services must hear about it. Writing to the DB <em>and</em> publishing an event is the dual-write problem: a crash between the two loses the event. A <strong>transactional outbox</strong> puts both in one local transaction:</p>
 <pre>-- outbox in one transaction (Postgres)
 BEGIN;
   INSERT INTO payments(id, account_id, amount_cents, status) VALUES ($1, $2, 4999, 'captured');
   INSERT INTO outbox(id, aggregate_id, type, payload) VALUES (gen_random_uuid(), $1, 'PaymentCaptured', $3);
 COMMIT;
 -- Debezium connector reads the WAL and publishes outbox rows to Kafka topic payments.events</pre>
-<blockquote>💡 Real world: outbox + idempotent consumer is how most \"exactly-once\" claims really work: at-least-once delivery, deduplicated by an event id on the consumer side. Say it that way in the interview.</blockquote>`,
-        he: `<ul>
-<li><strong>Leader election / single writer.</strong> טריגר: בדיוק שחקן אחד מורשה לעשות X (להריץ את ה-cron של 09:00, להחזיק partition, להקצות IDs). משתמשים ב-lease ב-etcd/ZooKeeper/Consul או ב-row lock ב-DB, ומעבירים <strong>fencing token</strong> (epoch עולה של ה-lease) לשכבת האחסון כדי ש-leader קודם שנתקע לא יוכל לכתוב. מחיר: חור ב-failover שווה ל-TTL של ה-lease (בדרך כלל 10-15 שניות), ו-throughput של node אחד לכל טווח keys.</li>
-<li><strong>Queue-based load leveling.</strong> טריגר: קלט בהתפרצויות (קפיצות פי 10), downstream איטי או לא יציב (transcoding, ספקי מייל, webhooks). התור סופג את הקפיצה; ה-consumers מרוקנים בקצב קבוע. מחיר: אסינכרוני = המשתמש מקבל 202 Accepted ולא את התוצאה; עכשיו צריך DLQ, retries והתראות על lag.</li>
-<li><strong>Transactional outbox / CDC.</strong> טריגר: \"לכתוב ל-DB <em>וגם</em> לפרסם event\" — בעיית ה-dual write. כותבים את השורה העסקית ושורת <code>outbox</code> באותה transaction מקומית; relay (או Debezium שקורא את ה-WAL) מפרסם אותה. מחיר: delivery של at-least-once (ה-consumers חייבים לעשות dedupe), relay שצריך לתפעל, ובין 100ms לכמה שניות של lag.</li>
-<li><strong>Idempotency keys.</strong> טריגר: כל פעולה לא-idempotent שעושים לה retry — תשלומים, הזמנות, שליחות. הלקוח שולח <code>Idempotency-Key: 8f1c…</code>; השרת שומר <code>(key, request_hash, response)</code> עם unique constraint ל-24 שעות עד 7 ימים ומחזיר שוב את התשובה השמורה. מחיר: lookup באחסון על כל כתיבה; צריך להגדיר מה זה \"אותה בקשה\".</li>
-<li><strong>Sagas.</strong> טריגר: פעולה עסקית אחת שעוברת בכמה שירותים שלכל אחד DB משלו (שמירת מושב ← חיוב כרטיס ← הנפקת כרטיס). לכל שלב יש פעולה מפצה (שחרור מושב, החזר כספי). Orchestrated (מתאם או workflow ב-Temporal) או choreographed (events). מחיר: אין isolation — קוראים אחרים רואים מצבי ביניים; גם פעולות מפצות יכולות להיכשל וצריכות retries.</li>
-<li><strong>CQRS.</strong> טריגר: מודל הכתיבה (מנורמל, טרנזקציוני) ומודל הקריאה (denormalized, ניתן לחיפוש, מסוכם) רוצים צורות שונות או גדלים בסדרי גודל שונים. Commands הולכים ל-store של הכתיבה; events או CDC בונים store קריאה אחד או יותר (Elasticsearch, Redis, טבלת יתרות). מחיר: read-after-write הוא eventual — תתכנן \"read your own writes\" (לנתב את הכותב ל-primary לכמה שניות, או להחזיר את המצב החדש בתשובה ל-command).</li>
-</ul>
+<p>Either both rows exist or neither does. A relay, or Debezium reading the WAL (<strong>CDC</strong>, change data capture), publishes the outbox row afterwards. You pay with one more component to operate, ~100 ms to seconds of lag, and at-least-once delivery, so consumers must dedupe.</p>
+<p>The purchase also spans services that each own a DB: reserve seat → charge card → issue ticket. A <strong>saga</strong> gives each step a compensating action (release seat, refund), run by a coordinator such as a Temporal workflow (orchestrated) or by events (choreographed). There is no isolation, so others see the intermediate states, and compensations can fail and need retries too.</p>
+<p>Sending the confirmation is slow, and buyers arrive in 10x spikes. <strong>Queue-based load leveling</strong> lets a queue absorb the burst while consumers drain it at a steady rate. It fits any slow or flaky downstream (transcoding, email providers, webhooks). The user gets 202 Accepted instead of the result, and you now need DLQs, retries and lag alerts.</p>
+<p>Some jobs must run in exactly one place: the 09:00 cron, the owner of a partition, the assigner of IDs. <strong>Leader election</strong> uses a lease in etcd/ZooKeeper/Consul or a DB row lock. Pass a <strong>fencing token</strong> (the monotonic lease epoch) to the storage layer, so an ex-leader that was paused can't write. You accept a failover gap equal to the lease TTL (typically 10-15 s), and the throughput of one node per key range.</p>
+<p>Finally, reports want the data in a different shape. <strong>CQRS</strong> separates the write model (normalized, transactional) from read models (denormalized, searchable, aggregated), which events or CDC build in Elasticsearch, Redis or a balance table. It also fits when the two sides scale 100x differently. Reads lag behind writes, so plan "read your own writes": route the writer to the primary for a few seconds, or return the new state in the command response.</p>
+<blockquote>💡 Real world: outbox + idempotent consumer is how most "exactly-once" claims really work: at-least-once delivery, deduplicated by an event id on the consumer side. Say it that way in the interview.</blockquote>
+<p>All this assumes the load is something you can handle. What if it isn't?</p>`,
+        he: `<p>עקוב אחרי רכישה אחת של כרטיס דרך המערכת. כל בעיה בדרך מביאה איתה pattern משלה.</p>
+<p>הלקוח משלם, הרשת נופלת, והלקוח מנסה שוב. <strong>Idempotency keys</strong> מיועדים לכל פעולה שעושים לה retry ולא בטוח לחזור עליה: תשלומים, הזמנות, שליחות. הלקוח שולח <code>Idempotency-Key: 8f1c…</code>, והשרת שומר <code>(key, request_hash, response)</code> עם unique constraint, לפרק זמן שבין 24 שעות ל-7 ימים, ומחזיר שוב את התשובה השמורה. המחיר הוא lookup באחסון על כל כתיבה, והחלטה מה זה "אותה בקשה".</p>
+<p>התשלום נשמר, ושירותים אחרים צריכים לשמוע עליו. לכתוב ל-DB <em>וגם</em> לפרסם event זאת בעיית ה-dual write: קריסה בין שתי הפעולות מאבדת את ה-event. <strong>Transactional outbox</strong> שם את שתיהן ב-transaction מקומית אחת:</p>
 <pre>-- outbox in one transaction (Postgres)
 BEGIN;
   INSERT INTO payments(id, account_id, amount_cents, status) VALUES ($1, $2, 4999, 'captured');
   INSERT INTO outbox(id, aggregate_id, type, payload) VALUES (gen_random_uuid(), $1, 'PaymentCaptured', $3);
 COMMIT;
 -- Debezium connector reads the WAL and publishes outbox rows to Kafka topic payments.events</pre>
-<blockquote>💡 מהשטח: outbox יחד עם consumer שהוא idempotent זה איך שרוב הטענות על \"exactly-once\" באמת עובדות: delivery של at-least-once, עם dedupe לפי event id בצד ה-consumer. תגיד את זה ככה בראיון.</blockquote>`
+<p>או ששתי השורות קיימות, או שאף אחת מהן לא. אחר כך relay, או Debezium שקורא את ה-WAL (שיטה שנקראת <strong>CDC</strong>, קיצור של change data capture), מפרסם את שורת ה-outbox. המחיר הוא עוד רכיב לתפעל, lag שנע בין 100 ms לכמה שניות, ו-delivery של at-least-once, ולכן ה-consumers חייבים לעשות dedupe.</p>
+<p>הרכישה גם עוברת בכמה שירותים שלכל אחד DB משלו: שמירת מושב ← חיוב האשראי ← הנפקת כרטיס. <strong>Saga</strong> נותנת לכל שלב פעולה מפצה (שחרור המושב, החזר כספי), ומריץ אותה מתאם כמו workflow ב-Temporal (הגישה הזאת נקראת orchestrated) או events (הגישה נקראת choreographed). אין isolation, ולכן אחרים רואים מצבי ביניים, וגם פעולות מפצות יכולות להיכשל וצריכות retries.</p>
+<p>שליחת האישור איטית, והקונים מגיעים בקפיצות של פי 10. ב-<strong>queue-based load leveling</strong> תור סופג את ההתפרצות, וה-consumers מרוקנים אותו בקצב קבוע. זה מתאים לכל downstream איטי או לא יציב (transcoding, ספקי מייל, webhooks). המשתמש מקבל 202 Accepted ולא את התוצאה, ועכשיו צריך DLQ, retries והתראות על lag.</p>
+<p>יש עבודות שחייבות לרוץ במקום אחד בדיוק: ה-cron של 09:00, הבעלים של partition, מי שמקצה IDs. <strong>Leader election</strong> משתמש ב-lease ב-etcd, ב-ZooKeeper או ב-Consul, או ב-row lock ב-DB. העבר <strong>fencing token</strong> (ה-epoch העולה של ה-lease) לשכבת האחסון, כדי ש-leader קודם שנתקע לא יוכל לכתוב. המחיר הוא חור ב-failover באורך ה-TTL של ה-lease (בדרך כלל בין 10 ל-15 שניות), ו-throughput של node אחד לכל טווח keys.</p>
+<p>ולבסוף, הדוחות רוצים את הנתונים בצורה אחרת. <strong>CQRS</strong> מפריד בין מודל הכתיבה (מנורמל, טרנזקציוני) לבין מודלים לקריאה (denormalized, ניתנים לחיפוש, מסוכמים), ש-events או CDC בונים ב-Elasticsearch, ב-Redis או בטבלת יתרות. הוא מתאים גם כשצד אחד גדל פי 100 מהשני. הקריאות מפגרות אחרי הכתיבות, אז תכנן "read your own writes": נתב את הכותב ל-primary לכמה שניות, או החזר את המצב החדש בתשובה ל-command.</p>
+<blockquote>💡 מהשטח: outbox יחד עם consumer שהוא idempotent זה איך שרוב הטענות על "exactly-once" באמת עובדות: delivery של at-least-once, עם dedupe לפי event id בצד ה-consumer. אמור את זה ככה בראיון.</blockquote>
+<p>כל זה מניח שאתה עומד בעומס. מה אם לא?</p>`
       }
     },
     {
-      h: { en: "Scale & edge patterns: approximate counting, geo indexing, presigned uploads, rate limiting, backpressure, multi-region, cells", he: "Patterns של scale ו-edge: ספירה מקורבת, אינדקס גיאוגרפי, presigned uploads, rate limiting, backpressure, multi-region, cells" },
+      h: { en: "At the edges: huge counts, big files, too much load, lost regions", he: "בקצוות: ספירות ענק, קבצים גדולים, עומס יתר, regions שנופלים" },
       body: {
-        en: `<ul>
-<li><strong>Approximate counting.</strong> <em>HyperLogLog</em> counts distinct items (unique visitors, unique IPs) in ~12 KB per counter with ~0.81% standard error (Redis <code>PFADD</code>/<code>PFCOUNT</code>), and HLLs merge — so per-minute sketches roll up to per-day. <em>Count-Min Sketch</em> estimates per-item frequency in fixed memory (it only over-counts), paired with a min-heap for heavy hitters / top-K. <em>Bloom filter</em> answers \"have I seen this URL?\" with no false negatives. Price: answers are approximate — not for billing.</li>
-<li><strong>Geo indexing.</strong> Turn 2-D lat/lng into 1-D cells you can index: geohash (prefix = area; 6 chars ≈ 1.2 km × 0.6 km), Google S2 or Uber H3 (hexagons, uniform neighbors), or a quadtree in memory. Query = your cell + its 8 neighbors, then exact-distance filter. Price: cell-size tuning; dense cities need finer cells than deserts; moving objects (drivers every 4 s) need an in-memory index, not a B-tree.</li>
-<li><strong>Presigned direct-to-storage uploads.</strong> API issues a short-lived URL (5-15 min) scoped to one object key; the client PUTs bytes straight to S3/GCS; an object-created event triggers processing. Your API servers never proxy gigabytes. Price: you validate after upload (size, type, malware scan), use multipart for &gt; 100 MB, and clean up abandoned uploads with a lifecycle rule.</li>
-<li><strong>Rate limiting.</strong> Token bucket (bursts allowed) or sliding window (smooth), keyed per user / API key / IP, enforced at the gateway with a shared counter (Redis + Lua) or locally with approximate global sync. Price: an extra hop or eventual accuracy; decide fail-open vs fail-closed when the limiter store is down.</li>
-<li><strong>Backpressure &amp; load shedding.</strong> Bounded queues everywhere; when full, slow the producer (TCP window, Kafka consumer pause, HTTP 429 with <code>Retry-After</code>) or drop the least valuable work first (prefetch, analytics) to keep the critical path alive. Price: some requests fail on purpose — which is the point; unbounded queues just convert overload into latency and OOM.</li>
-<li><strong>Multi-region active-passive vs active-active.</strong> Active-passive: one region takes writes, async replication, RPO = replication lag (seconds), RTO = minutes of failover. Active-active: both take writes — needs conflict handling (per-key home region, CRDTs, LWW) and costs ~2x. Price either way: cross-region RTT of 60-150 ms on any synchronous step.</li>
-<li><strong>Cells.</strong> Split the whole stack into N identical, independent copies, each serving a slice of customers, behind a thin routing layer. A bad deploy or poison tenant hurts 1/N of users. Price: a cell router, per-cell capacity planning, and cross-cell features (global search, admin views) become harder.</li>
-</ul>
+        en: `<p>The first three patterns avoid work that you don't have to do.</p>
+<p><strong>Approximate counting</strong> fits when nobody needs the exact number. <em>HyperLogLog</em> counts distinct items (unique visitors, IPs) in ~12 KB per counter with ~0.81% standard error, and the sketches merge, so minutes roll up to days. <em>Count-Min Sketch</em> estimates how often each item appears in fixed memory. It only over-counts, and with a min-heap it gives you the top-K. A <em>Bloom filter</em> answers "have I seen this URL?" with no false negatives. None of them is fit for billing.</p>
+<p><strong>Presigned direct-to-storage uploads</strong> keep gigabytes away from your API servers. The API signs a short-lived URL (5-15 min) for one object key, the client PUTs the bytes straight to S3/GCS, and an object-created event starts the processing. In exchange you validate only after the upload (size, type, malware scan), use multipart for &gt; 100 MB, and clean up abandoned uploads with a lifecycle rule. Look at the expiry in the URL, and at the duplicate <code>user:2</code> in the HyperLogLog:</p>
 <pre># presigned upload (AWS CLI shown; SDKs do the same for PUT)
 aws s3 presign s3://uploads-prod/u/42/video.mp4 --expires-in 900
 https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=AWS4-HMAC-SHA256&amp;X-Amz-Expires=900&amp;X-Amz-Signature=…
@@ -132,16 +146,15 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 127.0.0.1:6379&gt; PFADD uv:2026-11-14 user:1 user:2 user:3 user:2
 (integer) 1
 127.0.0.1:6379&gt; PFCOUNT uv:2026-11-14
-(integer) 3</pre>`,
-        he: `<ul>
-<li><strong>ספירה מקורבת.</strong> <em>HyperLogLog</em> סופר פריטים ייחודיים (מבקרים ייחודיים, IPs ייחודיים) בכ-12KB לכל מונה עם שגיאת תקן של כ-0.81% (ב-Redis: <code>PFADD</code>/<code>PFCOUNT</code>), ו-HLL-ים מתמזגים — אז sketches לכל דקה מתגלגלים ליום שלם. <em>Count-Min Sketch</em> מעריך תדירות לכל פריט בזיכרון קבוע (הוא רק סופר יותר, אף פעם לא פחות), ובשילוב עם min-heap נותן heavy hitters ו-top-K. <em>Bloom filter</em> עונה על \"ראיתי כבר את ה-URL הזה?\" בלי false negatives. מחיר: התשובות מקורבות — לא מתאים ל-billing.</li>
-<li><strong>אינדקס גיאוגרפי.</strong> הופכים lat/lng דו-ממדי לתאים חד-ממדיים שאפשר לאנדקס: geohash (prefix = אזור; 6 תווים ≈ 1.2 על 0.6 ק\"מ), S2 של Google או H3 של Uber (משושים, שכנים אחידים), או quadtree בזיכרון. Query = התא שלך ועוד 8 השכנים, ואז סינון לפי מרחק מדויק. מחיר: כיוונון גודל התא; ערים צפופות צריכות תאים קטנים יותר ממדבר; אובייקטים זזים (נהגים כל 4 שניות) צריכים אינדקס בזיכרון, לא B-tree.</li>
-<li><strong>Presigned uploads ישירות לאחסון.</strong> ה-API מנפיק URL קצר-מועד (5-15 דקות) שמוגבל ל-object key אחד; הלקוח עושה PUT לבייטים ישר ל-S3/GCS; event של object-created מפעיל את העיבוד. שרתי ה-API שלך אף פעם לא מעבירים דרכם ג'יגה-בייטים. מחיר: הבדיקה מגיעה אחרי ההעלאה (גודל, סוג, סריקת malware), צריך multipart מעל 100MB, ולנקות העלאות נטושות עם lifecycle rule.</li>
-<li><strong>Rate limiting.</strong> Token bucket (מאפשר bursts) או sliding window (חלק), לפי משתמש / API key / IP, נאכף ב-gateway עם מונה משותף (Redis + Lua) או מקומית עם סנכרון גלובלי מקורב. מחיר: hop נוסף או דיוק eventual; צריך להחליט fail-open מול fail-closed כשה-store של ה-limiter למטה.</li>
-<li><strong>Backpressure ו-load shedding.</strong> תורים חסומים בגודל בכל מקום; כשהם מלאים, מאטים את ה-producer (TCP window, pause ל-consumer של Kafka, HTTP 429 עם <code>Retry-After</code>) או זורקים קודם את העבודה הכי פחות חשובה (prefetch, analytics) כדי שהמסלול הקריטי ישרוד. מחיר: חלק מהבקשות נכשלות בכוונה — וזה בדיוק העניין; תורים בלי גבול רק הופכים עומס ל-latency ול-OOM.</li>
-<li><strong>Multi-region: active-passive מול active-active.</strong> Active-passive: אזור אחד מקבל כתיבות, replication אסינכרוני, RPO = ה-lag של ה-replication (שניות), RTO = דקות של failover. Active-active: שניהם מקבלים כתיבות — צריך טיפול בקונפליקטים (home region לכל key, CRDTs, LWW) וזה עולה בערך פי 2. המחיר בשני המקרים: RTT בין אזורים של 60-150ms על כל שלב סינכרוני.</li>
-<li><strong>Cells.</strong> מפצלים את כל ה-stack ל-N עותקים זהים ובלתי תלויים, שכל אחד משרת פלח של לקוחות, מאחורי שכבת ניתוב דקה. Deploy גרוע או tenant רעיל פוגעים ב-1/N מהמשתמשים. מחיר: cell router, תכנון capacity לכל cell, ופיצ'רים שחוצים cells (חיפוש גלובלי, מסכי admin) נהיים קשים יותר.</li>
-</ul>
+(integer) 3</pre>
+<p>The URL stops working after 900 seconds, and four adds gave a count of 3 because one user repeated. (The CLI signs a GET; SDKs sign the PUT the same way.)</p>
+<p><strong>Geo indexing</strong> turns 2-D lat/lng into 1-D cells that an index understands: geohash (prefix = area; 6 chars ≈ 1.2 km × 0.6 km), Google S2, Uber H3 (hexagons, uniform neighbors), or a quadtree in memory. You query your cell and its 8 neighbors, then filter by exact distance. Cell size needs tuning, since a dense city wants finer cells than a desert, and moving objects (drivers every 4 s) need an in-memory index rather than a B-tree.</p>
+<p>The next two protect you when there is simply too much. <strong>Rate limiting</strong> stops one user, API key or IP at the gateway, with a token bucket (bursts allowed) or a sliding window (smooth). The counter is shared (Redis + Lua) at the cost of a hop, or local with approximate sync. Decide in advance whether you fail open or closed when its store is down. <strong>Backpressure &amp; load shedding</strong> work inside: every queue has a bound, and when it fills you slow the producer (TCP window, Kafka consumer pause, HTTP 429 with <code>Retry-After</code>) or drop the least valuable work first (prefetch, analytics). Some requests fail on purpose. An unbounded queue would only turn the overload into latency and OOM.</p>
+<p>The last two limit the damage of a failure. In <strong>active-passive multi-region</strong> one region takes the writes and replicates asynchronously: RPO is the replication lag (seconds), RTO is minutes of failover. In <strong>active-active</strong> both take writes, so you need conflict handling (per-key home region, CRDTs, LWW) and pay ~2x. Any synchronous cross-region step costs 60-150 ms in both. <strong>Cells</strong> split the whole stack into N identical copies behind a thin router, each serving a slice of customers, so a bad deploy or a poison tenant hurts 1/N of users. You take on the router, capacity planning per cell, and harder cross-cell features (global search, admin views).</p>
+<p>That completes the toolbox. Seeing the blocks inside real designs is what makes them stick.</p>`,
+        he: `<p>שלושת ה-patterns הראשונים חוסכים עבודה שלא חייבים לעשות.</p>
+<p><strong>ספירה מקורבת</strong> מתאימה כשאף אחד לא צריך את המספר המדויק. <em>HyperLogLog</em> סופר פריטים ייחודיים (מבקרים, IPs) בכ-12 KB לכל מונה, עם שגיאת תקן של כ-0.81%, וה-sketches מתמזגים, כך שדקות מצטברות לימים. <em>Count-Min Sketch</em> מעריך כמה פעמים כל פריט מופיע, בזיכרון קבוע. הוא טועה רק כלפי מעלה, ובשילוב עם min-heap הוא נותן את ה-top-K. <em>Bloom filter</em> עונה על "ראיתי כבר את ה-URL הזה?" בלי false negatives. אף אחד מהם לא מתאים ל-billing.</p>
+<p><strong>Presigned uploads ישירות לאחסון</strong> מרחיקים את הג'יגה-בייטים משרתי ה-API שלך. ה-API חותם על URL קצר מועד (בין 5 ל-15 דקות) ל-object key אחד, הלקוח עושה PUT לבייטים ישר ל-S3 או ל-GCS, ו-event של object-created מתחיל את העיבוד. בתמורה, הבדיקה (גודל, סוג, סריקת malware) מגיעה רק אחרי ההעלאה, מעל 100 MB משתמשים ב-multipart, והעלאות נטושות מנקים עם lifecycle rule. הסתכל על התפוגה ב-URL, ועל <code>user:2</code> שחוזר פעמיים ב-HyperLogLog:</p>
 <pre># presigned upload (AWS CLI shown; SDKs do the same for PUT)
 aws s3 presign s3://uploads-prod/u/42/video.mp4 --expires-in 900
 https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=AWS4-HMAC-SHA256&amp;X-Amz-Expires=900&amp;X-Amz-Signature=…
@@ -150,13 +163,19 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 127.0.0.1:6379&gt; PFADD uv:2026-11-14 user:1 user:2 user:3 user:2
 (integer) 1
 127.0.0.1:6379&gt; PFCOUNT uv:2026-11-14
-(integer) 3</pre>`
+(integer) 3</pre>
+<p>ה-URL מפסיק לעבוד אחרי 900 שניות, וארבע הוספות נתנו ספירה של 3 כי משתמש אחד חזר פעמיים. (ה-CLI חותם על GET, ו-SDKs חותמים על ה-PUT באותה דרך.)</p>
+<p><strong>אינדקס גיאוגרפי</strong> הופך lat/lng דו-ממדי לתאים חד-ממדיים שאינדקס מבין: geohash (ה-prefix הוא האזור, ו-6 תווים הם בערך 1.2 על 0.6 ק"מ), S2 של Google או H3 של Uber (משושים, שכנים אחידים), או quadtree בזיכרון. שואלים על התא שלך ועל 8 השכנים שלו, ואז מסננים לפי מרחק מדויק. צריך לכוון את גודל התא, כי עיר צפופה רוצה תאים קטנים יותר ממדבר, ואובייקטים זזים (נהגים כל 4 שניות) צריכים אינדקס בזיכרון ולא B-tree.</p>
+<p>שני הבאים מגינים עליך כשיש פשוט יותר מדי. <strong>Rate limiting</strong> עוצר משתמש, API key או IP אחד ב-gateway, עם token bucket (מאפשר bursts) או עם sliding window (חלק). המונה משותף (Redis + Lua) במחיר של hop נוסף, או מקומי עם סנכרון מקורב. החלט מראש אם fail-open או fail-closed כשה-store שלו למטה. <strong>Backpressure ו-load shedding</strong> עובדים בפנים: לכל תור יש גבול, וכשהוא מתמלא מאטים את ה-producer (TCP window, או pause ל-consumer של Kafka, או HTTP 429 עם <code>Retry-After</code>), או זורקים קודם את העבודה הכי פחות חשובה (prefetch, analytics). חלק מהבקשות נכשלות בכוונה. תור בלי גבול רק היה הופך את העומס ל-latency ול-OOM.</p>
+<p>שני האחרונים מגבילים את הנזק של כשל. ב-<strong>multi-region מסוג active-passive</strong> region אחד מקבל את הכתיבות ומשכפל אסינכרונית: ה-RPO הוא ה-lag של ה-replication (שניות), וה-RTO הוא דקות של failover. ב-<strong>active-active</strong> שניהם מקבלים כתיבות, ולכן צריך טיפול בקונפליקטים (home region לכל key, או CRDTs, או LWW) ומשלמים בערך פי 2. בשניהם, כל שלב סינכרוני בין regions עולה בין 60 ל-150 ms. <strong>Cells</strong> מפצלים את כל ה-stack ל-N עותקים זהים מאחורי router דק, וכל אחד משרת פלח של לקוחות, כך ש-deploy גרוע או tenant בעייתי פוגעים ב-1/N מהמשתמשים. המחיר הוא ה-router, תכנון capacity לכל cell, ופיצ'רים שחוצים cells (חיפוש גלובלי, מסכי admin) שנהיים קשים יותר.</p>
+<p>בזה ארגז הכלים מלא. כדי שהאבנים ייתפסו בזיכרון, כדאי לראות אותן בתוך designs אמיתיים.</p>`
       }
     },
     {
-      h: { en: "The big map: pattern → design cases that use it", he: "המפה הגדולה: pattern ← ה-design cases שמשתמשים בו" },
+      h: { en: "The big map: which design uses which pattern", he: "המפה הגדולה: איזה design משתמש באיזה pattern" },
       body: {
-        en: `<table>
+        en: `<p>Use this table for practice. Pick a pattern you're unsure about, open one of its cases, and try to find the trigger before the case names it:</p>
+<table>
 <tr><th>Pattern</th><th>Design cases (Interview → System design)</th></tr>
 <tr><td>Fan-out on write / read / hybrid</td><td><code>sd-news-feed</code>, <code>sd-chat</code> (group delivery), <code>sd-notification-system</code>, <code>sd-webhook-delivery</code></td></tr>
 <tr><td>Cache-aside / write-through</td><td><code>sd-url-shortener</code>, <code>sd-distributed-cache</code>, <code>sd-news-feed</code>, <code>sd-feature-flags-config</code>, <code>sd-typeahead</code>, <code>sd-cdn</code></td></tr>
@@ -177,8 +196,10 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 <tr><td>Multi-region active-active / passive</td><td><code>sd-multi-region</code>, <code>sd-payments-ledger</code>, <code>sd-auth-sso</code>, <code>sd-secrets-manager</code>, <code>sd-kv-store</code></td></tr>
 <tr><td>Cells</td><td><code>sd-k8s-platform</code>, <code>sd-ai-chat-platform</code>, <code>sd-multi-region</code>, <code>sd-observability-at-scale</code></td></tr>
 </table>
-<p>Read it the other way, too: <code>sd-payments-ledger</code> alone uses outbox, idempotency, sagas, CQRS and active-passive — which is why it's a senior question.</p>`,
-        he: `<table>
+<p>Read it the other way, too. <code>sd-payments-ledger</code> alone uses outbox, idempotency, sagas, CQRS and active-passive, which is why it's a senior question. And our concert, <code>sd-ticket-booking</code>, appears in the rows for hot keys, idempotency, sagas and load shedding.</p>
+<p>In an interview nobody shows you the table. How do you get from a vague question to the right row?</p>`,
+        he: `<p>השתמש בטבלה הזאת לתרגול. בחר pattern שאתה לא בטוח בו, פתח אחד מה-cases שלו, ונסה למצוא את הטריגר לפני שה-case קורא לו בשם:</p>
+<table>
 <tr><th>Pattern</th><th>Design cases (Interview ← System design)</th></tr>
 <tr><td>Fan-out on write / read / היברידי</td><td><code>sd-news-feed</code>, <code>sd-chat</code> (שליחה לקבוצות), <code>sd-notification-system</code>, <code>sd-webhook-delivery</code></td></tr>
 <tr><td>Cache-aside / write-through</td><td><code>sd-url-shortener</code>, <code>sd-distributed-cache</code>, <code>sd-news-feed</code>, <code>sd-feature-flags-config</code>, <code>sd-typeahead</code>, <code>sd-cdn</code></td></tr>
@@ -199,13 +220,15 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 <tr><td>Multi-region active-active / passive</td><td><code>sd-multi-region</code>, <code>sd-payments-ledger</code>, <code>sd-auth-sso</code>, <code>sd-secrets-manager</code>, <code>sd-kv-store</code></td></tr>
 <tr><td>Cells</td><td><code>sd-k8s-platform</code>, <code>sd-ai-chat-platform</code>, <code>sd-multi-region</code>, <code>sd-observability-at-scale</code></td></tr>
 </table>
-<p>תקרא את הטבלה גם בכיוון ההפוך: <code>sd-payments-ledger</code> לבד משתמש ב-outbox, idempotency, sagas, CQRS ו-active-passive — ובגלל זה זו שאלה של senior.</p>`
+<p>קרא את הטבלה גם בכיוון ההפוך. <code>sd-payments-ledger</code> לבדו משתמש ב-outbox, ב-idempotency, ב-sagas, ב-CQRS וב-active-passive, ולכן זאת שאלה של senior. וההופעה שלנו, <code>sd-ticket-booking</code>, מופיעה בשורות של hot keys, של idempotency, של sagas ושל load shedding.</p>
+<p>בראיון אף אחד לא מראה לך את הטבלה. איך מגיעים משאלה מעורפלת לשורה הנכונה?</p>`
       }
     },
     {
-      h: { en: "Which questions to ask to choose a pattern", he: "אילו שאלות לשאול כדי לבחור pattern" },
+      h: { en: "Ten questions that lead you to the pattern", he: "עשר שאלות שמובילות אל ה-pattern" },
       body: {
-        en: `<table>
+        en: `<p>You ask. Each question here has an answer that rules patterns in or out, so the interviewer's reply does half the work. Cover the right column and try to fill it in yourself:</p>
+<table>
 <tr><th>Ask</th><th>If the answer is…</th><th>Reach for</th></tr>
 <tr><td>What's the read:write ratio?</td><td>≥ 10:1 and staleness OK</td><td>Cache-aside, read replicas, precomputed views, fan-out on write</td></tr>
 <tr><td>Is the access skewed? Who is the biggest key?</td><td>Top key &gt; ~1% of traffic</td><td>Hot-key splitting, local cache, hybrid fan-out, dedicated shard</td></tr>
@@ -216,10 +239,13 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 <tr><td>Is an exact answer required?</td><td>No (dashboards, trending, uniques)</td><td>HLL, Count-Min + heap, Bloom filter, sampling</td></tr>
 <tr><td>Are the bytes big (&gt; 1 MB)?</td><td>Yes</td><td>Presigned direct-to-storage, multipart, CDN in front</td></tr>
 <tr><td>What happens at 10x load?</td><td>Something queues unbounded or melts</td><td>Rate limits at the edge, bounded queues, load shedding by priority</td></tr>
-<tr><td>What's the RPO/RTO and blast-radius budget?</td><td>RPO seconds, RTO minutes / \"one bad deploy may hit ≤ 5% of users\"</td><td>Active-passive multi-region / cells (and only then active-active)</td></tr>
+<tr><td>What's the RPO/RTO and blast-radius budget?</td><td>RPO seconds, RTO minutes / "one bad deploy may hit ≤ 5% of users"</td><td>Active-passive multi-region / cells (and only then active-active)</td></tr>
 </table>
-<blockquote>⚠️ Production tip: every pattern you add is a moving part someone pages on. A strong answer names the pattern <em>and</em> the simpler thing it beat: \"one Postgres with read replicas carries us to ~50k reads/s; we shard only when writes pass ~10k/s\".</blockquote>`,
-        he: `<table>
+<p>Now go back to the empty whiteboard. "What happens if this runs twice?" brings the idempotency key and the unique constraint on the seat. "What happens at 10x load?" brings bounded queues and a waiting room. "Does one action touch several services?" brings a saga. The design grew out of three questions, and Kafka may not even be in it.</p>
+<blockquote>⚠️ Production tip: every pattern you add is a moving part someone pages on. A strong answer names the pattern <em>and</em> the simpler thing it beat: "one Postgres with read replicas carries us to ~50k reads/s; we shard only when writes pass ~10k/s".</blockquote>
+<p>Remember the order: trigger, pattern, price. If you can't name the price, you haven't chosen the pattern yet. To go deeper on the two blocks you'll use most, continue to <a href="#/lesson/pr-idempotency">idempotency</a> and <a href="#/lesson/caching-deep">caching in depth</a>.</p>`,
+        he: `<p>שואלים. לכל שאלה כאן יש תשובה שמכניסה patterns או פוסלת אותם, כך שהתשובה של המראיין עושה חצי מהעבודה. כסה את העמודה השלישית ונסה למלא אותה בעצמך:</p>
+<table>
 <tr><th>תשאל</th><th>אם התשובה היא…</th><th>תשלוף</th></tr>
 <tr><td>מה יחס ה-read:write?</td><td>10:1 ומעלה ומידע ישן זה בסדר</td><td>Cache-aside, read replicas, views מחושבים מראש, fan-out on write</td></tr>
 <tr><td>הגישה מוטה? מי ה-key הכי גדול?</td><td>ה-key המוביל מקבל יותר מ-1% מהתנועה</td><td>פיצול hot key, cache מקומי, fan-out היברידי, shard ייעודי</td></tr>
@@ -230,9 +256,11 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 <tr><td>צריך תשובה מדויקת?</td><td>לא (dashboards, trending, ייחודיים)</td><td>HLL, Count-Min עם heap, Bloom filter, sampling</td></tr>
 <tr><td>הבייטים גדולים (מעל 1MB)?</td><td>כן</td><td>Presigned ישירות לאחסון, multipart, CDN מלפנים</td></tr>
 <tr><td>מה קורה בעומס פי 10?</td><td>משהו נכנס לתור בלי גבול או נמס</td><td>Rate limits ב-edge, תורים חסומים, load shedding לפי עדיפות</td></tr>
-<tr><td>מה ה-RPO/RTO ומה תקציב ה-blast radius?</td><td>RPO של שניות, RTO של דקות / \"deploy גרוע יפגע לכל היותר ב-5% מהמשתמשים\"</td><td>Multi-region active-passive / cells (ורק אחר כך active-active)</td></tr>
+<tr><td>מה ה-RPO/RTO ומה תקציב ה-blast radius?</td><td>RPO של שניות, RTO של דקות / "deploy גרוע יפגע לכל היותר ב-5% מהמשתמשים"</td><td>Multi-region active-passive / cells (ורק אחר כך active-active)</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: כל pattern שאתה מוסיף הוא עוד חלק זז שמישהו יקבל עליו page. תשובה חזקה נותנת שם ל-pattern <em>וגם</em> לפתרון הפשוט יותר שהוא ניצח: \"Postgres אחד עם read replicas מחזיק אותנו עד בערך 50k קריאות בשנייה; עושים sharding רק כשהכתיבות עוברות בערך 10k בשנייה\".</blockquote>`
+<p>עכשיו חזור ללוח הריק. "מה קורה אם זה רץ פעמיים?" מביאה את ה-idempotency key ואת ה-unique constraint על המושב. "מה קורה בעומס פי 10?" מביאה תורים חסומים וחדר המתנה. "פעולה אחת נוגעת בכמה שירותים?" מביאה saga. ה-design צמח משלוש שאלות, וייתכן ש-Kafka בכלל לא נמצא בו.</p>
+<blockquote>⚠️ טיפ לפרודקשן: כל pattern שאתה מוסיף הוא עוד חלק זז שמישהו יקבל עליו page. תשובה חזקה נותנת שם ל-pattern <em>וגם</em> לפתרון הפשוט יותר שהוא ניצח: "Postgres אחד עם read replicas מחזיק אותנו עד בערך 50k קריאות בשנייה, ועושים sharding רק כשהכתיבות עוברות בערך 10k בשנייה".</blockquote>
+<p>זכור את הסדר: טריגר, pattern, מחיר. אם אתה לא יודע להגיד את המחיר, עוד לא בחרת את ה-pattern. כדי להעמיק בשתי האבנים שתשתמש בהן הכי הרבה, המשך אל השיעור על <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a> ואל השיעור על <a href="#/lesson/caching-deep">caching לעומק</a>.</p>`
       }
     }
   ],
@@ -339,21 +367,28 @@ INFRA.lessons.push({
     en: "Active Directory is a replicated LDAP directory + Kerberos KDC + DNS that holds every user, computer and policy in a Windows shop. If DNS, time or replication break, authentication breaks — and whoever owns a domain controller owns the company.",
     he: "Active Directory הוא directory של LDAP משוכפל + KDC של Kerberos + DNS, שמחזיק כל משתמש, מחשב ו-policy בארגון Windows. אם ה-DNS, השעון או ה-replication נשברים, ה-authentication נשבר — ומי שמחזיק domain controller מחזיק את כל החברה."
   },
+  intro: {
+    en: `<p>Monday, nine in the morning. Nobody in the office can log on to Windows, the file shares ask for a password and refuse it, and the internal apps answer with <code>KRB_AP_ERR_SKEW</code>. The Windows admin is on vacation. Over the weekend the domain controllers moved to a new virtualization host, and you're "the infra person", with years of Linux and no Active Directory.</p>
+<p>Active Directory (AD) looks like a world of its own, but it's made of parts you know: a replicated database, DNS, a ticket service and clocks. We'll put them together one by one, and look at the attacks that aim at them. By the end you'll know what to check first on such a morning, and why whoever owns a domain controller owns the company.</p>`,
+    he: `<p>יום ראשון, תשע בבוקר. אף אחד במשרד לא מצליח להתחבר ל-Windows, ה-file shares מבקשים סיסמה ודוחים אותה, והאפליקציות הפנימיות עונות <code>KRB_AP_ERR_SKEW</code>. מנהל ה-Windows בחופש. בסוף השבוע ה-domain controllers עברו ל-host וירטואליזציה חדש, ואתה "איש התשתיות", עם שנים של Linux ובלי שום ניסיון ב-Active Directory.</p>
+<p>Active Directory (או בקיצור AD) נראה כמו עולם נפרד, אבל הוא בנוי מחלקים שאתה מכיר: DB משוכפל, DNS, שירות של tickets ושעונים. נרכיב אותם אחד אחרי השני, ונראה את ההתקפות שמכוונות אליהם. בסוף תדע מה לבדוק ראשון בבוקר כזה, ולמה מי ששולט ב-domain controller שולט בחברה.</p>`
+  },
   analogy: {
     en: "AD is a country's passport office. The forest is the country (the real border), domains are states, OUs are the folders on the clerk's desk. Domain controllers are the offices — every office has a full copy of the citizen registry and can issue papers. Kerberos is the passport + visa system: you prove yourself once at the office and get a passport (TGT), then show it to get a visa (service ticket) for each building. Visas carry a timestamp, so if your watch is 6 minutes off, every guard turns you away.",
     he: "AD זה משרד הפנים של מדינה. ה-forest הוא המדינה (הגבול האמיתי), ה-domains הם מחוזות, ה-OUs הם התיקיות על השולחן של הפקיד. ה-domain controllers הם הלשכות — בכל לשכה יש עותק מלא של מרשם האוכלוסין והיא יכולה להנפיק מסמכים. Kerberos הוא מערכת הדרכון והוויזה: אתה מוכיח את עצמך פעם אחת בלשכה ומקבל דרכון (TGT), ואז מציג אותו כדי לקבל ויזה (service ticket) לכל בניין. על הוויזות יש חותמת זמן, אז אם השעון שלך זז ב-6 דקות, כל שומר מחזיר אותך."
   },
   sections: [
     {
-      h: { en: "The building blocks: forest, domain, OU, DC, FSMO, DNS", he: "אבני הבניין: forest, domain, OU, DC, FSMO, DNS" },
+      h: { en: "The building blocks, and why it all hangs on DNS", he: "אבני הבניין, ולמה הכול תלוי ב-DNS" },
       body: {
-        en: `<ul>
-<li><strong>Forest</strong> — the security boundary. One schema, one global catalog, transitive trust between its domains. A compromised domain admin in any domain can usually reach the whole forest.</li>
-<li><strong>Domain</strong> (<code>corp.example.com</code>) — an administrative and replication partition with its own password policy defaults and Domain Admins group.</li>
-<li><strong>OU</strong> (Organizational Unit) — a container for delegating admin rights and linking Group Policy. Not a security principal: you can't grant permissions <em>to</em> an OU.</li>
-<li><strong>Domain Controller (DC)</strong> — a Windows Server running AD DS. Multi-master: any DC accepts writes and replicates. Run at least 2 per domain, per site that needs local logons.</li>
+        en: `<p>AD is a directory of every user, computer and policy in the company. A server that holds a copy of it is a <strong>Domain Controller (DC)</strong>, a Windows Server running AD DS. Any DC accepts writes and replicates them to the others (multi-master), so run at least 2 per domain, and one in each site that needs local logons.</p>
+<p>The data is organized in three levels:</p>
+<ul>
+<li>A <strong>forest</strong> is the security boundary. Its domains share one schema and one global catalog and trust each other transitively, so a compromised domain admin in any of them can usually reach the whole forest.</li>
+<li>A <strong>domain</strong> (<code>corp.example.com</code>) is a partition for administration and replication, with its own password policy defaults and Domain Admins group.</li>
+<li>An <strong>OU</strong> (Organizational Unit) is a container for delegating admin rights and linking Group Policy. It isn't a security principal: you can't grant permissions <em>to</em> an OU.</li>
 </ul>
-<p><strong>FSMO roles</strong> — the few operations that must be single-master:</p>
+<p>A few operations can't be multi-master, because two DCs would hand out conflicting answers. Each belongs to one DC that holds a <strong>FSMO role</strong>. The third row is the one you'd feel first:</p>
 <table>
 <tr><th>Role</th><th>Scope</th><th>What breaks if it's down</th></tr>
 <tr><td>Schema Master</td><td>Forest</td><td>Schema extensions (Exchange, Entra Connect prep) — rare</td></tr>
@@ -362,7 +397,8 @@ INFRA.lessons.push({
 <tr><td>RID Master</td><td>Domain</td><td>DCs hand out SIDs from 500-RID pools; when a DC's pool runs out, new users/computers fail</td></tr>
 <tr><td>Infrastructure Master</td><td>Domain</td><td>Cross-domain group membership references go stale</td></tr>
 </table>
-<p><strong>DNS is AD's nervous system.</strong> Clients find DCs through SRV records like <code>_ldap._tcp.dc._msdcs.corp.example.com</code> and <code>_kerberos._tcp.corp.example.com</code>, stored in AD-integrated zones. Every domain member must use DC (or DC-forwarding) DNS servers — pointing a member at <code>8.8.8.8</code> is the #1 cause of \"domain not found\". Forward external names with forwarders or conditional forwarders.</p>
+<p>How does a client find any of these servers? Through DNS, <strong>AD's nervous system</strong>. DCs register SRV records such as <code>_ldap._tcp.dc._msdcs.corp.example.com</code> and <code>_kerberos._tcp.corp.example.com</code> in AD-integrated zones. Every domain member must therefore use the DCs' DNS servers, or ones that forward to them. Pointing a member at <code>8.8.8.8</code> is the #1 cause of "domain not found"; resolve external names with forwarders or conditional forwarders instead.</p>
+<p>Two commands show who holds the roles, and which DC this machine found:</p>
 <pre>PS&gt; netdom query fsmo
 Schema master               DC01.corp.example.com
 Domain naming master        DC01.corp.example.com
@@ -379,14 +415,16 @@ PS&gt; nltest /dsgetdc:corp.example.com
  Dc Site Name: TLV
 Our Site Name: TLV
         Flags: GC DS LDAP KDC TIMESERV WRITABLE DNS_DC DNS_DOMAIN DNS_FOREST CLOSE_SITE FULL_SECRET WS DS_8 DS_9 DS_10</pre>
-<p>Ports to open between members and DCs: DNS 53, Kerberos 88 (TCP/UDP), RPC endpoint mapper 135 + dynamic 49152-65535, LDAP 389, SMB 445 (SYSVOL/GPO), kpasswd 464, LDAPS 636, Global Catalog 3268/3269, NTP 123/UDP.</p>`,
-        he: `<ul>
-<li><strong>Forest</strong> — גבול האבטחה. Schema אחד, global catalog אחד, trust טרנזיטיבי בין ה-domains שלו. Domain admin שנפרץ בכל domain בדרך כלל יכול להגיע לכל ה-forest.</li>
-<li><strong>Domain</strong> (<code>corp.example.com</code>) — מחיצה אדמיניסטרטיבית ושל replication, עם ברירות מחדל משלה למדיניות סיסמאות וקבוצת Domain Admins משלה.</li>
-<li><strong>OU</strong> (Organizational Unit) — קונטיינר להאצלת הרשאות admin ולקישור Group Policy. הוא לא security principal: אי אפשר לתת הרשאות <em>ל</em>-OU.</li>
-<li><strong>Domain Controller (DC)</strong> — Windows Server שמריץ AD DS. Multi-master: כל DC מקבל כתיבות ומשכפל. תריץ לפחות 2 לכל domain, בכל site שצריך בו login מקומי.</li>
+<p>This machine is in site TLV and got a DC in the same site. The flags say what that DC offers: KDC means Kerberos, TIMESERV means time, GC means global catalog. If discovery works and logons still fail, check the ports between members and DCs: DNS 53, Kerberos 88 (TCP/UDP), RPC endpoint mapper 135 + dynamic 49152-65535, LDAP 389, SMB 445 (SYSVOL/GPO), kpasswd 464, LDAPS 636, Global Catalog 3268/3269, NTP 123/UDP.</p>
+<p>So the client has found a DC. What do they say to each other?</p>`,
+        he: `<p>AD הוא ספרייה של כל משתמש, מחשב ו-policy בחברה. שרת שמחזיק עותק שלה נקרא <strong>Domain Controller (DC)</strong>, והוא Windows Server שמריץ AD DS. כל DC מקבל כתיבות ומשכפל אותן לאחרים (multi-master), אז הרץ לפחות 2 לכל domain, ואחד בכל site שצריך בו login מקומי.</p>
+<p>הנתונים מאורגנים בשלוש רמות:</p>
+<ul>
+<li>ה-<strong>forest</strong> הוא גבול האבטחה. ה-domains שלו חולקים schema אחד ו-global catalog אחד, ויש ביניהם trust טרנזיטיבי, ולכן domain admin שנפרץ באחד מהם יכול בדרך כלל להגיע לכל ה-forest.</li>
+<li>ה-<strong>domain</strong> (<code>corp.example.com</code>) הוא מחיצה לניהול ול-replication, עם ברירות מחדל משלו למדיניות סיסמאות וקבוצת Domain Admins משלו.</li>
+<li>ה-<strong>OU</strong> (קיצור של Organizational Unit) הוא מכל להאצלת הרשאות admin ולקישור Group Policy. הוא לא security principal: אי אפשר לתת הרשאות <em>ל</em>-OU.</li>
 </ul>
-<p><strong>תפקידי FSMO</strong> — הפעולות הבודדות שחייבות להיות single-master:</p>
+<p>יש כמה פעולות שלא יכולות להיות multi-master, כי שני DCs היו נותנים תשובות סותרות. כל אחת שייכת ל-DC אחד שמחזיק <strong>תפקיד FSMO</strong>. את השורה השלישית תרגיש ראשונה:</p>
 <table>
 <tr><th>תפקיד</th><th>Scope</th><th>מה נשבר אם הוא למטה</th></tr>
 <tr><td>Schema Master</td><td>Forest</td><td>הרחבות schema (Exchange, הכנה ל-Entra Connect) — נדיר</td></tr>
@@ -395,7 +433,8 @@ Our Site Name: TLV
 <tr><td>RID Master</td><td>Domain</td><td>ה-DCs מחלקים SIDs מתוך pools של 500 RIDs; כשה-pool של DC נגמר, יצירת משתמשים ומחשבים חדשים נכשלת</td></tr>
 <tr><td>Infrastructure Master</td><td>Domain</td><td>הפניות לחברות בקבוצות בין domains נהיות לא מעודכנות</td></tr>
 </table>
-<p><strong>DNS הוא מערכת העצבים של AD.</strong> לקוחות מוצאים DCs דרך רשומות SRV כמו <code>_ldap._tcp.dc._msdcs.corp.example.com</code> ו-<code>_kerberos._tcp.corp.example.com</code>, שנשמרות ב-zones שמשולבים ב-AD. כל מחשב ב-domain חייב להשתמש בשרתי DNS של ה-DCs (או כאלה שמעבירים אליהם) — להפנות מחשב ל-<code>8.8.8.8</code> זו הסיבה מספר 1 ל-\"domain not found\". שמות חיצוניים מעבירים עם forwarders או conditional forwarders.</p>
+<p>איך לקוח מוצא את השרתים האלה? דרך DNS, <strong>מערכת העצבים של AD</strong>. ה-DCs רושמים רשומות SRV כמו <code>_ldap._tcp.dc._msdcs.corp.example.com</code> ו-<code>_kerberos._tcp.corp.example.com</code> ב-zones שמשולבים ב-AD. לכן כל מחשב ב-domain חייב להשתמש בשרתי ה-DNS של ה-DCs, או בכאלה שמעבירים אליהם. להפנות מחשב ל-<code>8.8.8.8</code> זאת הסיבה מספר 1 ל-"domain not found". לשמות חיצוניים משתמשים ב-forwarders או ב-conditional forwarders.</p>
+<p>שתי פקודות מראות מי מחזיק בתפקידים, ואיזה DC המחשב הזה מצא:</p>
 <pre>PS&gt; netdom query fsmo
 Schema master               DC01.corp.example.com
 Domain naming master        DC01.corp.example.com
@@ -412,21 +451,22 @@ PS&gt; nltest /dsgetdc:corp.example.com
  Dc Site Name: TLV
 Our Site Name: TLV
         Flags: GC DS LDAP KDC TIMESERV WRITABLE DNS_DC DNS_DOMAIN DNS_FOREST CLOSE_SITE FULL_SECRET WS DS_8 DS_9 DS_10</pre>
-<p>פורטים שצריך לפתוח בין המחשבים ל-DCs: DNS 53, Kerberos 88 (TCP/UDP), RPC endpoint mapper 135 ועוד הטווח הדינמי 49152-65535, LDAP 389, SMB 445 (SYSVOL/GPO), kpasswd 464, LDAPS 636, Global Catalog 3268/3269, NTP 123/UDP.</p>`
+<p>המחשב הזה נמצא ב-site בשם TLV, וקיבל DC מאותו site. ה-flags אומרים מה ה-DC הזה מציע: הסימון KDC פירושו Kerberos, הסימון TIMESERV פירושו זמן, ו-GC פירושו global catalog. אם הגילוי עובד וה-login עדיין נכשל, בדוק את הפורטים בין המחשבים ל-DCs: פורט 53 ל-DNS, פורט 88 ל-Kerberos (גם TCP וגם UDP), פורט 135 ל-RPC endpoint mapper ועוד הטווח הדינמי 49152-65535, פורט 389 ל-LDAP, פורט 445 ל-SMB (בשביל SYSVOL ו-GPO), פורט 464 ל-kpasswd, פורט 636 ל-LDAPS, הפורטים 3268 ו-3269 ל-Global Catalog, ופורט 123 ב-UDP ל-NTP.</p>
+<p>הלקוח מצא DC. מה הם אומרים זה לזה?</p>`
       }
     },
     {
-      h: { en: "Authentication: Kerberos vs NTLM, LDAP vs LDAPS", he: "Authentication: Kerberos מול NTLM, LDAP מול LDAPS" },
+      h: { en: "Logging on: Kerberos, the clock, and the old NTLM", he: "ה-login: Kerberos, השעון, ו-NTLM הישן" },
       body: {
-        en: `<p><strong>Kerberos</strong> (default since Windows 2000):</p>
+        en: `<p>The default since Windows 2000 is <strong>Kerberos</strong>. You prove who you are once, and from then on you show tickets:</p>
 <ol>
-<li><strong>AS-REQ/AS-REP</strong>: at logon the client proves it knows the password (pre-auth: a timestamp encrypted with a key derived from it) and gets a <strong>TGT</strong> encrypted with the <code>krbtgt</code> account's key. Default lifetime 10 h, renewable for 7 days.</li>
-<li><strong>TGS-REQ/TGS-REP</strong>: to reach <code>HTTP/intranet.corp.example.com</code> the client shows the TGT and gets a <strong>service ticket</strong> encrypted with the service account's key (found via its SPN).</li>
-<li><strong>AP-REQ</strong>: the client hands the ticket to the service, which decrypts it locally — no DC round-trip, mutual authentication possible.</li>
+<li><strong>AS-REQ/AS-REP</strong>: at logon the client proves it knows the password by encrypting a timestamp with a key derived from it (pre-auth). It gets a <strong>TGT</strong>, encrypted with the key of the <code>krbtgt</code> account, valid for 10 h by default and renewable for 7 days.</li>
+<li><strong>TGS-REQ/TGS-REP</strong>: to reach <code>HTTP/intranet.corp.example.com</code> the client shows the TGT and gets a <strong>service ticket</strong>, encrypted with the key of the service account (found by its SPN, the service's registered name).</li>
+<li><strong>AP-REQ</strong>: the client hands that ticket to the service, which decrypts it locally, with no trip to the DC. Mutual authentication is possible.</li>
 </ol>
-<p>Every step carries timestamps; the default maximum tolerated clock skew is <strong>5 minutes</strong>. Clock drift = <code>KRB_AP_ERR_SKEW</code> = mass logon failures. Kerberos also needs <em>names</em>: connect by IP address and Windows falls back to NTLM.</p>
-<p><strong>NTLM</strong> is a challenge-response protocol: the server asks the DC to verify the response (pass-through). No mutual authentication, the NT hash is a password equivalent (pass-the-hash), and it is relayable (NTLM relay to LDAP/SMB/AD CS). Microsoft declared all NTLM versions <strong>deprecated in 2024</strong>; NTLMv1 is removed in Windows 11 24H2 / Windows Server 2025, and features like IAKerb and a local KDC are meant to cover NTLM's remaining fallbacks. Start by auditing: enable \"Network security: Restrict NTLM: Audit\" policies and watch event 8004 on DCs to see who still uses it.</p>
-<p><strong>LDAP vs LDAPS</strong>: LDAP on 389 with a simple bind sends the password in clear text. Use LDAPS (636, TLS with a cert on each DC) or StartTLS, and enforce LDAP signing + channel binding (Windows Server 2025 requires signing by default on new deployments). For apps: bind with a dedicated read-only account and query the Global Catalog (3268/3269) for forest-wide searches.</p>
+<p>Every step carries a timestamp, and by default the clocks may differ by at most <strong>5 minutes</strong>. Beyond that you get <code>KRB_AP_ERR_SKEW</code> and mass logon failures, which is exactly our Monday. Kerberos also needs <em>names</em>: connect by IP address and Windows falls back to NTLM.</p>
+<p><strong>NTLM</strong> is the older challenge-response protocol, where the server asks the DC to verify each response (pass-through). It has no mutual authentication, its NT hash is as good as the password (pass-the-hash), and it can be relayed to LDAP/SMB/AD CS. Microsoft declared all versions <strong>deprecated in 2024</strong>. NTLMv1 is removed in Windows 11 24H2 and Windows Server 2025, and features like IAKerb and a local KDC are meant to cover the remaining fallbacks. Before you block anything, enable the "Network security: Restrict NTLM: Audit" policies and watch event 8004 on the DCs to see who still uses it.</p>
+<p>Applications often skip both and query the directory over <strong>LDAP</strong>. On port 389 a simple bind sends the password in clear text, so use <strong>LDAPS</strong> (636, with a TLS cert on each DC) or StartTLS. Enforce LDAP signing + channel binding; new Windows Server 2025 deployments require signing by default. Give each app a dedicated read-only account, and use the Global Catalog (3268/3269) for forest-wide searches. Here is such a query, and then the ticket cache of a logged-on user:</p>
 <pre>$ ldapsearch -H ldaps://dc01.corp.example.com -D "svc-ldap@corp.example.com" -W \\
     -b "DC=corp,DC=example,DC=com" "(sAMAccountName=alice)" memberOf
 dn: CN=Alice Levi,OU=Engineering,OU=Users,DC=corp,DC=example,DC=com
@@ -439,16 +479,18 @@ Cached Tickets: (2)
      KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
      Start Time: 11/14/2026 8:01:12 (local)
      End Time:   11/14/2026 18:01:12 (local)
-     Renew Time: 11/21/2026 8:01:12 (local)</pre>`,
-        he: `<p><strong>Kerberos</strong> (ברירת המחדל מאז Windows 2000):</p>
+     Renew Time: 11/21/2026 8:01:12 (local)</pre>
+<p>The first command shows that alice is in <code>sg-k8s-admins</code>, the kind of group an app checks. The second shows her TGT: issued at 8:01, expired at 18:01, renewable for a week, just as the defaults say.</p>
+<p>Alice changes her password only now and then. Who changes the password of a service, and how do settings reach a thousand machines?</p>`,
+        he: `<p>ברירת המחדל מאז Windows 2000 היא <strong>Kerberos</strong>. מוכיחים פעם אחת מי אתה, ומשם והלאה מציגים tickets:</p>
 <ol>
-<li><strong>AS-REQ/AS-REP</strong>: ב-logon הלקוח מוכיח שהוא יודע את הסיסמה (pre-auth: חותמת זמן מוצפנת במפתח שנגזר ממנה) ומקבל <strong>TGT</strong> שמוצפן במפתח של חשבון <code>krbtgt</code>. תוקף ברירת מחדל 10 שעות, עם חידוש עד 7 ימים.</li>
-<li><strong>TGS-REQ/TGS-REP</strong>: כדי להגיע ל-<code>HTTP/intranet.corp.example.com</code> הלקוח מציג את ה-TGT ומקבל <strong>service ticket</strong> שמוצפן במפתח של חשבון השירות (שנמצא לפי ה-SPN שלו).</li>
-<li><strong>AP-REQ</strong>: הלקוח מעביר את ה-ticket לשירות, שמפענח אותו מקומית — בלי סבב מול ה-DC, ואפשר mutual authentication.</li>
+<li><strong>AS-REQ/AS-REP</strong>: ב-logon הלקוח מוכיח שהוא יודע את הסיסמה, בכך שהוא מצפין חותמת זמן במפתח שנגזר ממנה (pre-auth). הוא מקבל <strong>TGT</strong> שמוצפן במפתח של החשבון <code>krbtgt</code>, בתוקף ל-10 שעות כברירת מחדל, עם חידוש עד 7 ימים.</li>
+<li><strong>TGS-REQ/TGS-REP</strong>: כדי להגיע ל-<code>HTTP/intranet.corp.example.com</code> הלקוח מציג את ה-TGT ומקבל <strong>service ticket</strong>, שמוצפן במפתח של חשבון השירות (מוצאים אותו לפי ה-SPN, השם הרשום של השירות).</li>
+<li><strong>AP-REQ</strong>: הלקוח מעביר את ה-ticket הזה לשירות, שמפענח אותו מקומית בלי לפנות ל-DC. אפשר גם mutual authentication.</li>
 </ol>
-<p>בכל שלב יש חותמות זמן; ה-clock skew המקסימלי שנסבל כברירת מחדל הוא <strong>5 דקות</strong>. סטייה בשעון = <code>KRB_AP_ERR_SKEW</code> = כשלי login המוניים. Kerberos גם צריך <em>שמות</em>: אם מתחברים לפי כתובת IP, Windows נופל חזרה ל-NTLM.</p>
-<p><strong>NTLM</strong> הוא פרוטוקול challenge-response: השרת מבקש מה-DC לאמת את התשובה (pass-through). אין mutual authentication, ה-NT hash שקול לסיסמה (pass-the-hash), ואפשר לעשות לו relay (NTLM relay ל-LDAP/SMB/AD CS). מיקרוסופט הכריזה על כל גרסאות NTLM כ-<strong>deprecated ב-2024</strong>; NTLMv1 הוסר ב-Windows 11 24H2 וב-Windows Server 2025, ופיצ'רים כמו IAKerb ו-local KDC אמורים לכסות את ה-fallbacks שנשארו ל-NTLM. תתחיל ב-audit: תפעיל את ה-policies של \"Network security: Restrict NTLM: Audit\" ותעקוב אחרי event 8004 ב-DCs כדי לראות מי עוד משתמש בו.</p>
-<p><strong>LDAP מול LDAPS</strong>: LDAP על 389 עם simple bind שולח את הסיסמה בטקסט גלוי. תשתמש ב-LDAPS (636, TLS עם תעודה על כל DC) או StartTLS, ותאכוף LDAP signing ו-channel binding (Windows Server 2025 דורש signing כברירת מחדל בהתקנות חדשות). לאפליקציות: bind עם חשבון read-only ייעודי, וחיפושים על כל ה-forest מול ה-Global Catalog (3268/3269).</p>
+<p>בכל שלב יש חותמת זמן, וכברירת מחדל מותר לשעונים להיות שונים בלא יותר מ-<strong>5 דקות</strong>. מעבר לזה מקבלים <code>KRB_AP_ERR_SKEW</code> וכשלי login המוניים, וזה בדיוק הבוקר שלנו. Kerberos צריך גם <em>שמות</em>: אם מתחברים לפי כתובת IP, מערכת Windows נופלת חזרה ל-NTLM.</p>
+<p><strong>NTLM</strong> הוא פרוטוקול challenge-response ישן יותר, שבו השרת מבקש מה-DC לאמת כל תשובה (pass-through). אין בו mutual authentication, ה-NT hash שלו שווה לסיסמה עצמה (pass-the-hash), ואפשר לעשות לו relay ל-LDAP, ל-SMB או ל-AD CS. מיקרוסופט הכריזה על כל הגרסאות כ-<strong>deprecated ב-2024</strong>. את NTLMv1 כבר הסירו ב-Windows 11 24H2 וב-Windows Server 2025, ופיצ'רים כמו IAKerb ו-local KDC אמורים לכסות את ה-fallbacks שנשארו. לפני שאתה חוסם משהו, הפעל את ה-policies של "Network security: Restrict NTLM: Audit" ועקוב אחרי event 8004 ב-DCs, כדי לראות מי עוד משתמש בו.</p>
+<p>אפליקציות מדלגות לא פעם על שניהם ושואלות את הספרייה ב-<strong>LDAP</strong>. הפעולה simple bind בפורט 389 שולחת את הסיסמה בטקסט גלוי, אז השתמש ב-<strong>LDAPS</strong> (פורט 636, עם תעודת TLS על כל DC) או ב-StartTLS. אכוף LDAP signing ו-channel binding. התקנות חדשות של Windows Server 2025 כבר דורשות signing כברירת מחדל. תן לכל אפליקציה חשבון read-only משלה, ולחיפושים על כל ה-forest השתמש ב-Global Catalog (הפורטים 3268 ו-3269). הנה שאילתה כזאת, ואחריה ה-ticket cache של משתמשת מחוברת:</p>
 <pre>$ ldapsearch -H ldaps://dc01.corp.example.com -D "svc-ldap@corp.example.com" -W \\
     -b "DC=corp,DC=example,DC=com" "(sAMAccountName=alice)" memberOf
 dn: CN=Alice Levi,OU=Engineering,OU=Users,DC=corp,DC=example,DC=com
@@ -461,14 +503,16 @@ Cached Tickets: (2)
      KerbTicket Encryption Type: AES-256-CTS-HMAC-SHA1-96
      Start Time: 11/14/2026 8:01:12 (local)
      End Time:   11/14/2026 18:01:12 (local)
-     Renew Time: 11/21/2026 8:01:12 (local)</pre>`
+     Renew Time: 11/21/2026 8:01:12 (local)</pre>
+<p>הפקודה הראשונה מראה ש-alice נמצאת ב-<code>sg-k8s-admins</code>, קבוצה מהסוג שאפליקציות בודקות. השנייה מראה את ה-TGT שלה: הונפק ב-8:01, פג ב-18:01, וניתן לחידוש במשך שבוע, בדיוק לפי ברירות המחדל.</p>
+<p>alice מחליפה סיסמה רק מדי פעם. מי מחליף את הסיסמה של שירות, ואיך הגדרות מגיעות לאלף מחשבים?</p>`
       }
     },
     {
-      h: { en: "Group Policy, service accounts & gMSA, replication & sites", he: "Group Policy, חשבונות שירות ו-gMSA, replication ו-sites" },
+      h: { en: "Keeping it running: policies, service accounts, replication", he: "התפעול השוטף: policies, חשבונות שירות, replication" },
       body: {
-        en: `<p><strong>Group Policy</strong> pushes settings (security baselines, drive maps, firewall, LAPS) to computers and users. A GPO = an object in AD + files in <code>SYSVOL</code>. Processing order <strong>LSDOU</strong>: Local → Site → Domain → OU (nested OUs last); the last one applied wins unless a link is <em>Enforced</em>; <em>Block Inheritance</em> on an OU stops parent links (except enforced ones). Members refresh every 90 min ± up to 30 min random offset; DCs every 5 min. Debug with <code>gpresult /h report.html</code> and <code>gpupdate /force</code>.</p>
-<p><strong>Service accounts.</strong> The classic anti-pattern: a user account <code>svc-sql</code> with a password that never expires, set in 2014, in Domain Admins. Use <strong>gMSA</strong> (group Managed Service Account): AD generates a 240-byte random password, rotates it every 30 days by default, and only computers in <code>PrincipalsAllowedToRetrieveManagedPassword</code> can fetch it. Works for services, scheduled tasks, IIS app pools — and Windows containers on AKS.</p>
+        en: `<p>Settings travel through <strong>Group Policy</strong>: security baselines, drive maps, firewall, LAPS. A policy (GPO) is an object in AD plus files in <code>SYSVOL</code>, a folder that all DCs share. Several GPOs can apply to one machine, in the order <strong>LSDOU</strong>: Local → Site → Domain → OU, nested OUs last. The last one wins, unless a link is marked <em>Enforced</em>. <em>Block Inheritance</em> on an OU stops the parents' links, except enforced ones. Members refresh every 90 min plus a random offset of up to 30 min, and DCs every 5 min. When a setting doesn't arrive, run <code>gpresult /h report.html</code> to see which GPO won, and <code>gpupdate /force</code> to refresh now.</p>
+<p><strong>Service accounts</strong> are where shortcuts pile up. The classic: a user account <code>svc-sql</code>, in Domain Admins, whose password was set in 2014 and never expires. Use a <strong>gMSA</strong> (group Managed Service Account) instead. AD generates a 240-byte random password and rotates it every 30 days by default, and no human ever sees it. It works for services, scheduled tasks, IIS app pools and Windows containers on AKS. Notice who is allowed to fetch the password:</p>
 <pre>PS&gt; Add-KdsRootKey -EffectiveImmediately          # once per forest; wait ~10 h for replication before use
 PS&gt; New-ADServiceAccount -Name gmsa-web -DNSHostName gmsa-web.corp.example.com \`
       -PrincipalsAllowedToRetrieveManagedPassword "sg-web-servers"
@@ -476,14 +520,17 @@ PS&gt; Install-ADServiceAccount gmsa-web             # on each web server
 PS&gt; Test-ADServiceAccount gmsa-web
 True
 # configure the service to log on as CORP\\gmsa-web$ with an empty password</pre>
-<p><strong>Replication &amp; sites.</strong> AD is multi-master; each change gets an <strong>USN</strong> and replicates per attribute. <em>Sites</em> map subnets to physical locations so clients find a nearby DC and replication respects WAN links. Intra-site replication is change-notified (~15 s); inter-site follows a schedule (default every 180 min, minimum 15). The KCC builds the topology. Deleted objects linger as tombstones for 180 days — a DC offline longer than that must not come back (lingering objects). SYSVOL replicates with DFSR. Never restore a DC from a VM snapshot without VM-GenerationID support: you risk <strong>USN rollback</strong>.</p>
+<p>Only computers in <code>sg-web-servers</code> can retrieve it, through <code>PrincipalsAllowedToRetrieveManagedPassword</code>. <code>True</code> from the test means this server is one of them.</p>
+<p>All of this data must reach every DC. In AD <strong>replication</strong>, each change gets an <strong>USN</strong> (a sequence number) and is copied per attribute. <em>Sites</em> map subnets to physical locations, so that clients find a nearby DC and replication respects WAN links. Inside a site changes are notified within ~15 s. Between sites they follow a schedule, every 180 min by default and 15 at the least. The KCC builds the topology, and SYSVOL replicates separately, with DFSR. One command shows the health of it all:</p>
 <pre>PS&gt; repadmin /replsummary
 Source DSA          largest delta    fails/total %   error
  DC01                     08m:12s    0 /  10    0
  DC02                     07m:55s    0 /  10    0
- DC03-LON              02h:41m:03s    5 /   5  100  (1722) The RPC server is unavailable.</pre>`,
-        he: `<p><strong>Group Policy</strong> דוחף הגדרות (security baselines, מיפוי כוננים, firewall, LAPS) למחשבים ולמשתמשים. GPO = אובייקט ב-AD + קבצים ב-<code>SYSVOL</code>. סדר העיבוד <strong>LSDOU</strong>: Local ← Site ← Domain ← OU (OUs מקוננים אחרונים); האחרון שהוחל מנצח, אלא אם link מסומן <em>Enforced</em>; <em>Block Inheritance</em> על OU עוצר links מההורים (חוץ מ-enforced). מחשבים מתרעננים כל 90 דקות ועוד היסט אקראי של עד 30 דקות; DCs כל 5 דקות. דיבאג עם <code>gpresult /h report.html</code> ו-<code>gpupdate /force</code>.</p>
-<p><strong>חשבונות שירות.</strong> ה-anti-pattern הקלאסי: חשבון משתמש <code>svc-sql</code> עם סיסמה שלא פגה אף פעם, שהוגדרה ב-2014, בתוך Domain Admins. תשתמש ב-<strong>gMSA</strong> (group Managed Service Account): ה-AD מייצר סיסמה אקראית של 240 בייטים, מחליף אותה כל 30 יום כברירת מחדל, ורק מחשבים שב-<code>PrincipalsAllowedToRetrieveManagedPassword</code> יכולים לשלוף אותה. עובד לשירותים, scheduled tasks, app pools של IIS — וגם ל-Windows containers ב-AKS.</p>
+ DC03-LON              02h:41m:03s    5 /   5  100  (1722) The RPC server is unavailable.</pre>
+<p>DC03-LON fails 5 out of 5 times, and the error says that RPC is unavailable: a firewall, or a DC that is down. It can't stay like that. Deleted objects are remembered as tombstones for 180 days, and a DC that was offline longer must not come back, or it will revive them (lingering objects). For a similar reason, never restore a DC from a VM snapshot without VM-GenerationID support. It would reuse old sequence numbers, a silent divergence called <strong>USN rollback</strong>.</p>
+<p>That's the office network. What about SaaS apps, Azure and your Linux servers?</p>`,
+        he: `<p>הגדרות עוברות דרך <strong>Group Policy</strong>: security baselines, מיפוי כוננים, firewall, LAPS. כל policy (נקרא GPO) הוא אובייקט ב-AD ועוד קבצים ב-<code>SYSVOL</code>, תיקייה שמשותפת לכל ה-DCs. על מחשב אחד יכולים לחול כמה GPOs, לפי הסדר <strong>LSDOU</strong>: Local ← Site ← Domain ← OU, כש-OUs מקוננים אחרונים. האחרון מנצח, אלא אם link מסומן <em>Enforced</em>. <em>Block Inheritance</em> על OU עוצר links מההורים, חוץ מ-links שהם enforced. מחשבים מתרעננים כל 90 דקות ועוד היסט אקראי של עד 30 דקות, ו-DCs כל 5 דקות. כשהגדרה לא מגיעה, הרץ <code>gpresult /h report.html</code> כדי לראות איזה GPO ניצח, ו-<code>gpupdate /force</code> כדי לרענן עכשיו.</p>
+<p><strong>חשבונות שירות</strong> הם המקום שבו נערמים קיצורי הדרך. הקלאסי: חשבון משתמש בשם <code>svc-sql</code>, בתוך Domain Admins, עם סיסמה שהוגדרה ב-2014 ולא פגה אף פעם. במקומו השתמש ב-<strong>gMSA</strong> (קיצור של group Managed Service Account). ה-AD מייצר סיסמה אקראית של 240 בייטים ומחליף אותה כל 30 יום כברירת מחדל, ואף אדם לא רואה אותה. זה עובד לשירותים, ל-scheduled tasks, ל-app pools של IIS ול-Windows containers ב-AKS. שים לב למי מותר לשלוף את הסיסמה:</p>
 <pre>PS&gt; Add-KdsRootKey -EffectiveImmediately          # once per forest; wait ~10 h for replication before use
 PS&gt; New-ADServiceAccount -Name gmsa-web -DNSHostName gmsa-web.corp.example.com \`
       -PrincipalsAllowedToRetrieveManagedPassword "sg-web-servers"
@@ -491,18 +538,22 @@ PS&gt; Install-ADServiceAccount gmsa-web             # on each web server
 PS&gt; Test-ADServiceAccount gmsa-web
 True
 # configure the service to log on as CORP\\gmsa-web$ with an empty password</pre>
-<p><strong>Replication ו-sites.</strong> AD הוא multi-master; כל שינוי מקבל <strong>USN</strong> ומשוכפל ברמת attribute. <em>Sites</em> ממפים subnets למיקומים פיזיים, כדי שלקוחות ימצאו DC קרוב וה-replication יכבד את קווי ה-WAN. Replication בתוך site עובד עם change notification (בערך 15 שניות); בין sites לפי לוח זמנים (ברירת מחדל כל 180 דקות, מינימום 15). ה-KCC בונה את הטופולוגיה. אובייקטים שנמחקו נשארים כ-tombstones ל-180 יום — DC שהיה offline יותר מזה אסור שיחזור (lingering objects). SYSVOL משוכפל עם DFSR. אף פעם אל תשחזר DC מ-snapshot של VM בלי תמיכה ב-VM-GenerationID: אתה מסתכן ב-<strong>USN rollback</strong>.</p>
+<p>רק מחשבים שבקבוצה <code>sg-web-servers</code> יכולים לשלוף אותה, דרך <code>PrincipalsAllowedToRetrieveManagedPassword</code>. התשובה <code>True</code> בבדיקה אומרת שהשרת הזה הוא אחד מהם.</p>
+<p>כל הנתונים האלה צריכים להגיע לכל DC. ב-<strong>replication</strong> של AD, כל שינוי מקבל <strong>USN</strong> (מספר רצף) ומועתק ברמת ה-attribute. <em>Sites</em> ממפים subnets למיקומים פיזיים, כדי שלקוחות ימצאו DC קרוב וה-replication יתחשב בקווי ה-WAN. בתוך site מודיעים על שינויים תוך 15 שניות בערך. בין sites עובדים לפי לוח זמנים, כל 180 דקות כברירת מחדל ו-15 לכל הפחות. ה-KCC בונה את הטופולוגיה, ו-SYSVOL משוכפל בנפרד, עם DFSR. פקודה אחת מראה את הבריאות של כל זה:</p>
 <pre>PS&gt; repadmin /replsummary
 Source DSA          largest delta    fails/total %   error
  DC01                     08m:12s    0 /  10    0
  DC02                     07m:55s    0 /  10    0
- DC03-LON              02h:41m:03s    5 /   5  100  (1722) The RPC server is unavailable.</pre>`
+ DC03-LON              02h:41m:03s    5 /   5  100  (1722) The RPC server is unavailable.</pre>
+<p>DC03-LON נכשל 5 פעמים מתוך 5, והשגיאה אומרת ש-RPC לא זמין: firewall, או DC שלמטה. אי אפשר להשאיר את זה ככה. אובייקטים שנמחקו נזכרים כ-tombstones במשך 180 יום, ו-DC שהיה offline יותר מזה אסור שיחזור, כי הוא יחיה אותם מחדש (lingering objects). מסיבה דומה, אף פעם אל תשחזר DC מ-snapshot של VM בלי תמיכה ב-VM-GenerationID. הוא ישתמש שוב במספרי רצף ישנים, וזאת סטייה שקטה שנקראת <strong>USN rollback</strong>.</p>
+<p>זאת הרשת של המשרד. מה עם אפליקציות SaaS, עם Azure ועם שרתי ה-Linux שלך?</p>`
       }
     },
     {
-      h: { en: "Entra ID vs on-prem AD, hybrid identity, and joining Linux", he: "Entra ID מול AD מקומי, זהות היברידית, וצירוף Linux" },
+      h: { en: "Beyond the office: Entra ID, hybrid identity, and Linux", he: "מחוץ למשרד: Entra ID, זהות היברידית, ו-Linux" },
       body: {
-        en: `<table>
+        en: `<p>For the cloud Microsoft has a different product with a confusingly similar old name, Azure AD, now Entra ID. Compare the protocols row first, because the rest follows from it:</p>
+<table>
 <tr><th></th><th>AD DS (on-prem)</th><th>Microsoft Entra ID (formerly Azure AD)</th></tr>
 <tr><td>Protocols</td><td>Kerberos, NTLM, LDAP</td><td>OIDC, OAuth 2.0, SAML, SCIM</td></tr>
 <tr><td>Structure</td><td>Forest / domains / OUs</td><td>Flat tenant; administrative units, groups</td></tr>
@@ -510,9 +561,15 @@ Source DSA          largest delta    fails/total %   error
 <tr><td>Where it lives</td><td>Your DCs</td><td>Microsoft-run SaaS</td></tr>
 <tr><td>Good for</td><td>File shares, legacy apps, Windows logon on LAN</td><td>SaaS SSO, MFA, cloud apps, Azure RBAC</td></tr>
 </table>
-<p>Entra ID is <em>not</em> \"AD in the cloud\": no LDAP, no Kerberos for arbitrary servers, no GPO. If you need those in Azure, either run DCs on VMs or use Entra Domain Services (managed, limited).</p>
-<p><strong>Hybrid</strong>: <em>Entra Connect Sync</em> (or the lighter <em>Entra Cloud Sync</em>) copies users/groups from AD to Entra ID every 30 min. Sign-in options: <strong>Password Hash Sync</strong> (a hash of the NT hash is synced; simplest, works if on-prem is down — Microsoft's recommendation), <strong>Pass-through Authentication</strong> (agents validate against on-prem DCs), or <strong>federation</strong> with AD FS (most complex; many orgs are migrating off it). The Entra Connect server holds powerful sync credentials — treat it as Tier 0.</p>
-<p><strong>Joining Linux to AD</strong> with realmd + SSSD (RHEL/Ubuntu):</p>
+<p>So Entra ID is <em>not</em> "AD in the cloud": no LDAP, no Kerberos for arbitrary servers, no GPO. If you need those in Azure, run DCs on VMs or use Entra Domain Services (managed, limited).</p>
+<p>Most companies have both and connect them, which is called <strong>hybrid</strong> identity. <em>Entra Connect Sync</em> copies users and groups from AD to Entra ID every 30 min, and <em>Entra Cloud Sync</em> is the lighter alternative. Then you choose where the password is checked:</p>
+<ul>
+<li><strong>Password Hash Sync</strong>: a hash of the NT hash is synced to Entra ID. It's the simplest, it works when on-prem is down, and it's Microsoft's recommendation.</li>
+<li><strong>Pass-through Authentication</strong>: agents validate against the on-prem DCs.</li>
+<li><strong>Federation</strong> with AD FS: the most complex, and many orgs are migrating off it.</li>
+</ul>
+<p>The Entra Connect server holds powerful sync credentials, so protect it like a DC.</p>
+<p><strong>Linux servers</strong> can join AD itself, with realmd and SSSD (RHEL/Ubuntu; the install line below is for RHEL). Follow it from discovery to a user that Linux recognizes:</p>
 <pre>$ sudo dnf install -y realmd sssd adcli krb5-workstation oddjob-mkhomedir samba-common-tools
 $ realm discover corp.example.com
 corp.example.com
@@ -534,8 +591,11 @@ access_provider = ad
 use_fully_qualified_names = False
 fallback_homedir = /home/%u
 ad_gpo_access_control = enforcing</pre>
-<blockquote>💡 Real world: Linux joined to AD needs the same three things Windows does — DC DNS (<code>dig SRV _ldap._tcp.corp.example.com</code> must answer), synced time (chrony), and Kerberos ports open. Most \"realm join failed\" tickets are one of those.</blockquote>`,
-        he: `<table>
+<p><code>realm discover</code> found the domain through DNS alone, <code>realm permit</code> limited logons to one AD group, and <code>id</code> shows that alice now has a Linux uid and her AD groups. The SSSD settings then allow short user names and apply GPO-based access control.</p>
+<blockquote>💡 Real world: Linux joined to AD needs the same three things Windows does: DC DNS (<code>dig SRV _ldap._tcp.corp.example.com</code> must answer), synced time (chrony), and Kerberos ports open. Most "realm join failed" tickets are one of those.</blockquote>
+<p>One directory now opens Windows, Linux and the cloud. Attackers know that too.</p>`,
+        he: `<p>לענן יש למיקרוסופט מוצר אחר, עם שם ישן ומבלבל, Azure AD, שנקרא היום Entra ID. השווה קודם את שורת הפרוטוקולים, כי כל השאר נובע ממנה:</p>
+<table>
 <tr><th></th><th>AD DS (מקומי)</th><th>Microsoft Entra ID (לשעבר Azure AD)</th></tr>
 <tr><td>פרוטוקולים</td><td>Kerberos, NTLM, LDAP</td><td>OIDC, OAuth 2.0, SAML, SCIM</td></tr>
 <tr><td>מבנה</td><td>Forest / domains / OUs</td><td>Tenant שטוח; administrative units, קבוצות</td></tr>
@@ -543,9 +603,15 @@ ad_gpo_access_control = enforcing</pre>
 <tr><td>איפה זה רץ</td><td>ה-DCs שלך</td><td>SaaS שמיקרוסופט מריצה</td></tr>
 <tr><td>טוב בשביל</td><td>File shares, אפליקציות legacy, login ל-Windows ברשת המקומית</td><td>SSO ל-SaaS, MFA, אפליקציות ענן, Azure RBAC</td></tr>
 </table>
-<p>Entra ID הוא <em>לא</em> \"AD בענן\": אין LDAP, אין Kerberos לשרתים שרירותיים, אין GPO. אם צריך את אלה ב-Azure, או שמריצים DCs על VMs או שמשתמשים ב-Entra Domain Services (מנוהל, מוגבל).</p>
-<p><strong>היברידי</strong>: <em>Entra Connect Sync</em> (או <em>Entra Cloud Sync</em> הקל יותר) מעתיק משתמשים וקבוצות מ-AD ל-Entra ID כל 30 דקות. אפשרויות sign-in: <strong>Password Hash Sync</strong> (מסונכרן hash של ה-NT hash; הכי פשוט, עובד גם כשהמקומי למטה — ההמלצה של מיקרוסופט), <strong>Pass-through Authentication</strong> (agents מאמתים מול ה-DCs המקומיים), או <strong>federation</strong> עם AD FS (הכי מורכב; הרבה ארגונים עוברים ממנו). שרת ה-Entra Connect מחזיק credentials חזקים של סנכרון — תתייחס אליו כ-Tier 0.</p>
-<p><strong>צירוף Linux ל-AD</strong> עם realmd ו-SSSD (RHEL/Ubuntu):</p>
+<p>כלומר, Entra ID הוא <em>לא</em> "AD בענן": אין LDAP, אין Kerberos לשרתים שרירותיים, אין GPO. אם אתה צריך אותם ב-Azure, הרץ DCs על VMs או השתמש ב-Entra Domain Services (מנוהל, מוגבל).</p>
+<p>ברוב החברות יש את שניהם ומחברים ביניהם, ולזה קוראים זהות <strong>היברידית</strong>. <em>Entra Connect Sync</em> מעתיק משתמשים וקבוצות מ-AD ל-Entra ID כל 30 דקות, ו-<em>Entra Cloud Sync</em> הוא החלופה הקלה יותר. אחר כך בוחרים איפה בודקים את הסיסמה:</p>
+<ul>
+<li><strong>Password Hash Sync</strong>: מסנכרנים ל-Entra ID hash של ה-NT hash. זה הכי פשוט, עובד גם כשהצד המקומי למטה, וזאת ההמלצה של מיקרוסופט.</li>
+<li><strong>Pass-through Authentication</strong>: agents מאמתים מול ה-DCs המקומיים.</li>
+<li><strong>Federation</strong> עם AD FS: הכי מורכב, והרבה ארגונים עוזבים אותו.</li>
+</ul>
+<p>שרת ה-Entra Connect מחזיק credentials חזקים של סנכרון, אז הגן עליו כמו על DC.</p>
+<p><strong>שרתי Linux</strong> יכולים להצטרף ל-AD עצמו, עם realmd ו-SSSD (גם ב-RHEL וגם ב-Ubuntu; שורת ההתקנה כאן היא של RHEL). עקוב מהגילוי ועד למשתמש ש-Linux מזהה:</p>
 <pre>$ sudo dnf install -y realmd sssd adcli krb5-workstation oddjob-mkhomedir samba-common-tools
 $ realm discover corp.example.com
 corp.example.com
@@ -567,20 +633,24 @@ access_provider = ad
 use_fully_qualified_names = False
 fallback_homedir = /home/%u
 ad_gpo_access_control = enforcing</pre>
-<blockquote>💡 מהשטח: Linux שמצורף ל-AD צריך את אותם שלושה דברים ש-Windows צריך — DNS של ה-DCs (<code>dig SRV _ldap._tcp.corp.example.com</code> חייב לענות), שעון מסונכרן (chrony), ופורטים של Kerberos פתוחים. רוב הטיקטים של \"realm join failed\" הם אחד מהשלושה.</blockquote>`
+<p>הפקודה <code>realm discover</code> מצאה את ה-domain רק דרך DNS, <code>realm permit</code> הגבילה את ה-login לקבוצת AD אחת, ו-<code>id</code> מראה שעכשיו יש למשתמשת alice uid ב-Linux, ואיתו קבוצות ה-AD שלה. ההגדרות של SSSD מאפשרות שמות משתמש קצרים ומפעילות בקרת גישה לפי GPO.</p>
+<blockquote>💡 מהשטח: Linux שמצורף ל-AD צריך את אותם שלושה דברים ש-Windows צריך: DNS של ה-DCs (הפקודה <code>dig SRV _ldap._tcp.corp.example.com</code> חייבת להחזיר תשובה), שעון מסונכרן (chrony), ופורטים פתוחים של Kerberos. רוב הטיקטים על "realm join failed" הם אחד מהשלושה.</blockquote>
+<p>ספרייה אחת פותחת עכשיו את Windows, את Linux ואת הענן. גם התוקפים יודעים את זה.</p>`
       }
     },
     {
-      h: { en: "Attacks, the tiering model, PowerShell essentials, Windows containers", he: "התקפות, מודל ה-tiering, PowerShell בסיסי, Windows containers" },
+      h: { en: "Attacks, admin tiers, and the commands for Monday morning", he: "התקפות, רמות admin, והפקודות לבוקר של התקלה" },
       body: {
-        en: `<table>
+        en: `<p>Each of the three famous attacks uses something we've already seen. Try to connect every row to its cause: the service ticket, the NT hash, the <code>krbtgt</code> key.</p>
+<table>
 <tr><th>Attack</th><th>How it works</th><th>Defense</th></tr>
 <tr><td><strong>Kerberoasting</strong></td><td>Any domain user can request a service ticket for any SPN; the ticket is encrypted with the service account's password hash → crack it offline (RC4 tickets crack fast)</td><td>gMSA (240-byte random passwords), 25+ char passwords on remaining accounts, disable RC4 / require AES, alert on bursts of event 4769 with encryption type 0x17</td></tr>
 <tr><td><strong>Pass-the-hash</strong></td><td>Steal an NT hash from LSASS memory, authenticate with NTLM without ever knowing the password; move laterally with the same local admin password everywhere</td><td>Windows LAPS (unique local admin passwords), Credential Guard, Protected Users group, restrict NTLM, no Domain Admin logons to workstations</td></tr>
 <tr><td><strong>Golden ticket</strong></td><td>With the <code>krbtgt</code> hash (via DCSync or DC compromise) forge TGTs for anyone, valid for years</td><td>Protect Tier 0; detect DCSync (replication requests from non-DCs); after compromise reset <code>krbtgt</code> <strong>twice</strong>, ~10 h+ apart</td></tr>
 </table>
-<p><strong>Tiering model</strong> (Microsoft's Enterprise Access Model): Tier 0 = identity control plane (DCs, AD CS, Entra Connect, the admins of those), Tier 1 = servers/apps, Tier 2 = workstations. Rule: credentials from a higher tier never touch a lower-tier machine. Use separate admin accounts per tier and Privileged Access Workstations.</p>
-<p><strong>PowerShell essentials</strong> (RSAT ActiveDirectory module):</p>
+<p>On Kerberoasting, Microsoft has already moved: DCs with the July 2026 updates assume AES when an account has no explicit encryption setting. Accounts that were explicitly set to allow RC4 stay exposed, so look for those.</p>
+<p>All three get worse when a strong admin logs on to a weak machine and leaves credentials there. The <strong>tiering model</strong> (Microsoft's Enterprise Access Model) forbids it. Tier 0 is the identity control plane: DCs, AD CS, Entra Connect and their admins. Tier 1 is servers and apps, and Tier 2 is workstations. Credentials from a higher tier never touch a lower-tier machine, so admins get a separate account per tier and Privileged Access Workstations.</p>
+<p>For daily work, these are the <strong>PowerShell essentials</strong> (RSAT ActiveDirectory module). The first half asks about accounts, the second about health:</p>
 <pre>Get-ADUser alice -Properties LastLogonDate,PasswordLastSet,LockedOut,memberOf
 Search-ADAccount -LockedOut | Select-Object Name,LastLogonDate
 Unlock-ADAccount alice
@@ -592,16 +662,21 @@ repadmin /showrepl DC03-LON
 nltest /sc_verify:corp.example.com      # computer's secure channel to the domain
 Test-ComputerSecureChannel -Repair      # fix "trust relationship ... failed"
 w32tm /query /status            # time source and offset</pre>
-<p><strong>Windows containers &amp; AKS.</strong> Images: <code>mcr.microsoft.com/windows/servercore:ltsc2022</code> (~1.5 GB compressed) or <code>nanoserver:ltsc2022</code> (~120 MB, no PowerShell/.NET Framework). With process isolation the container's OS build must match the host's (ltsc2022 on Server 2022); Hyper-V isolation relaxes that. On AKS, Windows runs in additional node pools (the system pool must be Linux), pool names are ≤ 6 chars, and you pin workloads with <code>nodeSelector: kubernetes.io/os: windows</code>. Windows Pods can use gMSA via a credential spec for AD auth to SQL Server or file shares.</p>
-<blockquote>⚠️ Production tip: check whether your AKS Windows node images are still supported before an upgrade — Windows Server 2019 pools are being retired, so plan moves to 2022/2025 and rebuild images on the matching LTSC base.</blockquote>`,
-        he: `<table>
+<p>The <code>ServicePrincipalName</code> query lists what a Kerberoasting attacker would list, so run it before they do. <code>Test-ComputerSecureChannel -Repair</code> fixes a machine whose own account password no longer matches AD.</p>
+<p><strong>Windows containers</strong> bring AD into Kubernetes. The base images are <code>mcr.microsoft.com/windows/servercore:ltsc2022</code> (~1.5 GB compressed) and <code>nanoserver:ltsc2022</code> (~120 MB, no PowerShell/.NET Framework). With process isolation, the only mode on AKS, the container's OS build must match the host's; elsewhere Hyper-V isolation relaxes that. On AKS, Windows runs in additional node pools (the system pool must be Linux) with names of ≤ 6 chars, and you pin workloads with <code>nodeSelector: kubernetes.io/os: windows</code>. The Pods can use a gMSA, via a credential spec, to reach SQL Server or file shares.</p>
+<blockquote>⚠️ Production tip: check your AKS Windows node pools before an upgrade. Windows Server 2019 has been unsupported since March 1, 2026, and its node images are removed on April 1, 2027. Windows Server 2022 doesn't run on Kubernetes 1.37 and later. Plan the move to 2025, and rebuild images on the matching LTSC base.</blockquote>
+<p>Back to Monday morning. Go through DNS, time, replication, in that order. <code>nltest /dsgetdc</code> finds a DC, so DNS works. <code>w32tm /query /status</code> on the PDC Emulator shows that it takes its time from the new virtualization host, whose clock is more than 5 minutes off. Turn off the hypervisor's time sync for the DCs, point the PDC Emulator at an external NTP source, and logons return as the clocks converge.</p>
+<p>Remember those three, and that Tier 0 is worth protecting above everything else. To see how a login continues into web apps, read <a href="#/lesson/flow-login-sso">the SSO login flow</a>. For why clocks drift in the first place, continue to <a href="#/lesson/pr-time-timestamps">time and timestamps</a>.</p>`,
+        he: `<p>כל אחת משלוש ההתקפות המפורסמות משתמשת במשהו שכבר ראינו. נסה לחבר כל שורה לסיבה שלה: ה-service ticket, ה-NT hash, או המפתח של <code>krbtgt</code>.</p>
+<table>
 <tr><th>התקפה</th><th>איך זה עובד</th><th>הגנה</th></tr>
 <tr><td><strong>Kerberoasting</strong></td><td>כל משתמש ב-domain יכול לבקש service ticket לכל SPN; ה-ticket מוצפן ב-hash של הסיסמה של חשבון השירות ← שוברים אותו offline (tickets של RC4 נשברים מהר)</td><td>gMSA (סיסמאות אקראיות של 240 בייטים), סיסמאות של 25 תווים ומעלה לחשבונות שנשארו, ביטול RC4 ודרישת AES, התראה על התפרצויות של event 4769 עם encryption type 0x17</td></tr>
 <tr><td><strong>Pass-the-hash</strong></td><td>גונבים NT hash מהזיכרון של LSASS, עושים authentication עם NTLM בלי לדעת את הסיסמה; זזים לרוחב עם אותה סיסמת local admin בכל המחשבים</td><td>Windows LAPS (סיסמת local admin ייחודית לכל מחשב), Credential Guard, קבוצת Protected Users, הגבלת NTLM, אין login של Domain Admin לתחנות עבודה</td></tr>
 <tr><td><strong>Golden ticket</strong></td><td>עם ה-hash של <code>krbtgt</code> (דרך DCSync או פריצה ל-DC) מזייפים TGT לכל אחד, שתקף לשנים</td><td>להגן על Tier 0; לזהות DCSync (בקשות replication ממחשבים שאינם DCs); אחרי פריצה לאפס את <code>krbtgt</code> <strong>פעמיים</strong>, בהפרש של 10 שעות ומעלה</td></tr>
 </table>
-<p><strong>מודל ה-tiering</strong> (Enterprise Access Model של מיקרוסופט): Tier 0 = מישור השליטה של הזהויות (DCs, AD CS, Entra Connect, וה-admins שלהם), Tier 1 = שרתים ואפליקציות, Tier 2 = תחנות עבודה. הכלל: credentials מ-tier גבוה אף פעם לא נוגעים במכונה של tier נמוך יותר. חשבון admin נפרד לכל tier, ו-Privileged Access Workstations.</p>
-<p><strong>PowerShell בסיסי</strong> (המודול ActiveDirectory של RSAT):</p>
+<p>בנושא Kerberoasting, מיקרוסופט כבר זזה: DCs עם העדכונים של יולי 2026 מניחים AES כשאין לחשבון הגדרת הצפנה מפורשת. חשבונות שהוגדר להם במפורש לאפשר RC4 נשארים חשופים, אז חפש אותם.</p>
+<p>שלושתן מחמירות כש-admin חזק מתחבר למכונה חלשה ומשאיר בה credentials. <strong>מודל ה-tiering</strong> (ה-Enterprise Access Model של מיקרוסופט) אוסר את זה. Tier 0 הוא מישור השליטה של הזהויות: DCs, AD CS, Entra Connect וה-admins שלהם. Tier 1 הוא שרתים ואפליקציות, ו-Tier 2 הוא תחנות עבודה. Credentials מ-tier גבוה אף פעם לא נוגעים במכונה של tier נמוך יותר, ולכן ל-admins יש חשבון נפרד לכל tier ו-Privileged Access Workstations.</p>
+<p>לעבודה היומיומית, אלה <strong>פקודות ה-PowerShell הבסיסיות</strong> (מהמודול ActiveDirectory של RSAT). החצי הראשון שואל על חשבונות, והשני על בריאות המערכת:</p>
 <pre>Get-ADUser alice -Properties LastLogonDate,PasswordLastSet,LockedOut,memberOf
 Search-ADAccount -LockedOut | Select-Object Name,LastLogonDate
 Unlock-ADAccount alice
@@ -613,8 +688,11 @@ repadmin /showrepl DC03-LON
 nltest /sc_verify:corp.example.com      # computer's secure channel to the domain
 Test-ComputerSecureChannel -Repair      # fix "trust relationship ... failed"
 w32tm /query /status            # time source and offset</pre>
-<p><strong>Windows containers ו-AKS.</strong> Images: <code>mcr.microsoft.com/windows/servercore:ltsc2022</code> (בערך 1.5GB דחוס) או <code>nanoserver:ltsc2022</code> (בערך 120MB, בלי PowerShell ובלי .NET Framework). ב-process isolation ה-build של מערכת ההפעלה בקונטיינר חייב להתאים ל-host (ltsc2022 על Server 2022); Hyper-V isolation מקל על זה. ב-AKS, Windows רץ ב-node pools נוספים (ה-system pool חייב להיות Linux), שמות ה-pools עד 6 תווים, ומצמידים workloads עם <code>nodeSelector: kubernetes.io/os: windows</code>. Pod-ים של Windows יכולים להשתמש ב-gMSA דרך credential spec בשביל auth מול AD ל-SQL Server או ל-file shares.</p>
-<blockquote>⚠️ טיפ לפרודקשן: לפני upgrade תבדוק שה-node images של Windows ב-AKS עדיין נתמכים — pools של Windows Server 2019 יוצאים משימוש, אז תתכנן מעבר ל-2022/2025 ותבנה מחדש את ה-images על בסיס ה-LTSC המתאים.</blockquote>`
+<p>השאילתה על <code>ServicePrincipalName</code> מציגה את מה שתוקף Kerberoasting היה מציג, אז הרץ אותה לפניו. הפקודה <code>Test-ComputerSecureChannel -Repair</code> מתקנת מחשב שהסיסמה של החשבון שלו כבר לא תואמת לזו שב-AD.</p>
+<p><strong>Windows containers</strong> מביאים את AD לתוך Kubernetes. ה-base images הם <code>mcr.microsoft.com/windows/servercore:ltsc2022</code> (בערך 1.5 GB דחוס) ו-<code>nanoserver:ltsc2022</code> (בערך 120 MB, בלי PowerShell ובלי .NET Framework). ב-process isolation, המצב היחיד ב-AKS, ה-build של מערכת ההפעלה בקונטיינר חייב להתאים ל-host. במקומות אחרים Hyper-V isolation מקל על זה. ב-AKS מריצים Windows ב-node pools נוספים (ה-system pool חייב להיות Linux) עם שמות של עד 6 תווים, ומצמידים אליהם workloads עם <code>nodeSelector: kubernetes.io/os: windows</code>. ה-Pod-ים יכולים להשתמש ב-gMSA, דרך credential spec, כדי להגיע ל-SQL Server או ל-file shares.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בדוק את ה-node pools של Windows ב-AKS לפני upgrade. Windows Server 2019 לא נתמך מאז 1 במרץ 2026, וה-node images שלו יוסרו ב-1 באפריל 2027. Windows Server 2022 לא רץ על Kubernetes 1.37 ומעלה. תכנן מעבר ל-2025, ובנה מחדש את ה-images על בסיס ה-LTSC המתאים.</blockquote>
+<p>נחזור לבוקר של התקלה. עבור על DNS, על הזמן ועל ה-replication, בסדר הזה. <code>nltest /dsgetdc</code> מוצאת DC, כלומר ה-DNS עובד. <code>w32tm /query /status</code> על ה-PDC Emulator מראה שהוא לוקח את הזמן מ-host הווירטואליזציה החדש, שהשעון שלו סוטה ביותר מ-5 דקות. כבה את סנכרון הזמן של ה-hypervisor עבור ה-DCs, הפנה את ה-PDC Emulator למקור NTP חיצוני, וה-login יחזור לעבוד כשהשעונים יתיישרו.</p>
+<p>זכור את השלושה האלה, ואת זה שעל Tier 0 מגינים לפני כל דבר אחר. כדי לראות איך login ממשיך אל אפליקציות web, קרא את השיעור על <a href="#/lesson/flow-login-sso">תהליך ה-login ב-SSO</a>. כדי להבין למה שעונים סוטים מלכתחילה, המשך אל השיעור על <a href="#/lesson/pr-time-timestamps">זמן ו-timestamps</a>.</p>`
       }
     }
   ],

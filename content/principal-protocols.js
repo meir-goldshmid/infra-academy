@@ -14,23 +14,22 @@ INFRA.lessons.push({
     en: "HTTP/1.1 = one request at a time per connection; HTTP/2 = many streams multiplexed on one TCP connection (but one lost packet still stalls them all); HTTP/3 = the same streams over QUIC/UDP, so loss only stalls the affected stream and the handshake is 1 RTT (or 0).",
     he: "HTTP/1.1 = בקשה אחת בכל פעם לכל connection; HTTP/2 = הרבה streams במקביל על connection TCP אחד (אבל packet אחד שאבד עדיין עוצר את כולם); HTTP/3 = אותם streams מעל QUIC/UDP, כך שאובדן עוצר רק את ה-stream שנפגע, וה-handshake לוקח RTT אחד (או אפס)."
   },
+  intro: {
+    en: `<p>Users far from your data center, most of them on phones, say the shop feels slow. In the CDN console there is a checkbox called "HTTP/3". One engineer says "tick it, it's faster". Another answers "we already have HTTP/2, it won't change anything". Each of them is right for some users and wrong for others.</p>
+<p>To decide, you need to know what each version of HTTP fixed and what it left broken. We'll follow one problem, requests that wait for other requests, through three versions. By the end you'll be able to say who gains from that checkbox, what to open in the firewall, and how to check that it really works.</p>`,
+    he: `<p>משתמשים שנמצאים רחוק מה-data center שלך, רובם בטלפון, אומרים שהחנות מרגישה איטית. בקונסולה של ה-CDN יש checkbox בשם "HTTP/3". מהנדס אחד אומר "תסמן, זה יותר מהיר". אחר עונה לו "כבר יש לנו HTTP/2, זה לא ישנה כלום". כל אחד מהם צודק לגבי חלק מהמשתמשים וטועה לגבי האחרים.</p>
+<p>כדי להחליט צריך לדעת מה כל גרסה של HTTP תיקנה ומה היא השאירה שבור. נעקוב אחרי בעיה אחת, בקשות שמחכות לבקשות אחרות, לאורך שלוש גרסאות. בסוף תדע להגיד מי ירוויח מה-checkbox הזה, מה לפתוח ב-firewall, ואיך לבדוק שזה באמת עובד.</p>`
+  },
   analogy: {
     en: "HTTP/1.1 is a one-lane road: each car (request) waits behind the one in front, so browsers open 6 parallel roads per city. HTTP/2 is a multi-lane highway — but it still runs through a single tunnel (TCP): if one truck breaks down in the tunnel, every lane stops. HTTP/3 is a highway with no shared tunnel: each lane has its own independent road surface (QUIC streams over UDP), so a breakdown only blocks that lane, and you keep your toll tag when you change highways (connection migration from Wi-Fi to 4G).",
     he: "HTTP/1.1 הוא כביש עם נתיב אחד: כל רכב (בקשה) מחכה לזה שלפניו, אז הדפדפן פותח 6 כבישים מקבילים לכל עיר. HTTP/2 הוא כביש מהיר עם הרבה נתיבים — אבל כולו עובר במנהרה אחת (TCP): אם משאית אחת נתקעת במנהרה, כל הנתיבים עומדים. HTTP/3 הוא כביש מהיר בלי מנהרה משותפת: לכל נתיב יש משטח כביש עצמאי (QUIC streams מעל UDP), אז תקלה חוסמת רק את הנתיב הזה, ואתה שומר על תג כביש 6 גם כשעוברים כביש (connection migration מ-Wi-Fi ל-4G)."
   },
   sections: [
     {
-      h: { en: "HTTP/1.0 → 1.1: keep-alive and head-of-line blocking", he: "HTTP/1.0 ← 1.1: keep-alive ו-head-of-line blocking" },
+      h: { en: "HTTP/1.1: reuse the connection, then wait in line", he: "גרסה 1.1: משתמשים שוב ב-connection, ומחכים בתור" },
       body: {
-        en: `<p><strong>HTTP/1.0</strong> (1996) opened a new TCP connection per request: 1 RTT for the TCP handshake + 2 RTTs for TLS 1.2 + 1 RTT for the request. On a 100 ms mobile RTT that's ~400 ms before the first byte — for every image.</p>
-<p><strong>HTTP/1.1</strong> (1997, still everywhere) added:</p>
-<ul>
-<li><strong>Persistent connections</strong> (<code>Connection: keep-alive</code> is the default) — reuse the TCP+TLS connection for many requests.</li>
-<li><strong>Host header</strong> — many sites on one IP (virtual hosting). Mandatory in 1.1.</li>
-<li><strong>Chunked transfer encoding</strong> — stream a response without knowing its length.</li>
-<li><strong>Pipelining</strong> — send several requests without waiting… but responses must come back <em>in order</em>. One slow response blocks all behind it = <strong>head-of-line (HOL) blocking</strong>. Proxies broke it, so every browser disabled it.</li>
-</ul>
-<p>The workaround: browsers open <strong>~6 connections per host</strong>. Sites with 100 assets invented hacks — <strong>domain sharding</strong> (img1.cdn.com, img2.cdn.com = 12+ connections), sprite sheets, inlining CSS/JS, bundling everything into one giant file. Every one of these hacks becomes an <em>anti-pattern</em> under HTTP/2.</p>
+        en: `<p>In <strong>HTTP/1.0</strong> (1996) every request opened a new TCP connection. That costs 1 RTT (one round trip to the server) for the TCP handshake, 2 RTTs for TLS 1.2 and 1 RTT for the request itself. On a mobile network with a 100 ms RTT you wait ~400 ms for the first byte, and you pay it again for every image.</p>
+<p><strong>HTTP/1.1</strong> (1997, still everywhere) made the connection <strong>persistent</strong>: <code>Connection: keep-alive</code> is the default, and many requests share one TCP+TLS setup. It also made the <strong>Host header</strong> mandatory, so many sites can live on one IP (virtual hosting), and added <strong>chunked transfer encoding</strong>, which streams a response before its length is known. You can see all three in one exchange:</p>
 <pre>GET /app.js HTTP/1.1
 Host: shop.example.com
 Accept-Encoding: gzip, br
@@ -40,16 +39,12 @@ HTTP/1.1 200 OK
 Content-Type: application/javascript
 Content-Encoding: br
 Transfer-Encoding: chunked</pre>
-<blockquote>💡 Real world: headers in HTTP/1.1 are plain text and repeated on every request — cookies + user-agent are often 500–2,000 bytes per request. 100 requests = ~100 KB of duplicate headers upstream, which hurts on slow mobile uplinks.</blockquote>`,
-        he: `<p><strong>HTTP/1.0</strong> (1996) פתח connection TCP חדש לכל בקשה: RTT אחד ל-handshake של TCP + 2 RTTs ל-TLS 1.2 + RTT אחד לבקשה. עם RTT של 100ms בסלולר, זה ~400ms עד ה-byte הראשון — לכל תמונה.</p>
-<p><strong>HTTP/1.1</strong> (1997, עדיין בכל מקום) הוסיף:</p>
-<ul>
-<li><strong>Persistent connections</strong> (<code>Connection: keep-alive</code> הוא ברירת המחדל) — משתמשים שוב ב-connection של TCP+TLS להרבה בקשות.</li>
-<li><strong>Host header</strong> — הרבה אתרים על IP אחד (virtual hosting). חובה ב-1.1.</li>
-<li><strong>Chunked transfer encoding</strong> — להזרים תשובה בלי לדעת מראש את האורך.</li>
-<li><strong>Pipelining</strong> — לשלוח כמה בקשות בלי לחכות... אבל התשובות חייבות לחזור <em>לפי הסדר</em>. תשובה איטית אחת חוסמת את כל מה שאחריה = <strong>head-of-line (HOL) blocking</strong>. Proxies שברו את זה, אז כל הדפדפנים כיבו אותו.</li>
-</ul>
-<p>הפתרון העקום: דפדפנים פותחים <strong>~6 connections לכל host</strong>. אתרים עם 100 assets המציאו טריקים — <strong>domain sharding</strong> (img1.cdn.com, img2.cdn.com = 12+ connections), sprite sheets, inlining של CSS/JS, ו-bundle ענק אחד. כל אחד מהטריקים האלה הופך ל-<em>anti-pattern</em> ב-HTTP/2.</p>
+<p>The connection is reused, but it carries one request at a time. <strong>Pipelining</strong> tried to fix that by sending several requests without waiting. The responses still had to come back <em>in order</em>, so one slow response blocked everything behind it. This is <strong>head-of-line (HOL) blocking</strong>, the problem we'll follow through the lesson. Proxies also broke pipelining, and every browser ended up disabling it.</p>
+<p>Browsers worked around it by opening <strong>~6 connections per host</strong>. Sites with 100 assets went further with <strong>domain sharding</strong> (img1.cdn.com, img2.cdn.com = 12+ connections), sprite sheets, CSS/JS inlined in the page, and one giant bundle. Remember these tricks, because under HTTP/2 they turn into <em>anti-patterns</em>.</p>
+<blockquote>💡 Real world: HTTP/1.1 headers are plain text, repeated on every request. Cookies plus user-agent are often 500–2,000 bytes, so 100 requests send ~100 KB of duplicate headers up a slow mobile uplink.</blockquote>
+<p>Six connections and a bag of tricks only hide the queue. Could one connection carry all the requests at once?</p>`,
+        he: `<p>ב-<strong>HTTP/1.0</strong> (משנת 1996) כל בקשה פתחה connection TCP חדש. זה עולה RTT אחד (סיבוב הלוך ושוב לשרת) ל-handshake של TCP, עוד 2 RTTs ל-TLS 1.2, ועוד RTT אחד לבקשה עצמה. ברשת סלולרית עם RTT של 100 ms מחכים בערך 400 ms ל-byte הראשון, ומשלמים את זה שוב על כל תמונה.</p>
+<p>גרסה <strong>HTTP/1.1</strong> (משנת 1997, ועדיין בכל מקום) הפכה את ה-connection ל-<strong>persistent</strong>: ברירת המחדל היא <code>Connection: keep-alive</code>, והרבה בקשות חולקות הקמה אחת של TCP+TLS. היא גם הפכה את ה-<strong>Host header</strong> לחובה, כך שהרבה אתרים יכולים לשבת על IP אחד (virtual hosting), והוסיפה <strong>chunked transfer encoding</strong>, שמזרים תשובה עוד לפני שיודעים מה אורכה. את שלושתם רואים בבקשה ובתשובה האלה:</p>
 <pre>GET /app.js HTTP/1.1
 Host: shop.example.com
 Accept-Encoding: gzip, br
@@ -59,83 +54,74 @@ HTTP/1.1 200 OK
 Content-Type: application/javascript
 Content-Encoding: br
 Transfer-Encoding: chunked</pre>
-<blockquote>💡 מהשטח: ב-HTTP/1.1 ה-headers הם טקסט רגיל שחוזר בכל בקשה — cookies + user-agent הם לרוב 500–2,000 bytes לבקשה. 100 בקשות = ~100KB של headers כפולים ב-upload, וזה כואב על uplink סלולרי איטי.</blockquote>`
+<p>ה-connection אמנם משרת הרבה בקשות, אבל רק אחת בכל רגע. <strong>Pipelining</strong> ניסה לפתור את זה: שולחים כמה בקשות בלי לחכות. אלא שהתשובות עדיין היו חייבות לחזור <em>לפי הסדר</em>, ולכן תשובה איטית אחת חסמה את כל מה שאחריה. לזה קוראים <strong>head-of-line (HOL) blocking</strong>, וזאת הבעיה שנעקוב אחריה לאורך השיעור. גם proxies שברו את pipelining, ובסוף כל הדפדפנים כיבו אותו.</p>
+<p>הדפדפנים עקפו את הבעיה ופתחו <strong>בערך 6 connections לכל host</strong>. אתרים עם 100 קבצים הלכו רחוק יותר: <strong>domain sharding</strong> (פיזור על img1.cdn.com וגם על img2.cdn.com, כלומר 12 connections ויותר), sprite sheets, הטמעה של CSS/JS בתוך הדף, ו-bundle אחד ענק. זכור את הטריקים האלה, כי ב-HTTP/2 הם הופכים ל-<em>anti-patterns</em>.</p>
+<blockquote>💡 מהשטח: ב-HTTP/1.1 ה-headers הם טקסט רגיל שחוזר בכל בקשה. ה-cookies וה-user-agent תופסים לרוב בין 500 ל-2,000 bytes, ולכן 100 בקשות מעלות בערך 100 KB של headers כפולים דרך uplink סלולרי איטי.</blockquote>
+<p>שישה connections ושק של טריקים רק מסתירים את התור. האם connection אחד יכול לשאת את כל הבקשות בבת אחת?</p>`
       }
     },
     {
-      h: { en: "HTTP/2: binary frames, streams, multiplexing, HPACK", he: "HTTP/2: frames בינאריים, streams, multiplexing ו-HPACK" },
+      h: { en: "HTTP/2: many streams on one connection", he: "גרסה 2: הרבה streams על connection אחד" },
       body: {
-        en: `<p><strong>HTTP/2</strong> (2015, born from Google's SPDY) keeps the same semantics (methods, status codes, headers) but changes the wire format:</p>
-<ul>
-<li><strong>Binary framing</strong>: every message is split into frames (HEADERS, DATA, SETTINGS, WINDOW_UPDATE, RST_STREAM, GOAWAY, PING…), each tagged with a <strong>stream ID</strong>.</li>
-<li><strong>Multiplexing</strong>: hundreds of concurrent streams interleaved on <em>one</em> TCP connection (<code>SETTINGS_MAX_CONCURRENT_STREAMS</code>, commonly 100–250). No more 6-connection limit, no more application-level HOL blocking.</li>
-<li><strong>HPACK</strong> header compression: a static + dynamic table so repeated headers (cookie, user-agent) shrink to a few bytes.</li>
-<li><strong>Flow control</strong> per stream and per connection; <strong>RST_STREAM</strong> cancels one request without killing the connection.</li>
-<li><strong>Server push</strong> — the server sends resources before they're asked for. In practice it wasted bandwidth (pushing what the browser already cached); <strong>Chrome removed it in 2022</strong>. Use <code>103 Early Hints</code> + <code>preload</code> instead.</li>
-</ul>
+        en: `<p><strong>HTTP/2</strong> (2015, born from Google's SPDY) says yes. Methods, status codes and headers mean the same as before; only the format on the wire changed. Every message is cut into binary <strong>frames</strong> (HEADERS, DATA, SETTINGS, WINDOW_UPDATE, RST_STREAM, GOAWAY, PING…), and each frame is tagged with a <strong>stream ID</strong> that says which request it belongs to.</p>
+<p>The tag is what makes <strong>multiplexing</strong> possible. Look at the last line of this sketch, where pieces of three responses are mixed:</p>
 <pre>stream 1: HEADERS(GET /index.html)  ─┐
 stream 3: HEADERS(GET /app.js)       ├─ all on ONE TCP connection
 stream 5: HEADERS(GET /logo.png)     │   frames interleaved:
           DATA(5) DATA(1) DATA(3) DATA(1) DATA(5) ...</pre>
-<p><strong>The catch — TCP head-of-line blocking.</strong> TCP delivers a single ordered byte stream. If one packet carrying a frame of stream 5 is lost, the kernel holds back <em>every</em> later byte — including complete frames for streams 1 and 3 — until the retransmission arrives. With 2% packet loss (bad mobile), HTTP/2 over one connection can be <em>slower</em> than HTTP/1.1 over six.</p>
-<blockquote>⚠️ Production tip: <strong>gRPC requires HTTP/2</strong> (it uses streams + trailers). If you put gRPC behind a load balancer that speaks HTTP/1.1 to the backend (classic AWS ELB, old nginx configs), it breaks. Also: HTTP/2 makes long-lived connections, so L4 load balancing pins all of a client's requests to one backend — use an L7 (HTTP/2-aware) LB or client-side balancing to spread requests.</blockquote>`,
-        he: `<p><strong>HTTP/2</strong> (2015, נולד מ-SPDY של Google) שומר על אותה סמנטיקה (methods, status codes, headers) אבל משנה את הפורמט על החוט:</p>
-<ul>
-<li><strong>Binary framing</strong>: כל הודעה מפורקת ל-frames (HEADERS, DATA, SETTINGS, WINDOW_UPDATE, RST_STREAM, GOAWAY, PING...), כל אחד מסומן ב-<strong>stream ID</strong>.</li>
-<li><strong>Multiplexing</strong>: מאות streams במקביל, משולבים על connection TCP <em>אחד</em> (<code>SETTINGS_MAX_CONCURRENT_STREAMS</code>, בדרך כלל 100–250). אין יותר מגבלת 6 connections ואין HOL blocking ברמת האפליקציה.</li>
-<li><strong>HPACK</strong> לדחיסת headers: טבלה סטטית + דינמית, כך ש-headers שחוזרים (cookie, user-agent) מתכווצים לכמה bytes.</li>
-<li><strong>Flow control</strong> לכל stream ולכל connection; <strong>RST_STREAM</strong> מבטל בקשה אחת בלי להרוג את ה-connection.</li>
-<li><strong>Server push</strong> — השרת שולח משאבים לפני שביקשו אותם. בפועל זה בזבז bandwidth (דחף דברים שכבר היו ב-cache); <strong>Chrome הסירו את זה ב-2022</strong>. משתמשים במקום ב-<code>103 Early Hints</code> + <code>preload</code>.</li>
-</ul>
+<p>The receiver sorts the frames by stream ID, so a slow response no longer holds up the others. The 6-connection limit is gone too: one connection commonly allows 100–250 concurrent streams (<code>SETTINGS_MAX_CONCURRENT_STREAMS</code>).</p>
+<p>Three more features come with the streams. <strong>HPACK</strong> compresses headers with a static and a dynamic table, so a repeated cookie shrinks to a few bytes. <strong>Flow control</strong> works per stream and per connection, and <strong>RST_STREAM</strong> cancels one request without killing the rest. A fourth, <strong>server push</strong>, sent resources before they were requested. It mostly wasted bandwidth on files the browser already had, and <strong>Chrome removed it in 2022</strong>; use <code>103 Early Hints</code> with <code>preload</code> instead.</p>
+<p>Now the catch. TCP knows nothing about streams and delivers one ordered sequence of bytes. If a packet with a piece of stream 5 is lost, the kernel holds back <em>every</em> later byte, including complete frames of streams 1 and 3, until the retransmission arrives. HOL blocking moved down a layer. With 2% packet loss (bad mobile), HTTP/2 on one connection can be <em>slower</em> than HTTP/1.1 on six.</p>
+<blockquote>⚠️ Production tip: <strong>gRPC requires HTTP/2</strong> (streams + trailers), so it breaks behind a load balancer that speaks HTTP/1.1 to the backend (classic AWS ELB, old nginx configs). And because h2 connections are long-lived, an L4 load balancer pins all of a client's requests to one backend. Spread them with an L7 (HTTP/2-aware) LB or client-side balancing.</blockquote>
+<p>As long as the streams run over TCP, a lost packet stops them all. The next step was to replace TCP.</p>`,
+        he: `<p>גרסה <strong>HTTP/2</strong> (משנת 2015, נולדה מ-SPDY של Google) עונה שכן. המשמעות של methods, של status codes ושל headers נשארה כמו שהייתה, ורק הפורמט על הקו השתנה. כל הודעה נחתכת ל-<strong>frames</strong> בינאריים (HEADERS, DATA, SETTINGS, WINDOW_UPDATE, RST_STREAM, GOAWAY, PING ועוד), וכל frame מסומן ב-<strong>stream ID</strong> שאומר לאיזו בקשה הוא שייך.</p>
+<p>הסימון הזה הוא מה שמאפשר <strong>multiplexing</strong>. הסתכל על השורה האחרונה בשרטוט, שבה חתיכות של שלוש תשובות מעורבבות:</p>
 <pre>stream 1: HEADERS(GET /index.html)  ─┐
 stream 3: HEADERS(GET /app.js)       ├─ all on ONE TCP connection
 stream 5: HEADERS(GET /logo.png)     │   frames interleaved:
           DATA(5) DATA(1) DATA(3) DATA(1) DATA(5) ...</pre>
-<p><strong>המלכודת — HOL blocking ברמת TCP.</strong> TCP מספק זרם bytes אחד מסודר. אם packet אחד שנושא frame של stream 5 אבד, ה-kernel מעכב <em>כל</em> byte שאחריו — כולל frames שלמים של streams 1 ו-3 — עד שה-retransmission מגיע. עם 2% packet loss (סלולר גרוע), HTTP/2 על connection אחד יכול להיות <em>איטי יותר</em> מ-HTTP/1.1 על שישה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <strong>gRPC דורש HTTP/2</strong> (הוא משתמש ב-streams וב-trailers). אם שמים gRPC מאחורי load balancer שמדבר HTTP/1.1 עם ה-backend (ELB קלאסי, קונפיג ישן של nginx) — זה נשבר. וגם: HTTP/2 יוצר connections ארוכים, אז load balancing ב-L4 מצמיד את כל הבקשות של לקוח ל-backend אחד — צריך LB ב-L7 (שמבין HTTP/2) או client-side balancing כדי לפזר בקשות.</blockquote>`
+<p>הצד המקבל ממיין את ה-frames לפי ה-stream ID, ולכן תשובה איטית כבר לא מעכבת את האחרות. גם מגבלת 6 ה-connections נעלמה: connection אחד מאפשר בדרך כלל בין 100 ל-250 streams במקביל (<code>SETTINGS_MAX_CONCURRENT_STREAMS</code>).</p>
+<p>עם ה-streams הגיעו עוד שלוש יכולות. <strong>HPACK</strong> דוחס headers בעזרת טבלה סטטית וטבלה דינמית, כך ש-cookie שחוזר מתכווץ לכמה bytes. <strong>Flow control</strong> פועל לכל stream ולכל connection, ו-<strong>RST_STREAM</strong> מבטל בקשה אחת בלי להרוג את השאר. היכולת הרביעית, <strong>server push</strong>, שלחה משאבים עוד לפני שביקשו אותם. בפועל היא בעיקר בזבזה bandwidth על קבצים שכבר היו בדפדפן, ו-<strong>Chrome הסיר אותה ב-2022</strong>. במקומה משתמשים ב-<code>103 Early Hints</code> עם <code>preload</code>.</p>
+<p>ועכשיו המלכודת. TCP לא יודע כלום על streams, והוא מוסר רצף אחד מסודר של bytes. אם אבד packet עם חתיכה של stream 5, ה-kernel מעכב <em>כל</em> byte שבא אחריו, כולל frames שלמים של streams 1 ו-3, עד שהשידור החוזר מגיע. כלומר, ה-HOL blocking רק ירד שכבה. עם 2% packet loss (סלולר גרוע), HTTP/2 על connection אחד יכול להיות <em>איטי יותר</em> מ-HTTP/1.1 על שישה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <strong>gRPC דורש HTTP/2</strong> (בגלל streams ו-trailers), ולכן הוא נשבר מאחורי load balancer שמדבר HTTP/1.1 עם ה-backend (Classic ELB של AWS, קונפיגורציה ישנה של nginx). בנוסף, connections של h2 חיים הרבה זמן, ולכן LB ב-L4 מצמיד את כל הבקשות של לקוח ל-backend אחד. כדי לפזר אותן צריך LB ב-L7 שמבין HTTP/2, או איזון בצד הלקוח.</blockquote>
+<p>כל עוד ה-streams רצים מעל TCP, אובדן של packet אחד עוצר את כולם. הצעד הבא היה להחליף את TCP.</p>`
       }
     },
     {
-      h: { en: "HTTP/3 over QUIC: streams on UDP, 1-RTT and 0-RTT, connection migration", he: "HTTP/3 מעל QUIC: streams על UDP, 1-RTT ו-0-RTT, connection migration" },
+      h: { en: "HTTP/3: move the streams into the transport", he: "גרסה 3: מעבירים את ה-streams לשכבת ה-transport" },
       body: {
-        en: `<p><strong>QUIC</strong> (RFC 9000, 2021) is a transport protocol built on <strong>UDP</strong> in user space. <strong>HTTP/3</strong> (RFC 9114, 2022) is HTTP mapped onto QUIC. What it fixes:</p>
-<ul>
-<li><strong>No transport HOL blocking</strong>: QUIC knows about streams. A lost packet only stalls the stream whose data it carried; other streams keep flowing.</li>
-<li><strong>TLS 1.3 is built in</strong> — encryption is mandatory, transport + crypto handshake are combined: <strong>1 RTT</strong> to a new server, <strong>0-RTT</strong> to a server you've visited (resumption ticket; data sent in the very first packet).</li>
-<li><strong>Connection migration</strong>: connections are identified by a <em>Connection ID</em>, not the 4-tuple (src IP, src port, dst IP, dst port). Walk from Wi-Fi to 5G and your downloads/video calls continue without a new handshake.</li>
-<li><strong>QPACK</strong> replaces HPACK (HPACK assumed in-order delivery; QPACK tolerates out-of-order streams).</li>
-<li>Even most of the transport headers are encrypted → middleboxes can't ossify it, and it evolves in user space (no kernel upgrade needed).</li>
-</ul>
+        en: `<p><strong>QUIC</strong> (RFC 9000, 2021) is a transport protocol that runs in user space on top of <strong>UDP</strong>, and <strong>HTTP/3</strong> (RFC 9114, 2022) is HTTP on top of QUIC. The main difference is that QUIC itself knows about streams. A lost packet stalls only the stream whose data it carried, and the others keep flowing. That ends our HOL blocking story.</p>
+<p>QUIC also shortens the start. <strong>TLS 1.3 is built in</strong> and encryption is mandatory, so the transport and crypto handshakes happen together. Compare how many round trips pass before the first request can leave:</p>
 <pre>Handshake round trips before the first request byte (new connection):
   HTTP/1.1 or 2 + TLS 1.2 : TCP 1 RTT + TLS 2 RTT = 3 RTT
   HTTP/1.1 or 2 + TLS 1.3 : TCP 1 RTT + TLS 1 RTT = 2 RTT
   HTTP/3 (QUIC)           : 1 RTT  (0 RTT on resumption)
 At 150 ms RTT (mobile, far region): 450 ms vs 300 ms vs 150 ms (vs ~0)</pre>
-<blockquote>⚠️ Production tip: <strong>0-RTT data can be replayed</strong> by an attacker who captures the first packet. Only allow 0-RTT for idempotent requests (GET); servers/CDNs reject 0-RTT POSTs or use <code>425 Too Early</code>. And remember QUIC costs more CPU than kernel TCP (user-space crypto, no TSO offload historically) — ~2x CPU per byte was common in early deployments.</blockquote>`,
-        he: `<p><strong>QUIC</strong> (RFC 9000, 2021) הוא פרוטוקול transport שבנוי מעל <strong>UDP</strong> ב-user space. <strong>HTTP/3</strong> (RFC 9114, 2022) הוא HTTP שממופה מעל QUIC. מה הוא פותר:</p>
-<ul>
-<li><strong>אין HOL blocking ברמת ה-transport</strong>: QUIC מכיר streams. packet שאבד עוצר רק את ה-stream שהנתונים שלו היו בו; שאר ה-streams ממשיכים לזרום.</li>
-<li><strong>TLS 1.3 מובנה</strong> — הצפנה היא חובה, וה-handshake של transport ושל crypto מאוחדים: <strong>1 RTT</strong> לשרת חדש, <strong>0-RTT</strong> לשרת שכבר ביקרת בו (resumption ticket; נתונים נשלחים כבר ב-packet הראשון).</li>
-<li><strong>Connection migration</strong>: connection מזוהה לפי <em>Connection ID</em>, לא לפי ה-4-tuple (src IP, src port, dst IP, dst port). עוברים מ-Wi-Fi ל-5G וההורדות/שיחות הווידאו ממשיכות בלי handshake חדש.</li>
-<li><strong>QPACK</strong> מחליף את HPACK (HPACK הניח מסירה לפי סדר; QPACK מסתדר עם streams שמגיעים לא לפי הסדר).</li>
-<li>אפילו רוב ה-headers של ה-transport מוצפנים ← middleboxes לא יכולים "לקבע" אותו, והוא מתפתח ב-user space (בלי לשדרג kernel).</li>
-</ul>
+<p>A new server costs <strong>1 RTT</strong>. A server you've already visited can cost <strong>0-RTT</strong>: the client uses a resumption ticket and puts data in the very first packet. The farther the user is, the more each saved round trip is worth.</p>
+<p>The third gain is <strong>connection migration</strong>. TCP identifies a connection by four values (src IP, src port, dst IP, dst port), so moving from Wi-Fi to 5G kills it. QUIC uses a <em>Connection ID</em>, and your download or video call continues without a new handshake.</p>
+<p>Two changes are less visible. <strong>QPACK</strong> replaces HPACK, which assumed that data arrives in order. And most of the transport headers are encrypted, so network devices along the way can't come to depend on them. Together with running in user space, this lets QUIC evolve without a kernel upgrade.</p>
+<blockquote>⚠️ Production tip: <strong>0-RTT data can be replayed</strong> by an attacker who captured the first packet. Allow it only for idempotent requests (GET); servers and CDNs reject 0-RTT POSTs or answer <code>425 Too Early</code>. QUIC also costs more CPU than kernel TCP (user-space crypto, historically no TSO offload): ~2x CPU per byte was common in early deployments.</blockquote>
+<p>One thing is missing. The browser sees only <code>https://</code> in the address. How does it know that the server speaks HTTP/3 at all?</p>`,
+        he: `<p>פרוטוקול <strong>QUIC</strong> (מוגדר ב-RFC 9000 משנת 2021) הוא פרוטוקול transport שרץ ב-user space מעל <strong>UDP</strong>, ו-<strong>HTTP/3</strong> (מוגדר ב-RFC 9114 משנת 2022) הוא HTTP מעל QUIC. ההבדל העיקרי הוא ש-QUIC עצמו מכיר streams. אם packet אובד, נעצר רק ה-stream שהנתונים שלו היו בו, והאחרים ממשיכים לזרום. כאן נגמר הסיפור של ה-HOL blocking.</p>
+<p>QUIC גם מקצר את ההתחלה. <strong>TLS 1.3 מובנה בו</strong> וההצפנה היא חובה, ולכן ה-handshake של ה-transport וה-handshake של ההצפנה קורים יחד. השווה כמה סיבובים עוברים לפני שהבקשה הראשונה יכולה לצאת:</p>
 <pre>Handshake round trips before the first request byte (new connection):
   HTTP/1.1 or 2 + TLS 1.2 : TCP 1 RTT + TLS 2 RTT = 3 RTT
   HTTP/1.1 or 2 + TLS 1.3 : TCP 1 RTT + TLS 1 RTT = 2 RTT
   HTTP/3 (QUIC)           : 1 RTT  (0 RTT on resumption)
 At 150 ms RTT (mobile, far region): 450 ms vs 300 ms vs 150 ms (vs ~0)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <strong>נתוני 0-RTT יכולים לעבור replay</strong> ע"י תוקף שתפס את ה-packet הראשון. מאפשרים 0-RTT רק לבקשות אידמפוטנטיות (GET); שרתים/CDNs דוחים POST ב-0-RTT או מחזירים <code>425 Too Early</code>. ותזכור ש-QUIC עולה יותר CPU מ-TCP של ה-kernel (crypto ב-user space, היסטורית בלי TSO offload) — פי ~2 CPU ל-byte היה נפוץ בפריסות מוקדמות.</blockquote>`
+<p>שרת חדש עולה <strong>1 RTT</strong>. שרת שכבר ביקרת בו יכול לעלות <strong>0-RTT</strong>: הלקוח משתמש ב-resumption ticket ושם נתונים כבר ב-packet הראשון. ככל שהמשתמש רחוק יותר, כל סיבוב שנחסך שווה יותר.</p>
+<p>הרווח השלישי הוא <strong>connection migration</strong>. ב-TCP מזהים connection לפי ארבעה ערכים (src IP, src port, dst IP, dst port), ולכן מעבר מ-Wi-Fi ל-5G הורג אותו. ב-QUIC המזהה הוא <em>Connection ID</em>, וההורדה או שיחת הווידאו ממשיכות בלי handshake חדש.</p>
+<p>שני שינויים בולטים פחות. <strong>QPACK</strong> מחליף את HPACK, שהניח שהנתונים מגיעים לפי הסדר. ורוב ה-headers של ה-transport מוצפנים, כך שציוד רשת בדרך לא יכול לפתח תלות בהם. יחד עם הריצה ב-user space, זה מאפשר ל-QUIC להתפתח בלי לשדרג kernel.</p>
+<blockquote>⚠️ טיפ לפרודקשן: <strong>תוקף שתפס את ה-packet הראשון יכול לשלוח שוב (replay) את נתוני ה-0-RTT</strong>. אפשר אותם רק לבקשות אידמפוטנטיות (GET). שרתים ו-CDNs דוחים POST ב-0-RTT או עונים <code>425 Too Early</code>. בנוסף, QUIC צורך יותר CPU מ-TCP של ה-kernel (הצפנה ב-user space, והיסטורית בלי TSO offload): בפריסות מוקדמות היה נפוץ פי 2 CPU לכל byte, בערך.</blockquote>
+<p>חסר עוד דבר אחד. הדפדפן רואה בכתובת רק <code>https://</code>. איך הוא יודע בכלל שהשרת מדבר HTTP/3?</p>`
       }
     },
     {
-      h: { en: "Discovery: ALPN and Alt-Svc — how a client knows which version to speak", he: "Discovery: ALPN ו-Alt-Svc — איך הלקוח יודע באיזו גרסה לדבר" },
+      h: { en: "How the client learns which version to speak", he: "איך הלקוח יודע באיזו גרסה לדבר" },
       body: {
-        en: `<ul>
-<li><strong>ALPN</strong> (Application-Layer Protocol Negotiation): inside the TLS ClientHello the client lists <code>h2, http/1.1</code>; the server picks one. No extra round trip. Browsers only do HTTP/2 over TLS ("h2"). Cleartext HTTP/2 ("<strong>h2c</strong>") exists but is used only server-to-server (e.g. gRPC inside a mesh, Envoy → backend).</li>
-<li><strong>Alt-Svc</strong>: HTTP/3 runs on UDP, so the client can't know up front. The server advertises it on an HTTP/1.1 or /2 response: <code>alt-svc: h3=":443"; ma=86400</code>. The browser tries QUIC next time and races it against TCP ("happy eyeballs"); if UDP is blocked it silently stays on h2.</li>
-<li><strong>HTTPS DNS record</strong> (SVCB/HTTPS RR, type 65): advertise <code>alpn="h3,h2"</code> in DNS so even the first connection can use HTTP/3.</li>
-</ul>
+        en: `<p>For HTTP/2 the answer is <strong>ALPN</strong> (Application-Layer Protocol Negotiation). Inside the TLS ClientHello the client lists <code>h2, http/1.1</code> and the server picks one, with no extra round trip. Browsers therefore speak HTTP/2 only over TLS ("h2"). The cleartext form, "<strong>h2c</strong>", is used only between servers, such as gRPC inside a mesh or Envoy → backend.</p>
+<p>ALPN isn't enough for HTTP/3, because that handshake already runs over TCP and HTTP/3 needs UDP. So the server advertises HTTP/3 in the <strong>Alt-Svc</strong> header of an ordinary response: <code>alt-svc: h3=":443"; ma=86400</code>. Next time the browser tries QUIC and races it against TCP ("happy eyeballs"). If UDP is blocked, it silently stays on h2.</p>
+<p>That still leaves the first visit on TCP. An <strong>HTTPS DNS record</strong> (SVCB/HTTPS RR, type 65) solves it by publishing <code>alpn="h3,h2"</code> in DNS, before any connection exists. Here are the three steps against a real site: the advertisement, a forced HTTP/3 connection, and the DNS record.</p>
 <pre>$ curl -sI --http2 https://www.cloudflare.com | grep -i -E '^HTTP|alt-svc'
 HTTP/2 200
 alt-svc: h3=":443"; ma=86400
@@ -147,6 +133,7 @@ $ curl -v --http3-only https://www.cloudflare.com -o /dev/null 2&gt;&amp;1 | gre
 
 $ dig +short www.cloudflare.com HTTPS
 1 . alpn="h3,h2" ipv4hint=104.16.123.96,104.16.124.96</pre>
+<p>The first answer came over HTTP/2 and carried the invitation to HTTP/3. The second command skipped the invitation and got <code>HTTP/3 200</code>. The last one shows that a browser could have known from DNS alone. This table puts the three versions side by side; read the HOL blocking row first, since it is the story so far in one line:</p>
 <table>
 <tr><th></th><th>HTTP/1.1</th><th>HTTP/2</th><th>HTTP/3</th></tr>
 <tr><td>Transport</td><td>TCP</td><td>TCP</td><td>QUIC over UDP</td></tr>
@@ -157,12 +144,11 @@ $ dig +short www.cloudflare.com HTTPS
 <tr><td>TLS</td><td>Optional</td><td>De facto required (browsers)</td><td>Mandatory, TLS 1.3 built in</td></tr>
 <tr><td>New-conn setup</td><td>2–3 RTT</td><td>2–3 RTT</td><td>1 RTT / 0-RTT</td></tr>
 <tr><td>Network change</td><td>Reconnect</td><td>Reconnect</td><td>Migrates (Connection ID)</td></tr>
-</table>`,
-        he: `<ul>
-<li><strong>ALPN</strong> (Application-Layer Protocol Negotiation): בתוך ה-ClientHello של TLS הלקוח מציין <code>h2, http/1.1</code>; השרת בוחר. בלי round trip נוסף. דפדפנים עושים HTTP/2 רק מעל TLS ("h2"). HTTP/2 בטקסט גלוי ("<strong>h2c</strong>") קיים, אבל משמש רק בין שרתים (למשל gRPC בתוך mesh, Envoy ← backend).</li>
-<li><strong>Alt-Svc</strong>: HTTP/3 רץ על UDP, אז הלקוח לא יכול לדעת מראש. השרת מפרסם אותו בתשובת HTTP/1.1 או /2: <code>alt-svc: h3=":443"; ma=86400</code>. הדפדפן מנסה QUIC בפעם הבאה ומריץ אותו במרוץ מול TCP ("happy eyeballs"); אם UDP חסום הוא נשאר בשקט על h2.</li>
-<li><strong>רשומת HTTPS ב-DNS</strong> (SVCB/HTTPS RR, type 65): מפרסמים <code>alpn="h3,h2"</code> ב-DNS כך שאפילו ה-connection הראשון יכול להיות HTTP/3.</li>
-</ul>
+</table>
+<p>On paper the right-hand column wins every row. Does it win for your users?</p>`,
+        he: `<p>ב-HTTP/2 התשובה היא <strong>ALPN</strong> (קיצור של Application-Layer Protocol Negotiation). בתוך ה-ClientHello של TLS הלקוח מציין <code>h2, http/1.1</code> והשרת בוחר אחד מהם, בלי סיבוב נוסף. לכן דפדפנים מדברים HTTP/2 רק מעל TLS ("h2"). הגרסה הלא מוצפנת, "<strong>h2c</strong>", משמשת רק בין שרתים, למשל gRPC בתוך mesh או תעבורה מ-Envoy ל-backend.</p>
+<p>ל-HTTP/3 זה לא מספיק, כי ה-handshake הזה כבר רץ מעל TCP, ו-HTTP/3 צריך UDP. לכן השרת מפרסם את HTTP/3 ב-header בשם <strong>Alt-Svc</strong> בתוך תשובה רגילה: <code>alt-svc: h3=":443"; ma=86400</code>. בפעם הבאה הדפדפן מנסה QUIC ומריץ אותו במרוץ מול TCP (שיטה שנקראת "happy eyeballs"). אם UDP חסום, הוא נשאר בשקט על h2.</p>
+<p>הביקור הראשון עדיין נשאר על TCP. את זה פותרת <strong>רשומת HTTPS ב-DNS</strong> (סוג 65, ממשפחת SVCB), שמפרסמת <code>alpn="h3,h2"</code> עוד לפני שיש connection כלשהו. הנה שלושת השלבים מול אתר אמיתי: הפרסום, חיבור שמכריח HTTP/3, ורשומת ה-DNS.</p>
 <pre>$ curl -sI --http2 https://www.cloudflare.com | grep -i -E '^HTTP|alt-svc'
 HTTP/2 200
 alt-svc: h3=":443"; ma=86400
@@ -174,6 +160,7 @@ $ curl -v --http3-only https://www.cloudflare.com -o /dev/null 2&gt;&amp;1 | gre
 
 $ dig +short www.cloudflare.com HTTPS
 1 . alpn="h3,h2" ipv4hint=104.16.123.96,104.16.124.96</pre>
+<p>התשובה הראשונה הגיעה ב-HTTP/2 ונשאה את ההזמנה ל-HTTP/3. הפקודה השנייה דילגה על ההזמנה וקיבלה <code>HTTP/3 200</code>. האחרונה מראה שהדפדפן יכול היה לדעת את זה כבר מה-DNS. הטבלה הבאה שמה את שלוש הגרסאות זו ליד זו. התחל מהשורה של HOL blocking, שמסכמת את הסיפור עד כאן:</p>
 <table>
 <tr><th></th><th>HTTP/1.1</th><th>HTTP/2</th><th>HTTP/3</th></tr>
 <tr><td>Transport</td><td>TCP</td><td>TCP</td><td>QUIC מעל UDP</td></tr>
@@ -184,22 +171,15 @@ $ dig +short www.cloudflare.com HTTPS
 <tr><td>TLS</td><td>אופציונלי</td><td>חובה דה-פקטו (דפדפנים)</td><td>חובה, TLS 1.3 מובנה</td></tr>
 <tr><td>הקמת conn חדש</td><td>2–3 RTT</td><td>2–3 RTT</td><td>1 RTT / 0-RTT</td></tr>
 <tr><td>החלפת רשת</td><td>מתחבר מחדש</td><td>מתחבר מחדש</td><td>עובר (Connection ID)</td></tr>
-</table>`
+</table>
+<p>על הנייר העמודה של HTTP/3 מנצחת בכל שורה. האם היא מנצחת גם אצל המשתמשים שלך?</p>`
       }
     },
     {
-      h: { en: "When it matters and what it means for your infra", he: "מתי זה משנה ומה זה אומר על התשתית שלך" },
+      h: { en: "Should you tick the box? What it means for your infra", he: "לסמן את ה-checkbox? מה זה אומר על התשתית שלך" },
       body: {
-        en: `<p><strong>Where HTTP/3 wins big</strong>: mobile and lossy networks, far-away users (high RTT), pages with many small resources, video start time, users who switch networks. Google reported ~8% lower search latency on desktop and up to ~16% at the tail; YouTube saw ~15–18% less rebuffering. <strong>Where it barely matters</strong>: data-center east-west traffic on a clean 0.1 ms network — HTTP/2 (or gRPC) is fine there and cheaper on CPU.</p>
-<p><strong>Infra checklist for a principal:</strong></p>
-<ul>
-<li><strong>Terminate at the edge</strong>: let the CDN/edge LB (Cloudflare, CloudFront, Fastly, Google LB, Azure Front Door) speak HTTP/3 to users and HTTP/1.1 or h2 to your origin. You rarely need QUIC in your own pods.</li>
-<li><strong>Firewalls</strong>: open <strong>UDP 443</strong> inbound on the edge. Many corporate networks block UDP 443 — that's fine, clients fall back to h2, but measure the share.</li>
-<li><strong>L4 load balancers + QUIC</strong>: hashing on the 4-tuple breaks connection migration; QUIC-aware LBs route on Connection ID (e.g. Katran, Cloudflare's Unimog, AWS NLB with QUIC passthrough).</li>
-<li><strong>Undo HTTP/1.1 hacks</strong>: domain sharding hurts h2/h3 (extra DNS + TLS + kills multiplexing). Keep reasonable bundling (compression works better on bigger files) but no need for sprites.</li>
-<li><strong>Observability</strong>: log the negotiated protocol (<code>$server_protocol</code> in nginx, <code>%PROTOCOL%</code> in Envoy) and break latency down by protocol.</li>
-<li><strong>Timeouts &amp; limits</strong>: with h2 one client = one connection carrying 100 streams; tune <code>max_concurrent_streams</code>, idle timeouts and per-connection request limits so a single client can't monopolize a backend (and watch for the 2023 "Rapid Reset" CVE-2023-44487 DDoS against h2).</li>
-</ul>
+        en: `<p>It depends on the network between you and them. <strong>HTTP/3 wins big</strong> on mobile and lossy networks, for far-away users (high RTT), on pages with many small resources, for video start time, and for people who switch networks. Google reported ~8% lower search latency on desktop and up to ~16% at the tail, and YouTube saw ~15–18% less rebuffering. <strong>It barely matters</strong> between servers in a data center on a clean 0.1 ms network, where HTTP/2 (or gRPC) is fine and cheaper on CPU.</p>
+<p>So the slow phones from the opening are exactly the right audience, and you can serve them without touching your pods. Let the CDN or edge LB (Cloudflare, CloudFront, Fastly, Google LB, Azure Front Door) speak HTTP/3 to users and HTTP/1.1 or h2 to your origin. If you run the edge yourself, this is what it looks like in nginx. Notice the two <code>listen</code> lines, one for TCP and one for QUIC:</p>
 <pre># nginx: HTTP/2 + HTTP/3 at the edge (nginx &gt;= 1.25)
 server {
     listen 443 ssl;
@@ -208,17 +188,19 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     add_header Alt-Svc 'h3=":443"; ma=86400' always;
     location / { proxy_pass http://app_backend; proxy_http_version 1.1; }
-}</pre>`,
-        he: `<p><strong>איפה HTTP/3 מנצח בגדול</strong>: רשתות סלולריות ורשתות עם אובדן packets, משתמשים רחוקים (RTT גבוה), דפים עם הרבה משאבים קטנים, זמן התחלת וידאו, ומשתמשים שמחליפים רשת. Google דיווחו על ~8% פחות latency בחיפוש בדסקטופ ועד ~16% ב-tail; ב-YouTube היה ~15–18% פחות rebuffering. <strong>איפה זה כמעט לא משנה</strong>: תעבורת east-west בתוך ה-data center על רשת נקייה של 0.1ms — שם HTTP/2 (או gRPC) מספיק וזול יותר ב-CPU.</p>
-<p><strong>צ'קליסט תשתית ל-Principal:</strong></p>
+}</pre>
+<p>Without the <code>Alt-Svc</code> line the QUIC listener would work and almost nobody would find it. Before you announce that it's on, go over the rest of the path:</p>
 <ul>
-<li><strong>Terminate ב-edge</strong>: שה-CDN/edge LB (Cloudflare, CloudFront, Fastly, Google LB, Azure Front Door) ידבר HTTP/3 עם המשתמשים ו-HTTP/1.1 או h2 עם ה-origin. כמעט אף פעם לא צריך QUIC בתוך ה-pods שלך.</li>
-<li><strong>Firewalls</strong>: לפתוח <strong>UDP 443</strong> נכנס ב-edge. הרבה רשתות ארגוניות חוסמות UDP 443 — זה בסדר, הלקוחות חוזרים ל-h2, אבל תמדוד את האחוז.</li>
-<li><strong>L4 load balancers + QUIC</strong>: hashing לפי ה-4-tuple שובר connection migration; LBs שמכירים QUIC מנתבים לפי Connection ID (למשל Katran, Unimog של Cloudflare, AWS NLB עם QUIC passthrough).</li>
-<li><strong>לבטל טריקים של HTTP/1.1</strong>: domain sharding מזיק ל-h2/h3 (עוד DNS + TLS, והורג את ה-multiplexing). תשאיר bundling סביר (דחיסה עובדת טוב יותר על קבצים גדולים), אבל אין צורך ב-sprites.</li>
-<li><strong>Observability</strong>: לרשום בלוג את הפרוטוקול שנבחר (<code>$server_protocol</code> ב-nginx, <code>%PROTOCOL%</code> ב-Envoy) ולפרק latency לפי פרוטוקול.</li>
-<li><strong>Timeouts ומגבלות</strong>: ב-h2 לקוח אחד = connection אחד שנושא 100 streams; כוונו <code>max_concurrent_streams</code>, idle timeouts ומגבלת בקשות ל-connection כדי שלקוח אחד לא ישתלט על backend (ותכירו את ה-DDoS "Rapid Reset" מ-2023, CVE-2023-44487, נגד h2).</li>
+<li><strong>Firewalls</strong>: open <strong>UDP 443</strong> inbound on the edge. Many corporate networks block it on their side; those clients fall back to h2, but measure how many.</li>
+<li><strong>L4 load balancers</strong>: hashing on the 4-tuple breaks connection migration. QUIC-aware LBs route on the Connection ID (e.g. Katran, Cloudflare's Unimog, AWS NLB with QUIC passthrough).</li>
+<li><strong>Old HTTP/1.1 tricks</strong>: remove domain sharding, which costs extra DNS + TLS and kills multiplexing. Sprites aren't needed either. Keep reasonable bundling, since bigger files compress better.</li>
+<li><strong>Observability</strong>: log the negotiated protocol (<code>$server_protocol</code> in nginx, <code>%PROTOCOL%</code> in Envoy) and split latency by it.</li>
+<li><strong>Timeouts &amp; limits</strong>: one h2 client can put 100 streams on one connection. Tune <code>max_concurrent_streams</code>, idle timeouts and requests per connection so it can't monopolize a backend, and know the 2023 "Rapid Reset" DDoS against h2 (CVE-2023-44487).</li>
 </ul>
+<p>Back to the two engineers. Tick the box at the edge, open UDP 443, and compare latency per protocol: the distant phones should improve, and office users on good fiber will hardly notice. What to remember is where the waiting happens: in HTTP/1.1 between requests, in HTTP/2 inside TCP, and in HTTP/3 only within the stream that lost a packet.</p>
+<p>To see what happens inside the handshake, read <a href="#/lesson/net-http-tls">HTTP and TLS</a>. For connections that stay open and push data to the client, continue to <a href="#/lesson/pr-realtime-protocols">real-time protocols</a>.</p>`,
+        he: `<p>זה תלוי ברשת שביניכם. <strong>HTTP/3 מנצח בגדול</strong> ברשתות סלולריות וברשתות שמאבדות packets, אצל משתמשים רחוקים (RTT גבוה), בדפים עם הרבה משאבים קטנים, בזמן ההתחלה של וידאו, ואצל אנשים שעוברים בין רשתות. Google דיווחה על ירידה של כ-8% ב-latency של החיפוש בדסקטופ ועד כ-16% ב-tail, וב-YouTube ירד ה-rebuffering בשיעור של 15% עד 18%. <strong>זה כמעט לא משנה</strong> בין שרתים באותו data center, על רשת נקייה של 0.1 ms. שם HTTP/2 (או gRPC) מספיק, וגם זול יותר ב-CPU.</p>
+<p>כלומר, הטלפונים האיטיים מהפתיחה הם בדיוק הקהל הנכון, ואפשר לשרת אותם בלי לגעת ב-pods שלך. תן ל-CDN או ל-LB שב-edge (Cloudflare, CloudFront, Fastly, Google LB, Azure Front Door) לדבר HTTP/3 עם המשתמשים, ו-HTTP/1.1 או h2 עם ה-origin. אם אתה מפעיל את ה-edge בעצמך, ככה זה נראה ב-nginx. שים לב לשתי שורות ה-<code>listen</code>, אחת ל-TCP ואחת ל-QUIC:</p>
 <pre># nginx: HTTP/2 + HTTP/3 at the edge (nginx &gt;= 1.25)
 server {
     listen 443 ssl;
@@ -227,7 +209,17 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     add_header Alt-Svc 'h3=":443"; ma=86400' always;
     location / { proxy_pass http://app_backend; proxy_http_version 1.1; }
-}</pre>`
+}</pre>
+<p>בלי השורה של <code>Alt-Svc</code>, ה-listener של QUIC היה עובד וכמעט אף אחד לא היה מוצא אותו. לפני שאתה מכריז שזה פעיל, עבור על שאר המסלול:</p>
+<ul>
+<li><strong>Firewalls</strong>: פתח <strong>UDP 443</strong> לתעבורה נכנסת ב-edge. הרבה רשתות ארגוניות חוסמות אותו בצד שלהן. הלקוחות האלה חוזרים ל-h2, אבל מדוד כמה כאלה יש.</li>
+<li><strong>L4 load balancers</strong>: חלוקה לפי hash של ה-4-tuple שוברת connection migration. LBs שמכירים QUIC מנתבים לפי ה-Connection ID (למשל Katran, או Unimog של Cloudflare, או AWS NLB עם QUIC passthrough).</li>
+<li><strong>טריקים ישנים של HTTP/1.1</strong>: הסר domain sharding, שעולה בעוד DNS + TLS והורג את ה-multiplexing. גם sprites כבר לא נחוצים. השאר bundling סביר, כי קבצים גדולים נדחסים טוב יותר.</li>
+<li><strong>Observability</strong>: רשום בלוג את הפרוטוקול שנבחר (<code>$server_protocol</code> ב-nginx, או <code>%PROTOCOL%</code> ב-Envoy) ופצל את ה-latency לפיו.</li>
+<li><strong>Timeouts ומגבלות</strong>: לקוח h2 אחד יכול להעמיס 100 streams על connection אחד. כוון את <code>max_concurrent_streams</code>, את ה-idle timeouts ואת מספר הבקשות ל-connection, כדי שהוא לא ישתלט על backend. הכר גם את "Rapid Reset", מתקפת DDoS נגד h2 משנת 2023 (CVE-2023-44487).</li>
+</ul>
+<p>נחזור לשני המהנדסים. סמן את ה-checkbox ב-edge, פתח UDP 443, והשווה latency לפי פרוטוקול: הטלפונים הרחוקים אמורים להשתפר, ומשתמשים במשרד עם סיב טוב כמעט לא ירגישו. מה שצריך לזכור הוא איפה מחכים: ב-HTTP/1.1 בין בקשה לבקשה, ב-HTTP/2 בתוך TCP, וב-HTTP/3 רק בתוך ה-stream שאיבד packet.</p>
+<p>כדי לראות מה קורה בתוך ה-handshake, קרא את השיעור על <a href="#/lesson/net-http-tls">HTTP ו-TLS</a>. על connections שנשארים פתוחים ודוחפים נתונים ללקוח, המשך אל השיעור על <a href="#/lesson/pr-realtime-protocols">פרוטוקולים בזמן אמת</a>.</p>`
       }
     }
   ],
@@ -320,22 +312,29 @@ INFRA.lessons.push({
     en: "Sending a message is easy; getting it delivered is the job. Email lives or dies by SPF/DKIM/DMARC and reputation, SMS by carrier registration and fraud control, push by device tokens — and all three belong behind one idempotent, queue-based notification service with preferences and fallbacks.",
     he: "לשלוח הודעה זה קל; לגרום לה להגיע — זו העבודה. מייל חי או מת לפי SPF/DKIM/DMARC והמוניטין, SMS לפי רישום מול ה-carriers ושליטה בהונאות, push לפי device tokens — ושלושתם צריכים לשבת מאחורי notification service אחד, אידמפוטנטי, מבוסס תור, עם העדפות ו-fallbacks."
   },
+  intro: {
+    en: `<p>Support forwards you three complaints on one morning. Password-reset emails land in spam since marketing sent a big newsletter. A customer got the same "your order shipped" text three times. And finance asks why the SMS bill jumped overnight, with most of the messages going to a country where you have no customers.</p>
+<p>The code that sends the messages works fine. The trouble is in everything between "sent" and "delivered": identity, reputation, carriers and retries. We'll follow an email to the inbox, then a text and a push to a phone, and end with one service that handles all three. By then you'll be able to explain each complaint and prevent it.</p>`,
+    he: `<p>בבוקר אחד התמיכה מעבירה אליך שלוש תלונות. מיילים של איפוס סיסמה נוחתים ב-spam מאז שהשיווק שלח ניוזלטר גדול. לקוח קיבל שלוש פעמים את אותו SMS, "ההזמנה שלך נשלחה". ובכספים שואלים למה חשבון ה-SMS קפץ בן לילה, כשרוב ההודעות הלכו למדינה שאין לך בה לקוחות.</p>
+<p>הקוד ששולח את ההודעות עובד מצוין. הבעיה נמצאת בכל מה שבין "נשלח" ל"נמסר": זהות, מוניטין, מפעילות סלולר ו-retries. נלווה מייל עד ה-inbox, אחר כך SMS ו-push עד הטלפון, ונסיים בשירות אחד שמטפל בשלושתם. עד אז תוכל להסביר כל אחת מהתלונות ולמנוע אותה.</p>`
+  },
   analogy: {
     en: "Email is the postal system: SMTP is the trucks between post offices, MX records are the address of the recipient's post office, and IMAP is the mailbox at home. SPF is the list of post offices allowed to send letters in your name, DKIM is a wax seal only you can stamp, and DMARC is your instruction to the receiving post office: 'if the seal is missing, throw it away'. SMS is a courier who hands the envelope through 3 middlemen (your app → aggregator → carrier → phone) — fast, but every middleman charges, and if you don't register as a known business they stop accepting your envelopes.",
     he: "מייל זה דואר ישראל: SMTP הן המשאיות בין סניפי הדואר, רשומות MX הן הכתובת של סניף הדואר של הנמען, ו-IMAP הוא תיבת הדואר בבית. SPF זו רשימת הסניפים שמותר להם לשלוח מכתבים בשמך, DKIM זה חותם שעווה שרק אתה יכול להטביע, ו-DMARC זו ההוראה שלך לסניף המקבל: 'אם אין חותם — לזרוק'. SMS זה שליח שמעביר את המעטפה דרך 3 מתווכים (האפליקציה ← aggregator ← carrier ← טלפון) — מהיר, אבל כל מתווך גובה, ואם לא נרשמת כעסק מוכר הם מפסיקים לקבל את המעטפות שלך."
   },
   sections: [
     {
-      h: { en: "How email actually moves: SMTP, MX, ports, IMAP vs POP3", he: "איך מייל באמת זז: SMTP, MX, פורטים, IMAP מול POP3" },
+      h: { en: "How an email actually moves", he: "איך מייל באמת זז" },
       body: {
-        en: `<p><strong>SMTP</strong> (Simple Mail Transfer Protocol) pushes mail between servers. <strong>IMAP</strong> (port 993 with TLS) and <strong>POP3</strong> (995) let clients <em>read</em> it. IMAP keeps mail on the server and syncs folders across devices; POP3 downloads and (usually) deletes — legacy.</p>
+        en: `<p>Your app doesn't deliver email. It hands the message to a provider such as SES or SendGrid, and the provider looks up the recipient domain's <strong>MX</strong> record in DNS to find its mail server (MTA). There, at Gmail for example, the message passes checks of SPF, DKIM, DMARC, IP reputation and content before it reaches the inbox.</p>
+<p>All of this pushing is done by <strong>SMTP</strong> (Simple Mail Transfer Protocol). <em>Reading</em> mail is a separate job: <strong>IMAP</strong> (port 993 with TLS) keeps it on the server and syncs folders across devices, while the older <strong>POP3</strong> (995) downloads and usually deletes. For sending, three ports matter, and only one is meant for servers talking to servers:</p>
 <table>
 <tr><th>Port</th><th>Use</th></tr>
 <tr><td>25</td><td>Server-to-server relay (MTA → MTA). Blocked outbound by most clouds (AWS, GCP, Azure) to stop spam.</td></tr>
 <tr><td>587</td><td>Submission: your app/client → your mail provider, with STARTTLS + AUTH. <strong>Use this.</strong></td></tr>
 <tr><td>465</td><td>Submission over implicit TLS (SMTPS) — re-standardized in RFC 8314, also fine.</td></tr>
 </table>
-<p>Delivery path: app → (587) provider (SES/SendGrid) → DNS lookup of recipient's <strong>MX</strong> record → (25) recipient's MTA (Gmail) → spam filtering → inbox. The receiving side checks SPF, DKIM, DMARC, IP reputation and content.</p>
+<p>So a direct connection to port 25 from your cloud VM will most likely hang. Use 587. Here is the MX lookup, and then a full SMTP conversation (C is the client, S the server). Look for the two sender addresses:</p>
 <pre>$ dig +short MX gmail.com
 5 gmail-smtp-in.l.google.com.
 10 alt1.gmail-smtp-in.l.google.com.
@@ -358,15 +357,18 @@ C: Hi Dana, ...
 C: .
 S: 250 2.0.0 OK queued as 7A1F
 C: QUIT</pre>
-<blockquote>💡 Real world: notice there are <strong>two "from" addresses</strong> — the envelope <code>MAIL FROM</code> (where bounces go, checked by SPF) and the header <code>From:</code> (what users see, protected by DMARC alignment). Phishing lives in the gap between them.</blockquote>`,
-        he: `<p><strong>SMTP</strong> (Simple Mail Transfer Protocol) דוחף מייל בין שרתים. <strong>IMAP</strong> (פורט 993 עם TLS) ו-<strong>POP3</strong> (995) מאפשרים ללקוחות <em>לקרוא</em> אותו. IMAP משאיר את הדואר בשרת ומסנכרן תיקיות בין מכשירים; POP3 מוריד ו(בדרך כלל) מוחק — legacy.</p>
+<p>The client introduces itself, upgrades to TLS, logs in, and gives the sender and recipient. Only after <code>DATA</code> comes the message itself, with its own headers. SMTP never compares the two parts.</p>
+<blockquote>💡 Real world: there are <strong>two "from" addresses</strong>. The envelope <code>MAIL FROM</code> is where bounces go, and SPF checks it. The header <code>From:</code> is what users see, and DMARC protects it. Phishing lives in the gap between them.</blockquote>
+<p>Anyone can type any address after <code>From:</code>. So how does Gmail know this one is really yours?</p>`,
+        he: `<p>האפליקציה שלך לא מוסרת מיילים בעצמה. היא נותנת את ההודעה לספק כמו SES או SendGrid, והספק מחפש ב-DNS את רשומת ה-<strong>MX</strong> של הדומיין של הנמען כדי למצוא את שרת הדואר שלו (MTA). שם, למשל אצל Gmail, ההודעה עוברת בדיקות של SPF, DKIM, DMARC, מוניטין ה-IP והתוכן, ורק אז מגיעה ל-inbox.</p>
+<p>את כל הדחיפה הזאת עושה <strong>SMTP</strong> (קיצור של Simple Mail Transfer Protocol). <em>קריאת</em> הדואר היא עבודה נפרדת: <strong>IMAP</strong> (פורט 993 עם TLS) משאיר אותו בשרת ומסנכרן תיקיות בין מכשירים, ו-<strong>POP3</strong> הישן יותר (פורט 995) מוריד אותו ובדרך כלל מוחק. לשליחה חשובים שלושה פורטים, ורק אחד מהם נועד לשיחה בין שרתים:</p>
 <table>
 <tr><th>פורט</th><th>שימוש</th></tr>
 <tr><td>25</td><td>Relay בין שרתים (MTA ← MTA). חסום ליציאה ברוב העננים (AWS, GCP, Azure) כדי לעצור spam.</td></tr>
 <tr><td>587</td><td>Submission: האפליקציה/הלקוח ← ספק המייל שלך, עם STARTTLS + AUTH. <strong>להשתמש בזה.</strong></td></tr>
 <tr><td>465</td><td>Submission מעל TLS מובלע (SMTPS) — חזר לתקן ב-RFC 8314, גם בסדר.</td></tr>
 </table>
-<p>מסלול המסירה: אפליקציה ← (587) ספק (SES/SendGrid) ← חיפוש DNS של רשומת ה-<strong>MX</strong> של הנמען ← (25) ה-MTA של הנמען (Gmail) ← סינון spam ← inbox. הצד המקבל בודק SPF, DKIM, DMARC, מוניטין ה-IP והתוכן.</p>
+<p>לכן חיבור ישיר לפורט 25 מ-VM בענן כנראה פשוט ייתקע. השתמש ב-587. הנה חיפוש ה-MX, ואחריו שיחת SMTP מלאה (האות C היא הלקוח, והאות S היא השרת). חפש את שתי כתובות השולח:</p>
 <pre>$ dig +short MX gmail.com
 5 gmail-smtp-in.l.google.com.
 10 alt1.gmail-smtp-in.l.google.com.
@@ -389,109 +391,123 @@ C: Hi Dana, ...
 C: .
 S: 250 2.0.0 OK queued as 7A1F
 C: QUIT</pre>
-<blockquote>💡 מהשטח: שים לב שיש <strong>שתי כתובות "from"</strong> — ה-<code>MAIL FROM</code> של המעטפה (לאן הולכים bounces, נבדק ע"י SPF) וה-<code>From:</code> ב-header (מה שהמשתמש רואה, מוגן ע"י alignment של DMARC). Phishing חי בפער ביניהן.</blockquote>`
+<p>הלקוח מציג את עצמו, משדרג ל-TLS, מזדהה, ומוסר את השולח ואת הנמען. רק אחרי <code>DATA</code> מגיעה ההודעה עצמה, עם headers משלה. ב-SMTP אף אחד לא משווה בין שני החלקים.</p>
+<blockquote>💡 מהשטח: יש כאן <strong>שתי כתובות "from"</strong>. לכתובת ה-<code>MAIL FROM</code> של המעטפה חוזרים ה-bounces, ואותה SPF בודק. את ה-<code>From:</code> שב-header רואים המשתמשים, ועליו מגן DMARC. ה-Phishing חי בפער שביניהן.</blockquote>
+<p>כל אחד יכול לכתוב כל כתובת אחרי <code>From:</code>. אז איך Gmail יודע שהכתובת הזאת באמת שלך?</p>`
       }
     },
     {
-      h: { en: "SPF, DKIM, DMARC — proving the mail is really yours", he: "SPF, DKIM, DMARC — להוכיח שהמייל באמת שלך" },
+      h: { en: "SPF, DKIM, DMARC: proving the mail is really yours", he: "שלוש רשומות שמוכיחות שהמייל באמת שלך: SPF, DKIM, DMARC" },
       body: {
-        en: `<ul>
-<li><strong>SPF</strong> (TXT on the domain): which IPs/providers may send for the envelope domain. Max <strong>10 DNS lookups</strong> — each <code>include:</code> counts; exceed it and SPF = permerror.</li>
-<li><strong>DKIM</strong>: the provider signs headers+body with a private key; the public key sits in DNS at <code>selector._domainkey.domain</code>. Survives forwarding (SPF doesn't). Use 2048-bit keys and rotate.</li>
-<li><strong>DMARC</strong> (TXT at <code>_dmarc.domain</code>): passes if SPF <em>or</em> DKIM passes <strong>and is aligned</strong> with the visible <code>From:</code> domain. Policy <code>p=none → quarantine → reject</code>, plus <code>rua=</code> for daily aggregate reports.</li>
-</ul>
-<pre>shop.example.com.               TXT "v=spf1 include:amazonses.com include:sendgrid.net -all"
+        en: `<p>You publish the proof in DNS, in three records that build on each other.</p>
+<p><strong>SPF</strong> lists which IPs and providers may send for the <em>envelope</em> domain. It allows at most <strong>10 DNS lookups</strong>, and every <code>include:</code> counts; go over and SPF returns permerror. It also breaks when a message is forwarded, because the forwarding server isn't on your list.</p>
+<p><strong>DKIM</strong> survives forwarding, since it travels with the message. The provider signs the headers and body with a private key, and receivers fetch the public key from <code>selector._domainkey.domain</code>. Use 2048-bit keys and rotate them.</p>
+<p>Neither says anything about the address users see. <strong>DMARC</strong>, a TXT record at <code>_dmarc.domain</code>, closes the gap: it passes if SPF <em>or</em> DKIM passes <strong>and is aligned</strong> with the visible <code>From:</code> domain. It also tells receivers what to do on failure (<code>p=none → quarantine → reject</code>) and where to send daily aggregate reports (<code>rua=</code>). Here are the three records, followed by Gmail's verdict on one message:</p>
+<pre>mail.shop.example.com.          TXT "v=spf1 include:amazonses.com include:sendgrid.net -all"
 s1._domainkey.shop.example.com. TXT "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOC..."
-_dmarc.shop.example.com.        TXT "v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@shop.example.com; adkim=r; aspf=r"
+_dmarc.shop.example.com.        TXT "v=DMARC1; p=quarantine; rua=mailto:dmarc@shop.example.com; adkim=r; aspf=r"
 
 Received header at Gmail:
 Authentication-Results: mx.google.com;
    dkim=pass header.i=@shop.example.com header.s=s1;
    spf=pass smtp.mailfrom=mail.shop.example.com;
    dmarc=pass (p=QUARANTINE) header.from=shop.example.com</pre>
-<blockquote>⚠️ Production tip: since February 2024 <strong>Gmail and Yahoo require</strong> SPF + DKIM + a DMARC record for bulk senders (5,000+/day), plus one-click unsubscribe (<code>List-Unsubscribe-Post</code>) and a spam-complaint rate under <strong>0.3%</strong> (target &lt; 0.1%). Roll out DMARC as <code>p=none</code>, read reports for 2–4 weeks to find every legit sender (CRM, billing system, HR tool…), then tighten to quarantine/reject.</blockquote>`,
-        he: `<ul>
-<li><strong>SPF</strong> (TXT על הדומיין): אילו IPs/ספקים רשאים לשלוח בשם הדומיין של המעטפה. מקסימום <strong>10 חיפושי DNS</strong> — כל <code>include:</code> נספר; עוברים את זה ו-SPF = permerror.</li>
-<li><strong>DKIM</strong>: הספק חותם על ה-headers וה-body עם מפתח פרטי; המפתח הציבורי יושב ב-DNS תחת <code>selector._domainkey.domain</code>. שורד forwarding (SPF לא). משתמשים במפתחות 2048-bit ומחליפים אותם.</li>
-<li><strong>DMARC</strong> (TXT תחת <code>_dmarc.domain</code>): עובר אם SPF <em>או</em> DKIM עוברים <strong>ומיושרים (aligned)</strong> עם הדומיין שב-<code>From:</code> הגלוי. מדיניות <code>p=none → quarantine → reject</code>, ועוד <code>rua=</code> לדוחות aggregate יומיים.</li>
-</ul>
-<pre>shop.example.com.               TXT "v=spf1 include:amazonses.com include:sendgrid.net -all"
+<p>SPF passed for <code>mail.shop.example.com</code>, the envelope domain, which is why its record sits on that name. The visible address uses <code>shop.example.com</code>. They still count as aligned because <code>aspf=r</code> is relaxed mode, where a shared organizational domain is enough. When mail goes missing, this <code>Authentication-Results</code> header is the first thing to read.</p>
+<blockquote>⚠️ Production tip: since February 2024 <strong>Gmail and Yahoo require</strong> SPF + DKIM + a DMARC record from bulk senders (5,000+/day), plus one-click unsubscribe (<code>List-Unsubscribe-Post</code>) and a spam-complaint rate under <strong>0.3%</strong> (target &lt; 0.1%). Start DMARC at <code>p=none</code>, read reports for 2–4 weeks to find every legit sender (CRM, billing system, HR tool…), and only then tighten to quarantine/reject.</blockquote>
+<p>Now Gmail knows who you are. It still has to decide whether it likes you.</p>`,
+        he: `<p>את ההוכחה מפרסמים ב-DNS, בשלוש רשומות שנבנות זו על זו.</p>
+<p><strong>SPF</strong> מפרט אילו IPs ואילו ספקים רשאים לשלוח בשם הדומיין של <em>המעטפה</em>. מותרים בו לכל היותר <strong>10 חיפושי DNS</strong>, וכל <code>include:</code> נספר. מעבר לזה SPF מחזיר permerror. הוא גם נשבר כשמעבירים הודעה הלאה (forwarding), כי השרת המעביר לא נמצא ברשימה שלך.</p>
+<p><strong>DKIM</strong> שורד forwarding, כי הוא נוסע עם ההודעה. הספק חותם על ה-headers ועל ה-body במפתח פרטי, והצד המקבל מביא את המפתח הציבורי מ-<code>selector._domainkey.domain</code>. השתמש במפתחות של 2048 ביט והחלף אותם מדי פעם.</p>
+<p>שניהם לא אומרים דבר על הכתובת שהמשתמש רואה. את הפער הזה סוגר <strong>DMARC</strong>, רשומת TXT תחת <code>_dmarc.domain</code>. הוא עובר אם SPF <em>או</em> DKIM עבר, <strong>והדומיין שנבדק תואם (aligned)</strong> לדומיין שב-<code>From:</code> הגלוי. הוא גם אומר לצד המקבל מה לעשות בכישלון (<code>p=none → quarantine → reject</code>) ולאן לשלוח דוחות מסכמים יומיים (<code>rua=</code>). הנה שלוש הרשומות, ואחריהן פסק הדין של Gmail על הודעה אחת:</p>
+<pre>mail.shop.example.com.          TXT "v=spf1 include:amazonses.com include:sendgrid.net -all"
 s1._domainkey.shop.example.com. TXT "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOC..."
-_dmarc.shop.example.com.        TXT "v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@shop.example.com; adkim=r; aspf=r"
+_dmarc.shop.example.com.        TXT "v=DMARC1; p=quarantine; rua=mailto:dmarc@shop.example.com; adkim=r; aspf=r"
 
 Received header at Gmail:
 Authentication-Results: mx.google.com;
    dkim=pass header.i=@shop.example.com header.s=s1;
    spf=pass smtp.mailfrom=mail.shop.example.com;
    dmarc=pass (p=QUARANTINE) header.from=shop.example.com</pre>
-<blockquote>⚠️ טיפ לפרודקשן: מאז פברואר 2024 <strong>Gmail ו-Yahoo דורשים</strong> מ-bulk senders (5,000+ ליום) SPF + DKIM + רשומת DMARC, וגם one-click unsubscribe (<code>List-Unsubscribe-Post</code>) ושיעור תלונות spam מתחת ל-<strong>0.3%</strong> (היעד &lt; 0.1%). מגלגלים DMARC כ-<code>p=none</code>, קוראים דוחות 2–4 שבועות כדי למצוא כל שולח לגיטימי (CRM, מערכת חיוב, כלי HR...), ורק אז מהדקים ל-quarantine/reject.</blockquote>`
+<p>SPF עבר עבור <code>mail.shop.example.com</code>, הדומיין של המעטפה, ולכן הרשומה שלו יושבת על השם הזה. הכתובת הגלויה משתמשת ב-<code>shop.example.com</code>. הם עדיין נחשבים תואמים, כי <code>aspf=r</code> הוא מצב relaxed, שבו מספיק דומיין ארגוני משותף. כשמיילים נעלמים, ה-header הזה, <code>Authentication-Results</code>, הוא הדבר הראשון לקרוא.</p>
+<blockquote>⚠️ טיפ לפרודקשן: מאז פברואר 2024 <strong>Gmail ו-Yahoo דורשים</strong> מ-bulk senders (מעל 5,000 הודעות ביום) SPF + DKIM + רשומת DMARC, וגם הסרה בלחיצה אחת (<code>List-Unsubscribe-Post</code>) ושיעור תלונות spam מתחת ל-<strong>0.3%</strong> (כדאי לכוון אל מתחת ל-0.1%). התחל את DMARC ב-<code>p=none</code>, קרא דוחות במשך שבועיים עד ארבעה כדי למצוא כל שולח לגיטימי (CRM, מערכת חיוב, כלי HR ועוד), ורק אז הדק ל-quarantine ול-reject.</blockquote>
+<p>עכשיו Gmail יודע מי אתה. הוא עוד צריך להחליט אם הוא סומך עליך.</p>`
       }
     },
     {
-      h: { en: "Deliverability: reputation, warmup, bounces, and why not run your own", he: "Deliverability: מוניטין, warmup, bounces ולמה לא להריץ שרת משלך" },
+      h: { en: "Reputation: why real mail still lands in spam", he: "מוניטין: למה גם מייל אמיתי נוחת ב-spam" },
       body: {
-        en: `<ul>
-<li><strong>Reputation</strong> is per sending IP <em>and</em> per domain. New dedicated IP? <strong>Warm it up</strong>: e.g. 200/day → double every day or two over 4–6 weeks, starting with your most engaged users. Low volume (&lt; ~100k/month)? Use the provider's shared pool.</li>
-<li><strong>Separate streams</strong>: transactional (receipts, password resets, OTP) vs marketing (newsletters) on different subdomains/IPs (<code>mail.shop.com</code> vs <code>news.shop.com</code>). A bad campaign must not send password resets to spam.</li>
-<li><strong>Bounces</strong>: <em>hard</em> (5xx: user unknown, domain doesn't exist) → suppress immediately and forever. <em>Soft</em> (4xx: mailbox full, greylisting, rate-limited) → retry with backoff, suppress after N days.</li>
-<li><strong>Complaints</strong> ("mark as spam") arrive via feedback loops (FBL) → suppress. Keep a <strong>suppression list</strong> checked before every send.</li>
-<li><strong>Engagement &amp; hygiene</strong>: double opt-in, sunset users who haven't opened in 6–12 months, never buy lists, include <code>List-Unsubscribe</code>.</li>
+        en: `<p><strong>Reputation</strong> is kept per sending IP <em>and</em> per domain, and it explains the first complaint. The newsletter drew spam reports, and the password resets went out from the same address and paid for it. Separate the streams: transactional mail (receipts, password resets, OTP) on <code>mail.shop.com</code>, marketing on <code>news.shop.com</code>, with different IPs.</p>
+<p>A new dedicated IP has no reputation, so <strong>warm it up</strong>: e.g. 200/day, doubling every day or two over 4–6 weeks, starting with your most engaged users. If you send little (&lt; ~100k/month), use the provider's shared pool instead.</p>
+<p>Then listen to what comes back, because sending again to people who can't or won't receive hurts you. Keep a <strong>suppression list</strong> and check it before every send:</p>
+<ul>
+<li><strong>Hard bounce</strong> (5xx: user unknown, domain doesn't exist): suppress immediately and forever.</li>
+<li><strong>Soft bounce</strong> (4xx: mailbox full, greylisting, rate-limited): retry with backoff, suppress after N days.</li>
+<li><strong>Complaint</strong> ("mark as spam"), which arrives through a feedback loop (FBL): suppress.</li>
 </ul>
+<p>List hygiene does the rest: double opt-in, dropping users who haven't opened in 6–12 months, a <code>List-Unsubscribe</code> header, and never buying lists. A provider handles much of the mechanics, and the main ones differ mostly in focus:</p>
 <table>
 <tr><th>Provider</th><th>Sweet spot</th></tr>
-<tr><td>Amazon SES</td><td>Cheapest at scale (~$0.10 / 1,000), DIY-ish, needs sandbox exit</td></tr>
+<tr><td>Amazon SES</td><td>Cheapest at scale (~$0.10 / 1,000 à la carte; new accounts start on the Essentials plan at $0.16), DIY-ish, needs sandbox exit</td></tr>
 <tr><td>SendGrid (Twilio)</td><td>Full-featured, templates, marketing + transactional</td></tr>
 <tr><td>Mailgun</td><td>Developer-focused API, good logs/validation</td></tr>
 <tr><td>Postmark</td><td>Transactional-only, very fast delivery, strict about marketing</td></tr>
 </table>
-<blockquote>💡 Real world: <strong>Don't run your own outbound mail server.</strong> Cloud IPs start with bad reputation, port 25 is blocked, you'd have to manage PTR records, blocklists (Spamhaus), FBLs, warmup and bounce parsing. A provider is ~$100/month for a million emails — cheaper than one engineer-day per month. Your job is the integration: webhooks for <code>delivered/bounced/complained/opened</code> events into your own DB.</blockquote>`,
-        he: `<ul>
-<li><strong>מוניטין</strong> נמדד לכל IP שולח <em>וגם</em> לכל דומיין. IP ייעודי חדש? <strong>מחממים אותו</strong>: למשל 200 ביום ← מכפילים כל יום-יומיים לאורך 4–6 שבועות, ומתחילים מהמשתמשים הכי מעורבים. נפח נמוך (&lt; ~100K בחודש)? משתמשים ב-pool המשותף של הספק.</li>
-<li><strong>להפריד זרמים</strong>: transactional (קבלות, איפוס סיסמה, OTP) מול marketing (ניוזלטרים) על subdomains/IPs שונים (<code>mail.shop.com</code> מול <code>news.shop.com</code>). קמפיין גרוע לא יכול לשלוח איפוסי סיסמה ל-spam.</li>
-<li><strong>Bounces</strong>: <em>hard</em> (5xx: משתמש לא קיים, דומיין לא קיים) ← suppress מיד ולתמיד. <em>Soft</em> (4xx: תיבה מלאה, greylisting, rate-limited) ← retry עם backoff, ו-suppress אחרי N ימים.</li>
-<li><strong>תלונות</strong> ("סמן כ-spam") מגיעות דרך feedback loops (FBL) ← suppress. מחזיקים <strong>suppression list</strong> שנבדקת לפני כל שליחה.</li>
-<li><strong>מעורבות והיגיינה</strong>: double opt-in, להוריד משתמשים שלא פתחו 6–12 חודשים, אף פעם לא לקנות רשימות, לכלול <code>List-Unsubscribe</code>.</li>
+<blockquote>💡 Real world: <strong>don't run your own outbound mail server.</strong> Cloud IPs start with a bad reputation, port 25 is blocked, and you'd own PTR records, blocklists (Spamhaus), FBLs, warmup and bounce parsing. A provider is ~$100/month for a million emails, cheaper than one engineer-day. Your job is the integration: webhooks for <code>delivered/bounced/complained/opened</code> events into your own DB.</blockquote>
+<p>With email, abuse costs you reputation. With SMS it costs money, message by message.</p>`,
+        he: `<p><strong>מוניטין</strong> נשמר לכל IP שולח <em>וגם</em> לכל דומיין, והוא מסביר את התלונה הראשונה. הניוזלטר משך דיווחי spam, ואיפוסי הסיסמה יצאו מאותה כתובת ושילמו את המחיר. הפרד בין הזרמים: מיילים transactional (קבלות, איפוס סיסמה, OTP) על <code>mail.shop.com</code>, ושיווק על <code>news.shop.com</code>, עם IPs שונים.</p>
+<p>ל-IP ייעודי חדש אין מוניטין, ולכן <strong>מחממים אותו</strong>: למשל 200 הודעות ביום, והכפלה כל יום או יומיים לאורך 4 עד 6 שבועות, כשמתחילים מהמשתמשים הכי מעורבים. אם אתה שולח מעט (פחות מ-100K בחודש, בערך), השתמש ב-pool המשותף של הספק.</p>
+<p>אחר כך הקשב למה שחוזר, כי שליחה חוזרת לאנשים שלא יכולים או לא רוצים לקבל פוגעת בך. החזק <strong>suppression list</strong> ובדוק אותה לפני כל שליחה:</p>
+<ul>
+<li><strong>Hard bounce</strong> (שגיאת 5xx: משתמש לא קיים, דומיין לא קיים): חסום מיד ולתמיד.</li>
+<li><strong>Soft bounce</strong> (שגיאת 4xx: תיבה מלאה, greylisting, הגבלת קצב): נסה שוב עם backoff, וחסום אחרי N ימים.</li>
+<li><strong>תלונה</strong> ("סמן כ-spam"), שמגיעה דרך feedback loop (FBL): חסום.</li>
 </ul>
+<p>את השאר עושה היגיינה של הרשימה: double opt-in, הורדה של משתמשים שלא פתחו מייל כבר 6 עד 12 חודשים, header של <code>List-Unsubscribe</code>, ואף פעם לא לקנות רשימות. הספק מטפל בחלק גדול מהמכניקה, והספקים המרכזיים נבדלים בעיקר במיקוד:</p>
 <table>
 <tr><th>ספק</th><th>מתאים ל-</th></tr>
-<tr><td>Amazon SES</td><td>הכי זול בסקייל (~0.10$ ל-1,000), די DIY, צריך לצאת מה-sandbox</td></tr>
+<tr><td>Amazon SES</td><td>הכי זול בסקייל (בערך $0.10 ל-1,000 בתמחור à la carte; חשבון חדש מתחיל בתוכנית Essentials, שעולה $0.16), די DIY, צריך לצאת מה-sandbox</td></tr>
 <tr><td>SendGrid (Twilio)</td><td>מלא פיצ'רים, templates, marketing + transactional</td></tr>
 <tr><td>Mailgun</td><td>API ממוקד מפתחים, לוגים ו-validation טובים</td></tr>
 <tr><td>Postmark</td><td>רק transactional, מסירה מהירה מאוד, קפדני לגבי marketing</td></tr>
 </table>
-<blockquote>💡 מהשטח: <strong>אל תריץ שרת מייל יוצא משלך.</strong> IPs של ענן מתחילים עם מוניטין גרוע, פורט 25 חסום, ותצטרך לנהל רשומות PTR, blocklists (Spamhaus), FBLs, warmup ופענוח bounces. ספק עולה ~100$ בחודש למיליון מיילים — זול מיום עבודה אחד של מהנדס בחודש. העבודה שלך היא האינטגרציה: webhooks לאירועי <code>delivered/bounced/complained/opened</code> לתוך ה-DB שלך.</blockquote>`
+<blockquote>💡 מהשטח: <strong>אל תריץ שרת משלך למייל יוצא.</strong> IPs של ענן מתחילים עם מוניטין גרוע, פורט 25 חסום, ותהיה אחראי גם על רשומות PTR, blocklists (Spamhaus), FBLs, warmup ופענוח bounces. ספק עולה בערך $100 בחודש למיליון מיילים, פחות מיום עבודה אחד של מהנדס. העבודה שלך היא האינטגרציה: webhooks שמכניסים אירועי <code>delivered/bounced/complained/opened</code> ל-DB שלך.</blockquote>
+<p>במייל, ניצול לרעה עולה לך במוניטין. ב-SMS הוא עולה בכסף, הודעה אחרי הודעה.</p>`
       }
     },
     {
-      h: { en: "SMS: aggregators, SMPP, sender IDs, segments, OTP and fraud", he: "SMS: aggregators, SMPP, sender IDs, segments, OTP והונאות" },
+      h: { en: "SMS: middlemen, 70 characters, and the bill", he: "SMS: מתווכים, 70 תווים, והחשבון" },
       body: {
-        en: `<p>Flow: your app → provider REST API (<strong>Twilio, Vonage, AWS SNS/End User Messaging, Infobip, MessageBird</strong>) → aggregator → <strong>SMPP</strong> (Short Message Peer-to-Peer, the TCP protocol carriers speak) → carrier SMSC → handset. Delivery receipts (DLRs) flow back the same way and arrive at your webhook — but many carriers send them late, wrong, or not at all.</p>
+        en: `<p>An SMS passes through more hands than an email. Your app calls a provider's REST API (<strong>Twilio, Vonage, AWS SNS/End User Messaging, Infobip, Bird, formerly MessageBird</strong>), which passes the text through an aggregator to the carrier over <strong>SMPP</strong> (Short Message Peer-to-Peer, a TCP protocol). The carrier's SMSC sends it to the handset. Delivery receipts (DLRs) come back the same way to your webhook, but many carriers send them late, wrong, or not at all.</p>
+<p>First you choose who the message is from: a <strong>long code</strong> (normal number), a <strong>short code</strong> (5–6 digits, high throughput, expensive, US/CA), a toll-free number, or an <strong>alphanumeric sender ID</strong> ("MyShop", one-way, allowed in Israel/EU, not in the US). Carriers may want to know you too. In the US, application traffic on long codes needs <strong>A2P 10DLC</strong> brand + campaign registration, and unregistered traffic is filtered or blocked. India (DLT) and others register templates.</p>
+<p>The price is per <strong>segment</strong>, ~$0.005–0.10+ by country. With the GSM-7 alphabet a segment holds <strong>160 chars</strong> (153 when messages are concatenated). One emoji or Hebrew letter switches the message to UCS-2, and it drops to <strong>70 chars</strong> (67 concatenated). A 200-char Hebrew message is therefore 3 segments, at 3x the price.</p>
+<p>That brings us to finance's question. In <strong>SMS pumping</strong> (toll fraud), bots request OTPs for premium numbers in expensive countries, and the attacker gets a share of the revenue. Twitter reported losing ~$60M/year to it. Your OTP endpoint is the open door, so protect both the sending and the code:</p>
 <ul>
-<li><strong>Sender types</strong>: long code (normal number), <strong>short code</strong> (5–6 digits, high throughput, expensive, US/CA), toll-free, <strong>alphanumeric sender ID</strong> ("MyShop", one-way, allowed in Israel/EU, not in US).</li>
-<li><strong>Registration</strong>: in the US, application-to-person traffic on long codes needs <strong>A2P 10DLC</strong> brand + campaign registration; unregistered traffic is filtered or blocked. Many countries (India DLT, etc.) have their own template registration.</li>
-<li><strong>Segments &amp; cost</strong>: GSM-7 = <strong>160 chars</strong> per SMS (153 when concatenated). One emoji or Hebrew letter switches to UCS-2 = <strong>70 chars</strong> (67 concatenated). A 200-char Hebrew message = 3 segments = 3x the price. Prices range ~$0.005–0.10+ per segment by country.</li>
-<li><strong>OTP best practices</strong>: 6 digits, expiry 5–10 min, max ~5 verify attempts, rate-limit sends per phone/IP/account (e.g. 3 per 10 min), store a <em>hash</em> of the code, include the domain for WebOTP/autofill (<code>@shop.example.com #123456</code>). Prefer a verify API (Twilio Verify, AWS) or TOTP/passkeys where possible.</li>
-<li><strong>SMS pumping / toll fraud</strong>: bots trigger OTPs to premium numbers in expensive countries and the attacker gets a revenue share. Defenses: country allowlist, per-prefix rate limits, CAPTCHA before send, anomaly alerts on spend. Twitter reported losing ~$60M/year to it.</li>
-<li><strong>Beyond SMS</strong>: WhatsApp Business API (template messages, per-conversation pricing, huge in Israel/LatAm/India), RCS (rich SMS on Android, iOS 18+).</li>
+<li><strong>Sending</strong>: a country allowlist, rate limits per phone/IP/account (e.g. 3 per 10 min) and per number prefix, CAPTCHA before the send, and alerts on unusual spend.</li>
+<li><strong>The code</strong>: 6 digits, expiry of 5–10 min, max ~5 verify attempts, stored only as a <em>hash</em>. Include the domain for WebOTP/autofill (<code>@shop.example.com #123456</code>).</li>
+<li><strong>Alternatives</strong>: a verify API (Twilio Verify, AWS), or better, TOTP/passkeys where possible.</li>
 </ul>
-<blockquote>⚠️ Production tip: SMS has <strong>no delivery guarantee and no ordering guarantee</strong>, and the DLR may lie. Never make a critical flow depend on SMS alone — give a fallback (voice call OTP, email, authenticator app) and a "resend" with cooldown.</blockquote>`,
-        he: `<p>הזרימה: האפליקציה ← REST API של ספק (<strong>Twilio, Vonage, AWS SNS/End User Messaging, Infobip, MessageBird</strong>) → aggregator → <strong>SMPP</strong> (Short Message Peer-to-Peer, פרוטוקול ה-TCP שה-carriers מדברים) ← SMSC של ה-carrier ← מכשיר. אישורי מסירה (DLRs) חוזרים באותה דרך ומגיעים ל-webhook שלך — אבל הרבה carriers שולחים אותם באיחור, שגויים, או בכלל לא.</p>
+<p>Two other channels reach the same phone: the WhatsApp Business API (template messages, priced per delivered message since July 2025, huge in Israel/LatAm/India) and RCS (rich SMS on Android and iOS 18+).</p>
+<blockquote>⚠️ Production tip: SMS has <strong>no delivery guarantee and no ordering guarantee</strong>, and the DLR may lie. Never let a critical flow depend on SMS alone: offer a fallback (voice call OTP, email, authenticator app) and a "resend" with cooldown.</blockquote>
+<p>A fallback means one place that knows all the channels. We also still owe an answer about the text that arrived three times.</p>`,
+        he: `<p>SMS עובר דרך יותר ידיים ממייל. האפליקציה קוראת ל-REST API של ספק (<strong>Twilio, Vonage, AWS SNS/End User Messaging, Infobip</strong>, או <strong>Bird</strong>, שנקרא בעבר MessageBird). הספק מעביר את ההודעה דרך aggregator אל מפעילת הסלולר (carrier) ב-<strong>SMPP</strong> (קיצור של Short Message Peer-to-Peer, פרוטוקול מעל TCP), וה-SMSC של המפעילה שולח אותה למכשיר. אישורי מסירה (DLRs) חוזרים באותה דרך אל ה-webhook שלך, אבל הרבה מפעילות שולחות אותם באיחור, עם מידע שגוי, או בכלל לא.</p>
+<p>קודם בוחרים ממי ההודעה: <strong>long code</strong> (מספר רגיל), <strong>short code</strong> (מספר של 5 או 6 ספרות, throughput גבוה, יקר, בארה"ב ובקנדה), מספר toll-free, או <strong>alphanumeric sender ID</strong> (שם כמו "MyShop", חד-כיווני, מותר בישראל ובאירופה, אסור בארה"ב). גם המפעילות רוצות לפעמים להכיר אותך. בארה"ב, תעבורה של אפליקציות על long codes דורשת רישום <strong>A2P 10DLC</strong> של brand ושל campaign, ותעבורה לא רשומה מסוננת או נחסמת. בהודו (DLT) ובמדינות נוספות רושמים templates.</p>
+<p>משלמים לפי <strong>segment</strong>, בערך בין $0.005 ל-$0.10 ויותר, תלוי במדינה. באלפבית GSM-7 נכנסים ב-segment אחד <strong>160 תווים</strong> (או 153 כשמשרשרים הודעות). אימוג'י אחד או אות עברית אחת מעבירים את ההודעה ל-UCS-2, ואז נכנסים רק <strong>70 תווים</strong> (או 67 בשרשור). לכן הודעה בעברית של 200 תווים היא 3 segments, ועולה פי 3.</p>
+<p>וזה מביא אותנו לשאלה של הכספים. ב-<strong>SMS pumping</strong> (נקרא גם toll fraud) בוטים מבקשים OTPs למספרי פרימיום במדינות יקרות, והתוקף מקבל נתח מההכנסה. Twitter דיווחה על הפסד של בערך $60M בשנה מזה. ה-endpoint של ה-OTP הוא הדלת הפתוחה, ולכן צריך להגן גם על השליחה וגם על הקוד:</p>
 <ul>
-<li><strong>סוגי שולח</strong>: long code (מספר רגיל), <strong>short code</strong> (5–6 ספרות, throughput גבוה, יקר, ארה"ב/קנדה), toll-free, <strong>alphanumeric sender ID</strong> ("MyShop", חד-כיווני, מותר בישראל/אירופה, לא בארה"ב).</li>
-<li><strong>רישום</strong>: בארה"ב, תעבורת application-to-person על long codes דורשת רישום <strong>A2P 10DLC</strong> של brand + campaign; תעבורה לא רשומה מסוננת או נחסמת. להרבה מדינות (DLT בהודו וכו') יש רישום templates משלהן.</li>
-<li><strong>Segments ועלות</strong>: GSM-7 = <strong>160 תווים</strong> ל-SMS (153 כשמשורשר). אימוג'י אחד או אות עברית מעבירים ל-UCS-2 = <strong>70 תווים</strong> (67 משורשר). הודעה בעברית של 200 תווים = 3 segments = פי 3 במחיר. מחירים: ~0.005–0.10$+ ל-segment לפי מדינה.</li>
-<li><strong>Best practices ל-OTP</strong>: 6 ספרות, תפוגה 5–10 דקות, מקסימום ~5 ניסיונות אימות, rate limit לשליחות לכל טלפון/IP/חשבון (למשל 3 ל-10 דקות), שומרים <em>hash</em> של הקוד, כוללים את הדומיין ל-WebOTP/autofill (<code>@shop.example.com #123456</code>). עדיף verify API (Twilio Verify, AWS) או TOTP/passkeys כשאפשר.</li>
-<li><strong>SMS pumping / toll fraud</strong>: בוטים מפעילים OTPs למספרי פרימיום במדינות יקרות, והתוקף מקבל נתח מההכנסה. הגנות: allowlist של מדינות, rate limits לפי prefix, CAPTCHA לפני שליחה, התראות על חריגות בהוצאה. Twitter דיווחו על הפסד של ~60M$ בשנה מזה.</li>
-<li><strong>מעבר ל-SMS</strong>: WhatsApp Business API (template messages, תמחור לפי שיחה, ענק בישראל/אמריקה הלטינית/הודו), RCS (SMS עשיר באנדרואיד, iOS 18+).</li>
+<li><strong>השליחה</strong>: רשימת מדינות מותרות, rate limit לכל טלפון, IP וחשבון (למשל 3 ל-10 דקות) וגם לכל קידומת, CAPTCHA לפני השליחה, והתראות על הוצאה חריגה.</li>
+<li><strong>הקוד</strong>: 6 ספרות, תפוגה של 5 עד 10 דקות, מקסימום 5 ניסיונות אימות בערך, ושמירה רק כ-<em>hash</em>. כלול את הדומיין בשביל WebOTP ו-autofill (<code>@shop.example.com #123456</code>).</li>
+<li><strong>חלופות</strong>: verify API (למשל Twilio Verify, או של AWS), ועדיף TOTP או passkeys כשאפשר.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: ל-SMS <strong>אין הבטחת מסירה ואין הבטחת סדר</strong>, וה-DLR יכול לשקר. אף פעם לא לבנות flow קריטי שתלוי רק ב-SMS — תן fallback (OTP בשיחה קולית, מייל, אפליקציית authenticator) וכפתור "שלח שוב" עם cooldown.</blockquote>`
+<p>יש עוד שני ערוצים לאותו טלפון: WhatsApp Business API (הודעות template, תמחור לפי הודעה שנמסרה מאז יולי 2025, ענק בישראל, באמריקה הלטינית ובהודו), ו-RCS (SMS עשיר באנדרואיד, וב-iOS מגרסה 18).</p>
+<blockquote>⚠️ טיפ לפרודקשן: ל-SMS <strong>אין הבטחת מסירה ואין הבטחת סדר</strong>, וה-DLR יכול לשקר. אל תבנה flow קריטי שתלוי רק ב-SMS: תן fallback (קוד בשיחה קולית, מייל, אפליקציית authenticator) וכפתור "שלח שוב" עם cooldown.</blockquote>
+<p>בשביל fallback צריך מקום אחד שמכיר את כל הערוצים. ואנחנו עדיין חייבים תשובה על ה-SMS שהגיע שלוש פעמים.</p>`
       }
     },
     {
-      h: { en: "Push notifications and the notification-service architecture", he: "Push notifications וארכיטקטורת notification service" },
+      h: { en: "Push, and one service for all the channels", he: "ה-push, ושירות אחד לכל הערוצים" },
       body: {
-        en: `<p><strong>Push</strong>: your backend never talks to the phone. It sends to <strong>APNs</strong> (Apple, HTTP/2 + JWT/cert auth) or <strong>FCM</strong> (Google, HTTP v1 API + OAuth) with a <strong>device token</strong> the app registered. Tokens change and expire — handle <code>410 Unregistered</code> / <code>UNREGISTERED</code> by deleting the token. Payload limit ~4 KB. Web push uses VAPID + the browser's push service.</p>
-<p>A principal designs <strong>one notification platform</strong>, not email code sprinkled across 30 services:</p>
+        en: `<p>The last channel is <strong>push</strong>. Here too your backend never talks to the phone. The app registers a <strong>device token</strong>, and you send to it through <strong>APNs</strong> (Apple, HTTP/2 + JWT/cert auth) or <strong>FCM</strong> (Google, HTTP v1 API + OAuth), with ~4 KB of payload. Tokens change and expire, so delete the token when you get <code>410 Unregistered</code> or <code>UNREGISTERED</code>. Web push uses VAPID and the browser's push service.</p>
+<p>Each channel has its own limits, errors and opt-outs. If 30 services each send their own mail, every rule in this lesson has to be written 30 times. Build <strong>one notification platform</strong> instead. Follow an event from left to right, and note that each channel has its own queue:</p>
 <pre>producer services                      notification service
  order-svc  ──┐  NotifyRequested{       ┌─&gt; preferences + quiet hours + opt-outs (DB)
  auth-svc   ──┼─&gt;  idempotencyKey,  ─&gt; [queue] ─&gt; router ─&gt; template render (i18n: he/en)
@@ -500,16 +516,19 @@ Authentication-Results: mx.google.com;
                                         │            └─&gt; [push queue]  ─&gt; APNs / FCM
                                         └─&lt; provider webhooks: delivered / bounced / clicked
                                             -&gt; status table, suppression list, metrics</pre>
+<p>Producers only say what happened and to whom. The service decides the channel, language and timing, and the provider webhooks update the status table and the suppression list. The behavior that matters is in these rules:</p>
 <ul>
-<li><strong>Idempotency</strong>: producers retry; key = <code>orderId + "shipped" + channel</code>. Dedupe before sending — "you were charged" twice is a support ticket; an OTP sent 5 times is a bill.</li>
-<li><strong>Priority lanes</strong>: OTP/security queue separate from marketing so a 2M-user campaign never delays a login code.</li>
-<li><strong>Retries</strong>: exponential backoff + jitter on 5xx/timeouts; never retry 4xx validation errors; DLQ after N tries.</li>
-<li><strong>Fallback</strong>: push not delivered within X min → SMS; SMS failed → email. Respect user channel preferences and legal consent (GDPR, Israel's anti-spam law, TCPA in the US).</li>
-<li><strong>Provider failover</strong>: two SMS/email providers behind an interface with a circuit breaker — providers do have multi-hour outages.</li>
-<li><strong>Observability</strong>: per channel/provider/country: send rate, delivery rate, bounce/complaint rate, latency enqueue→delivered, cost per day.</li>
-</ul>`,
-        he: `<p><strong>Push</strong>: ה-backend שלך אף פעם לא מדבר עם הטלפון ישירות. הוא שולח ל-<strong>APNs</strong> (Apple, HTTP/2 + אימות JWT/cert) או ל-<strong>FCM</strong> (Google, HTTP v1 API + OAuth) עם <strong>device token</strong> שהאפליקציה רשמה. Tokens משתנים ופגים — מטפלים ב-<code>410 Unregistered</code> / <code>UNREGISTERED</code> ע"י מחיקת ה-token. מגבלת payload ~4KB. Web push משתמש ב-VAPID + שירות ה-push של הדפדפן.</p>
-<p>Principal מתכנן <strong>פלטפורמת התראות אחת</strong>, לא קוד מייל שמפוזר על 30 שירותים:</p>
+<li><strong>Idempotency</strong>: producers retry and queues redeliver, which is how one order became three texts. Use a key such as <code>orderId + "shipped" + channel</code> and dedupe before sending.</li>
+<li><strong>Priority lanes</strong>: keep OTP/security apart from marketing, so a 2M-user campaign never delays a login code.</li>
+<li><strong>Retries</strong>: exponential backoff + jitter on 5xx/timeouts, never on 4xx validation errors, and a DLQ after N tries.</li>
+<li><strong>Fallback</strong>: push not delivered within X min → SMS; SMS failed → email. Respect channel preferences and legal consent (GDPR, Israel's anti-spam law, TCPA in the US).</li>
+<li><strong>Provider failover</strong>: two SMS/email providers behind an interface with a circuit breaker, because providers do have multi-hour outages.</li>
+<li><strong>Observability</strong>: send, delivery, bounce and complaint rates, enqueue→delivered latency and daily cost, split by channel, provider and country.</li>
+</ul>
+<p>Go back to the three complaints. Separate streams fix the password resets, the idempotency key fixes the repeated text, and a country allowlist with spend alerts stops the bill. In all three the send had succeeded, and that's the thing to remember: "accepted by the provider" is the middle of the story, and only the webhooks tell you the end.</p>
+<p>Next, read <a href="#/lesson/pr-idempotency">idempotency</a> for how to choose and store the key, and <a href="#/lesson/pr-rate-limiters">rate limiters</a> for guarding the OTP endpoint.</p>`,
+        he: `<p>הערוץ האחרון הוא <strong>push</strong>. גם כאן ה-backend שלך אף פעם לא מדבר ישירות עם הטלפון. האפליקציה רושמת <strong>device token</strong>, ואתה שולח אליו דרך <strong>APNs</strong> (של Apple, ב-HTTP/2 עם אימות JWT או cert) או דרך <strong>FCM</strong> (של Google, ב-HTTP v1 API עם OAuth), עם payload של עד 4 KB בערך. Tokens משתנים ופגים, ולכן מחק את ה-token כשאתה מקבל <code>410 Unregistered</code> או <code>UNREGISTERED</code>. ב-Web push משתמשים ב-VAPID ובשירות ה-push של הדפדפן.</p>
+<p>לכל ערוץ יש מגבלות, שגיאות והסרות משלו. אם 30 שירותים שולחים מיילים כל אחד בעצמו, צריך לכתוב כל כלל מהשיעור הזה 30 פעם. במקום זה בנה <strong>פלטפורמת התראות אחת</strong>. עקוב אחרי אירוע משמאל לימין, ושים לב שלכל ערוץ יש תור משלו:</p>
 <pre>producer services                      notification service
  order-svc  ──┐  NotifyRequested{       ┌─&gt; preferences + quiet hours + opt-outs (DB)
  auth-svc   ──┼─&gt;  idempotencyKey,  ─&gt; [queue] ─&gt; router ─&gt; template render (i18n: he/en)
@@ -518,14 +537,17 @@ Authentication-Results: mx.google.com;
                                         │            └─&gt; [push queue]  ─&gt; APNs / FCM
                                         └─&lt; provider webhooks: delivered / bounced / clicked
                                             -&gt; status table, suppression list, metrics</pre>
+<p>ה-producers רק אומרים מה קרה ולמי. השירות מחליט על הערוץ, השפה והתזמון, וה-webhooks של הספקים מעדכנים את טבלת הסטטוסים ואת ה-suppression list. ההתנהגות החשובה נמצאת בכללים האלה:</p>
 <ul>
-<li><strong>אידמפוטנטיות</strong>: ה-producers עושים retry; המפתח = <code>orderId + "shipped" + channel</code>. עושים dedupe לפני השליחה — "חויבת" פעמיים זה טיקט לתמיכה; OTP שנשלח 5 פעמים זה חשבונית.</li>
-<li><strong>נתיבי עדיפות</strong>: תור OTP/אבטחה נפרד מ-marketing, כך שקמפיין ל-2M משתמשים אף פעם לא מעכב קוד התחברות.</li>
-<li><strong>Retries</strong>: exponential backoff + jitter על 5xx/timeouts; אף פעם לא retry על שגיאות 4xx של validation; DLQ אחרי N ניסיונות.</li>
-<li><strong>Fallback</strong>: push לא נמסר תוך X דקות ← SMS; SMS נכשל ← מייל. מכבדים את העדפות הערוץ של המשתמש ואת ההסכמה החוקית (GDPR, חוק הספאם בישראל, TCPA בארה"ב).</li>
-<li><strong>Failover בין ספקים</strong>: שני ספקי SMS/מייל מאחורי interface עם circuit breaker — לספקים יש תקלות של כמה שעות.</li>
-<li><strong>Observability</strong>: לכל ערוץ/ספק/מדינה: קצב שליחה, אחוז מסירה, אחוז bounce/תלונות, latency מ-enqueue עד delivered, ועלות ליום.</li>
-</ul>`
+<li><strong>אידמפוטנטיות</strong>: ה-producers עושים retry ותורים מוסרים שוב, וככה הזמנה אחת הפכה לשלוש הודעות. השתמש במפתח כמו <code>orderId + "shipped" + channel</code> וסנן כפילויות לפני השליחה.</li>
+<li><strong>נתיבי עדיפות</strong>: הפרד OTP ואבטחה משיווק, כדי שקמפיין ל-2M משתמשים לא יעכב אף פעם קוד התחברות.</li>
+<li><strong>Retries</strong>: עם exponential backoff ו-jitter על 5xx ועל timeouts, אף פעם לא על שגיאות validation מסוג 4xx, ו-DLQ אחרי N ניסיונות.</li>
+<li><strong>Fallback</strong>: אם push לא נמסר תוך X דקות, שלח SMS. אם ה-SMS נכשל, שלח מייל. כבד את העדפות הערוץ ואת ההסכמה החוקית (GDPR, חוק הספאם בישראל, TCPA בארה"ב).</li>
+<li><strong>Failover בין ספקים</strong>: שני ספקי SMS או מייל מאחורי interface עם circuit breaker, כי לספקים יש תקלות של כמה שעות.</li>
+<li><strong>Observability</strong>: שיעורי שליחה, מסירה, bounce ותלונות, latency מהכניסה לתור ועד המסירה, ועלות יומית, בחלוקה לפי ערוץ, ספק ומדינה.</li>
+</ul>
+<p>נחזור לשלוש התלונות. הפרדת הזרמים פותרת את איפוסי הסיסמה, מפתח האידמפוטנטיות פותר את ה-SMS הכפול, ורשימת מדינות מותרות עם התראות על הוצאה עוצרת את החשבון. בשלושתן השליחה עצמה הצליחה, וזה מה שצריך לזכור: "הספק קיבל את ההודעה" הוא רק אמצע הסיפור, ואת הסוף מספרים לך ה-webhooks.</p>
+<p>מכאן המשך אל השיעור על <a href="#/lesson/pr-idempotency">אידמפוטנטיות</a>, שמסביר איך בוחרים את המפתח ואיפה שומרים אותו, ואל השיעור על <a href="#/lesson/pr-rate-limiters">rate limiters</a>, שיעזור לך להגן על ה-endpoint של ה-OTP.</p>`
       }
     }
   ],
@@ -613,19 +635,23 @@ INFRA.lessons.push({
     en: "Pick by direction and audience: server→browser only = SSE; two-way browser chat = WebSockets; audio/video peer-to-peer = WebRTC; service-to-service = gRPC; millions of flaky IoT devices = MQTT; backend work routing = AMQP. And size by connections, not requests.",
     he: "בוחרים לפי כיוון וקהל: רק שרת←דפדפן = SSE; צ'אט דו-כיווני בדפדפן = WebSockets; אודיו/וידאו peer-to-peer = WebRTC; service-to-service = gRPC; מיליוני מכשירי IoT לא יציבים = MQTT; ניתוב עבודה ב-backend = AMQP. ועושים sizing לפי connections, לא לפי בקשות."
   },
+  intro: {
+    en: `<p>Product wants the order page to be "real time": the status should change by itself, without a refresh. Next quarter they also want a chat between the customer and the courier. In the planning meeting someone says "so we need WebSockets", and everybody nods.</p>
+<p>Maybe. These are two different conversations: in the first only the server talks, in the second both sides do. We'll start from the simplest thing that works and add machinery only when it can't do the job. By the end you'll be able to pick a protocol by who talks and in which direction, and to estimate the servers it takes to keep the connections open.</p>`,
+    he: `<p>המוצר רוצה שדף ההזמנה יהיה "real-time": שהסטטוס ישתנה לבד, בלי refresh. ברבעון הבא רוצים גם צ'אט בין הלקוח לשליח. בישיבת התכנון מישהו אומר "אז צריך WebSockets", וכולם מהנהנים.</p>
+<p>אולי. אלה שתי שיחות שונות: בראשונה רק השרת מדבר, ובשנייה מדברים שני הצדדים. נתחיל מהדבר הכי פשוט שעובד, ונוסיף מנגנונים רק כשהוא כבר לא מספיק. בסוף תוכל לבחור פרוטוקול לפי מי מדבר ובאיזה כיוון, ולהעריך כמה שרתים צריך כדי להחזיק את ה-connections פתוחים.</p>`
+  },
   analogy: {
     en: "Short polling is a kid in the back seat asking 'are we there yet?' every 5 seconds. Long polling is asking once and the parent only answers when you arrive. SSE is the car radio: the station talks, you listen. WebSockets is a phone call: both sides talk any time on an open line. WebRTC is two walkie-talkies talking directly, with a switchboard (signaling) only to introduce them. MQTT is a mail-room with labeled pigeonholes (topics) built for devices with bad reception — it even holds your 'last will' letter to deliver if you vanish.",
     he: "Short polling זה ילד במושב האחורי ששואל 'הגענו?' כל 5 שניות. Long polling זה לשאול פעם אחת, וההורה עונה רק כשמגיעים. SSE זה הרדיו באוטו: התחנה מדברת, אתה מקשיב. WebSockets זו שיחת טלפון: שני הצדדים מדברים מתי שרוצים על קו פתוח. WebRTC אלה שני מכשירי קשר שמדברים ישירות, עם מרכזייה (signaling) רק כדי להכיר ביניהם. MQTT זה חדר דואר עם תאים מסומנים (topics) שנבנה למכשירים עם קליטה גרועה — הוא אפילו שומר את 'הצוואה' שלך (last will) ומוסר אותה אם נעלמת."
   },
   sections: [
     {
-      h: { en: "Polling, long polling and SSE: the HTTP-only options", he: "Polling, long polling ו-SSE: האפשרויות שהן רק HTTP" },
+      h: { en: "Only the server talks: polling, long polling and SSE", he: "רק השרת מדבר: polling, long polling ו-SSE" },
       body: {
-        en: `<ul>
-<li><strong>Short polling</strong>: <code>GET /updates?since=123</code> every N seconds. Dead simple, cache/CDN friendly, works everywhere. Cost: latency up to N seconds and mostly-empty responses. 1M clients every 5 s = <strong>200k req/s</strong> of "nothing new". Fine for dashboards refreshing every 30–60 s.</li>
-<li><strong>Long polling</strong>: the server holds the request open until there's data or ~30 s passes, then the client immediately re-requests. Near-real-time over plain HTTP; each held request ties up a connection (cheap with async servers, deadly with thread-per-request).</li>
-<li><strong>Server-Sent Events (SSE)</strong>: one long HTTP response with <code>Content-Type: text/event-stream</code>; the server writes events as lines. Built into browsers (<code>EventSource</code>) with <strong>automatic reconnect</strong> and resume via <code>Last-Event-ID</code>. One-way: server → client (client → server uses normal POSTs). Works through most proxies; over HTTP/2 many SSE streams share one connection (on HTTP/1.1 browsers cap at 6 per domain).</li>
-</ul>
+        en: `<p>The simplest solution is to ask again and again. With <strong>short polling</strong> the client sends <code>GET /updates?since=123</code> every N seconds. It works everywhere and caches well, and it's fine for a dashboard that refreshes every 30–60 s. The price is a delay of up to N seconds and mostly empty answers: 1M clients every 5 s are <strong>200k req/s</strong> of "nothing new".</p>
+<p>In <strong>long polling</strong> the server holds the request open until there's data or ~30 s pass, and the client then immediately asks again. Updates arrive almost at once. But every waiting request occupies a connection, which is cheap for an async server and deadly for one that gives each request a thread.</p>
+<p>If the request stays open anyway, why close it after each answer? That is <strong>Server-Sent Events (SSE)</strong>: one long HTTP response of type <code>text/event-stream</code>, where the server writes events as lines. Here is our order page. Notice the event ids, and the <code>Last-Event-ID</code> header in the request:</p>
 <pre>GET /orders/81/stream HTTP/1.1
 Accept: text/event-stream
 Last-Event-ID: 41
@@ -643,12 +669,12 @@ data: {"orderId":"o-81","status":"PACKED"}
 id: 43
 event: status
 data: {"orderId":"o-81","status":"SHIPPED"}</pre>
-<blockquote>💡 Real world: <strong>LLM token streaming</strong> (OpenAI, Anthropic, Gemini APIs, ChatGPT-style UIs) uses SSE — the server pushes tokens, the client never needs to talk mid-stream, and it's plain HTTP that every gateway understands. Remember to disable proxy buffering (<code>proxy_buffering off;</code> or <code>X-Accel-Buffering: no</code> in nginx) or tokens arrive in one lump at the end.</blockquote>`,
-        he: `<ul>
-<li><strong>Short polling</strong>: <code>GET /updates?since=123</code> כל N שניות. פשוט לגמרי, ידידותי ל-cache/CDN, עובד בכל מקום. המחיר: latency של עד N שניות ותשובות שרובן ריקות. 1M לקוחות כל 5 שניות = <strong>200K בקשות בשנייה</strong> של "אין חדש". מתאים לדשבורדים שמתרעננים כל 30–60 שניות.</li>
-<li><strong>Long polling</strong>: השרת מחזיק את הבקשה פתוחה עד שיש נתונים או שעוברות ~30 שניות, ואז הלקוח מיד שולח בקשה חדשה. כמעט real-time מעל HTTP רגיל; כל בקשה מוחזקת תופסת connection (זול עם שרתים אסינכרוניים, קטלני עם thread לכל בקשה).</li>
-<li><strong>Server-Sent Events (SSE)</strong>: תשובת HTTP ארוכה אחת עם <code>Content-Type: text/event-stream</code>; השרת כותב events כשורות. מובנה בדפדפנים (<code>EventSource</code>) עם <strong>reconnect אוטומטי</strong> והמשך דרך <code>Last-Event-ID</code>. חד-כיווני: שרת ← לקוח (לקוח ← שרת עם POSTs רגילים). עובר דרך רוב ה-proxies; מעל HTTP/2 הרבה streams של SSE חולקים connection אחד (ב-HTTP/1.1 דפדפנים מגבילים ל-6 לדומיין).</li>
-</ul>
+<p>The client had already seen event 41, so the stream continued from 42. The browser does this by itself: <code>EventSource</code> <strong>reconnects automatically</strong> and sends the last id it received. When the client has something to say, it uses a normal POST. SSE passes through most proxies, and over HTTP/2 many streams share one connection (on HTTP/1.1 browsers cap at 6 per domain).</p>
+<blockquote>💡 Real world: <strong>LLM token streaming</strong> (OpenAI, Anthropic, Gemini APIs, ChatGPT-style UIs) uses SSE. The server pushes tokens, the client has nothing to say mid-stream, and every gateway understands plain HTTP. Disable proxy buffering (<code>proxy_buffering off;</code> or <code>X-Accel-Buffering: no</code> in nginx), or the tokens arrive in one lump at the end.</blockquote>
+<p>That covers the order page. In the chat, both sides talk whenever they like.</p>`,
+        he: `<p>הפתרון הפשוט ביותר הוא לשאול שוב ושוב. ב-<strong>short polling</strong> הלקוח שולח <code>GET /updates?since=123</code> כל N שניות. זה עובד בכל מקום, מסתדר טוב עם cache, ומתאים ל-dashboard שמתרענן כל 30 עד 60 שניות. המחיר הוא עיכוב של עד N שניות ותשובות שרובן ריקות: 1M לקוחות ששואלים כל 5 שניות הם <strong>200K בקשות בשנייה</strong> של "אין חדש".</p>
+<p>ב-<strong>long polling</strong> השרת מחזיק את הבקשה פתוחה עד שיש נתונים או עד שעוברות כ-30 שניות, והלקוח מיד שואל שוב. העדכונים מגיעים כמעט מיד. אבל כל בקשה שמחכה תופסת connection, וזה זול לשרת אסינכרוני וקטלני לשרת שנותן thread לכל בקשה.</p>
+<p>אם הבקשה ממילא נשארת פתוחה, למה לסגור אותה אחרי כל תשובה? זה הרעיון של <strong>Server-Sent Events (SSE)</strong>: תשובת HTTP אחת ארוכה מסוג <code>text/event-stream</code>, שהשרת כותב לתוכה events כשורות. הנה דף ההזמנה שלנו. שים לב למזהים של ה-events ול-header בשם <code>Last-Event-ID</code> בבקשה:</p>
 <pre>GET /orders/81/stream HTTP/1.1
 Accept: text/event-stream
 Last-Event-ID: 41
@@ -666,13 +692,15 @@ data: {"orderId":"o-81","status":"PACKED"}
 id: 43
 event: status
 data: {"orderId":"o-81","status":"SHIPPED"}</pre>
-<blockquote>💡 מהשטח: <strong>הזרמת tokens של LLM</strong> (ה-APIs של OpenAI, Anthropic, Gemini, וממשקים בסגנון ChatGPT) משתמשת ב-SSE — השרת דוחף tokens, הלקוח לא צריך לדבר באמצע, וזה HTTP רגיל שכל gateway מבין. תזכור לכבות buffering ב-proxy (<code>proxy_buffering off;</code> או <code>X-Accel-Buffering: no</code> ב-nginx), אחרת ה-tokens מגיעים בגוש אחד בסוף.</blockquote>`
+<p>הלקוח כבר ראה את event 41, ולכן הזרם המשיך מ-42. הדפדפן עושה את זה לבד: <code>EventSource</code> <strong>מתחבר מחדש אוטומטית</strong> ושולח את המזהה האחרון שקיבל. כשללקוח יש מה להגיד, הוא שולח POST רגיל. SSE עובר דרך רוב ה-proxies, ומעל HTTP/2 הרבה streams חולקים connection אחד (ב-HTTP/1.1 הדפדפנים מגבילים ל-6 לכל דומיין).</p>
+<blockquote>💡 מהשטח: <strong>הזרמת tokens של LLM</strong> (ה-APIs של OpenAI, של Anthropic ושל Gemini, וממשקים בסגנון ChatGPT) משתמשת ב-SSE. השרת דוחף tokens, ללקוח אין מה להגיד באמצע, וכל gateway מבין HTTP רגיל. כבה buffering ב-proxy (<code>proxy_buffering off;</code> או <code>X-Accel-Buffering: no</code> ב-nginx), אחרת ה-tokens יגיעו בגוש אחד בסוף.</blockquote>
+<p>בזה סיימנו עם דף ההזמנה. בצ'אט שני הצדדים מדברים מתי שמתחשק להם.</p>`
       }
     },
     {
-      h: { en: "WebSockets: the upgrade handshake, frames, and scaling them", he: "WebSockets: ה-upgrade handshake, frames, ואיך עושים להם scale" },
+      h: { en: "Both sides talk: WebSockets, and the state they bring", he: "שני הצדדים מדברים: WebSockets, וה-state שבא איתם" },
       body: {
-        en: `<p>A WebSocket starts as an HTTP/1.1 request that asks to <strong>upgrade</strong> the TCP connection; after <code>101 Switching Protocols</code> it's a full-duplex, message-framed channel (text/binary frames, ping/pong control frames, close frame). <code>wss://</code> = over TLS on 443, which gets through almost every corporate proxy.</p>
+        en: `<p>A <strong>WebSocket</strong> begins as an ordinary HTTP/1.1 request that asks to <strong>upgrade</strong> its TCP connection. Look for the moment the server agrees:</p>
 <pre>GET /chat HTTP/1.1
 Host: chat.example.com
 Upgrade: websocket
@@ -685,16 +713,18 @@ HTTP/1.1 101 Switching Protocols
 Upgrade: websocket
 Connection: Upgrade
 Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=</pre>
-<p><strong>Scaling stateful connections</strong> is the real design problem:</p>
+<p>After <code>101 Switching Protocols</code> this is no longer HTTP. The same connection carries messages in both directions at any time, as text or binary frames, with ping/pong and close frames for control. <code>wss://</code> is the same thing over TLS on port 443, and it gets through almost every corporate proxy.</p>
+<p>Opening the connection is easy. The design problem is that the connection now <em>lives</em> on one specific server. The customer is connected to pod 3 and the courier to pod 7, so how does a message cross? You need a <strong>pub/sub backplane</strong> (Redis Pub/Sub, NATS, Kafka) between the pods, or a registry of <code>userId → gatewayPod</code>. It also pays to split the work: simple <strong>connection gateways</strong> hold sockets and scale by connection count, and stateless <strong>business services</strong> scale by CPU.</p>
+<p>A long connection also has to survive things a short request never meets:</p>
 <ul>
-<li>User A is connected to pod 3, user B to pod 7. A message from A to B needs a <strong>pub/sub backplane</strong> (Redis Pub/Sub, NATS, Kafka) — or a connection registry <code>userId → gatewayPod</code>.</li>
-<li>Split <strong>connection gateways</strong> (hold sockets, dumb, scale on connection count) from <strong>business services</strong> (stateless, scale on CPU).</li>
-<li>Load balancers: idle timeouts (AWS ALB default 60 s) kill quiet sockets → send <strong>heartbeats</strong> (ping every 20–30 s). Sticky sessions only matter for fallback transports (Socket.IO polling).</li>
-<li><strong>Deploys</strong> drop every connection on a pod: drain gradually, clients must <strong>reconnect with exponential backoff + jitter</strong> and resume from a sequence number — otherwise a deploy becomes a thundering-herd reconnect storm.</li>
-<li>Authenticate on connect (token in the first message or a short-lived ticket; browsers can't set custom headers on WebSocket), re-check on token expiry, and rate-limit messages per connection.</li>
+<li><strong>Silence</strong>: load balancers close idle sockets (AWS ALB after 60 s by default). Send a <strong>heartbeat</strong> ping every 20–30 s.</li>
+<li><strong>Deploys</strong>: replacing a pod drops all its connections. Drain gradually, and have clients <strong>reconnect with exponential backoff + jitter</strong> and resume from a sequence number. Otherwise every deploy ends in a reconnect storm.</li>
+<li><strong>Identity</strong>: browsers can't set custom headers on a WebSocket, so authenticate with a short-lived ticket or a token in the first message. Check again when the token expires, and rate-limit messages per connection.</li>
 </ul>
-<blockquote>💡 Real world: Slack's real-time architecture uses edge "gateway servers" holding WebSocket connections and a channel server layer for fan-out; Discord holds millions of concurrent sockets on Elixir gateways. Managed options: AWS API Gateway WebSockets, Azure Web PubSub, Pusher, Ably.</blockquote>`,
-        he: `<p>WebSocket מתחיל כבקשת HTTP/1.1 שמבקשת לעשות <strong>upgrade</strong> ל-connection של TCP; אחרי <code>101 Switching Protocols</code> זה ערוץ full-duplex עם framing של הודעות (frames של text/binary, frames בקרה ping/pong, frame סגירה). <code>wss://</code> = מעל TLS בפורט 443, ועובר כמעט כל proxy ארגוני.</p>
+<p>Sticky sessions, which often come up here, matter only for fallback transports such as Socket.IO polling.</p>
+<blockquote>💡 Real world: Slack holds WebSocket connections on edge "gateway servers", with a channel server layer for fan-out. Discord holds millions of concurrent sockets on Elixir gateways. Managed options: AWS API Gateway WebSockets, Azure Web PubSub, Pusher, Ably.</blockquote>
+<p>SSE and WebSockets cover most web pages. Some conversations have other participants: two browsers, two services, or a sensor in a factory.</p>`,
+        he: `<p>חיבור <strong>WebSocket</strong> מתחיל כבקשת HTTP/1.1 רגילה שמבקשת לעשות <strong>upgrade</strong> ל-connection ה-TCP שלה. חפש את הרגע שבו השרת מסכים:</p>
 <pre>GET /chat HTTP/1.1
 Host: chat.example.com
 Upgrade: websocket
@@ -707,48 +737,61 @@ HTTP/1.1 101 Switching Protocols
 Upgrade: websocket
 Connection: Upgrade
 Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=</pre>
-<p><strong>Scale ל-connections עם state</strong> היא בעיית התכנון האמיתית:</p>
+<p>אחרי <code>101 Switching Protocols</code> זה כבר לא HTTP. אותו connection נושא הודעות בשני הכיוונים בכל רגע, כ-frames של טקסט או של binary, עם frames של ping/pong ושל סגירה לצורכי בקרה. <code>wss://</code> הוא אותו דבר מעל TLS בפורט 443, והוא עובר כמעט כל proxy ארגוני.</p>
+<p>לפתוח את ה-connection קל. בעיית התכנון היא שעכשיו הוא <em>חי</em> על שרת אחד מסוים. הלקוח מחובר ל-pod 3 והשליח ל-pod 7, אז איך הודעה עוברת ביניהם? צריך <strong>pub/sub backplane</strong> בין ה-pods (Redis Pub/Sub, NATS, Kafka), או registry של <code>userId → gatewayPod</code>. כדאי גם להפריד את העבודה: <strong>connection gateways</strong> פשוטים מחזיקים sockets וגדלים לפי מספר ה-connections, ו<strong>שירותים עסקיים</strong> stateless גדלים לפי CPU.</p>
+<p>connection ארוך צריך גם לשרוד דברים שבקשה קצרה אף פעם לא פוגשת:</p>
 <ul>
-<li>משתמש A מחובר ל-pod 3, משתמש B ל-pod 7. הודעה מ-A ל-B צריכה <strong>pub/sub backplane</strong> (Redis Pub/Sub, NATS, Kafka) — או registry של connections <code>userId → gatewayPod</code>.</li>
-<li>מפרידים <strong>connection gateways</strong> (מחזיקים sockets, טיפשים, scale לפי מספר connections) מ-<strong>שירותים עסקיים</strong> (stateless, scale לפי CPU).</li>
-<li>Load balancers: idle timeouts (ברירת המחדל ב-AWS ALB היא 60 שניות) הורגים sockets שקטים ← שולחים <strong>heartbeats</strong> (ping כל 20–30 שניות). Sticky sessions חשובים רק ל-transports של fallback (Socket.IO polling).</li>
-<li><strong>Deploys</strong> מפילים כל connection ב-pod: עושים drain בהדרגה, והלקוחות חייבים <strong>להתחבר מחדש עם exponential backoff + jitter</strong> ולהמשיך ממספר רצף — אחרת deploy הופך לסופת reconnects (thundering herd).</li>
-<li>אימות בהתחברות (token בהודעה הראשונה או ticket קצר-מועד; דפדפנים לא יכולים לשים headers מותאמים ב-WebSocket), בדיקה מחדש כשה-token פג, ו-rate limit להודעות לכל connection.</li>
+<li><strong>שקט</strong>: load balancers סוגרים sockets שלא עובר בהם כלום (AWS ALB אחרי 60 שניות כברירת מחדל). שלח ping של <strong>heartbeat</strong> כל 20 עד 30 שניות.</li>
+<li><strong>Deploys</strong>: החלפה של pod מפילה את כל ה-connections שלו. עשה drain בהדרגה, ודאג שהלקוחות <strong>יתחברו מחדש עם exponential backoff ו-jitter</strong> וימשיכו ממספר רצף. אחרת כל deploy ייגמר בסופת reconnects.</li>
+<li><strong>זהות</strong>: דפדפנים לא יכולים להוסיף headers משלהם ל-WebSocket, ולכן מזדהים עם ticket קצר מועד או עם token בהודעה הראשונה. בדוק שוב כשה-token פג, והגבל את קצב ההודעות לכל connection.</li>
 </ul>
-<blockquote>💡 מהשטח: ארכיטקטורת ה-real-time של Slack משתמשת ב-"gateway servers" ב-edge שמחזיקים connections של WebSocket ובשכבת channel servers ל-fan-out; Discord מחזיקים מיליוני sockets במקביל על gateways ב-Elixir. אפשרויות managed: AWS API Gateway WebSockets, Azure Web PubSub, Pusher, Ably.</blockquote>`
+<p>Sticky sessions, שעולים כאן הרבה, חשובים רק ל-transports של fallback כמו polling ב-Socket.IO.</p>
+<blockquote>💡 מהשטח: Slack מחזיקה connections של WebSocket על "gateway servers" ב-edge, עם שכבת channel servers ל-fan-out. Discord מחזיקה מיליוני sockets במקביל על gateways שכתובים ב-Elixir. יש גם אפשרויות managed, למשל AWS API Gateway WebSockets, Azure Web PubSub, Pusher, Ably.</blockquote>
+<p>SSE ו-WebSockets מכסים את רוב דפי ה-web. בחלק מהשיחות יש משתתפים אחרים: שני דפדפנים, שני שירותים, או חיישן במפעל.</p>`
       }
     },
     {
-      h: { en: "WebRTC, gRPC streaming, MQTT, AMQP, WebTransport", he: "WebRTC, gRPC streaming, MQTT, AMQP, WebTransport" },
+      h: { en: "Other speakers: WebRTC, gRPC, MQTT, AMQP, WebTransport", he: "דוברים אחרים: WebRTC, gRPC, MQTT, AMQP, WebTransport" },
       body: {
-        en: `<ul>
-<li><strong>WebRTC</strong>: browser-native peer-to-peer audio/video/data over UDP (SRTP, DTLS, SCTP data channels). You still need a <strong>signaling</strong> server (usually WebSocket) to exchange SDP offers/answers, <strong>STUN</strong> to learn your public IP behind NAT, and <strong>TURN</strong> to relay media when P2P fails (~10–20% of calls, typically behind symmetric NAT/corporate firewalls — TURN bandwidth is your biggest bill). Group calls use an <strong>SFU</strong> (selective forwarding unit: LiveKit, mediasoup, Janus) instead of full mesh.</li>
-<li><strong>gRPC</strong>: Protobuf contracts over HTTP/2. Four modes: unary, server-streaming, client-streaming, bidirectional streaming. Great for service-to-service (typed, compact, codegen, deadlines). In browsers you need gRPC-Web or Connect via a proxy.</li>
-<li><strong>MQTT</strong>: tiny pub/sub protocol for IoT (2-byte minimum header) over TCP/TLS (1883/8883) or WebSockets. A <strong>broker</strong> (Mosquitto, EMQX, HiveMQ, AWS IoT Core) routes by hierarchical topics (<code>factory/line3/+/temp</code>, <code>#</code> wildcard). <strong>QoS 0</strong> at-most-once, <strong>QoS 1</strong> at-least-once (duplicates possible), <strong>QoS 2</strong> exactly-once (4-step handshake, slowest). <strong>Retained</strong> messages give new subscribers the last value; <strong>Last Will</strong> is published by the broker when a device disconnects ungracefully; persistent sessions queue messages while offline.</li>
-<li><strong>AMQP 0-9-1</strong> (RabbitMQ): producers publish to <strong>exchanges</strong> (direct, topic, fanout, headers), bindings route to <strong>queues</strong>, consumers ack. A backend work-routing protocol, not something browsers speak.</li>
-<li><strong>WebTransport</strong>: the newer browser API over HTTP/3/QUIC — multiple streams + unreliable datagrams without TCP HOL blocking. Good for games and live media; support still maturing (Safari lagging).</li>
+        en: `<p><strong>WebRTC</strong> connects two browsers directly for audio, video and data over UDP (SRTP, DTLS, SCTP data channels). It still needs servers. A <strong>signaling</strong> server, usually a WebSocket, lets the sides exchange SDP offers and answers. <strong>STUN</strong> tells each side its public IP behind NAT. When no direct path exists, <strong>TURN</strong> relays the media: ~10–20% of calls, typically behind symmetric NAT or corporate firewalls, and its bandwidth is your biggest bill. Group calls go through an <strong>SFU</strong> (selective forwarding unit: LiveKit, mediasoup, Janus) instead of connecting everyone to everyone.</p>
+<p><strong>gRPC</strong> is for two services: typed Protobuf contracts over HTTP/2, with generated code and deadlines. It has four modes: unary, server-streaming, client-streaming and bidirectional. Browsers need gRPC-Web or Connect, via a proxy.</p>
+<p><strong>MQTT</strong> is for devices with weak hardware and bad reception. It is a tiny pub/sub protocol (2-byte minimum header) over TCP (1883), TLS (8883) or WebSockets. A <strong>broker</strong> (Mosquitto, EMQX, HiveMQ, AWS IoT Core) routes by hierarchical topics such as <code>factory/line3/+/temp</code>, with <code>#</code> as a wildcard for everything below. What sets it apart is how it treats a flaky device:</p>
+<ul>
+<li><strong>QoS</strong> sets the delivery promise: 0 is at-most-once, 1 is at-least-once (duplicates possible), 2 is exactly-once (a 4-step handshake, the slowest).</li>
+<li><strong>Retained</strong> messages give a new subscriber the last value, and <strong>persistent sessions</strong> queue messages while a device is offline.</li>
+<li><strong>Last Will</strong> is a message the broker publishes when a device disconnects ungracefully.</li>
 </ul>
+<p><strong>AMQP 0-9-1</strong> (RabbitMQ) routes work inside the backend, and browsers don't speak it. Producers publish to <strong>exchanges</strong> (direct, topic, fanout, headers), bindings route to <strong>queues</strong>, and consumers ack.</p>
+<p><strong>WebTransport</strong> is the newest: a browser API over HTTP/3/QUIC with multiple streams and unreliable datagrams, so there's no TCP HOL blocking. It suits games and live media. Safari was the last major browser to add it, in 26.4, so check which versions your users have.</p>
+<p>Three of them side by side; compare how each one names the destination:</p>
 <pre>proto:  service Prices { rpc Watch(Symbol) returns (stream Quote); }
 mqtt:   mosquitto_pub -h broker -t 'factory/line3/m7/temp' -m '71.4' -q 1 -r
 amqp:   publish(exchange="orders", routing_key="order.created.il", body=...)
-        binding: queue "billing" &lt;- "order.created.*"</pre>`,
-        he: `<ul>
-<li><strong>WebRTC</strong>: אודיו/וידאו/נתונים peer-to-peer מובנה בדפדפן מעל UDP (SRTP, DTLS, data channels של SCTP). עדיין צריך שרת <strong>signaling</strong> (בדרך כלל WebSocket) כדי להחליף SDP offers/answers, <strong>STUN</strong> כדי לגלות את ה-IP הציבורי מאחורי NAT, ו-<strong>TURN</strong> כדי להעביר מדיה כש-P2P נכשל (~10–20% מהשיחות, בדרך כלל מאחורי symmetric NAT/firewalls ארגוניים — רוחב הפס של TURN הוא החשבון הכי גדול שלך). שיחות קבוצתיות משתמשות ב-<strong>SFU</strong> (selective forwarding unit: LiveKit, mediasoup, Janus) במקום full mesh.</li>
-<li><strong>gRPC</strong>: חוזי Protobuf מעל HTTP/2. ארבעה מצבים: unary, server-streaming, client-streaming, bidirectional streaming. מצוין ל-service-to-service (טיפוסים, קומפקטי, codegen, deadlines). בדפדפן צריך gRPC-Web או Connect דרך proxy.</li>
-<li><strong>MQTT</strong>: פרוטוקול pub/sub זעיר ל-IoT (header מינימלי של 2 bytes) מעל TCP/TLS (1883/8883) או WebSockets. <strong>Broker</strong> (Mosquitto, EMQX, HiveMQ, AWS IoT Core) מנתב לפי topics היררכיים (<code>factory/line3/+/temp</code>, wildcard <code>#</code>). <strong>QoS 0</strong> at-most-once, <strong>QoS 1</strong> at-least-once (ייתכנו כפילויות), <strong>QoS 2</strong> exactly-once (handshake של 4 שלבים, הכי איטי). הודעות <strong>Retained</strong> נותנות ל-subscribers חדשים את הערך האחרון; <strong>Last Will</strong> מתפרסם ע"י ה-broker כשמכשיר מתנתק בלי סגירה מסודרת; persistent sessions שומרות הודעות בזמן שהמכשיר offline.</li>
-<li><strong>AMQP 0-9-1</strong> (RabbitMQ): producers מפרסמים ל-<strong>exchanges</strong> (direct, topic, fanout, headers), bindings מנתבים ל-<strong>queues</strong>, consumers עושים ack. פרוטוקול לניתוב עבודה ב-backend, לא משהו שדפדפנים מדברים.</li>
-<li><strong>WebTransport</strong>: ה-API החדש בדפדפן מעל HTTP/3/QUIC — כמה streams + datagrams לא אמינים בלי HOL blocking של TCP. טוב למשחקים ומדיה חיה; התמיכה עדיין מתבגרת (Safari מפגר).</li>
+        binding: queue "billing" &lt;- "order.created.*"</pre>
+<p>gRPC names a method, MQTT names a topic, and AMQP names an exchange with a routing key that a binding then matches to a queue. That's a lot of options for one meeting.</p>`,
+        he: `<p><strong>WebRTC</strong> מחבר שני דפדפנים ישירות, לאודיו, לווידאו ולנתונים מעל UDP (עם SRTP, DTLS ו-data channels של SCTP). הוא עדיין צריך שרתים. שרת <strong>signaling</strong>, בדרך כלל WebSocket, מאפשר לצדדים להחליף הצעות ותשובות SDP. שרת <strong>STUN</strong> מגלה לכל צד מה ה-IP הציבורי שלו מאחורי NAT. כשאין מסלול ישיר, <strong>TURN</strong> מעביר את המדיה דרכו: זה קורה ב-10% עד 20% מהשיחות, בערך, בדרך כלל מאחורי symmetric NAT או firewall ארגוני, ורוחב הפס שלו הוא החשבון הכי גדול שלך. שיחות קבוצתיות עוברות דרך <strong>SFU</strong> (קיצור של selective forwarding unit, למשל LiveKit, mediasoup או Janus) במקום לחבר את כולם לכולם.</p>
+<p><strong>gRPC</strong> מיועד לשני שירותים: חוזי Protobuf עם טיפוסים מעל HTTP/2, קוד שנוצר אוטומטית ו-deadlines. יש לו ארבעה מצבים: unary, server-streaming, client-streaming ודו-כיווני. דפדפנים צריכים gRPC-Web או Connect, דרך proxy.</p>
+<p><strong>MQTT</strong> מיועד למכשירים עם חומרה חלשה וקליטה גרועה. זה פרוטוקול pub/sub זעיר (header מינימלי של 2 bytes) מעל TCP (פורט 1883), מעל TLS (פורט 8883) או מעל WebSockets. ה-<strong>broker</strong> (למשל Mosquitto, EMQX, HiveMQ או AWS IoT Core) מנתב לפי topics היררכיים כמו <code>factory/line3/+/temp</code>, כש-<code>#</code> הוא wildcard לכל מה שמתחת. מה שמייחד אותו הוא היחס למכשיר לא יציב:</p>
+<ul>
+<li><strong>QoS</strong> קובע את הבטחת המסירה: רמה 0 היא at-most-once, רמה 1 היא at-least-once (ייתכנו כפילויות), ורמה 2 היא exactly-once (עם handshake של 4 שלבים, הכי איטית).</li>
+<li>הודעות <strong>Retained</strong> נותנות ל-subscriber חדש את הערך האחרון, ו-<strong>persistent sessions</strong> שומרים הודעות בזמן שמכשיר offline.</li>
+<li><strong>Last Will</strong> היא הודעה שה-broker מפרסם כשמכשיר מתנתק בלי סגירה מסודרת.</li>
 </ul>
+<p><strong>AMQP 0-9-1</strong> (הפרוטוקול של RabbitMQ) מנתב עבודה בתוך ה-backend, ודפדפנים לא מדברים אותו. ה-producers מפרסמים ל-<strong>exchanges</strong> (מסוג direct, topic, fanout או headers), ה-bindings מנתבים ל-<strong>queues</strong>, וה-consumers עושים ack.</p>
+<p><strong>WebTransport</strong> הוא החדש ביותר: API בדפדפן מעל HTTP/3/QUIC, עם כמה streams ו-datagrams לא אמינים, כך שאין HOL blocking של TCP. הוא מתאים למשחקים ולמדיה חיה. Safari היה הדפדפן הגדול האחרון שהוסיף אותו, בגרסה 26.4, אז בדוק אילו גרסאות יש למשתמשים שלך.</p>
+<p>הנה שלושה מהם זה ליד זה. השווה איך כל אחד קורא ליעד:</p>
 <pre>proto:  service Prices { rpc Watch(Symbol) returns (stream Quote); }
 mqtt:   mosquitto_pub -h broker -t 'factory/line3/m7/temp' -m '71.4' -q 1 -r
 amqp:   publish(exchange="orders", routing_key="order.created.il", body=...)
-        binding: queue "billing" &lt;- "order.created.*"</pre>`
+        binding: queue "billing" &lt;- "order.created.*"</pre>
+<p>ב-gRPC היעד הוא method, ב-MQTT הוא topic, וב-AMQP הוא exchange עם routing key, ש-binding מתאים אותו לתור. אלה הרבה אפשרויות לישיבה אחת.</p>`
       }
     },
     {
-      h: { en: "The decision table", he: "טבלת ההחלטה" },
+      h: { en: "Choosing: direction first, then audience", he: "איך בוחרים: קודם הכיוון, אחר כך הקהל" },
       body: {
-        en: `<table>
+        en: `<p>Read the table by the second column. Direction usually rules out most of the rows, and "Through proxies" rules out some of the rest:</p>
+<table>
 <tr><th>Protocol</th><th>Direction</th><th>Transport</th><th>Browser</th><th>Through proxies</th><th>Use it for</th></tr>
 <tr><td>Short polling</td><td>client pulls</td><td>HTTP</td><td>Yes</td><td>Perfect</td><td>Slow-changing dashboards, job status every 30 s</td></tr>
 <tr><td>Long polling</td><td>server→client (emulated)</td><td>HTTP</td><td>Yes</td><td>Good</td><td>Legacy fallback, simple notifications</td></tr>
@@ -758,11 +801,22 @@ amqp:   publish(exchange="orders", routing_key="order.created.il", body=...)
 <tr><td>gRPC</td><td>unary + streams</td><td>HTTP/2</td><td>Via gRPC-Web</td><td>Needs h2-aware LB</td><td>Service-to-service, internal streaming APIs</td></tr>
 <tr><td>MQTT</td><td>pub/sub via broker</td><td>TCP/TLS, WS</td><td>Via WS</td><td>OK</td><td>IoT, mobile on flaky networks, telemetry</td></tr>
 <tr><td>AMQP</td><td>pub/sub, queues</td><td>TCP</td><td>No</td><td>Internal</td><td>Backend task routing, work queues</td></tr>
-<tr><td>WebTransport</td><td>bidirectional, streams + datagrams</td><td>HTTP/3 (QUIC)</td><td>Partial</td><td>Needs UDP</td><td>Games, live media, low-latency streams</td></tr>
+<tr><td>WebTransport</td><td>bidirectional, streams + datagrams</td><td>HTTP/3 (QUIC)</td><td>Yes (Safari 26.4+)</td><td>Needs UDP</td><td>Games, live media, low-latency streams</td></tr>
 </table>
-<p><strong>Principal's questions</strong> before picking: Who talks — browser, mobile, device, service? Which direction? How many concurrent connections at peak? What latency is "real-time" here — 50 ms or 5 s? Is message loss OK, and is order needed? What happens on reconnect (resume from offset or full refresh)? Does it pass the customer's corporate proxy? Can we buy it (Pusher, Ably, AWS IoT Core, LiveKit Cloud) rather than build it?</p>
-<blockquote>⚠️ Production tip: the most common over-engineering is WebSockets for something that is one-way. If clients only receive updates, <strong>SSE is simpler</strong> (plain HTTP, automatic reconnect, works with existing auth cookies, middleware and observability).</blockquote>`,
-        he: `<table>
+<p>The order page needs server→client in a browser, which leaves SSE. The chat needs both directions, which leaves WebSocket. Neither needed a debate about which protocol is "faster".</p>
+<p>Before you commit, <strong>a principal's questions</strong> fill in what the table can't know:</p>
+<ul>
+<li>How many concurrent connections at peak?</li>
+<li>What is "real-time" here, 50 ms or 5 s?</li>
+<li>Is losing a message OK, and does order matter?</li>
+<li>What happens on reconnect: resume from an offset, or a full refresh?</li>
+<li>Does it pass the customer's corporate proxy?</li>
+<li>Can we buy it (Pusher, Ably, AWS IoT Core, LiveKit Cloud) rather than build it?</li>
+</ul>
+<blockquote>⚠️ Production tip: the most common over-engineering is WebSockets for something one-way. If clients only receive updates, <strong>SSE is simpler</strong>: plain HTTP, automatic reconnect, and it works with the auth cookies, middleware and observability you already have.</blockquote>
+<p>The first question, how many connections, also decides how many servers you need.</p>`,
+        he: `<p>קרא את הטבלה לפי העמודה השנייה. הכיוון פוסל בדרך כלל את רוב השורות, והעמודה "דרך proxies" פוסלת חלק מהשאר:</p>
+<table>
 <tr><th>פרוטוקול</th><th>כיוון</th><th>Transport</th><th>דפדפן</th><th>דרך proxies</th><th>להשתמש בו ל-</th></tr>
 <tr><td>Short polling</td><td>הלקוח מושך</td><td>HTTP</td><td>כן</td><td>מושלם</td><td>דשבורדים שמשתנים לאט, סטטוס job כל 30 שניות</td></tr>
 <tr><td>Long polling</td><td>שרת←לקוח (מדומה)</td><td>HTTP</td><td>כן</td><td>טוב</td><td>fallback ישן, התראות פשוטות</td></tr>
@@ -772,24 +826,34 @@ amqp:   publish(exchange="orders", routing_key="order.created.il", body=...)
 <tr><td>gRPC</td><td>unary + streams</td><td>HTTP/2</td><td>דרך gRPC-Web</td><td>צריך LB שמבין h2</td><td>Service-to-service, APIs פנימיים עם streaming</td></tr>
 <tr><td>MQTT</td><td>pub/sub דרך broker</td><td>TCP/TLS, WS</td><td>דרך WS</td><td>בסדר</td><td>IoT, מובייל ברשתות לא יציבות, טלמטריה</td></tr>
 <tr><td>AMQP</td><td>pub/sub, תורים</td><td>TCP</td><td>לא</td><td>פנימי</td><td>ניתוב משימות ב-backend, work queues</td></tr>
-<tr><td>WebTransport</td><td>דו-כיווני, streams + datagrams</td><td>HTTP/3 (QUIC)</td><td>חלקי</td><td>צריך UDP</td><td>משחקים, מדיה חיה, streams עם latency נמוך</td></tr>
+<tr><td>WebTransport</td><td>דו-כיווני, streams + datagrams</td><td>HTTP/3 (QUIC)</td><td>כן (Safari מגרסה 26.4)</td><td>צריך UDP</td><td>משחקים, מדיה חיה, streams עם latency נמוך</td></tr>
 </table>
-<p><strong>השאלות של Principal</strong> לפני שבוחרים: מי מדבר — דפדפן, מובייל, מכשיר, service? באיזה כיוון? כמה connections במקביל בשיא? מה זה "real-time" כאן — 50ms או 5 שניות? האם אובדן הודעות מקובל, והאם צריך סדר? מה קורה ב-reconnect (המשך מ-offset או רענון מלא)? האם זה עובר את ה-proxy הארגוני של הלקוח? אפשר לקנות את זה (Pusher, Ably, AWS IoT Core, LiveKit Cloud) במקום לבנות?</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-over-engineering הכי נפוץ הוא WebSockets למשהו חד-כיווני. אם הלקוחות רק מקבלים עדכונים, <strong>SSE פשוט יותר</strong> (HTTP רגיל, reconnect אוטומטי, עובד עם ה-cookies של האימות, ה-middleware וה-observability שכבר יש לך).</blockquote>`
+<p>דף ההזמנה צריך כיוון אחד, מהשרת ללקוח, בדפדפן, וזה משאיר את SSE. הצ'אט צריך את שני הכיוונים, וזה משאיר את WebSocket. באף אחד מהמקרים לא היה צורך להתווכח איזה פרוטוקול "יותר מהיר".</p>
+<p>לפני שמתחייבים, <strong>השאלות של Principal</strong> משלימות את מה שהטבלה לא יכולה לדעת:</p>
+<ul>
+<li>כמה connections במקביל יש בשיא?</li>
+<li>מה זה "real-time" כאן: 50 ms או 5 שניות?</li>
+<li>האם מותר לאבד הודעה, והאם הסדר חשוב?</li>
+<li>מה קורה ב-reconnect: ממשיכים מ-offset, או עושים רענון מלא?</li>
+<li>האם זה עובר את ה-proxy הארגוני של הלקוח?</li>
+<li>אפשר לקנות את זה (Pusher, Ably, AWS IoT Core, LiveKit Cloud) במקום לבנות?</li>
+</ul>
+<blockquote>⚠️ טיפ לפרודקשן: ה-over-engineering הכי נפוץ הוא WebSockets למשהו חד-כיווני. אם הלקוחות רק מקבלים עדכונים, <strong>SSE פשוט יותר</strong>: HTTP רגיל, reconnect אוטומטי, והוא עובד עם ה-cookies של האימות, ה-middleware וה-observability שכבר יש לך.</blockquote>
+<p>השאלה הראשונה, כמה connections, קובעת גם כמה שרתים צריך.</p>`
       }
     },
     {
-      h: { en: "Sizing long-lived connections: memory, file descriptors, ulimit", he: "Sizing ל-connections ארוכים: זיכרון, file descriptors, ulimit" },
+      h: { en: "How many servers? Count connections, not requests", he: "כמה שרתים? סופרים connections, לא בקשות" },
       body: {
-        en: `<p>Request/response systems are sized by <strong>req/s</strong>; real-time systems are sized by <strong>concurrent connections</strong> and <strong>fan-out messages/s</strong>.</p>
+        en: `<p>A normal API is sized by <strong>req/s</strong>. A real-time system is sized by <strong>concurrent connections</strong> and <strong>fan-out messages/s</strong>, because a connection costs you even when nobody says a word.</p>
+<p>Start with <strong>memory</strong>. Each connection holds kernel TCP buffers (~4–16 KB idle, more under load), TLS state (~10–40 KB in OpenSSL, less with tuned libraries) and your app's own objects. Roughly, Go/Node/Elixir gateways need <strong>~20–100 KB per idle WebSocket</strong>. So 1M connections are 20–100 GB of RAM, for example 20 pods × 50k connections.</p>
+<p>Then come limits that fail long before memory does:</p>
 <ul>
-<li><strong>Memory per connection</strong>: kernel TCP buffers (~4–16 KB idle, more under load) + TLS state (~10–40 KB in OpenSSL; less with tuned libraries) + your app's per-connection objects. Rough numbers: Go/Node/Elixir gateways hold <strong>~20–100 KB per idle WebSocket</strong>. 1M connections ≈ 20–100 GB RAM → spread across e.g. 20 pods × 50k connections.</li>
-<li><strong>File descriptors</strong>: every socket is an fd. Default <code>ulimit -n</code> is often 1024 → raise to ~1,000,000 (<code>LimitNOFILE=</code> in systemd, container runtime limits) and <code>fs.file-max</code>.</li>
-<li><strong>Ephemeral ports</strong>: a proxy/LB connecting to one backend IP:port has ~28k–64k source ports (<code>net.ipv4.ip_local_port_range</code>) → use multiple backend IPs or more proxy IPs.</li>
-<li><strong>Threads</strong>: thread-per-connection (classic Java servlet, Python sync) dies at ~10k (the C10k problem). Use event-loop/async servers (Node, Go, Netty, Elixir/BEAM, asyncio, Envoy).</li>
-<li><strong>Fan-out math</strong>: a chat room of 10k members × 5 msgs/s = 50k deliveries/s from one room. Popular channels need special handling (batching, sampling "typing..." events).</li>
-<li><strong>Reconnect storms</strong>: if a gateway with 50k clients dies, 50k reconnects hit others in seconds — jittered backoff on clients, connection-rate limits on servers, and spare capacity (N+1).</li>
+<li><strong>File descriptors</strong>: every socket is one, and the default <code>ulimit -n</code> is often 1024. Raise it to ~1,000,000 (<code>LimitNOFILE=</code> in systemd, container runtime limits), along with <code>fs.file-max</code>.</li>
+<li><strong>Ephemeral ports</strong>: a proxy has only ~28k–64k source ports toward one backend IP:port (<code>net.ipv4.ip_local_port_range</code>). Use more backend IPs or more proxy IPs.</li>
+<li><strong>Threads</strong>: one per connection (classic Java servlet, Python sync) dies at ~10k, the C10k problem. Use event-loop/async servers (Node, Go, Netty, Elixir/BEAM, asyncio, Envoy).</li>
 </ul>
+<p>On a Linux gateway node those limits look like this; the last two commands count what is actually open:</p>
 <pre># Linux tuning for a WebSocket gateway node
 ulimit -n 1048576
 sysctl -w fs.file-max=2097152
@@ -797,16 +861,19 @@ sysctl -w net.core.somaxconn=65535
 sysctl -w net.ipv4.ip_local_port_range="1024 65535"
 ss -s          # 'estab 51234' = current established TCP connections
 ss -tn state established '( sport = :443 )' | wc -l</pre>
-<blockquote>💡 Real world: WhatsApp famously ran ~2 million TCP connections on a single FreeBSD + Erlang server (2012). The bottleneck is almost never CPU — it's memory per connection, fds, and how gracefully you survive a mass reconnect.</blockquote>`,
-        he: `<p>מערכות request/response עושות sizing לפי <strong>בקשות בשנייה</strong>; מערכות real-time עושות sizing לפי <strong>connections במקביל</strong> ו-<strong>הודעות fan-out בשנייה</strong>.</p>
+<p>That handles quiet connections. Traffic follows from <strong>fan-out</strong>: a room of 10k members with 5 msgs/s is 50k deliveries/s, so popular channels need batching, or sampling of events like "typing...". And plan for the bad minute. When a gateway with 50k clients dies, 50k reconnects hit the others within seconds. Jittered backoff, connection-rate limits and spare capacity (N+1) absorb it.</p>
+<blockquote>💡 Real world: WhatsApp famously ran ~2 million TCP connections on a single FreeBSD + Erlang server (2012). The bottleneck is almost never CPU. It's memory per connection, fds, and how well you survive a mass reconnect.</blockquote>
+<p>So the answer for the planning meeting is: SSE for the order page now, WebSockets for the chat next quarter, and a connection estimate before either. Remember the order of the questions: who talks, in which direction, and how many lines stay open.</p>
+<p>To learn why one lost packet stalls streams over TCP, see <a href="#/lesson/pr-http-versions">HTTP versions</a>. To turn estimates like these into a full capacity plan, continue to <a href="#/lesson/pr-sizing">sizing</a>.</p>`,
+        he: `<p>ל-API רגיל עושים sizing לפי <strong>בקשות בשנייה</strong>. למערכת real-time עושים אותו לפי <strong>connections במקביל</strong> ולפי <strong>הודעות fan-out בשנייה</strong>, כי connection עולה לך גם כשאף אחד לא אומר מילה.</p>
+<p>נתחיל מה<strong>זיכרון</strong>. כל connection מחזיק buffers של TCP ב-kernel (בין 4 ל-16 KB במנוחה, יותר תחת עומס), state של TLS (בין 10 ל-40 KB ב-OpenSSL, פחות בספריות מכווננות) ואת האובייקטים של האפליקציה. בהערכה גסה, gateways ב-Go, ב-Node או ב-Elixir צריכים <strong>בין 20 ל-100 KB לכל WebSocket במנוחה</strong>. לכן 1M connections הם בין 20 ל-100 GB של RAM, למשל 20 pods עם 50K connections בכל אחד.</p>
+<p>אחריו מגיעות מגבלות שנכשלות הרבה לפני הזיכרון:</p>
 <ul>
-<li><strong>זיכרון ל-connection</strong>: buffers של TCP ב-kernel (~4–16KB במנוחה, יותר תחת עומס) + state של TLS (~10–40KB ב-OpenSSL; פחות עם ספריות מכווננות) + האובייקטים של האפליקציה לכל connection. מספרים גסים: gateways ב-Go/Node/Elixir מחזיקים <strong>~20–100KB ל-WebSocket במנוחה</strong>. 1M connections ≈ 20–100GB RAM ← מפזרים למשל על 20 pods × 50K connections.</li>
-<li><strong>File descriptors</strong>: כל socket הוא fd. ברירת המחדל של <code>ulimit -n</code> היא לרוב 1024 ← מעלים ל-~1,000,000 (<code>LimitNOFILE=</code> ב-systemd, מגבלות ה-container runtime) וגם <code>fs.file-max</code>.</li>
-<li><strong>Ephemeral ports</strong>: proxy/LB שמתחבר ל-IP:port אחד של backend מוגבל ל-~28K–64K source ports (<code>net.ipv4.ip_local_port_range</code>) ← משתמשים בכמה IPs של backend או ביותר IPs ל-proxy.</li>
-<li><strong>Threads</strong>: thread לכל connection (Java servlet קלאסי, Python סינכרוני) מת סביב 10K (בעיית C10k). משתמשים בשרתים עם event loop/async (Node, Go, Netty, Elixir/BEAM, asyncio, Envoy).</li>
-<li><strong>חישובי fan-out</strong>: חדר צ'אט של 10K חברים × 5 הודעות בשנייה = 50K מסירות בשנייה מחדר אחד. ערוצים פופולריים צריכים טיפול מיוחד (batching, דגימה של events כמו "מקליד...").</li>
-<li><strong>סופות reconnect</strong>: אם gateway עם 50K לקוחות נופל, 50K reconnects פוגעים באחרים תוך שניות — backoff עם jitter בלקוחות, rate limit לקצב connections בשרתים, וקיבולת רזרבית (N+1).</li>
+<li><strong>File descriptors</strong>: כל socket הוא אחד כזה, וברירת המחדל של <code>ulimit -n</code> היא לרוב 1024. העלה אותה לסביבות 1,000,000 (<code>LimitNOFILE=</code> ב-systemd, ומגבלות ה-container runtime), וגם את <code>fs.file-max</code>.</li>
+<li><strong>Ephemeral ports</strong>: ל-proxy יש רק בין 28K ל-64K source ports, בערך, מול IP:port אחד של backend (<code>net.ipv4.ip_local_port_range</code>). השתמש ביותר IPs ל-backend או ל-proxy.</li>
+<li><strong>Threads</strong>: שרת עם thread לכל connection (Java servlet קלאסי, Python סינכרוני) מת סביב 10K, וזאת בעיית C10k. השתמש בשרתים עם event loop או async (Node, Go, Netty, Elixir/BEAM, asyncio, Envoy).</li>
 </ul>
+<p>על gateway node ב-Linux המגבלות האלה נראות כך, ושתי הפקודות האחרונות סופרות מה באמת פתוח:</p>
 <pre># Linux tuning for a WebSocket gateway node
 ulimit -n 1048576
 sysctl -w fs.file-max=2097152
@@ -814,7 +881,10 @@ sysctl -w net.core.somaxconn=65535
 sysctl -w net.ipv4.ip_local_port_range="1024 65535"
 ss -s          # 'estab 51234' = current established TCP connections
 ss -tn state established '( sport = :443 )' | wc -l</pre>
-<blockquote>💡 מהשטח: WhatsApp הריצו בזמנו ~2 מיליון connections של TCP על שרת FreeBSD + Erlang אחד (2012). צוואר הבקבוק כמעט אף פעם לא CPU — זה זיכרון ל-connection, fds, וכמה בחן אתה שורד reconnect המוני.</blockquote>`
+<p>זה מטפל ב-connections שקטים. את התעבורה קובע ה-<strong>fan-out</strong>: חדר עם 10K חברים ו-5 הודעות בשנייה הוא 50K מסירות בשנייה, ולכן ערוצים פופולריים צריכים batching, או דגימה של events כמו "מקליד...". ותכנן גם את הדקה הרעה. כש-gateway עם 50K לקוחות נופל, 50K reconnects פוגעים באחרים תוך שניות. סופגים אותם עם backoff ו-jitter, הגבלה של קצב ה-connections, וקיבולת רזרבית (N+1).</p>
+<blockquote>💡 מהשטח: WhatsApp הריצה ב-2012 בערך 2 מיליון connections של TCP על שרת אחד עם FreeBSD ו-Erlang. צוואר הבקבוק הוא כמעט אף פעם לא ה-CPU. הוא הזיכרון לכל connection, ה-fds, והיכולת לשרוד reconnect המוני.</blockquote>
+<p>אז התשובה לישיבת התכנון היא: SSE לדף ההזמנה עכשיו, WebSockets לצ'אט ברבעון הבא, והערכה של מספר ה-connections לפני שניהם. זכור את סדר השאלות: מי מדבר, באיזה כיוון, וכמה קווים נשארים פתוחים.</p>
+<p>כדי להבין למה packet אחד שאבד עוצר streams מעל TCP, קרא את השיעור על <a href="#/lesson/pr-http-versions">גרסאות HTTP</a>. כדי להפוך הערכות כאלה לתוכנית קיבולת מלאה, המשך אל השיעור על <a href="#/lesson/pr-sizing">sizing</a>.</p>`
       }
     }
   ],
