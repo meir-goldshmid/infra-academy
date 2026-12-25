@@ -3,7 +3,7 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "202da6bb8b0a642c";
+const VERSION = "63b64155dcde9c9a";
 const FILES = {
  "content/agents-build.js": "2f0828a430f3ff51",
  "content/agents-llm.js": "bf5e64613078ee0b",
@@ -95,7 +95,7 @@ const FILES = {
  "content/flows.js": "b7f4784cef2fb410",
  "content/foundations.js": "07af8a3d06f85b3e",
  "content/fundamentals.js": "3821a747588b73c8",
- "content/game-engines.js": "d48b4930af31e2f0",
+ "content/game-engines.js": "38dbd54135e30c05",
  "content/gateways-discovery.js": "3f196c2564b42454",
  "content/gcp-resources-2.js": "1b8f310779449077",
  "content/gcp-resources-3.js": "e7fa8349b35b1af3",
@@ -105,8 +105,8 @@ const FILES = {
  "content/glossary-extra.js": "4eb879162efbca63",
  "content/go-platform.js": "f5455c85d447161a",
  "content/gps-2.js": "f0697eed99be47f6",
- "content/gps.js": "c49c74df33ebeec0",
- "content/hardware.js": "e06932f22a07cc7a",
+ "content/gps.js": "50e02cbc14724331",
+ "content/hardware.js": "92146f5944eb8cbc",
  "content/hidden-text-injection.js": "9183bb076a24abfe",
  "content/iac-ai-ops.js": "b5c481a9c7b9a53b",
  "content/iac-cicd-compare.js": "22e347ec92fdbadb",
@@ -168,7 +168,7 @@ const FILES = {
  "content/lang-rust.js": "e2e0d6fd9901180b",
  "content/languages-2.js": "6f9116474e91eacc",
  "content/languages.js": "4bdf39819ae4c3a4",
- "content/lesson-dates.js": "fda86a49602e5d0d",
+ "content/lesson-dates.js": "e989868db14d1560",
  "content/libs-ai-ts.js": "4ab09775271f45e3",
  "content/linux-deep.js": "71311eec7dde6c30",
  "content/linux-more.js": "4b1c50c8242927f1",
@@ -183,7 +183,7 @@ const FILES = {
  "content/math-everyday.js": "243bf61b7a7ef5a3",
  "content/media-streaming.js": "5e6ff54e2ac57c6e",
  "content/mlops.js": "a930dcf3c7f8d98c",
- "content/my-lessons.js": "df032c12446313d3",
+ "content/my-lessons.js": "efdee39e64f63623",
  "content/nest-observability.js": "bb7c5a7c48cdfeca",
  "content/net-capture-access.js": "5061fccb9929f327",
  "content/net-isolation-steps.js": "a447cd8eff1bfaa4",
@@ -227,8 +227,8 @@ const FILES = {
  "content/reliability-more.js": "b7185a316a97228d",
  "content/reliability.js": "467c0dd1393e3132",
  "content/rightsizing-tools.js": "36bccaf5bed96915",
- "content/roles-client-qa.js": "90677a6ebe0f6154",
- "content/roles-data.js": "ac5f5d90f2dbff0a",
+ "content/roles-client-qa.js": "24841189876af53b",
+ "content/roles-data.js": "a52450a7b84b3ba1",
  "content/roles-dba.js": "46a220b228e3d066",
  "content/roles-mobile.js": "a9623cbedeb4e8f5",
  "content/roles.js": "578d6e2c4c60e28e",
@@ -259,7 +259,7 @@ const FILES = {
  "content/topics-b.js": "fe9ba69006c407f5",
  "content/topics-c.js": "998b69a5aef1e84e",
  "content/topics-d.js": "2bfe9b5124d44220",
- "content/vision-nfc-push.js": "4e54e77a6674dd97",
+ "content/vision-nfc-push.js": "622e13bfd9758f4f",
  "content/visuals-2.js": "f8b38b2655010c2e",
  "content/visuals-cilium.js": "70ffb68fd2f3723c",
  "content/visuals-gps.js": "aa3c235bc28d5bfb",
