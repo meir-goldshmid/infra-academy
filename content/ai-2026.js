@@ -1473,7 +1473,8 @@ jobs:
   app.prompt.id = "support.answer"  app.prompt.version = 12
   app.tenant.id = "t_4821"  app.feature = "support-bot"  app.cost_usd = 0.0267
 child spans: "execute_tool lookup_order", "embeddings", "retrieval", "rerank"
-metrics: gen_ai.client.token.usage (histogram, by token type), gen_ai.client.operation.duration</pre>
+metrics: gen_ai.client.inference.usage.input_tokens, gen_ai.client.inference.duration
+         (before v0.1.0: gen_ai.client.token.usage, gen_ai.client.operation.duration)</pre>
 <p>The <code>gen_ai.*</code> part says what the call used, and the <code>app.*</code> part says for whom. The bill mystery from the opening is a single query on <code>app.feature</code>.</p>
 <p>Pass the trace context from the user's request through retrieval, the LLM and the tool calls, so you get one trace per user action, and one per agent run. Be careful with the <em>content</em> of prompts and answers. It's the most sensitive data you have, so log it only behind a flag, on a sample, with PII redaction and a retention policy.</p>
 <p>The dashboards that matter: cost per feature/tenant/day, tokens per request (p50/p95), cache hit rate, p95 of TTFT and of total latency, error and fallback rate by provider, and judge scores on a sample of production traffic.</p>
@@ -1495,7 +1496,8 @@ metrics: gen_ai.client.token.usage (histogram, by token type), gen_ai.client.ope
   app.prompt.id = "support.answer"  app.prompt.version = 12
   app.tenant.id = "t_4821"  app.feature = "support-bot"  app.cost_usd = 0.0267
 child spans: "execute_tool lookup_order", "embeddings", "retrieval", "rerank"
-metrics: gen_ai.client.token.usage (histogram, by token type), gen_ai.client.operation.duration</pre>
+metrics: gen_ai.client.inference.usage.input_tokens, gen_ai.client.inference.duration
+         (before v0.1.0: gen_ai.client.token.usage, gen_ai.client.operation.duration)</pre>
 <p>החלק של <code>gen_ai.*</code> אומר מה הקריאה צרכה, והחלק של <code>app.*</code> אומר בשביל מי. תעלומת החשבון מהפתיחה היא שאילתה אחת על <code>app.feature</code>.</p>
 <p>מעבירים את ה-trace context מבקשת המשתמש דרך ה-retrieval, ה-LLM וקריאות ה-tools, וכך מקבלים trace אחד לכל פעולת משתמש, ואחד לכל ריצת agent. עם ה<em>תוכן</em> של ה-prompts והתשובות נזהרים. זה המידע הכי רגיש שיש לך, ולכן רושמים אותו רק מאחורי flag, על דגימה, עם הסתרת PII ומדיניות retention.</p>
 <p>ה-dashboards שחשובים: עלות לפי feature/tenant/יום, tokens לבקשה (p50/p95), cache hit rate, ה-p95 של TTFT ושל ה-latency הכולל, שיעור שגיאות ו-fallbacks לפי ספק, וציוני judge על דגימה מתעבורת הפרודקשן.</p>
