@@ -15,15 +15,22 @@ INFRA.lessons.push({
     en: "Don't park a thread on every socket: make sockets non-blocking and ask the kernel which ones are ready (epoll: cost grows with ready sockets, not total sockets) — or, with io_uring, hand the kernel a queue of operations and collect completions with almost no syscalls.",
     he: "לא מחנים thread על כל socket: הופכים את ה-sockets ללא חוסמים ושואלים את ה-kernel מי מוכן (ב-epoll העלות גדלה עם ה-sockets המוכנים, לא עם כולם) — או, עם io_uring, מגישים ל-kernel תור של פעולות ואוספים תוצאות כמעט בלי syscalls."
   },
+  intro: {
+    en: `<p>Your chat service works well with 500 users. Then a customer brings 10,000, most of them silent: they open a WebSocket and wait. The CPU has almost nothing to do, and still the service eats memory, slows down and finally refuses new connections. On the same machine, nginx holds that many connections without effort.</p>
+<p>What does nginx do differently? It never waits for one particular connection. In this lesson we'll see what a waiting thread costs, how a program asks the kernel "who has something for me?", and how a 30-line Python server uses the answer. Then we'll meet io_uring, which goes a step further, and the limits that stop a real server long before the kernel does. By the end you'll be able to look at a busy server with <code>ss</code> and <code>strace</code> and understand what it's doing.</p>`,
+    he: `<p>שירות ה-chat שלך עובד יפה עם 500 משתמשים. ואז לקוח מביא 10,000, ורובם שקטים: הם פותחים WebSocket ומחכים. ל-CPU אין כמעט מה לעשות, ובכל זאת השירות אוכל זיכרון, מאט, ובסוף מסרב לקבל connections חדשים. על אותה מכונה nginx מחזיק כמות כזאת בלי מאמץ.</p>
+<p>מה nginx עושה אחרת? הוא אף פעם לא מחכה ל-connection אחד מסוים. בשיעור הזה נראה כמה עולה thread שמחכה, איך תוכנה שואלת את ה-kernel "למי יש משהו בשבילי?", ואיך שרת Python של 30 שורות משתמש בתשובה. אחר כך נכיר את io_uring, שהולך צעד נוסף, ואת המגבלות שעוצרות שרת אמיתי הרבה לפני ה-kernel. בסוף תוכל להסתכל על שרת עמוס עם <code>ss</code> ועם <code>strace</code> ולהבין מה הוא עושה.</p>`
+  },
   analogy: {
     en: "A hotel front desk with 10,000 rooms. Thread-per-connection hires a butler per room who stands at the door all night in case the guest calls — 10,000 salaries, mostly for standing. select/poll is one clerk walking every corridor knocking on all 10,000 doors each round. epoll is a switchboard: rooms that need something light up, and the clerk handles only the lit ones. io_uring goes further: you drop request slips in an outbox tray, and finished jobs appear in an inbox tray — you don't even call the switchboard.",
     he: "דלפק קבלה במלון עם 10,000 חדרים. thread לכל connection זה לשכור משרת לכל חדר שעומד ליד הדלת כל הלילה למקרה שהאורח יקרא — 10,000 משכורות, רובן על עמידה. select/poll זה פקיד אחד שעובר בכל המסדרונות ודופק על כל 10,000 הדלתות בכל סיבוב. epoll זה מרכזייה: חדרים שצריכים משהו נדלקים, והפקיד מטפל רק בדולקים. io_uring הולך רחוק יותר: אתה זורק פתקי בקשה למגש יוצא, ועבודות שהסתיימו מופיעות במגש נכנס — אפילו לא צריך להתקשר למרכזייה."
   },
   sections: [
     {
-      h: { en: "Blocking I/O and the real cost of thread-per-connection", he: "IO חוסם והמחיר האמיתי של thread לכל connection" },
+      h: { en: "What does a waiting thread cost?", he: "כמה עולה thread שמחכה?" },
       body: {
-        en: `<p>The simplest server: <code>accept()</code>, spawn a thread, and in that thread call <code>read()</code>, which <strong>blocks</strong> until bytes arrive. It's easy to write and debug (the stack trace is the request's story). At 10,000 mostly-idle connections (WebSockets, long polling, MQTT, keep-alive HTTP) it falls apart:</p>
+        en: `<p>The simplest server gives each connection its own thread. It calls <code>accept()</code>, starts a thread, and in that thread calls <code>read()</code>, which <strong>blocks</strong>: the thread sleeps until bytes arrive. This is easy to write and to debug, because the stack trace tells the story of the request.</p>
+<p>The trouble starts with connections that are mostly idle, such as WebSockets, long polling, MQTT or keep-alive HTTP. A sleeping thread uses no CPU, but it isn't free. Read the last column, where each cost is multiplied by 10,000:</p>
 <table>
 <tr><th>Cost</th><th>Per thread</th><th>× 10,000 threads</th></tr>
 <tr><td>Stack (virtual reservation)</td><td>8 MiB default on Linux/glibc (<code>ulimit -s</code> = 8192); Java <code>-Xss</code> default 1 MiB</td><td>80 GiB virtual (Java: ~10 GiB); real RSS is what's touched — often 16-64 KiB each, still 0.2-0.6 GiB</td></tr>
@@ -31,13 +38,16 @@ INFRA.lessons.push({
 <tr><td>Context switch</td><td>~1-5 µs direct, plus cold caches/TLB afterwards</td><td>at 100k wakeups/s: 10-50% of a core just switching</td></tr>
 <tr><td>Scheduler &amp; limits</td><td>each thread is a task (<code>kernel.threads-max</code>, <code>pids.max</code> in cgroups)</td><td>a container with <code>pids.max=4096</code> just can't</td></tr>
 </table>
-<p>Dan Kegel framed this in 1999 as the <strong>C10K problem</strong>: hardware could hold 10k connections, but the programming model couldn't. The fix has two parts:</p>
+<p>So the chat service pays for 10,000 threads that mostly sleep, in memory and in switching between them. In a container with a low <code>pids.max</code> it can't even create them.</p>
+<p>In 1999 Dan Kegel gave this a name, the <strong>C10K problem</strong>: the hardware could hold 10,000 connections, and the programming model couldn't. The way out has two parts:</p>
 <ol>
-<li><strong>Non-blocking sockets</strong> — <code>fcntl(fd, F_SETFL, O_NONBLOCK)</code> (or <code>SOCK_NONBLOCK</code> at <code>socket()</code>/<code>accept4()</code>). Now <code>read()</code> returns <code>-1</code> with <code>errno = EAGAIN</code> instead of sleeping.</li>
-<li><strong>A readiness API</strong> — one call that sleeps until <em>any</em> of my sockets is ready, and tells me which.</li>
+<li><strong>Non-blocking sockets.</strong> You set <code>fcntl(fd, F_SETFL, O_NONBLOCK)</code>, or pass <code>SOCK_NONBLOCK</code> to <code>socket()</code> or <code>accept4()</code>. When there's no data, <code>read()</code> now returns <code>-1</code> with <code>errno = EAGAIN</code> and doesn't sleep.</li>
+<li><strong>A readiness API.</strong> One call that sleeps until <em>any</em> of my sockets is ready, and tells me which.</li>
 </ol>
-<blockquote>💡 Real world: Thread-per-connection isn't dead — it's fine for a database with 200 pooled connections, and Java 21 virtual threads / Go goroutines give you the blocking-style code back while the runtime multiplexes onto epoll underneath. The lesson is about what the runtime does under the hood.</blockquote>`,
-        he: `<p>השרת הכי פשוט: <code>accept()</code>, פותחים thread, ובתוכו קוראים ל-<code>read()</code>, ש<strong>חוסם</strong> עד שמגיעים bytes. קל לכתוב ולדבג (ה-stack trace הוא הסיפור של הבקשה). ב-10,000 connections שרובם idle (WebSockets, long polling, MQTT, HTTP עם keep-alive) זה מתפרק:</p>
+<blockquote>💡 Real world: thread-per-connection isn't dead. It's fine for a database with 200 pooled connections. And Java 21 virtual threads or Go goroutines let you write blocking-style code again, while the runtime spreads it over epoll underneath. This lesson is about what such a runtime does for you.</blockquote>
+<p>The first part is one flag. The second one took Unix about twenty years to get right.</p>`,
+        he: `<p>השרת הפשוט ביותר נותן לכל connection את ה-thread שלו. הוא קורא ל-<code>accept()</code>, פותח thread, ובתוכו קורא ל-<code>read()</code>, ש<strong>חוסם</strong>: ה-thread ישן עד שמגיעים bytes. קל לכתוב את זה וקל לדבג, כי ה-stack trace מספר את הסיפור של הבקשה.</p>
+<p>הצרות מתחילות ב-connections שרוב הזמן לא עושים כלום, כמו WebSockets, long polling, MQTT או HTTP עם keep-alive. thread שישן לא צורך CPU, אבל הוא לא בחינם. קרא את העמודה האחרונה, שבה כל עלות מוכפלת ב-10,000:</p>
 <table>
 <tr><th>עלות</th><th>לכל thread</th><th>× 10,000 threads</th></tr>
 <tr><td>Stack (הקצאה וירטואלית)</td><td>8 MiB כברירת מחדל ב-Linux/glibc (<code>ulimit -s</code> = 8192); ב-Java <code>-Xss</code> הוא 1 MiB</td><td>80 GiB וירטואלי (Java: ~10 GiB); ה-RSS האמיתי הוא מה שנגעו בו — לרוב 16-64 KiB לכל אחד, עדיין 0.2-0.6 GiB</td></tr>
@@ -45,19 +55,22 @@ INFRA.lessons.push({
 <tr><td>Context switch</td><td>~1-5 µs ישיר, ועוד caches/TLB קרים אחר כך</td><td>ב-100k התעוררויות בשנייה: 10-50% מליבה רק על החלפות</td></tr>
 <tr><td>Scheduler ומגבלות</td><td>כל thread הוא task (<code>kernel.threads-max</code>, <code>pids.max</code> ב-cgroups)</td><td>container עם <code>pids.max=4096</code> פשוט לא יכול</td></tr>
 </table>
-<p>Dan Kegel ניסח את זה ב-1999 בתור <strong>בעיית C10K</strong>: החומרה יכלה להחזיק 10k connections, אבל מודל התכנות לא. הפתרון בנוי משני חלקים:</p>
+<p>כלומר שירות ה-chat משלם על 10,000 threads שרובם ישנים, בזיכרון ובמעברים ביניהם. ב-container עם <code>pids.max</code> נמוך הוא אפילו לא יכול ליצור אותם.</p>
+<p>ב-1999 Dan Kegel נתן לזה שם, <strong>בעיית C10K</strong>: החומרה יכלה להחזיק 10,000 connections, ומודל התכנות לא יכול היה. לפתרון יש שני חלקים:</p>
 <ol>
-<li><strong>Sockets לא חוסמים</strong> — <code>fcntl(fd, F_SETFL, O_NONBLOCK)</code> (או <code>SOCK_NONBLOCK</code> ב-<code>socket()</code>/<code>accept4()</code>). עכשיו <code>read()</code> מחזיר <code>-1</code> עם <code>errno = EAGAIN</code> במקום לישון.</li>
-<li><strong>API של מוכנוּת</strong> — קריאה אחת שישנה עד ש<em>מישהו</em> מה-sockets שלי מוכן, ואומרת לי מי.</li>
+<li><strong>Sockets לא חוסמים.</strong> מגדירים <code>fcntl(fd, F_SETFL, O_NONBLOCK)</code>, או מעבירים <code>SOCK_NONBLOCK</code> ל-<code>socket()</code> או ל-<code>accept4()</code>. כשאין נתונים, <code>read()</code> מחזיר עכשיו <code>-1</code> עם <code>errno = EAGAIN</code> ולא הולך לישון.</li>
+<li><strong>API של מוכנוּת.</strong> קריאה אחת שישנה עד ש<em>מישהו</em> מה-sockets שלי מוכן, ואומרת לי מי.</li>
 </ol>
-<blockquote>💡 מהשטח: thread לכל connection לא מת — הוא מצוין ל-DB עם 200 connections ב-pool, ו-virtual threads של Java 21 או goroutines של Go מחזירים לך קוד בסגנון חוסם בזמן שה-runtime מבצע multiplexing מעל epoll מתחת. השיעור הזה הוא על מה שה-runtime עושה מתחת למכסה.</blockquote>`
+<blockquote>💡 מהשטח: המודל של thread לכל connection לא מת. הוא מצוין למסד נתונים עם 200 connections ב-pool. ו-virtual threads של Java 21 או goroutines של Go מאפשרים לך לכתוב שוב קוד בסגנון חוסם, בזמן שה-runtime מפזר אותו מעל epoll. השיעור הזה הוא על מה ש-runtime כזה עושה בשבילך.</blockquote>
+<p>החלק הראשון הוא דגל אחד. את החלק השני לקח ל-Unix בערך עשרים שנה לעשות כמו שצריך.</p>`
       }
     },
     {
-      h: { en: "select & poll vs epoll: O(n) vs O(ready)", he: "select ו-poll מול epoll: O(n) מול O(ready)" },
+      h: { en: "From asking everyone to hearing from the ready ones", he: "מלשאול את כולם, לשמוע רק ממי שמוכן" },
       body: {
-        en: `<p><strong>select()</strong> (1983) takes bitmaps of fds; capped at <code>FD_SETSIZE</code> = 1024 and the kernel scans all of them every call. <strong>poll()</strong> removes the 1024 cap but you still pass the <em>whole</em> array on every call and the kernel still walks it. With 10,000 connections and 50 active, you pay for 10,000 on every loop iteration — O(n).</p>
-<p><strong>epoll</strong> (Linux 2.5.44, 2002) splits the work: the <em>interest list</em> lives in the kernel (a red-black tree), and the kernel appends sockets to a <em>ready list</em> from the network stack's wakeup callback. <code>epoll_wait</code> just copies out the ready list — O(ready).</p>
+        en: `<p>The first attempt was <strong>select()</strong> (1983). You pass it bitmaps of file descriptors (fds), and the kernel scans all of them on every call, up to <code>FD_SETSIZE</code> = 1024. <strong>poll()</strong> removed the 1024 limit, but you still pass the <em>whole</em> array each time and the kernel still walks through it. With 10,000 connections of which 50 are active, you pay for 10,000 in every round. That's O(n).</p>
+<p><strong>epoll</strong> (Linux 2.5.44, 2002) stops repeating the question. You register each socket once, and this <em>interest list</em> stays in the kernel, in a red-black tree. When data arrives, the network stack itself adds the socket to a <em>ready list</em>. <code>epoll_wait</code> only copies the ready list out, so the cost is O(ready): 50, not 10,000.</p>
+<p>Here's the whole pattern in C. Notice that <code>epoll_ctl</code> is called once, outside the loop, and that there's a loop inside the loop:</p>
 <pre>#include &lt;sys/epoll.h&gt;
 
 int ep = epoll_create1(EPOLL_CLOEXEC);                 // an fd representing the interest list
@@ -79,16 +92,20 @@ for (;;) {
         }
     }
 }</pre>
+<p>The outer loop sleeps in <code>epoll_wait</code> and gets only sockets with something to read. The inner loop reads each of them until <code>EAGAIN</code>, meaning "nothing left for now". Why is that inner loop so important? Because of <code>EPOLLET</code> in the registration, which selects the second of two modes:</p>
 <table>
 <tr><th></th><th>Level-triggered (default)</th><th>Edge-triggered (<code>EPOLLET</code>)</th></tr>
 <tr><td>Reports</td><td>"fd is readable" on every <code>epoll_wait</code> while data remains</td><td>only on the transition empty → non-empty</td></tr>
 <tr><td>Bug if careless</td><td>busy-loop on a socket you don't read (e.g. writable fd always ready)</td><td>stall forever if you didn't drain to <code>EAGAIN</code></td></tr>
 <tr><td>Used by</td><td>libuv, Python asyncio, most code</td><td>nginx, Go netpoller, Netty native transport</td></tr>
 </table>
-<p><strong>Thundering herd</strong>: 16 worker processes all <code>epoll_wait</code> on the same listening socket; one connection arrives and all 16 wake, 15 find nothing. Fixes: <code>EPOLLEXCLUSIVE</code> (Linux 4.5, 2016) wakes at least one but not all; <code>EPOLLONESHOT</code> disarms the fd after one event (re-arm with <code>EPOLL_CTL_MOD</code>) so two threads don't handle the same socket; or <code>SO_REUSEPORT</code> (below) to give each worker its own listening socket.</p>
-<p><strong>Other OSes</strong>: <strong>kqueue</strong> (FreeBSD 4.1 in 2000, macOS) is readiness-based like epoll but more general (files, signals, timers, process exit in one API). Windows <strong>IOCP</strong> is <em>completion-based</em>: you start an overlapped <code>WSARecv</code> with a buffer and get notified when it's <em>done</em> — the model io_uring brought to Linux.</p>`,
-        he: `<p><strong>select()</strong> (1983) מקבל bitmaps של fds; מוגבל ל-<code>FD_SETSIZE</code> = 1024 וה-kernel סורק את כולם בכל קריאה. <strong>poll()</strong> מוריד את מגבלת ה-1024, אבל עדיין מעבירים את <em>כל</em> המערך בכל קריאה וה-kernel עדיין עובר עליו. עם 10,000 connections ו-50 פעילים, משלמים על 10,000 בכל סיבוב — O(n).</p>
-<p><strong>epoll</strong> (Linux 2.5.44, 2002) מפצל את העבודה: <em>רשימת העניין</em> יושבת ב-kernel (עץ red-black), וה-kernel מוסיף sockets ל<em>רשימת המוכנים</em> מתוך ה-callback של ה-network stack. <code>epoll_wait</code> רק מעתיק החוצה את רשימת המוכנים — O(ready).</p>
+<p>In level-triggered mode epoll reminds you as long as data remains. In edge-triggered mode it tells you once, when something new arrives. If you read only half of it, nobody will remind you, and that connection hangs forever.</p>
+<p>There's one more classic problem, the <strong>thundering herd</strong>. Sixteen worker processes wait on the same listening socket, one connection arrives, all sixteen wake up, and fifteen find nothing. <code>EPOLLEXCLUSIVE</code> (Linux 4.5, 2016) wakes at least one but not all of them. Another way is to give each worker its own listening socket with <code>SO_REUSEPORT</code>, which we'll reach at the end. For a related problem, two threads handling the same connection, there's <code>EPOLLONESHOT</code>: it disarms the fd after one event, until you re-arm it with <code>EPOLL_CTL_MOD</code>.</p>
+<p>Other systems solved it in their own way. <strong>kqueue</strong> (FreeBSD 4.1 in 2000, and macOS) also reports readiness, and covers files, signals, timers and process exit in one API. Windows <strong>IOCP</strong> is different in kind. It's <em>completion-based</em>: you start an overlapped <code>WSARecv</code> with a buffer, and you're notified when it's <em>done</em>. Keep that idea in mind, because it returns in io_uring.</p>
+<p>You'll probably never write this C code. So who writes it for you?</p>`,
+        he: `<p>הניסיון הראשון היה <strong>select()</strong> (1983). מעבירים לו bitmaps של file descriptors (fds), וה-kernel סורק את כולם בכל קריאה, עד <code>FD_SETSIZE</code> = 1024. <strong>poll()</strong> הסיר את מגבלת ה-1024, אבל עדיין מעבירים את <em>כל</em> המערך בכל פעם, וה-kernel עדיין עובר עליו. עם 10,000 connections שמתוכם 50 פעילים, משלמים על 10,000 בכל סיבוב. זה O(n).</p>
+<p><strong>epoll</strong> (Linux 2.5.44, 2002) מפסיק לחזור על השאלה. רושמים כל socket פעם אחת, ו<em>רשימת העניין</em> הזאת נשארת ב-kernel, בעץ red-black. כשמגיעים נתונים, ה-network stack עצמו מוסיף את ה-socket ל<em>רשימת המוכנים</em>. הקריאה <code>epoll_wait</code> רק מעתיקה החוצה את רשימת המוכנים, ולכן העלות היא O(ready): 50, ולא 10,000.</p>
+<p>הנה כל התבנית ב-C. שים לב ש-<code>epoll_ctl</code> נקרא פעם אחת, מחוץ ללולאה, ושיש לולאה בתוך הלולאה:</p>
 <pre>#include &lt;sys/epoll.h&gt;
 
 int ep = epoll_create1(EPOLL_CLOEXEC);                 // an fd representing the interest list
@@ -110,28 +127,33 @@ for (;;) {
         }
     }
 }</pre>
+<p>הלולאה החיצונית ישנה בתוך <code>epoll_wait</code> ומקבלת רק sockets שיש מה לקרוא מהם. הלולאה הפנימית קוראת מכל אחד עד <code>EAGAIN</code>, כלומר "כרגע לא נשאר כלום". למה הלולאה הפנימית כל כך חשובה? בגלל <code>EPOLLET</code> ברישום, שבוחר את השני מבין שני מצבים:</p>
 <table>
 <tr><th></th><th>Level-triggered (ברירת מחדל)</th><th>Edge-triggered (<code>EPOLLET</code>)</th></tr>
 <tr><td>מדווח</td><td>"ה-fd קריא" בכל <code>epoll_wait</code> כל עוד נשאר מידע</td><td>רק במעבר מריק ללא ריק</td></tr>
 <tr><td>הבאג אם לא נזהרים</td><td>busy-loop על socket שלא קוראים ממנו (למשל fd שתמיד writable)</td><td>תקיעה לנצח אם לא רוקנת עד <code>EAGAIN</code></td></tr>
 <tr><td>מי משתמש</td><td>libuv, asyncio של Python, רוב הקוד</td><td>nginx, ה-netpoller של Go, ה-native transport של Netty</td></tr>
 </table>
-<p><strong>Thundering herd</strong>: 16 worker processes עושים <code>epoll_wait</code> על אותו listening socket; מגיע connection אחד וכל ה-16 מתעוררים, 15 מוצאים כלום. פתרונות: <code>EPOLLEXCLUSIVE</code> (Linux 4.5, 2016) מעיר לפחות אחד אבל לא את כולם; <code>EPOLLONESHOT</code> מנטרל את ה-fd אחרי event אחד (מחמשים מחדש עם <code>EPOLL_CTL_MOD</code>) כדי ששני threads לא יטפלו באותו socket; או <code>SO_REUSEPORT</code> (בהמשך) כדי לתת לכל worker listening socket משלו.</p>
-<p><strong>מערכות הפעלה אחרות</strong>: <strong>kqueue</strong> (FreeBSD 4.1 ב-2000, macOS) מבוסס מוכנוּת כמו epoll אבל כללי יותר (קבצים, signals, timers, יציאת process ב-API אחד). <strong>IOCP</strong> של Windows הוא <em>מבוסס השלמה</em>: מתחילים <code>WSARecv</code> מסוג overlapped עם buffer ומקבלים הודעה כשהפעולה <em>הסתיימה</em> — המודל ש-io_uring הביא ל-Linux.</p>`
+<p>במצב level-triggered, epoll מזכיר לך כל עוד נשארו נתונים. במצב edge-triggered הוא מודיע פעם אחת, כשמגיע משהו חדש. אם קראת רק חצי, אף אחד לא יזכיר לך, וה-connection הזה תקוע לנצח.</p>
+<p>יש עוד בעיה קלאסית אחת, <strong>thundering herd</strong>. שישה עשר worker processes מחכים על אותו listening socket, מגיע connection אחד, כל השישה עשר מתעוררים, וחמישה עשר לא מוצאים כלום. <code>EPOLLEXCLUSIVE</code> (Linux 4.5, 2016) מעיר לפחות אחד, אבל לא את כולם. דרך אחרת היא לתת לכל worker listening socket משלו עם <code>SO_REUSEPORT</code>, ונגיע אליה בסוף. לבעיה קרובה, שני threads שמטפלים באותו connection, יש <code>EPOLLONESHOT</code>: הוא מנטרל את ה-fd אחרי event אחד, עד שמחמשים אותו מחדש עם <code>EPOLL_CTL_MOD</code>.</p>
+<p>מערכות אחרות פתרו את זה בדרכן. <strong>kqueue</strong> (מ-FreeBSD 4.1 בשנת 2000, וגם ב-macOS) מדווח אף הוא על מוכנוּת, ומכסה ב-API אחד גם קבצים, signals, טיימרים ויציאה של process. <strong>IOCP</strong> של Windows שונה במהות. הוא <em>מבוסס השלמה</em>: מתחילים <code>WSARecv</code> מסוג overlapped עם buffer, ומקבלים הודעה כשהפעולה <em>הסתיימה</em>. שמור את הרעיון הזה בראש, כי הוא חוזר ב-io_uring.</p>
+<p>את קוד ה-C הזה כנראה אף פעם לא תכתוב. אז מי כותב אותו בשבילך?</p>`
       }
     },
     {
-      h: { en: "Who sits on epoll: nginx, Node, Go, Netty, asyncio — and a 30-line server", he: "מי יושב על epoll: nginx, Node, Go, Netty, asyncio — ושרת ב-30 שורות" },
+      h: { en: "The same loop inside nginx, Node, Go and 30 lines of Python", he: "אותה לולאה בתוך nginx, Node, Go ו-30 שורות של Python" },
       body: {
-        en: `<table>
+        en: `<p>Almost every server and runtime you use is built around that loop. They differ in how much of it they show you:</p>
+<table>
 <tr><th>Runtime</th><th>How it uses the kernel</th></tr>
 <tr><td><strong>nginx</strong></td><td>One event loop per worker process (<code>worker_processes auto</code> = one per core), edge-triggered epoll; <code>worker_connections 1024</code> default per worker.</td></tr>
 <tr><td><strong>Node.js / libuv</strong></td><td>Level-triggered epoll for network I/O on the main thread; regular file I/O, <code>dns.lookup</code>, crypto and zlib go to a 4-thread pool because epoll doesn't work on regular files (they're always "ready").</td></tr>
 <tr><td><strong>Go</strong></td><td>The <em>netpoller</em>: a goroutine calling <code>conn.Read()</code> that would block gets parked, its fd is registered with epoll (edge-triggered), and the scheduler runs other goroutines; when epoll reports ready, the goroutine is made runnable. Blocking-style code, event-loop economics.</td></tr>
-<tr><td><strong>Netty (Java)</strong></td><td><code>NioEventLoopGroup</code> uses JDK NIO's <code>Selector</code> (epoll on Linux); <code>EpollEventLoopGroup</code> is the native edge-triggered transport with extras like <code>SO_REUSEPORT</code>.</td></tr>
+<tr><td><strong>Netty (Java)</strong></td><td><code>NioEventLoopGroup</code> uses JDK NIO's <code>Selector</code> (epoll on Linux); <code>EpollEventLoopGroup</code> is the native edge-triggered transport with extras like <code>SO_REUSEPORT</code>. Netty 4.2 deprecates both classes in favour of <code>MultiThreadIoEventLoopGroup</code>, with the same mechanisms underneath.</td></tr>
 <tr><td><strong>Python asyncio</strong></td><td><code>selectors.DefaultSelector</code> → <code>EpollSelector</code> on Linux, <code>KqueueSelector</code> on macOS; uvloop swaps in libuv.</td></tr>
 </table>
-<p>The whole pattern in Python's <code>selectors</code> module (a real epoll server, ~10k connections on one core is easy):</p>
+<p>Look at Go and Node together. Both wait in epoll. Node shows you the event loop through callbacks and <code>await</code>, while Go hides it: your goroutine appears to block, and the runtime quietly parks it. Note also Node's thread pool. epoll doesn't work on regular files, because a file is always "ready", so file operations have to block somewhere else.</p>
+<p>Python lets us see the whole thing in a few lines. This is a real epoll server, and one core can easily hold ~10k connections with it. Find the three places from the C code: the registration, the wait, and the non-blocking socket.</p>
 <pre>import selectors, socket
 
 sel = selectors.DefaultSelector()             # EpollSelector on Linux
@@ -164,23 +186,29 @@ print(type(sel).__name__, "listening on :9000")
 while True:
     for key, mask in sel.select(timeout=1):   # epoll_wait() under the hood
         key.data(key.fileobj)                 # call accept() or echo()</pre>
+<p><code>sel.register</code> is the registration, <code>sel.select</code> is the wait, and <code>setblocking(False)</code> makes each socket non-blocking. The <code>data</code> attached to each socket is the function to call when it's ready, and that's all a callback is.</p>
+<p>Is it really epoll underneath? Run it with <code>strace</code> and see:</p>
 <pre>$ python3 echo.py
 EpollSelector listening on :9000
 $ strace -f -e trace=epoll_create1,epoll_ctl,epoll_wait python3 echo.py
-epoll_create1(EPOLL_CLOEXEC)            = 4
-epoll_ctl(4, EPOLL_CTL_ADD, 3, {events=EPOLLIN, data={u32=3, u64=...}}) = 0
-epoll_wait(4, [], 2, 1000)              = 0          &lt;- 1 s timeout, nothing ready
-epoll_wait(4, [{events=EPOLLIN, data={u32=3, ...}}], 2, 1000) = 1   &lt;- new connection</pre>
-<blockquote>⚠️ Production tip: Every event loop has the same Achilles heel — one slow callback (a 200 ms JSON parse, a sync DNS lookup, a <code>time.sleep</code>) stalls <em>all</em> connections on that loop. See the event-loop lesson; measure loop lag, not just CPU.</blockquote>`,
-        he: `<table>
+epoll_create1(EPOLL_CLOEXEC)            = 3
+epoll_ctl(3, EPOLL_CTL_ADD, 4, {events=EPOLLIN, data={u32=4, u64=...}}) = 0
+epoll_wait(3, [], 1, 1000)              = 0          &lt;- 1 s timeout, nothing ready
+epoll_wait(3, [{events=EPOLLIN, data={u32=4, ...}}], 1, 1000) = 1   &lt;- new connection</pre>
+<p>On Linux it is. Number 3 is the epoll instance and number 4 is the listening socket. The first <code>epoll_wait</code> returned 0 after a second of silence, and the second returned 1 as soon as a client connected. (The exact numbers may differ on your machine.)</p>
+<blockquote>⚠️ Production tip: every event loop has the same weak point. One slow callback (a 200 ms JSON parse, a synchronous DNS lookup, a <code>time.sleep</code>) stalls <em>all</em> the connections on that loop. Measure loop lag and not only CPU. The lesson on <a href="#/lesson/pr-event-loop">the event loop</a> goes deeper.</blockquote>
+<p>epoll solved waiting for the network. Two costs remain: files, and a separate system call for every read and write.</p>`,
+        he: `<p>כמעט כל שרת ו-runtime שאתה משתמש בו בנוי סביב הלולאה הזאת. הם נבדלים בכמה ממנה הם מראים לך:</p>
+<table>
 <tr><th>Runtime</th><th>איך הוא משתמש ב-kernel</th></tr>
 <tr><td><strong>nginx</strong></td><td>event loop אחד לכל worker process (<code>worker_processes auto</code> = אחד לכל ליבה), epoll במצב edge-triggered; ברירת מחדל <code>worker_connections 1024</code> לכל worker.</td></tr>
 <tr><td><strong>Node.js / libuv</strong></td><td>epoll במצב level-triggered ל-IO רשתי על ה-thread הראשי; IO של קבצים רגילים, <code>dns.lookup</code>, קריפטו ו-zlib הולכים ל-pool של 4 threads, כי epoll לא עובד על קבצים רגילים (הם תמיד "מוכנים").</td></tr>
 <tr><td><strong>Go</strong></td><td>ה-<em>netpoller</em>: goroutine שקורא ל-<code>conn.Read()</code> ועומד להיחסם מוחנה בצד, ה-fd שלו נרשם ב-epoll (edge-triggered), וה-scheduler מריץ goroutines אחרים; כש-epoll מדווח שהוא מוכן, ה-goroutine חוזר לתור הריצה. קוד בסגנון חוסם, כלכלה של event loop.</td></tr>
-<tr><td><strong>Netty (Java)</strong></td><td><code>NioEventLoopGroup</code> משתמש ב-<code>Selector</code> של JDK NIO (epoll ב-Linux); <code>EpollEventLoopGroup</code> הוא ה-transport הנייטיבי במצב edge-triggered עם תוספות כמו <code>SO_REUSEPORT</code>.</td></tr>
+<tr><td><strong>Netty (Java)</strong></td><td><code>NioEventLoopGroup</code> משתמש ב-<code>Selector</code> של JDK NIO (epoll ב-Linux); <code>EpollEventLoopGroup</code> הוא ה-transport הנייטיבי במצב edge-triggered עם תוספות כמו <code>SO_REUSEPORT</code>. ב-Netty 4.2 שתי המחלקות deprecated לטובת <code>MultiThreadIoEventLoopGroup</code>, עם אותם מנגנונים מתחת.</td></tr>
 <tr><td><strong>Python asyncio</strong></td><td><code>selectors.DefaultSelector</code> → <code>EpollSelector</code> ב-Linux, <code>KqueueSelector</code> ב-macOS; uvloop מחליף ל-libuv.</td></tr>
 </table>
-<p>כל התבנית עם המודול <code>selectors</code> של Python (שרת epoll אמיתי, ~10k connections על ליבה אחת זה קל):</p>
+<p>הסתכל על Go ועל Node ביחד. שניהם מחכים בתוך epoll. Node מראה לך את ה-event loop דרך callbacks ו-<code>await</code>, ו-Go מסתיר אותו: נראה שה-goroutine שלך נחסם, וה-runtime מחנה אותו בצד בשקט. שים לב גם ל-thread pool של Node. epoll לא עובד על קבצים רגילים, כי קובץ תמיד "מוכן", ולכן פעולות על קבצים חייבות לחסום במקום אחר.</p>
+<p>Python מאפשר לראות את הכול בכמה שורות. זה שרת epoll אמיתי, וליבה אחת מחזיקה איתו בקלות בערך 10k connections. מצא את שלושת המקומות מקוד ה-C: הרישום, ההמתנה וה-socket הלא חוסם.</p>
 <pre>import selectors, socket
 
 sel = selectors.DefaultSelector()             # EpollSelector on Linux
@@ -213,21 +241,26 @@ print(type(sel).__name__, "listening on :9000")
 while True:
     for key, mask in sel.select(timeout=1):   # epoll_wait() under the hood
         key.data(key.fileobj)                 # call accept() or echo()</pre>
+<p>הרישום הוא <code>sel.register</code>, ההמתנה היא <code>sel.select</code>, ו-<code>setblocking(False)</code> הופך כל socket ללא חוסם. ה-<code>data</code> שמצורף לכל socket הוא הפונקציה שצריך לקרוא לה כשהוא מוכן, וזה כל מה ש-callback הוא.</p>
+<p>האם באמת יש epoll מתחת? הרץ עם <code>strace</code> ותראה:</p>
 <pre>$ python3 echo.py
 EpollSelector listening on :9000
 $ strace -f -e trace=epoll_create1,epoll_ctl,epoll_wait python3 echo.py
-epoll_create1(EPOLL_CLOEXEC)            = 4
-epoll_ctl(4, EPOLL_CTL_ADD, 3, {events=EPOLLIN, data={u32=3, u64=...}}) = 0
-epoll_wait(4, [], 2, 1000)              = 0          &lt;- 1 s timeout, nothing ready
-epoll_wait(4, [{events=EPOLLIN, data={u32=3, ...}}], 2, 1000) = 1   &lt;- new connection</pre>
-<blockquote>⚠️ טיפ לפרודקשן: לכל event loop יש את אותה נקודת תורפה — callback איטי אחד (parse של JSON ב-200 ms, DNS lookup סינכרוני, <code>time.sleep</code>) תוקע את <em>כל</em> ה-connections על אותו loop. ראה את השיעור על event loop; תמדוד loop lag, לא רק CPU.</blockquote>`
+epoll_create1(EPOLL_CLOEXEC)            = 3
+epoll_ctl(3, EPOLL_CTL_ADD, 4, {events=EPOLLIN, data={u32=4, u64=...}}) = 0
+epoll_wait(3, [], 1, 1000)              = 0          &lt;- 1 s timeout, nothing ready
+epoll_wait(3, [{events=EPOLLIN, data={u32=4, ...}}], 1, 1000) = 1   &lt;- new connection</pre>
+<p>ב-Linux כן. המספר 3 הוא ה-instance של epoll, והמספר 4 הוא ה-listening socket. הקריאה הראשונה ל-<code>epoll_wait</code> חזרה עם 0 אחרי שנייה של שקט, והשנייה חזרה עם 1 ברגע ש-client התחבר. (אצלך המספרים עצמם יכולים להיות אחרים.)</p>
+<blockquote>⚠️ טיפ לפרודקשן: לכל event loop יש אותה נקודת תורפה. callback איטי אחד (parse של JSON שלוקח 200 ms, חיפוש DNS סינכרוני, <code>time.sleep</code>) תוקע את <em>כל</em> ה-connections על אותו loop. מדוד loop lag, ולא רק CPU. השיעור על <a href="#/lesson/pr-event-loop">ה-event loop</a> נכנס לזה לעומק.</blockquote>
+<p>epoll פתר את ההמתנה לרשת. נשארו שתי עלויות: קבצים, ו-system call נפרד לכל קריאה ולכל כתיבה.</p>`
       }
     },
     {
-      h: { en: "io_uring: completion rings, fewer syscalls — and a security caveat", he: "io_uring: rings של השלמה, פחות syscalls — והסתייגות אבטחתית" },
+      h: { en: "io_uring: hand over the work, collect the results", he: "io_uring: מוסרים את העבודה, אוספים תוצאות" },
       body: {
-        en: `<p>epoll tells you a socket is <em>ready</em>; you still pay one syscall per <code>read</code>/<code>write</code>/<code>accept</code>. At 1M ops/s that's 1M+ kernel crossings, made pricier by Spectre/Meltdown mitigations. And epoll does nothing for regular files — buffered file reads always "succeed" by blocking on disk. Linux AIO (<code>io_submit</code>) only worked well with <code>O_DIRECT</code>.</p>
-<p><strong>io_uring</strong> (Linux 5.1, 2019, by Jens Axboe) is completion-based, like IOCP. Two ring buffers are <code>mmap</code>'d and shared between your process and the kernel:</p>
+        en: `<p>epoll says that a socket is <em>ready</em>. You still make one syscall for each <code>read</code>, <code>write</code> or <code>accept</code>. At 1M operations per second that's more than 1M crossings into the kernel, and the mitigations for Spectre and Meltdown made each one more expensive.</p>
+<p>For regular files epoll does nothing at all, since a buffered read simply blocks on the disk. The older Linux AIO (<code>io_submit</code>) worked well only with <code>O_DIRECT</code>.</p>
+<p><strong>io_uring</strong> (Linux 5.1, 2019, by Jens Axboe) changes the question. It's completion-based, like IOCP: you describe the operation itself, and later find its result. The process and the kernel share two ring buffers in memory, mapped with <code>mmap</code>. Follow a request down one ring and its answer back on the other:</p>
 <pre>  user space                                 kernel
   ----------                                 ------
   write SQE {op=READ, fd, buf, len, off} --&gt; [ Submission Queue ring ] --&gt; executes
@@ -235,6 +268,8 @@ epoll_wait(4, [{events=EPOLLIN, data={u32=3, ...}}], 2, 1000) = 1   &lt;- new co
   read  CQE {user_data, res=bytes|-errno} &lt;-- [ Completion Queue ring ] &lt;--  for files)
 
   one io_uring_enter() submits N SQEs; with SQPOLL a kernel thread polls the SQ -&gt; ~0 syscalls</pre>
+<p>You write a request (an SQE) in the submission ring, and the kernel leaves the result (a CQE) in the completion ring. One syscall can submit many requests. With SQPOLL, a kernel thread watches the ring and there are almost no syscalls at all.</p>
+<p>In code, with the <code>liburing</code> library, reading from a file looks like this. Note that no line here waits for the disk until <code>io_uring_wait_cqe</code>:</p>
 <pre>#include &lt;liburing.h&gt;
 
 struct io_uring ring;
@@ -248,11 +283,15 @@ io_uring_submit(&amp;ring);                          // batch many SQEs into one
 struct io_uring_cqe *cqe;
 io_uring_wait_cqe(&amp;ring, &amp;cqe);                  // cqe-&gt;res = bytes read, or -errno
 io_uring_cqe_seen(&amp;ring, cqe);</pre>
-<p>Extras that matter for servers: registered buffers and fds (skip per-op lookups), multishot accept/recv (one SQE, many CQEs), linked ops, zero-copy send. Users: Seastar/ScyllaDB, TigerBeetle, PostgreSQL 18 (optional <code>io_method = io_uring</code> for async reads), Netty's io_uring transport, Rust's tokio-uring/glommio.</p>
-<p><strong>The security caveat (state it precisely):</strong> io_uring gives a large new kernel attack surface that bypasses syscall filtering of the individual operations. In 2023 Google reported that ~60% of the exploits submitted to its kernel bug bounty (kCTF VRP) in 2022 targeted io_uring, and said it had disabled io_uring on ChromeOS and on its production servers and restricts it for Android apps via seccomp. Docker's default seccomp profile blocks the <code>io_uring_setup</code>/<code>io_uring_enter</code>/<code>io_uring_register</code> syscalls in current releases, and Linux 6.6 added the <code>kernel.io_uring_disabled</code> sysctl (0 = allowed, 1 = only privileged or members of <code>kernel.io_uring_group</code>, 2 = disabled). libuv added io_uring for file ops (1.45), and Node.js later made it opt-in (<code>UV_USE_IO_URING=1</code>) after a security issue.</p>
-<blockquote>⚠️ Production tip: Don't assume io_uring is available in your container or managed platform — check <code>sysctl kernel.io_uring_disabled</code> and the seccomp profile, and make sure your software falls back to epoll. For most web services epoll is not the bottleneck; io_uring pays off for storage engines and very high op-rate proxies.</blockquote>`,
-        he: `<p>epoll אומר לך ש-socket <em>מוכן</em>; עדיין משלמים syscall אחד על כל <code>read</code>/<code>write</code>/<code>accept</code>. ב-1M פעולות בשנייה זה 1M+ מעברים ל-kernel, שהתייקרו עם ה-mitigations של Spectre/Meltdown. ו-epoll לא עוזר בכלל לקבצים רגילים — קריאה buffered מקובץ תמיד "מצליחה" על ידי חסימה על הדיסק. Linux AIO (<code>io_submit</code>) עבד טוב רק עם <code>O_DIRECT</code>.</p>
-<p><strong>io_uring</strong> (Linux 5.1, 2019, של Jens Axboe) מבוסס השלמה, כמו IOCP. שני ring buffers ממופים עם <code>mmap</code> ומשותפים בין ה-process שלך ל-kernel:</p>
+<p>Between the submit and the wait your program is free to do other work, even though this is a regular file. The <code>user_data</code> you attached tells you which request each result belongs to.</p>
+<p>Servers get more from it: registered buffers and fds (no lookup on every operation), multishot accept and recv (one SQE, many CQEs), linked operations and zero-copy send. Users include Seastar and ScyllaDB, TigerBeetle, PostgreSQL 18 (optionally, with <code>io_method = io_uring</code> for async reads), Netty's io_uring transport, and tokio-uring and glommio in Rust.</p>
+<p><strong>The catch is security.</strong> io_uring adds a large new attack surface to the kernel, and the operations inside it bypass syscall filtering. In 2023 Google reported that ~60% of the exploits submitted to its kernel bug bounty (kCTF VRP) in 2022 targeted io_uring. It said it had disabled io_uring on ChromeOS and on its production servers, and that it restricts it for Android apps with seccomp.</p>
+<p>Others followed the same direction. Docker's default seccomp profile blocks <code>io_uring_setup</code>, <code>io_uring_enter</code> and <code>io_uring_register</code> in current releases. Linux 6.6 added the sysctl <code>kernel.io_uring_disabled</code> (0 = allowed, 1 = only privileged processes or members of <code>kernel.io_uring_group</code>, 2 = disabled). And libuv added io_uring for file operations in 1.45, but after a security issue Node.js made it opt-in (<code>UV_USE_IO_URING=1</code>).</p>
+<blockquote>⚠️ Production tip: don't assume that io_uring is available in your container or managed platform. Check <code>sysctl kernel.io_uring_disabled</code> and the seccomp profile, and make sure your software falls back to epoll. For most web services epoll isn't the bottleneck. io_uring pays off in storage engines and in proxies with very high operation rates.</blockquote>
+<p>If epoll isn't the bottleneck, what will be?</p>`,
+        he: `<p>epoll אומר ש-socket <em>מוכן</em>. עדיין צריך syscall אחד לכל <code>read</code>, לכל <code>write</code> ולכל <code>accept</code>. ב-1M פעולות בשנייה אלה יותר מ-1M מעברים ל-kernel, וההגנות מפני Spectre ו-Meltdown ייקרו כל אחד מהם.</p>
+<p>לקבצים רגילים epoll לא עוזר בכלל, כי קריאה דרך ה-buffer פשוט נחסמת על הדיסק. המנגנון הוותיק של Linux, שנקרא AIO (<code>io_submit</code>), עבד טוב רק עם <code>O_DIRECT</code>.</p>
+<p><strong>io_uring</strong> (Linux 5.1, 2019, מאת Jens Axboe) משנה את השאלה. הוא מבוסס השלמה, כמו IOCP: אתה מתאר את הפעולה עצמה, ואחר כך מוצא את התוצאה שלה. ה-process וה-kernel חולקים שני ring buffers בזיכרון, שממופים עם <code>mmap</code>. עקוב אחרי בקשה שיורדת ב-ring אחד ואחרי התשובה שחוזרת בשני:</p>
 <pre>  user space                                 kernel
   ----------                                 ------
   write SQE {op=READ, fd, buf, len, off} --&gt; [ Submission Queue ring ] --&gt; executes
@@ -260,6 +299,8 @@ io_uring_cqe_seen(&amp;ring, cqe);</pre>
   read  CQE {user_data, res=bytes|-errno} &lt;-- [ Completion Queue ring ] &lt;--  for files)
 
   one io_uring_enter() submits N SQEs; with SQPOLL a kernel thread polls the SQ -&gt; ~0 syscalls</pre>
+<p>אתה כותב בקשה (SQE) ב-submission ring, וה-kernel משאיר את התוצאה (CQE) ב-completion ring. syscall אחד יכול להגיש הרבה בקשות. עם SQPOLL, thread של ה-kernel עוקב אחרי ה-ring, וכמעט אין syscalls בכלל.</p>
+<p>בקוד, עם הספרייה <code>liburing</code>, קריאה מקובץ נראית כך. שים לב ששום שורה כאן לא מחכה לדיסק עד <code>io_uring_wait_cqe</code>:</p>
 <pre>#include &lt;liburing.h&gt;
 
 struct io_uring ring;
@@ -273,16 +314,18 @@ io_uring_submit(&amp;ring);                          // batch many SQEs into one
 struct io_uring_cqe *cqe;
 io_uring_wait_cqe(&amp;ring, &amp;cqe);                  // cqe-&gt;res = bytes read, or -errno
 io_uring_cqe_seen(&amp;ring, cqe);</pre>
-<p>תוספות שחשובות לשרתים: buffers ו-fds רשומים מראש (חוסכים lookup בכל פעולה), accept/recv מסוג multishot (SQE אחד, הרבה CQEs), פעולות משורשרות, send ב-zero-copy. מי משתמש: Seastar/ScyllaDB, TigerBeetle, PostgreSQL 18 (אופציונלי, <code>io_method = io_uring</code> לקריאות אסינכרוניות), ה-transport של Netty ל-io_uring, tokio-uring/glommio ב-Rust.</p>
-<p><strong>ההסתייגות האבטחתית (בדיוק):</strong> io_uring פותח משטח תקיפה חדש וגדול ב-kernel שעוקף סינון syscalls של הפעולות הבודדות. ב-2023 Google דיווחה שכ-60% מה-exploits שהוגשו ל-bug bounty של ה-kernel שלה (kCTF VRP) ב-2022 תקפו את io_uring, ואמרה שהיא כיבתה את io_uring ב-ChromeOS ובשרתי הפרודקשן שלה ומגבילה אותו לאפליקציות Android דרך seccomp. ה-seccomp profile הדיפולטי של Docker חוסם בגרסאות הנוכחיות את ה-syscalls <code>io_uring_setup</code>/<code>io_uring_enter</code>/<code>io_uring_register</code>, ו-Linux 6.6 הוסיף את ה-sysctl <code>kernel.io_uring_disabled</code> (0 = מותר, 1 = רק privileged או חברי <code>kernel.io_uring_group</code>, 2 = כבוי). libuv הוסיף io_uring לפעולות קבצים (1.45), ו-Node.js הפך את זה אחר כך ל-opt-in (<code>UV_USE_IO_URING=1</code>) אחרי בעיית אבטחה.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אל תניח ש-io_uring זמין ב-container או בפלטפורמה המנוהלת שלך — תבדוק <code>sysctl kernel.io_uring_disabled</code> ואת ה-seccomp profile, ותוודא שהתוכנה נופלת חזרה ל-epoll. לרוב שירותי ה-web ה-epoll הוא לא צוואר הבקבוק; io_uring משתלם ל-storage engines ול-proxies עם קצב פעולות גבוה מאוד.</blockquote>`
+<p>בין ההגשה להמתנה התוכנה שלך פנויה לעבודה אחרת, למרות שזה קובץ רגיל. ה-<code>user_data</code> שצירפת אומר לך לאיזו בקשה שייכת כל תוצאה.</p>
+<p>שרתים מקבלים ממנו עוד: buffers ו-fds שנרשמים מראש (בלי lookup בכל פעולה), accept ו-recv מסוג multishot (SQE אחד, הרבה CQEs), פעולות משורשרות ו-send ב-zero-copy. בין המשתמשים: Seastar ו-ScyllaDB, אחריהם TigerBeetle, PostgreSQL 18 (אופציונלי, עם <code>io_method = io_uring</code> לקריאות אסינכרוניות), ה-transport של Netty ל-io_uring, וב-Rust הספריות tokio-uring ו-glommio.</p>
+<p><strong>המחיר הוא אבטחה.</strong> io_uring מוסיף ל-kernel משטח תקיפה חדש וגדול, והפעולות שבתוכו עוקפות סינון של syscalls. ב-2023 Google דיווחה שבערך 60% מה-exploits שהוגשו ב-2022 ל-bug bounty של ה-kernel שלה (kCTF VRP) תקפו את io_uring. היא אמרה שכיבתה את io_uring ב-ChromeOS ובשרתי הפרודקשן שלה, ושהיא מגבילה אותו לאפליקציות Android בעזרת seccomp.</p>
+<p>גם אחרים הלכו בכיוון הזה. ה-seccomp profile שמגיע עם Docker חוסם בגרסאות הנוכחיות את <code>io_uring_setup</code>, את <code>io_uring_enter</code> ואת <code>io_uring_register</code>. ב-Linux 6.6 נוסף ה-sysctl <code>kernel.io_uring_disabled</code> (הערך 0 = מותר, 1 = רק לתהליכים privileged או לחברי <code>kernel.io_uring_group</code>, 2 = כבוי). והספרייה libuv הוסיפה io_uring לפעולות קבצים בגרסה 1.45, אבל אחרי בעיית אבטחה Node.js הפך את זה ל-opt-in (<code>UV_USE_IO_URING=1</code>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: אל תניח ש-io_uring זמין ב-container או בפלטפורמה המנוהלת שלך. בדוק את <code>sysctl kernel.io_uring_disabled</code> ואת ה-seccomp profile, וודא שהתוכנה שלך יודעת לחזור ל-epoll. ברוב שירותי ה-web, epoll הוא לא צוואר הבקבוק. io_uring משתלם ב-storage engines וב-proxies עם קצב פעולות גבוה מאוד.</blockquote>
+<p>אם epoll הוא לא צוואר הבקבוק, מה כן יהיה?</p>`
       }
     },
     {
-      h: { en: "SO_REUSEPORT, limits and measuring", he: "SO_REUSEPORT, מגבלות ומדידה" },
+      h: { en: "The limits you'll hit first, and how to see them", he: "המגבלות שתפגוש קודם, ואיך רואים אותן" },
       body: {
-        en: `<p><strong>SO_REUSEPORT</strong> (Linux 3.9, 2013): N processes/threads each bind their <em>own</em> socket to the same port, and the kernel hashes each new connection's 4-tuple to one of them. No shared accept queue, no herd, accept scales across cores. nginx: <code>listen 443 ssl reuseport;</code>. Caveat: if a worker dies or stalls, connections already hashed into its queue are stuck or reset — and rebalancing when the socket count changes reshuffles the hash.</p>
-<p><strong>The limits you will hit first</strong> (not epoll itself):</p>
+        en: `<p>Usually it's something much more ordinary. When your server stops accepting at around 1,000 connections, the readiness API is fine and a default limit isn't. Read the symptom column first, because that's what you'll have in front of you:</p>
 <table>
 <tr><th>Limit</th><th>Default</th><th>Symptom</th><th>Fix</th></tr>
 <tr><td><code>ulimit -n</code> (RLIMIT_NOFILE)</td><td>soft 1024 in many shells</td><td><code>EMFILE: Too many open files</code></td><td><code>LimitNOFILE=1048576</code> in the systemd unit; nginx <code>worker_rlimit_nofile</code></td></tr>
@@ -290,7 +333,10 @@ io_uring_cqe_seen(&amp;ring, cqe);</pre>
 <tr><td><code>net.ipv4.ip_local_port_range</code></td><td>32768-60999 (28,232 ports)</td><td><code>EADDRNOTAVAIL</code> on outbound connects per dest IP:port</td><td>keep-alive/pooling, more source IPs, widen the range</td></tr>
 <tr><td>Memory per socket</td><td>~few KB idle; buffers up to <code>tcp_rmem</code>/<code>tcp_wmem</code> max</td><td>OOM at 1M connections</td><td>budget it; tune buffers, app-side per-conn state</td></tr>
 </table>
-<p><strong>Measuring:</strong></p>
+<p>The first row catches almost everyone. Every socket is a file descriptor, and many shells start with a soft limit of 1024.</p>
+<p>If the CPU is the problem because one listening socket is shared by all the workers, there's <strong>SO_REUSEPORT</strong> (Linux 3.9, 2013). Each process or thread binds its <em>own</em> socket to the same port, and the kernel chooses one by a hash of the connection's 4-tuple. There's no shared accept queue and no herd, so accepting scales over the cores. In nginx it's <code>listen 443 ssl reuseport;</code>.</p>
+<p>It has a price: if a worker stalls or dies, the connections already waiting in its queue are stuck or reset. A change in the number of sockets also reshuffles the hash.</p>
+<p>Now look at a live server. Three commands give most of the picture: how many connections there are, which syscalls the process makes, and whether new connections are waiting in line.</p>
 <pre>$ ss -s
 Total: 10642
 TCP:   10512 (estab 10233, closed 141, orphaned 0, timewait 139)
@@ -312,10 +358,11 @@ $ sudo timeout 10 strace -c -f -p 2211
 $ ss -lnt 'sport = :443'      # Recv-Q on a LISTEN socket = accept queue depth now
 State   Recv-Q  Send-Q  Local Address:Port
 LISTEN  0       4096    0.0.0.0:443</pre>
-<p>The 1290 <code>recvfrom</code> errors are <code>EAGAIN</code> — normal for non-blocking I/O (you tried, nothing there). A high <code>epoll_ctl</code> count means the app re-registers fds every loop (a classic level-triggered inefficiency). Use <code>perf top</code> / <code>perf record -g</code> to see whether time goes to the kernel network stack, TLS, or your code; <code>strace</code> itself slows the process a lot — use it briefly.</p>
-<blockquote>💡 Real world: WhatsApp famously ran ~2M connections per FreeBSD/Erlang box in 2012; modern Envoy/nginx/HAProxy boxes hold hundreds of thousands to millions of idle TLS connections. At that point the budget is memory (TLS session state, buffers) and CPU for handshakes — not the readiness API.</blockquote>`,
-        he: `<p><strong>SO_REUSEPORT</strong> (Linux 3.9, 2013): N processes/threads קושרים כל אחד socket <em>משלו</em> לאותו port, וה-kernel עושה hash ל-4-tuple של כל connection חדש לאחד מהם. אין accept queue משותף, אין herd, ה-accept מתפזר על ליבות. ב-nginx: <code>listen 443 ssl reuseport;</code>. הסתייגות: אם worker מת או נתקע, connections שכבר הגיעו לתור שלו תקועים או מקבלים reset — ושינוי במספר ה-sockets מערבב מחדש את ה-hash.</p>
-<p><strong>המגבלות שתיתקל בהן קודם</strong> (לא epoll עצמו):</p>
+<p>There are 10,233 established connections, and the process is healthy. The 1290 <code>recvfrom</code> errors are <code>EAGAIN</code>, which is normal for non-blocking IO: it tried, and there was nothing to read. In the last output <code>Recv-Q</code> is 0, so nobody is waiting to be accepted.</p>
+<p>A high <code>epoll_ctl</code> count deserves a question, because it means the application registers its fds again and again. To see whether time goes to the kernel's network stack, to TLS or to your own code, use <code>perf top</code> or <code>perf record -g</code>. And keep <code>strace</code> short, because it slows the process a lot.</p>
+<blockquote>💡 Real world: in 2012 WhatsApp ran ~2M connections per FreeBSD and Erlang machine. Modern Envoy, nginx and HAProxy machines hold hundreds of thousands to millions of idle TLS connections. At that size the budget is memory (TLS session state, buffers) and CPU for handshakes, not the readiness API.</blockquote>
+<p>Back to the chat service. It kept a thread waiting for each silent user, and nginx keeps one loop per core that hears only from sockets with something to say. So move the service to a runtime built on epoll, raise <code>LimitNOFILE</code>, and never block the loop. Remember the difference in one line: select and poll ask everybody, epoll hears from those who are ready, and io_uring hands over the work itself. From here, <a href="#/lesson/linux-kernel-tuning">Linux kernel tuning</a> continues with the limits in the table, and <a href="#/lesson/linux-perf-tracing">perf and tracing</a> with the measuring.</p>`,
+        he: `<p>בדרך כלל משהו הרבה יותר רגיל. כשהשרת שלך מפסיק לקבל connections בסביבות 1,000, ה-API של המוכנוּת בסדר גמור, וברירת מחדל אחת לא. קרא קודם את עמודת הסימפטום, כי זה מה שיהיה לך מול העיניים:</p>
 <table>
 <tr><th>מגבלה</th><th>ברירת מחדל</th><th>סימפטום</th><th>תיקון</th></tr>
 <tr><td><code>ulimit -n</code> (RLIMIT_NOFILE)</td><td>soft 1024 בהרבה shells</td><td><code>EMFILE: Too many open files</code></td><td><code>LimitNOFILE=1048576</code> ב-unit של systemd; ב-nginx <code>worker_rlimit_nofile</code></td></tr>
@@ -323,7 +370,10 @@ LISTEN  0       4096    0.0.0.0:443</pre>
 <tr><td><code>net.ipv4.ip_local_port_range</code></td><td>32768-60999 (28,232 ports)</td><td><code>EADDRNOTAVAIL</code> בחיבורים יוצאים לכל IP:port יעד</td><td>keep-alive/pooling, עוד כתובות מקור, להרחיב את הטווח</td></tr>
 <tr><td>זיכרון לכל socket</td><td>כמה KB ב-idle; buffers עד ה-max של <code>tcp_rmem</code>/<code>tcp_wmem</code></td><td>OOM ב-1M connections</td><td>לתקצב; לכוונן buffers ואת ה-state לכל connection באפליקציה</td></tr>
 </table>
-<p><strong>מדידה:</strong></p>
+<p>השורה הראשונה תופסת כמעט את כולם. כל socket הוא file descriptor, והרבה shells מתחילים עם מגבלה רכה של 1024.</p>
+<p>אם הבעיה היא ב-CPU, כי כל ה-workers חולקים listening socket אחד, יש <strong>SO_REUSEPORT</strong> (Linux 3.9, 2013). כל process או thread קושר socket <em>משלו</em> לאותו port, וה-kernel בוחר אחד מהם לפי hash של ה-4-tuple של ה-connection. אין accept queue משותף ואין herd, ולכן קבלת ה-connections מתפזרת על הליבות. ב-nginx כותבים <code>listen 443 ssl reuseport;</code>.</p>
+<p>יש לזה מחיר: אם worker נתקע או מת, ה-connections שכבר מחכים בתור שלו תקועים או מקבלים reset. גם שינוי במספר ה-sockets מערבב מחדש את ה-hash.</p>
+<p>עכשיו הסתכל על שרת חי. שלוש פקודות נותנות את רוב התמונה: כמה connections יש, אילו syscalls ה-process עושה, והאם connections חדשים מחכים בתור.</p>
 <pre>$ ss -s
 Total: 10642
 TCP:   10512 (estab 10233, closed 141, orphaned 0, timewait 139)
@@ -345,8 +395,10 @@ $ sudo timeout 10 strace -c -f -p 2211
 $ ss -lnt 'sport = :443'      # Recv-Q on a LISTEN socket = accept queue depth now
 State   Recv-Q  Send-Q  Local Address:Port
 LISTEN  0       4096    0.0.0.0:443</pre>
-<p>1290 השגיאות של <code>recvfrom</code> הן <code>EAGAIN</code> — נורמלי ל-IO לא חוסם (ניסית, לא היה כלום). מספר גבוה של <code>epoll_ctl</code> אומר שהאפליקציה רושמת fds מחדש בכל סיבוב (חוסר יעילות קלאסי של level-triggered). תשתמש ב-<code>perf top</code> / <code>perf record -g</code> כדי לראות אם הזמן הולך ל-network stack של ה-kernel, ל-TLS או לקוד שלך; <code>strace</code> עצמו מאט מאוד את ה-process — תשתמש בו לזמן קצר.</p>
-<blockquote>💡 מהשטח: WhatsApp הריצו ב-2012 בערך 2M connections לכל מכונת FreeBSD/Erlang; מכונות Envoy/nginx/HAProxy מודרניות מחזיקות מאות אלפים עד מיליוני connections של TLS במצב idle. בנקודה הזו התקציב הוא זיכרון (state של TLS, buffers) ו-CPU ל-handshakes — לא ה-API של המוכנוּת.</blockquote>`
+<p>יש 10,233 connections פתוחים, וה-process בריא. 1290 השגיאות של <code>recvfrom</code> הן <code>EAGAIN</code>, וזה נורמלי ב-IO לא חוסם: הוא ניסה, ולא היה מה לקרוא. בפלט האחרון <code>Recv-Q</code> הוא 0, כלומר אף אחד לא מחכה שיקבלו אותו.</p>
+<p>מספר גבוה של <code>epoll_ctl</code> מצדיק שאלה, כי הוא אומר שהאפליקציה רושמת את ה-fds שלה שוב ושוב. כדי לראות אם הזמן הולך ל-network stack של ה-kernel, ל-TLS או לקוד שלך, השתמש ב-<code>perf top</code> או ב-<code>perf record -g</code>. ואת <code>strace</code> הרץ לזמן קצר, כי הוא מאט מאוד את ה-process.</p>
+<blockquote>💡 מהשטח: ב-2012 WhatsApp הריצה בערך 2M connections על כל מכונת FreeBSD עם Erlang. מכונות מודרניות של Envoy, nginx ו-HAProxy מחזיקות מאות אלפים עד מיליונים של TLS connections במצב idle. בגודל הזה התקציב הוא זיכרון (ה-state של TLS, buffers) ו-CPU ל-handshakes, ולא ה-API של המוכנוּת.</blockquote>
+<p>נחזור לשירות ה-chat. הוא החזיק thread שמחכה לכל משתמש שקט, ו-nginx מחזיק loop אחד לכל ליבה, ששומע רק מ-sockets שיש להם מה להגיד. לכן העבר את השירות ל-runtime שבנוי על epoll, העלה את <code>LimitNOFILE</code>, ואף פעם אל תחסום את ה-loop. זכור את ההבדל בשורה אחת: select ו-poll שואלים את כולם, epoll שומע ממי שמוכן, ו-io_uring מוסר את העבודה עצמה. מכאן, השיעור על <a href="#/lesson/linux-kernel-tuning">כוונון ה-kernel של Linux</a> ממשיך עם המגבלות שבטבלה, והשיעור על <a href="#/lesson/linux-perf-tracing">perf ו-tracing</a> ממשיך עם המדידה.</p>`
       }
     }
   ],
@@ -435,125 +487,150 @@ INFRA.lessons.push({
     en: "A device fleet is a distributed system you can't SSH into, that's offline half the time and that you can permanently brick: give every device its own hardware-backed identity, talk MQTT through a broker, sync state via shadows/twins, and ship firmware only as signed A/B images rolled out by cohort with automatic rollback.",
     he: "צי מכשירים הוא מערכת מבוזרת שאי אפשר להיכנס אליה ב-SSH, שחצי מהזמן היא offline ושאפשר להפוך אותה ללבנה לתמיד: תן לכל מכשיר זהות משלו מגובה בחומרה, תדבר MQTT דרך broker, תסנכרן state דרך shadows/twins, ותשחרר firmware רק כ-images חתומים במבנה A/B, ב-rollout לפי cohorts עם rollback אוטומטי."
   },
+  intro: {
+    en: `<p>Your company sells a connected thermostat, and 100,000 of them hang on walls. The firmware has a bug, the fix is one line, and it's ready. On a server you'd deploy it in minutes, and if something broke you'd roll back. Here a bad update can leave 100,000 homes with a dead box, and you can't open an SSH session to any of them.</p>
+<p>This lesson follows such a device from the factory to its last security update. We'll give it an identity, connect it to a broker, handle the days when it's offline, and then ship the fix so that a failed update repairs itself. At the end we'll look at what goes wrong when nobody can update, and at the laws that now require it. By the end you'll be able to plan a safe rollout for hardware you can't touch.</p>`,
+    he: `<p>החברה שלך מוכרת תרמוסטט מחובר, ו-100,000 כאלה תלויים על קירות. ב-firmware יש באג, התיקון הוא שורה אחת, והוא מוכן. בשרת היית עושה deploy תוך דקות, ואם משהו נשבר היית עושה rollback. כאן עדכון גרוע יכול להשאיר 100,000 בתים עם קופסה מתה, ולאף אחת מהן אי אפשר להתחבר ב-SSH.</p>
+<p>השיעור הזה מלווה מכשיר כזה מהמפעל ועד עדכון האבטחה האחרון שלו. ניתן לו זהות, נחבר אותו ל-broker, נטפל בימים שבהם הוא offline, ואז נשלח את התיקון כך שעדכון שנכשל מתקן את עצמו. בסוף נראה מה קורה כשאף אחד לא יכול לעדכן, ואילו חוקים כבר מחייבים את זה. כשתסיים תוכל לתכנן rollout בטוח לחומרה שאי אפשר לגעת בה.</p>`
+  },
   analogy: {
     en: "Running a fleet is like managing 500,000 lighthouses on remote islands. Each keeper has a sealed ID badge that can't be copied (per-device key in a secure element). They radio in through a central harbour office (broker) when the weather allows, and the office keeps a whiteboard per lighthouse of 'what we want' vs 'what they last reported' (shadow). To replace a lamp you never rip out the only one: you install the new lamp next to the old, switch over, and if it doesn't light by morning the keeper flips back (A/B rollback). And you never ship a new lamp model to all islands on the same day.",
     he: "להפעיל צי זה כמו לנהל 500,000 מגדלורים על איים מרוחקים. לכל שומר יש תג זיהוי חתום שאי אפשר להעתיק (מפתח לכל מכשיר ב-secure element). הם מתקשרים בקשר לנמל מרכזי (broker) כשמזג האוויר מאפשר, ובנמל יש לוח לכל מגדלור עם 'מה אנחנו רוצים' מול 'מה הם דיווחו לאחרונה' (shadow). כדי להחליף מנורה אף פעם לא עוקרים את היחידה: מתקינים את החדשה ליד הישנה, מעבירים, ואם היא לא דולקת עד הבוקר השומר מחזיר את המתג (A/B rollback). ואף פעם לא שולחים דגם מנורה חדש לכל האיים באותו יום."
   },
   sections: [
     {
-      h: { en: "Device identity & provisioning", he: "זהות מכשיר ו-provisioning" },
+      h: { en: "Before anything else: who is this device?", he: "לפני הכול: מי המכשיר הזה?" },
       body: {
-        en: `<p>Rule zero: <strong>every device has its own credential</strong>. A shared API key baked into firmware means one teardown leaks the whole fleet. The standard is an <strong>X.509 client certificate per device</strong> used for mutual TLS to the broker, with the private key generated inside and never leaving a <strong>secure element</strong> (e.g. Microchip ATECC608, NXP SE050) or a <strong>TPM 2.0</strong>. Extracting it requires physical attacks on the chip, not reading flash.</p>
+        en: `<p>Every message from the field claims to come from some device. If you can't verify that claim, nothing built on it can be trusted. So the first rule is that <strong>every device has its own credential</strong>. With one API key baked into the firmware, a single person who takes one device apart holds the key to the whole fleet.</p>
+<p>The standard is an <strong>X.509 client certificate per device</strong>, used for mutual TLS with the broker. The private key is generated inside a <strong>secure element</strong> (such as Microchip ATECC608 or NXP SE050) or a <strong>TPM 2.0</strong>, and never leaves it. To extract it you'd have to attack the chip physically, because reading the flash isn't enough.</p>
+<p>The practical question is when the device receives its certificate. There are three common answers. Compare what each one demands from the factory and what it leaves exposed:</p>
 <table>
 <tr><th>Provisioning model</th><th>How</th><th>Trade-off</th></tr>
 <tr><td><strong>At manufacturing</strong></td><td>On the factory line the chip generates a keypair; your CA (or the chip vendor's pre-provisioning service) signs a cert with CN = serial; cert registered in the cloud.</td><td>Strongest; needs a trusted factory step and CA integration.</td></tr>
 <tr><td><strong>Fleet provisioning by claim</strong> (AWS IoT) / <strong>DPS</strong> (Azure)</td><td>Devices ship with a shared, low-privilege <em>claim</em> cert that can only call the provisioning API; on first boot they generate a key, send a CSR, get a unique cert, and the claim is never used again.</td><td>Simple factory; the claim cert is a target — scope it tightly and validate with a pre-provisioning hook (serial allowlist).</td></tr>
 <tr><td><strong>Just-in-time</strong> (JITP/JITR)</td><td>Device certs signed by your CA; the cloud auto-registers a device on its first TLS connect because it trusts the CA.</td><td>No per-device API calls; revocation and CA hygiene become critical.</td></tr>
 </table>
-<p>Then authorize narrowly: device <code>thermo-00042</code> may publish only to <code>devices/thermo-00042/#</code>. AWS IoT policies support <code>&#36;{iot:Connection.Thing.ThingName}</code>-style variables for exactly this. Plan for <strong>cert rotation</strong> (devices live 10-15 years; certs and CAs don't) and <strong>revocation</strong> for stolen or returned units.</p>
-<blockquote>💡 Real world: Google Cloud IoT Core was retired on 16 August 2023, forcing customers to migrate fleets to other brokers. If device identity is tied to a platform (endpoint hostnames, platform-signed certs), migration means touching every device. Use your own CA and a DNS name you control for the broker endpoint.</blockquote>`,
-        he: `<p>חוק אפס: <strong>לכל מכשיר credential משלו</strong>. API key משותף צרוב ב-firmware אומר שפירוק של מכשיר אחד מדליף את כל הצי. הסטנדרט הוא <strong>תעודת X.509 לכל מכשיר</strong> שמשמשת ל-mutual TLS מול ה-broker, כשהמפתח הפרטי נוצר בתוך <strong>secure element</strong> (למשל Microchip ATECC608, NXP SE050) או <strong>TPM 2.0</strong> ולעולם לא יוצא ממנו. כדי לחלץ אותו צריך תקיפה פיזית על השבב, לא קריאת flash.</p>
+<p>If the factory can do it, the first is the strongest. The second is popular because the production line stays simple, but remember that its claim certificate is shared by all devices, so it must be allowed to do nothing except ask for a real one.</p>
+<p>Identity says who the device is. Next, limit what it may do: <code>thermo-00042</code> may publish only to <code>devices/thermo-00042/#</code>. In AWS IoT one policy covers the whole fleet, with variables such as <code>&#36;{iot:Connection.Thing.ThingName}</code>. Plan also for <strong>certificate rotation</strong>, because devices live 10-15 years and certificates and CAs don't, and for <strong>revocation</strong> of stolen or returned units.</p>
+<blockquote>💡 Real world: Google Cloud IoT Core was retired on 16 August 2023, and customers had to move their fleets to other brokers. If identity is tied to a platform (its endpoint hostnames, its signed certificates), such a move means touching every device. Use your own CA, and a DNS name you control for the broker endpoint.</blockquote>
+<p>The thermostat can now prove who it is. What does it say, and to whom?</p>`,
+        he: `<p>כל הודעה מהשטח טוענת שהיא הגיעה ממכשיר מסוים. אם אי אפשר לאמת את הטענה הזאת, אי אפשר לסמוך על שום דבר שבנוי עליה. לכן הכלל הראשון הוא ש<strong>לכל מכשיר יש credential משלו</strong>. כש-API key אחד צרוב ב-firmware, מספיק שאדם אחד יפרק מכשיר אחד כדי להחזיק במפתח של כל הצי.</p>
+<p>הסטנדרט הוא <strong>תעודת X.509 לכל מכשיר</strong>, שמשמשת ל-mutual TLS מול ה-broker. המפתח הפרטי נוצר בתוך <strong>secure element</strong> (כמו Microchip ATECC608 או NXP SE050) או בתוך <strong>TPM 2.0</strong>, ולעולם לא יוצא משם. כדי לחלץ אותו צריך לתקוף את השבב פיזית, כי לקרוא את ה-flash לא מספיק.</p>
+<p>השאלה המעשית היא מתי המכשיר מקבל את התעודה שלו. יש שלוש תשובות נפוצות. השווה מה כל אחת דורשת מהמפעל, ומה היא משאירה חשוף:</p>
 <table>
 <tr><th>מודל provisioning</th><th>איך</th><th>Trade-off</th></tr>
 <tr><td><strong>בייצור</strong></td><td>על פס הייצור השבב מייצר זוג מפתחות; ה-CA שלך (או שירות pre-provisioning של יצרן השבב) חותם תעודה עם CN = מספר סידורי; התעודה נרשמת בענן.</td><td>הכי חזק; דורש שלב אמין במפעל ואינטגרציה עם CA.</td></tr>
 <tr><td><strong>Fleet provisioning by claim</strong> (AWS IoT) / <strong>DPS</strong> (Azure)</td><td>המכשירים יוצאים עם תעודת <em>claim</em> משותפת בהרשאה נמוכה שיכולה לקרוא רק ל-API של ה-provisioning; ב-boot הראשון הם מייצרים מפתח, שולחים CSR, מקבלים תעודה ייחודית, ו-claim לא משמש יותר.</td><td>מפעל פשוט; תעודת ה-claim היא מטרה — להגביל אותה היטב ולאמת עם pre-provisioning hook (allowlist של מספרים סידוריים).</td></tr>
 <tr><td><strong>Just-in-time</strong> (JITP/JITR)</td><td>תעודות המכשירים חתומות על ידי ה-CA שלך; הענן רושם מכשיר אוטומטית ב-TLS connect הראשון כי הוא סומך על ה-CA.</td><td>בלי קריאות API לכל מכשיר; revocation והיגיינת CA נהיות קריטיות.</td></tr>
 </table>
-<p>אחר כך נותנים הרשאות צרות: המכשיר <code>thermo-00042</code> רשאי לפרסם רק ל-<code>devices/thermo-00042/#</code>. ה-policies של AWS IoT תומכות במשתנים בסגנון <code>&#36;{iot:Connection.Thing.ThingName}</code> בדיוק בשביל זה. תתכנן <strong>רוטציית תעודות</strong> (מכשירים חיים 10-15 שנה; תעודות ו-CAs לא) ו-<strong>revocation</strong> ליחידות גנובות או שהוחזרו.</p>
-<blockquote>💡 מהשטח: Google Cloud IoT Core נסגר ב-16 באוגוסט 2023, ולקוחות נאלצו להעביר ציים ל-brokers אחרים. אם זהות המכשיר קשורה לפלטפורמה (hostnames של endpoint, תעודות שהפלטפורמה חתמה), מעבר אומר לגעת בכל מכשיר. תשתמש ב-CA משלך ובשם DNS שבשליטתך ל-endpoint של ה-broker.</blockquote>`
+<p>אם המפעל מסוגל, האפשרות הראשונה היא החזקה ביותר. השנייה פופולרית כי פס הייצור נשאר פשוט, אבל זכור שתעודת ה-claim משותפת לכל המכשירים, ולכן אסור שהיא תוכל לעשות משהו חוץ מלבקש תעודה אמיתית.</p>
+<p>הזהות אומרת מי המכשיר. עכשיו מגבילים מה מותר לו לעשות: המכשיר <code>thermo-00042</code> רשאי לפרסם רק ל-<code>devices/thermo-00042/#</code>. ב-AWS IoT מספיקה policy אחת לכל הצי, עם משתנים כמו <code>&#36;{iot:Connection.Thing.ThingName}</code>. תכנן גם <strong>רוטציה של תעודות</strong>, כי מכשירים חיים 10 עד 15 שנה ותעודות ו-CAs לא, וגם <strong>revocation</strong> ליחידות גנובות או כאלה שהוחזרו.</p>
+<blockquote>💡 מהשטח: Google Cloud IoT Core נסגר ב-16 באוגוסט 2023, ולקוחות נאלצו להעביר ציים ל-brokers אחרים. אם הזהות קשורה לפלטפורמה (שמות ה-endpoint שלה, תעודות שהיא חתמה), מעבר כזה אומר לגעת בכל מכשיר. השתמש ב-CA משלך, ובשם DNS שבשליטתך בשביל ה-endpoint של ה-broker.</blockquote>
+<p>התרמוסטט כבר יכול להוכיח מי הוא. מה הוא אומר, ולמי?</p>`
       }
     },
     {
-      h: { en: "Protocols & platforms: MQTT, CoAP, LwM2M, brokers, shadows", he: "פרוטוקולים ופלטפורמות: MQTT, CoAP, LwM2M, brokers, shadows" },
+      h: { en: "Talking through a broker, and a document that remembers", he: "לדבר דרך broker, ומסמך שזוכר" },
       body: {
-        en: `<p><strong>MQTT</strong> (TCP 1883, TLS 8883, or over WebSockets) is the default: one long-lived connection, 2-byte minimum header, pub/sub through a broker. The fleet-relevant features:</p>
+        en: `<p>Devices rarely talk to your backend directly. They keep one long-lived connection to a <strong>broker</strong>, publish messages to topics and subscribe to others. The default protocol is <strong>MQTT</strong> (TCP 1883, TLS 8883, or over WebSockets), with a header of only 2 bytes at minimum. Five of its features were made for exactly the problems a fleet has:</p>
 <ul>
-<li><strong>QoS 0</strong> at most once (fire and forget), <strong>QoS 1</strong> at least once (PUBACK, retried — expect duplicates, make handlers idempotent), <strong>QoS 2</strong> exactly once (4-step PUBREC/PUBREL/PUBCOMP). QoS is per hop (device↔broker), not end-to-end. AWS IoT Core doesn't support QoS 2.</li>
-<li><strong>Retained message</strong>: the broker keeps the last message per topic and hands it to new subscribers — "current config" or "last known state".</li>
-<li><strong>Last Will</strong>: a message the broker publishes if the device disappears without a clean DISCONNECT (keep-alive timeout ≈ 1.5× the keep-alive interval) → presence detection.</li>
-<li><strong>Persistent sessions</strong> (clean session = false): the broker queues QoS 1/2 messages for an offline device.</li>
-<li><strong>MQTT 5</strong> (OASIS, 2019): session &amp; message expiry, reason codes, user properties, shared subscriptions (<code>$share/group/topic</code> for load-balanced backends), topic aliases (save bytes on long topics), request/response.</li>
+<li><strong>QoS</strong> is the delivery promise. QoS 0 is at most once, QoS 1 is at least once (the receiver sends a PUBACK, and the sender retries, so expect duplicates), and QoS 2 is exactly once with a 4-step handshake (PUBREC, PUBREL, PUBCOMP). The promise covers one hop, between the device and the broker, and not the whole path. AWS IoT Core doesn't support QoS 2.</li>
+<li><strong>Retained message</strong>: the broker keeps the last message of a topic and gives it to every new subscriber. It suits "current config" or "last known state".</li>
+<li><strong>Last Will</strong>: a message the broker publishes for the device if it disappears without a clean DISCONNECT, after about 1.5× the keep-alive interval. This is how you detect presence.</li>
+<li><strong>Persistent sessions</strong> (clean session = false): the broker queues QoS 1 and 2 messages for a device that's offline.</li>
+<li><strong>MQTT 5</strong> (OASIS, 2019) adds expiry for sessions and messages, reason codes, user properties, request/response, topic aliases that save bytes on long topics, and shared subscriptions (<code>$share/group/topic</code>) that balance the load between backends.</li>
 </ul>
+<p>In this command a device publishes one measurement. Look for its certificate, its own topic and the QoS:</p>
 <pre>mosquitto_pub -h broker.example.com -p 8883 \\
   --cafile ca.pem --cert thermo-00042.crt --key thermo-00042.key \\
   -i thermo-00042 -t devices/thermo-00042/telemetry -q 1 \\
   -m '{"ts":1763200000,"temp_c":21.4,"fw":"4.1.3","hw":"rev-B"}'</pre>
-<p><strong>CoAP</strong> (RFC 7252, UDP 5683, DTLS 5684): REST-like GET/PUT/POST for battery devices that can't afford TCP+TLS, with confirmable messages and <em>observe</em> for subscriptions. <strong>LwM2M</strong> (OMA SpecWorks) is device <em>management</em> on top of CoAP: a standard object model (Object 3 = Device, Object 5 = Firmware Update), popular with cellular NB-IoT/LTE-M.</p>
+<p>The certificate and key prove the identity from the previous section, the topic is the only one it may write to, and <code>-q 1</code> asks for a confirmation. The payload includes the firmware version and the hardware revision, and we'll need both when we roll out an update.</p>
+<p>Some devices can't afford even that. A small battery sensor may use <strong>CoAP</strong> (RFC 7252, UDP 5683, DTLS 5684), with REST-like GET, PUT and POST, confirmable messages, and <em>observe</em> in place of a subscription. <strong>LwM2M</strong> (OMA SpecWorks) builds device <em>management</em> on top of CoAP, with a standard object model (Object 3 = Device, Object 5 = Firmware Update). It's popular with cellular NB-IoT and LTE-M.</p>
+<p>On the other side you choose a broker or a platform. The main question is how much you want to run yourself:</p>
 <table>
 <tr><th>Broker / platform</th><th>Notes</th></tr>
-<tr><td><strong>AWS IoT Core</strong></td><td>Managed MQTT/HTTPS, rules engine to Kinesis/Lambda/Timestream, Device Shadow, Jobs (OTA), fleet provisioning, Device Defender.</td></tr>
+<tr><td><strong>AWS IoT Core</strong></td><td>Managed MQTT/HTTPS, rules engine to Kinesis/Lambda/S3, Device Shadow, Jobs (OTA), fleet provisioning, Device Defender.</td></tr>
 <tr><td><strong>Azure IoT Hub</strong></td><td>Device twins, DPS, direct methods, cloud-to-device messages, IoT Edge.</td></tr>
-<tr><td><strong>EMQX</strong></td><td>Clustered open-source/commercial broker built on Erlang; vendor benchmark of 100M connections on a 23-node cluster.</td></tr>
+<tr><td><strong>EMQX</strong></td><td>Clustered broker built on Erlang. Since version 5.9 it's under the Business Source License, and a cluster needs a license file; vendor benchmark of 100M connections on a 23-node cluster.</td></tr>
 <tr><td><strong>Mosquitto</strong></td><td>Lightweight single-threaded C broker; great for gateways, labs and modest fleets, not millions of connections.</td></tr>
 </table>
-<p><strong>Device shadow / twin</strong>: a JSON document in the cloud per device with <code>desired</code> (what the backend wants) and <code>reported</code> (what the device last said). The platform computes a <code>delta</code> and delivers it when the device reconnects. Apps read and write the shadow, never the device directly, so a device that's offline for three days still converges.</p>
+<p>A broker passes messages on, but the backend also needs a state. What if a user changes the temperature while the thermostat is offline? For that there's the <strong>device shadow</strong> (in Azure, a <strong>twin</strong>), a JSON document in the cloud for each device. It holds <code>desired</code>, what the backend wants, and <code>reported</code>, what the device last said. The platform computes the difference and delivers it when the device reconnects:</p>
 <pre>// $aws/things/thermo-00042/shadow/update/delta
-{ "state": { "setpoint_c": 22, "fw_target": "4.2.0" }, "version": 117 }</pre>`,
-        he: `<p><strong>MQTT</strong> (TCP 1883, TLS 8883, או מעל WebSockets) הוא ברירת המחדל: connection אחד ארוך, header מינימלי של 2 bytes, pub/sub דרך broker. היכולות שחשובות לצי:</p>
+{ "state": { "setpoint_c": 22, "fw_target": "4.2.0" }, "version": 117 }</pre>
+<p>The device receives only what it has to change, together with a version number. Applications read and write the shadow and never the device itself, so a thermostat that was offline for three days still reaches the right state.</p>
+<p>Offline for three days sounds extreme. In a fleet it's an ordinary week.</p>`,
+        he: `<p>מכשירים כמעט אף פעם לא מדברים ישירות עם ה-backend שלך. הם מחזיקים connection אחד ארוך ל-<strong>broker</strong>, מפרסמים הודעות ל-topics ונרשמים ל-topics אחרים. פרוטוקול ברירת המחדל הוא <strong>MQTT</strong> (TCP 1883, TLS 8883, או מעל WebSockets), עם header של 2 bytes בלבד לכל הפחות. חמש מהיכולות שלו נוצרו בדיוק בשביל הבעיות של צי:</p>
 <ul>
-<li><strong>QoS 0</strong> לכל היותר פעם אחת (שגר ושכח), <strong>QoS 1</strong> לפחות פעם אחת (PUBACK, retries — תצפה לכפילויות, תעשה handlers אידמפוטנטיים), <strong>QoS 2</strong> בדיוק פעם אחת (4 שלבים PUBREC/PUBREL/PUBCOMP). QoS הוא לכל hop (device↔broker), לא מקצה לקצה. AWS IoT Core לא תומך ב-QoS 2.</li>
-<li><strong>Retained message</strong>: ה-broker שומר את ההודעה האחרונה לכל topic ומוסר אותה ל-subscribers חדשים — "ה-config הנוכחי" או "ה-state האחרון הידוע".</li>
-<li><strong>Last Will</strong>: הודעה שה-broker מפרסם אם המכשיר נעלם בלי DISCONNECT מסודר (timeout של keep-alive ≈ פי 1.5 מה-interval) ← זיהוי נוכחות.</li>
-<li><strong>Persistent sessions</strong> (clean session = false): ה-broker שומר בתור הודעות QoS 1/2 למכשיר שהוא offline.</li>
-<li><strong>MQTT 5</strong> (OASIS, 2019): תפוגה ל-session ולהודעות, reason codes, user properties, shared subscriptions (<code>$share/group/topic</code> ל-backends עם איזון עומסים), topic aliases (חוסכים bytes על topics ארוכים), request/response.</li>
+<li><strong>QoS</strong> הוא ההבטחה על המסירה. QoS 0 הוא לכל היותר פעם אחת. QoS 1 הוא לפחות פעם אחת (הצד המקבל שולח PUBACK והשולח מנסה שוב, ולכן צפה לכפילויות). QoS 2 הוא בדיוק פעם אחת, עם handshake של 4 שלבים (PUBREC, PUBREL, PUBCOMP). ההבטחה חלה על hop אחד, בין המכשיר ל-broker, ולא על כל הדרך. AWS IoT Core לא תומך ב-QoS 2.</li>
+<li><strong>Retained message</strong>: ה-broker שומר את ההודעה האחרונה של topic ונותן אותה לכל subscriber חדש. זה מתאים ל"קונפיגורציה הנוכחית" או ל"מצב האחרון הידוע".</li>
+<li><strong>Last Will</strong>: הודעה שה-broker מפרסם בשם המכשיר אם הוא נעלם בלי DISCONNECT מסודר, אחרי בערך פי 1.5 מה-interval של ה-keep-alive. ככה מזהים נוכחות.</li>
+<li><strong>Persistent sessions</strong> (clean session = false): ה-broker שומר בתור הודעות QoS 1 ו-QoS 2 למכשיר שהוא offline.</li>
+<li><strong>MQTT 5</strong> (OASIS, 2019) מוסיף תפוגה ל-sessions ולהודעות, reason codes, user properties, תבנית של request/response, topic aliases שחוסכים bytes ב-topics ארוכים, ו-shared subscriptions (<code>$share/group/topic</code>) שמאזנים את העומס בין backends.</li>
 </ul>
+<p>בפקודה הזאת מכשיר מפרסם מדידה אחת. חפש את התעודה שלו, את ה-topic שלו ואת ה-QoS:</p>
 <pre>mosquitto_pub -h broker.example.com -p 8883 \\
   --cafile ca.pem --cert thermo-00042.crt --key thermo-00042.key \\
   -i thermo-00042 -t devices/thermo-00042/telemetry -q 1 \\
   -m '{"ts":1763200000,"temp_c":21.4,"fw":"4.1.3","hw":"rev-B"}'</pre>
-<p><strong>CoAP</strong> (RFC 7252, UDP 5683, DTLS 5684): GET/PUT/POST בסגנון REST למכשירים על סוללה שלא יכולים להרשות לעצמם TCP+TLS, עם הודעות confirmable ו-<em>observe</em> במקום subscriptions. <strong>LwM2M</strong> (OMA SpecWorks) הוא <em>ניהול</em> מכשירים מעל CoAP: מודל אובייקטים סטנדרטי (Object 3 = Device, Object 5 = Firmware Update), פופולרי ב-NB-IoT/LTE-M סלולרי.</p>
+<p>התעודה והמפתח מוכיחים את הזהות מהחלק הקודם, ה-topic הוא היחיד שמותר לו לכתוב אליו, ו-<code>-q 1</code> מבקש אישור. ה-payload כולל את גרסת ה-firmware ואת ה-hardware revision, ונצטרך את שניהם כשנפיץ עדכון.</p>
+<p>יש מכשירים שגם זה יקר מדי בשבילם. חיישן קטן על סוללה יכול להשתמש ב-<strong>CoAP</strong> (RFC 7252, UDP 5683, DTLS 5684), עם GET, PUT ו-POST בסגנון REST, הודעות confirmable, ו-<em>observe</em> במקום subscription. <strong>LwM2M</strong> (של OMA SpecWorks) בונה <em>ניהול</em> מכשירים מעל CoAP, עם מודל אובייקטים סטנדרטי (Object 3 = Device, Object 5 = Firmware Update). הוא פופולרי בסלולר, ב-NB-IoT וב-LTE-M.</p>
+<p>בצד השני בוחרים broker או פלטפורמה. השאלה העיקרית היא כמה אתה רוצה להפעיל בעצמך:</p>
 <table>
 <tr><th>Broker / פלטפורמה</th><th>הערות</th></tr>
-<tr><td><strong>AWS IoT Core</strong></td><td>MQTT/HTTPS מנוהל, rules engine ל-Kinesis/Lambda/Timestream, Device Shadow, Jobs (OTA), fleet provisioning, Device Defender.</td></tr>
+<tr><td><strong>AWS IoT Core</strong></td><td>MQTT/HTTPS מנוהל, rules engine ל-Kinesis/Lambda/S3, Device Shadow, Jobs (OTA), fleet provisioning, Device Defender.</td></tr>
 <tr><td><strong>Azure IoT Hub</strong></td><td>Device twins, DPS, direct methods, הודעות cloud-to-device, IoT Edge.</td></tr>
-<tr><td><strong>EMQX</strong></td><td>Broker מבוזר open-source/מסחרי על Erlang; benchmark של היצרן עם 100M connections על cluster של 23 nodes.</td></tr>
+<tr><td><strong>EMQX</strong></td><td>Broker מבוזר שבנוי על Erlang. מגרסה 5.9 הוא תחת Business Source License, ו-cluster דורש קובץ רישיון; benchmark של היצרן עם 100M connections על cluster של 23 nodes.</td></tr>
 <tr><td><strong>Mosquitto</strong></td><td>Broker קליל ב-C עם thread יחיד; מעולה ל-gateways, למעבדה ולציים צנועים, לא למיליוני connections.</td></tr>
 </table>
-<p><strong>Device shadow / twin</strong>: מסמך JSON בענן לכל מכשיר עם <code>desired</code> (מה ה-backend רוצה) ו-<code>reported</code> (מה המכשיר אמר לאחרונה). הפלטפורמה מחשבת <code>delta</code> ומוסרת אותו כשהמכשיר מתחבר מחדש. אפליקציות קוראות וכותבות ל-shadow, אף פעם לא ישירות למכשיר, ולכן מכשיר שהיה offline שלושה ימים עדיין מתכנס.</p>
+<p>broker מעביר הודעות הלאה, אבל ה-backend צריך גם state. מה אם משתמש משנה את הטמפרטורה בזמן שהתרמוסטט offline? בשביל זה יש <strong>device shadow</strong> (ב-Azure קוראים לו <strong>twin</strong>), מסמך JSON בענן לכל מכשיר. יש בו <code>desired</code>, מה שה-backend רוצה, ו-<code>reported</code>, מה שהמכשיר אמר לאחרונה. הפלטפורמה מחשבת את ההפרש ומוסרת אותו כשהמכשיר מתחבר מחדש:</p>
 <pre>// $aws/things/thermo-00042/shadow/update/delta
-{ "state": { "setpoint_c": 22, "fw_target": "4.2.0" }, "version": 117 }</pre>`
+{ "state": { "setpoint_c": 22, "fw_target": "4.2.0" }, "version": 117 }</pre>
+<p>המכשיר מקבל רק את מה שהוא צריך לשנות, יחד עם מספר גרסה. אפליקציות קוראות וכותבות ל-shadow ואף פעם לא למכשיר עצמו, ולכן גם תרמוסטט שהיה offline שלושה ימים מגיע בסוף למצב הנכון.</p>
+<p>שלושה ימים offline נשמע קיצוני. בצי זה שבוע רגיל.</p>`
       }
     },
     {
-      h: { en: "Offline-first devices & telemetry at scale", he: "מכשירים offline-first ו-telemetry בסקייל" },
+      h: { en: "Assume the network is broken", he: "צא מנקודת הנחה שהרשת שבורה" },
       body: {
-        en: `<p>Assume the network is <em>usually</em> broken: cellular dead zones, Wi-Fi reboots, NB-IoT devices that wake for 2 seconds every hour. Design rules:</p>
-<ul>
-<li><strong>Store and forward</strong>: buffer telemetry in a bounded on-device ring (flash wear!) with device-side timestamps; upload in batches on reconnect. Backend must accept late, out-of-order data keyed by event time.</li>
-<li><strong>Act locally</strong>: the thermostat keeps heating with the last setpoint when the cloud is gone. The cloud is for coordination, not the control loop.</li>
-<li><strong>Reconnect with jittered exponential backoff</strong>. A broker restart or regional outage means the whole fleet reconnects at once — 1M TLS handshakes in seconds will melt the broker and any auth backend. Cap the backoff (e.g. 5 s → 10 min) and randomize it.</li>
-<li><strong>Idempotent, versioned messages</strong>: QoS 1 duplicates and shadow <code>version</code> numbers to reject stale updates.</li>
-</ul>
-<p><strong>Back-of-envelope fan-in</strong>: 1M devices × 1 message / 10 s = <strong>100k msg/s</strong>; × 200 bytes ≈ 20 MB/s ≈ <strong>1.7 TB/day</strong> raw. Typical pipeline:</p>
+        en: `<p>Cellular has dead zones, home routers reboot, and an NB-IoT device may wake for 2 seconds every hour. So design as if being offline were the normal state. Four rules follow from that.</p>
+<p><strong>Act locally.</strong> The thermostat keeps heating by its last setpoint when the cloud is gone. The cloud coordinates, and it must not be part of the control loop.</p>
+<p><strong>Store and forward.</strong> Keep telemetry on the device in a buffer of limited size (flash wears out), with timestamps from the device, and upload it in batches when there's a connection. The backend must therefore accept late data that arrives out of order, and sort it by event time.</p>
+<p><strong>Expect duplicates and old news.</strong> QoS 1 delivers some messages twice, so processing must be idempotent. The <code>version</code> in the shadow lets you reject an update that's older than what you have.</p>
+<p><strong>Reconnect politely.</strong> When a broker restarts, the whole fleet notices at once. A million TLS handshakes in a few seconds will bring down the broker, and the authentication service behind it. Use exponential backoff with a cap (for example from 5 seconds up to 10 minutes) and add random jitter.</p>
+<p>The other side of scale is the data. Do the calculation before choosing tools: 1M devices sending one message every 10 seconds are <strong>100k messages per second</strong>. At 200 bytes each that's about 20 MB/s, or <strong>1.7 TB per day</strong> of raw data. A typical pipeline looks like this. Notice how soon the data leaves the broker:</p>
 <pre>devices --MQTT/TLS--&gt; broker cluster --rules / shared subs--&gt; Kafka / Kinesis
                                                                  |--&gt; stream processing (alerts, dedup, downsampling)
-                                                                 |--&gt; time-series DB (Timestream, InfluxDB, TimescaleDB): hot 30 days
+                                                                 |--&gt; time-series DB (InfluxDB, TimescaleDB): hot 30 days
                                                                  '--&gt; object storage (Parquet): cold, years, analytics</pre>
-<p>The broker should not be your database: hand off to a durable log quickly. Downsample (raw 10 s → 1 min → 1 h rollups) and set retention per tier, or storage cost grows linearly forever. Watch cardinality: <code>device_id</code> as a label in Prometheus with 1M devices will kill it — fleet telemetry belongs in a TSDB/columnar store, while Prometheus gets fleet <em>aggregates</em>.</p>
-<p><strong>Edge compute</strong>: AWS IoT Greengrass v2 (components on a Linux gateway, local MQTT broker, Lambda/containers), Azure IoT Edge (modules as containers managed from IoT Hub), or <strong>K3s</strong> (single-binary lightweight Kubernetes) on beefier gateways — for local filtering, ML inference, and protocol translation (Modbus/BLE → MQTT) so you upload insights instead of raw sensor data.</p>
-<blockquote>⚠️ Production tip: Monitor the fleet as populations, not individuals: % connected (by region / hw revision / firmware), reconnect rate, reboot and crash rate, boot success after update, firmware version distribution, last-seen age histogram. A 2% drop in "connected" across one hardware revision is a page; one offline device is not.</blockquote>`,
-        he: `<p>תניח שהרשת <em>בדרך כלל</em> שבורה: אזורים מתים בסלולר, Wi-Fi שעושה reboot, מכשירי NB-IoT שמתעוררים ל-2 שניות כל שעה. כללי תכנון:</p>
-<ul>
-<li><strong>Store and forward</strong>: שומרים telemetry ב-ring חסום על המכשיר (שחיקת flash!) עם timestamps מהמכשיר; מעלים ב-batches כשיש חיבור. ה-backend חייב לקבל מידע מאוחר ולא מסודר לפי event time.</li>
-<li><strong>פועלים מקומית</strong>: התרמוסטט ממשיך לחמם לפי ה-setpoint האחרון כשהענן לא זמין. הענן נועד לתיאום, לא ל-control loop.</li>
-<li><strong>Reconnect עם exponential backoff ו-jitter</strong>. restart של broker או תקלה אזורית אומרים שכל הצי מתחבר מחדש בבת אחת — 1M handshakes של TLS בכמה שניות ימיסו את ה-broker וכל backend של auth. תגביל את ה-backoff (למשל 5 שניות ← 10 דקות) ותוסיף אקראיות.</li>
-<li><strong>הודעות אידמפוטנטיות עם גרסה</strong>: כפילויות של QoS 1 ומספרי <code>version</code> ב-shadow כדי לדחות עדכונים ישנים.</li>
-</ul>
-<p><strong>חישוב גס של fan-in</strong>: 1M מכשירים × הודעה כל 10 שניות = <strong>100k הודעות בשנייה</strong>; × 200 bytes ≈ 20 MB/s ≈ <strong>1.7 TB ליום</strong> גולמי. pipeline טיפוסי:</p>
+<p>The broker isn't a database, so it hands everything to a durable log, and from there one copy goes to alerts, one to recent history and one to cheap long-term storage. Downsample the old data (raw 10 s → 1 min → 1 h) and set a retention for each tier, or the storage bill grows forever.</p>
+<p>Be careful with one habit from server monitoring: <code>device_id</code> as a Prometheus label, with 1M devices, will kill Prometheus. Fleet telemetry belongs in a time-series or columnar database, and Prometheus gets the fleet's <em>aggregates</em>.</p>
+<p>You can also send less. <strong>Edge compute</strong> runs code near the devices, on a gateway that filters, runs ML inference or translates protocols (Modbus or BLE → MQTT), and uploads conclusions rather than raw readings. The common options are AWS IoT Greengrass v2 (components, Lambda or containers, with a local MQTT broker), Azure IoT Edge (modules that are containers managed from IoT Hub), and on stronger gateways <strong>K3s</strong>, a lightweight Kubernetes in one binary.</p>
+<blockquote>⚠️ Production tip: monitor the fleet as populations and not as individuals. Track the percentage connected (by region, hardware revision and firmware), the reconnect, reboot and crash rates, boot success after an update, the distribution of firmware versions, and a histogram of last-seen age. A 2% drop in "connected" in one hardware revision is a page. One offline device isn't.</blockquote>
+<p>Those population metrics are what will tell us whether the fix from the opening is safe to continue. Now we can finally ship it.</p>`,
+        he: `<p>בסלולר יש אזורים מתים, ראוטרים ביתיים עושים reboot, ומכשיר NB-IoT יכול להתעורר ל-2 שניות כל שעה. לכן תכנן כאילו המצב הרגיל הוא offline. מזה נובעים ארבעה כללים.</p>
+<p><strong>פעל מקומית.</strong> התרמוסטט ממשיך לחמם לפי ה-setpoint האחרון גם כשהענן לא זמין. הענן מתאם, ואסור שהוא יהיה חלק מה-control loop.</p>
+<p><strong>Store and forward.</strong> שמור telemetry על המכשיר ב-buffer בגודל מוגבל (flash נשחק), עם timestamps מהמכשיר, והעלה אותו ב-batches כשיש חיבור. לכן ה-backend חייב לקבל נתונים מאוחרים ולא מסודרים, ולסדר אותם לפי event time.</p>
+<p><strong>צפה לכפילויות ולחדשות ישנות.</strong> QoS 1 מוסר חלק מההודעות פעמיים, ולכן העיבוד חייב להיות אידמפוטנטי. ה-<code>version</code> ב-shadow מאפשר לדחות עדכון שישן יותר ממה שכבר יש לך.</p>
+<p><strong>התחבר מחדש בנימוס.</strong> כש-broker עושה restart, כל הצי מרגיש את זה בבת אחת. מיליון handshakes של TLS בכמה שניות יפילו את ה-broker, ואת שירות האימות שמאחוריו. השתמש ב-exponential backoff עם תקרה (למשל מ-5 שניות ועד 10 דקות) והוסף jitter אקראי.</p>
+<p>הצד השני של הסקייל הוא הנתונים. עשה את החישוב לפני שאתה בוחר כלים: 1M מכשירים ששולחים הודעה כל 10 שניות הם <strong>100k הודעות בשנייה</strong>. עם 200 bytes להודעה זה בערך 20 MB/s, או <strong>1.7 TB ליום</strong> של נתונים גולמיים. pipeline טיפוסי נראה ככה. שים לב כמה מהר הנתונים עוזבים את ה-broker:</p>
 <pre>devices --MQTT/TLS--&gt; broker cluster --rules / shared subs--&gt; Kafka / Kinesis
                                                                  |--&gt; stream processing (alerts, dedup, downsampling)
-                                                                 |--&gt; time-series DB (Timestream, InfluxDB, TimescaleDB): hot 30 days
+                                                                 |--&gt; time-series DB (InfluxDB, TimescaleDB): hot 30 days
                                                                  '--&gt; object storage (Parquet): cold, years, analytics</pre>
-<p>ה-broker לא אמור להיות ה-DB שלך: מעבירים מהר ל-log עמיד. עושים downsampling (raw של 10 שניות ← דקה ← rollups של שעה) וקובעים retention לכל שכבה, אחרת עלות האחסון גדלה ליניארית לנצח. תיזהר מ-cardinality: <code>device_id</code> כ-label ב-Prometheus עם 1M מכשירים יהרוג אותו — telemetry של הצי שייך ל-TSDB או ל-columnar store, ו-Prometheus מקבל <em>אגרגציות</em> של הצי.</p>
-<p><strong>Edge compute</strong>: AWS IoT Greengrass v2 (components על gateway של Linux, MQTT broker מקומי, Lambda/containers), Azure IoT Edge (modules כ-containers שמנוהלים מ-IoT Hub), או <strong>K3s</strong> (Kubernetes קליל בבינארי אחד) על gateways חזקים יותר — לסינון מקומי, ML inference ותרגום פרוטוקולים (Modbus/BLE ← MQTT), כדי להעלות תובנות במקום מידע גולמי מחיישנים.</p>
-<blockquote>⚠️ טיפ לפרודקשן: תנטר את הצי כאוכלוסיות, לא כפרטים: % מחוברים (לפי אזור / hw revision / firmware), קצב reconnect, קצב reboot ו-crash, הצלחת boot אחרי עדכון, התפלגות גרסאות firmware, היסטוגרמה של גיל last-seen. ירידה של 2% ב"מחוברים" ב-hardware revision אחד זה page; מכשיר אחד offline זה לא.</blockquote>`
+<p>ה-broker הוא לא מסד נתונים, ולכן הוא מוסר הכול ל-log עמיד, ומשם עותק אחד הולך להתראות, אחד להיסטוריה הקרובה ואחד לאחסון זול לטווח ארוך. עשה downsampling לנתונים הישנים (10 שניות ← דקה ← שעה) וקבע retention לכל שכבה, אחרת חשבון האחסון גדל לנצח.</p>
+<p>היזהר מהרגל אחד שמגיע מניטור של שרתים: <code>device_id</code> בתור label ב-Prometheus, עם 1M מכשירים, יהרוג את Prometheus. telemetry של צי שייך למסד נתונים מסוג time-series או columnar, ו-Prometheus מקבל את ה<em>אגרגציות</em> של הצי.</p>
+<p>אפשר גם לשלוח פחות. <strong>Edge compute</strong> מריץ קוד קרוב למכשירים, על gateway שמסנן, מריץ ML inference או מתרגם פרוטוקולים (מ-Modbus או מ-BLE ל-MQTT), ומעלה מסקנות במקום קריאות גולמיות. האפשרויות הנפוצות הן AWS IoT Greengrass v2 (components, Lambda או containers, עם MQTT broker מקומי), Azure IoT Edge (modules שהם containers ומנוהלים מ-IoT Hub), ועל gateways חזקים יותר <strong>K3s</strong>, גרסה קלה של Kubernetes בבינארי אחד.</p>
+<blockquote>⚠️ טיפ לפרודקשן: נטר את הצי בתור אוכלוסיות ולא בתור פרטים. עקוב אחרי אחוז המחוברים (לפי אזור, hardware revision ו-firmware), קצבי ה-reconnect, ה-reboot וה-crash, הצלחת boot אחרי עדכון, התפלגות גרסאות ה-firmware והיסטוגרמה של הזמן מאז last-seen. ירידה של 2% ב"מחוברים" ב-hardware revision אחד היא page. מכשיר אחד שהוא offline הוא לא.</blockquote>
+<p>מדדי האוכלוסייה האלה הם מה שיגיד לנו אם בטוח להמשיך עם התיקון מהפתיחה. עכשיו אפשר סוף סוף לשלוח אותו.</p>`
       }
     },
     {
-      h: { en: "OTA updates without bricking: A/B, signing, staged cohorts", he: "עדכוני OTA בלי לבנים: A/B, חתימות, cohorts מדורגים" },
+      h: { en: "Shipping the fix without killing the device", he: "לשלוח את התיקון בלי להרוג את המכשיר" },
       body: {
-        en: `<p>An OTA update is a deploy to hardware you can't reach, over a network that drops mid-download, on power that may cut mid-write. A failed server deploy costs minutes; a <strong>bricked</strong> device costs a truck roll or an RMA — for 100,000 units, a recall.</p>
-<p><strong>A/B (dual-bank) updates</strong>: two root filesystem slots. The device runs from A, writes the new image to B in the background (interruptions are harmless — A is untouched), verifies it, and tells the bootloader "try B once". The bootloader increments a boot counter; userspace must confirm health (network up, app running, can reach the broker) and mark the slot good. If B panics, hangs (hardware watchdog resets it) or never confirms, the counter exceeds the limit and the bootloader falls back to A.</p>
+        en: `<p>An over-the-air (OTA) update is a deploy to hardware you can't reach, over a network that may drop in the middle, on power that may be cut in the middle of a write. A failed server deploy costs minutes. A device that no longer boots, a <strong>brick</strong>, costs a technician's visit or a replacement, and for 100,000 units that's a recall.</p>
+<p>The basic protection is never to overwrite the system you're running from. In an <strong>A/B update</strong> the device has two root filesystem slots. It runs from A and writes the new image to B in the background, so an interruption does no harm. Then it verifies B and tells the bootloader "try B once".</p>
+<p>What if B is bad? The bootloader counts boot attempts, and the new system has to prove itself: the network is up, the application runs, the broker answers. Only then does it mark the slot as good. If B crashes, hangs (a hardware watchdog resets it) or never confirms, the counter passes the limit and the bootloader returns to A. Follow the counter in this example:</p>
 <pre># U-Boot environment used by Mender/RAUC/SWUpdate-style A/B
 bootcount=1          # incremented by U-Boot on every boot attempt
 bootlimit=3          # after 3 failed attempts...
@@ -561,8 +638,10 @@ upgrade_available=1  # set by the updater when a new slot is pending
 altbootcmd=run swap_slot_and_boot   # ...boot the previous slot instead
 
 # after the health check passes, userspace commits:
-$ mender commit                 # Mender
+$ mender-update commit          # Mender
 $ rauc status mark-good         # RAUC (resets bootcount, clears upgrade_available)</pre>
+<p>The important line is the last step, the commit. The whole rollback depends on it running late, after a real health check. If you mark the slot good as soon as the kernel boots, an application that crashes a minute later has no way back.</p>
+<p>Two copies of the system cost flash, and full images cost data. The alternatives trade one cost for another:</p>
 <table>
 <tr><th>Technique</th><th>What it buys</th><th>Cost</th></tr>
 <tr><td>A/B slots</td><td>Atomic switch, automatic rollback</td><td>2× rootfs flash</td></tr>
@@ -570,11 +649,15 @@ $ rauc status mark-good         # RAUC (resets bootcount, clears upgrade_availab
 <tr><td>Delta updates (binary diff, casync/RAUC adaptive, Mender delta)</td><td>Often 5-20× smaller downloads — matters on cellular data plans</td><td>Requires an exact known base version; more CPU on device</td></tr>
 <tr><td>Container/app-level updates (Greengrass components, IoT Edge modules)</td><td>Fast, small, frequent</td><td>Doesn't update kernel/bootloader</td></tr>
 </table>
-<p><strong>Signing &amp; secure boot</strong>: images are signed offline (key in an HSM, not the CI runner) and the device verifies the signature <em>before</em> installing. Secure boot extends the chain at every boot: ROM verifies the bootloader (key hash fused in eFuses), the bootloader verifies the signed kernel/FIT image, and dm-verity verifies the rootfs blocks. Add <strong>anti-rollback</strong> (a monotonic version counter in eFuse/RPMB) so an attacker can't install an old signed image with a known vulnerability. Uptane (automotive) and TUF formalize repository metadata and key roles.</p>
-<p><strong>Staged rollouts by cohort</strong>: internal dogfood → 1% → 5% → 25% → 100%, with each cohort <em>stratified</em> across hardware revision, region, carrier and current firmware version so every combination is represented early. Gate each stage on fleet metrics (boot-success rate, rollback count, crash rate, reconnect within N minutes) and auto-halt on thresholds. AWS IoT Jobs supports rollout rates and abort configs (e.g. abort if &gt;5% of the first 1,000 devices fail). Never update the bootloader itself casually — it's the one component A/B doesn't protect.</p>
-<p>Tools: <strong>Mender</strong> (client + server, A/B rootfs, Yocto/Debian integration), <strong>SWUpdate</strong> (flexible updater, Lua handlers, signed .swu), <strong>RAUC</strong> (A/B "slots", signed bundles, used with Yocto), plus cloud-side orchestration (AWS IoT Jobs, Azure Device Update for IoT Hub).</p>`,
-        he: `<p>עדכון OTA הוא deploy לחומרה שאי אפשר להגיע אליה, דרך רשת שנופלת באמצע ההורדה, על חשמל שאולי ייפסק באמצע כתיבה. deploy כושל לשרת עולה דקות; מכשיר <strong>שהפך ללבנה</strong> עולה ביקור טכנאי או RMA — ב-100,000 יחידות, ריקול.</p>
-<p><strong>עדכוני A/B (dual-bank)</strong>: שני slots של root filesystem. המכשיר רץ מ-A, כותב את ה-image החדש ל-B ברקע (הפרעות לא מזיקות — A לא נגעו בו), מאמת אותו, ואומר ל-bootloader "תנסה את B פעם אחת". ה-bootloader מעלה boot counter; ה-userspace חייב לאשר בריאות (רשת למעלה, האפליקציה רצה, יש גישה ל-broker) ולסמן את ה-slot כטוב. אם B עושה panic, נתקע (ה-hardware watchdog מאפס אותו) או אף פעם לא מאשר, ה-counter עובר את הגבול וה-bootloader חוזר ל-A.</p>
+<p><strong>Signatures.</strong> A device that accepts any image will one day accept an attacker's. Sign images offline, with a key in an HSM and not on the CI runner, and have the device verify the signature <em>before</em> installing. <strong>Secure boot</strong> extends the check to every start: the ROM verifies the bootloader (a key hash fused in eFuses), the bootloader verifies the signed kernel, and dm-verity verifies the blocks of the root filesystem.</p>
+<p>Add <strong>anti-rollback</strong>, a version counter that only goes up (in an eFuse or RPMB), or an attacker could install an old signed image with a known hole. TUF, and Uptane for vehicles, formalize the metadata and key roles behind all this.</p>
+<p><strong>Cohorts.</strong> Never update everyone at once: internal devices → 1% → 5% → 25% → 100%. A random 1% isn't enough, because it may miss one hardware revision completely. <em>Stratify</em> each cohort by hardware revision, region, carrier and current firmware, so every combination appears early.</p>
+<p>Continue to the next stage only if the fleet's metrics are good: boot success, rollback count, crash rate, reconnection within N minutes. Stop automatically when they aren't. AWS IoT Jobs supports rollout rates and abort rules, for example to stop if more than 5% of the first 1,000 devices fail. And be very careful with updates to the bootloader itself, the one component A/B doesn't protect.</p>
+<p>You don't have to build this. On the device there's <strong>Mender</strong> (client and server, A/B root filesystem, integration with Yocto and Debian), <strong>SWUpdate</strong> (a flexible updater with Lua handlers and signed .swu files) and <strong>RAUC</strong> (A/B slots and signed bundles, often with Yocto). In the cloud, AWS IoT Jobs and Azure Device Update for IoT Hub orchestrate the rollout.</p>
+<p>It's a lot of machinery for a one-line fix. What happens to companies that skip it?</p>`,
+        he: `<p>עדכון OTA (over-the-air) הוא deploy לחומרה שאי אפשר להגיע אליה, דרך רשת שעלולה ליפול באמצע, על חשמל שעלול להיפסק באמצע כתיבה. deploy כושל לשרת עולה דקות. מכשיר שכבר לא עולה, <strong>לבנה</strong>, עולה ביקור טכנאי או החלפה, וב-100,000 יחידות זה ריקול.</p>
+<p>ההגנה הבסיסית היא אף פעם לא לדרוס את המערכת שממנה אתה רץ. ב<strong>עדכון A/B</strong> יש למכשיר שני slots של root filesystem. הוא רץ מ-A וכותב את ה-image החדש ל-B ברקע, ולכן הפרעה באמצע לא מזיקה. אחר כך הוא מאמת את B ואומר ל-bootloader "נסה את B פעם אחת".</p>
+<p>ומה אם B גרוע? ה-bootloader סופר ניסיונות boot, והמערכת החדשה צריכה להוכיח את עצמה: הרשת למעלה, האפליקציה רצה, ה-broker עונה. רק אז היא מסמנת את ה-slot כטוב. אם B קורס, נתקע (hardware watchdog מאפס אותו) או אף פעם לא מאשר, המונה עובר את הגבול וה-bootloader חוזר ל-A. עקוב אחרי המונה בדוגמה הזאת:</p>
 <pre># U-Boot environment used by Mender/RAUC/SWUpdate-style A/B
 bootcount=1          # incremented by U-Boot on every boot attempt
 bootlimit=3          # after 3 failed attempts...
@@ -582,8 +665,10 @@ upgrade_available=1  # set by the updater when a new slot is pending
 altbootcmd=run swap_slot_and_boot   # ...boot the previous slot instead
 
 # after the health check passes, userspace commits:
-$ mender commit                 # Mender
+$ mender-update commit          # Mender
 $ rauc status mark-good         # RAUC (resets bootcount, clears upgrade_available)</pre>
+<p>השורה החשובה היא הצעד האחרון, ה-commit. כל ה-rollback תלוי בכך שהוא ירוץ מאוחר, אחרי health check אמיתי. אם תסמן את ה-slot כטוב ברגע שה-kernel עולה, לאפליקציה שקורסת דקה אחר כך אין דרך חזרה.</p>
+<p>שני עותקים של המערכת עולים ב-flash, ו-images מלאים עולים בתעבורה. החלופות מחליפות מחיר אחד באחר:</p>
 <table>
 <tr><th>טכניקה</th><th>מה היא נותנת</th><th>מחיר</th></tr>
 <tr><td>A/B slots</td><td>מעבר אטומי, rollback אוטומטי</td><td>פי 2 flash ל-rootfs</td></tr>
@@ -591,46 +676,57 @@ $ rauc status mark-good         # RAUC (resets bootcount, clears upgrade_availab
 <tr><td>Delta updates (binary diff, casync/RAUC adaptive, Mender delta)</td><td>הורדות קטנות לרוב פי 5-20 — חשוב בחבילות גלישה סלולריות</td><td>דורש גרסת בסיס ידועה ומדויקת; יותר CPU על המכשיר</td></tr>
 <tr><td>עדכונים ברמת container/app (Greengrass components, IoT Edge modules)</td><td>מהיר, קטן, תכוף</td><td>לא מעדכן kernel/bootloader</td></tr>
 </table>
-<p><strong>חתימות ו-secure boot</strong>: ה-images נחתמים offline (המפתח ב-HSM, לא ב-runner של ה-CI) והמכשיר מאמת את החתימה <em>לפני</em> ההתקנה. Secure boot מאריך את השרשרת בכל boot: ה-ROM מאמת את ה-bootloader (hash של המפתח צרוב ב-eFuses), ה-bootloader מאמת kernel/FIT image חתום, ו-dm-verity מאמת את הבלוקים של ה-rootfs. תוסיף <strong>anti-rollback</strong> (counter גרסה מונוטוני ב-eFuse/RPMB) כדי שתוקף לא יוכל להתקין image חתום ישן עם חולשה ידועה. Uptane (רכב) ו-TUF מגדירים פורמלית metadata של repository ותפקידי מפתחות.</p>
-<p><strong>Rollout מדורג לפי cohorts</strong>: dogfood פנימי ← 1% ← 5% ← 25% ← 100%, כשכל cohort <em>מרובד</em> לפי hardware revision, אזור, ספק סלולר וגרסת firmware נוכחית, כך שכל שילוב מיוצג מוקדם. כל שלב מותנה במדדי צי (אחוז הצלחת boot, מספר rollbacks, קצב crash, reconnect תוך N דקות) ונעצר אוטומטית בחציית סף. AWS IoT Jobs תומך בקצב rollout ובהגדרות abort (למשל לעצור אם יותר מ-5% מ-1,000 המכשירים הראשונים נכשלים). אף פעם לא מעדכנים את ה-bootloader עצמו בקלות ראש — זה הרכיב היחיד ש-A/B לא מגן עליו.</p>
-<p>כלים: <strong>Mender</strong> (client + server, A/B ל-rootfs, אינטגרציה עם Yocto/Debian), <strong>SWUpdate</strong> (updater גמיש, handlers ב-Lua, קבצי .swu חתומים), <strong>RAUC</strong> ("slots" של A/B, bundles חתומים, עובד עם Yocto), ובצד הענן orchestration (AWS IoT Jobs, Azure Device Update for IoT Hub).</p>`
+<p><strong>חתימות.</strong> מכשיר שמקבל כל image יקבל יום אחד גם את זה של התוקף. חתום על images במצב offline, עם מפתח שנמצא ב-HSM ולא ב-runner של ה-CI, וגרום למכשיר לאמת את החתימה <em>לפני</em> ההתקנה. <strong>Secure boot</strong> מרחיב את הבדיקה לכל הפעלה: ה-ROM מאמת את ה-bootloader (hash של המפתח צרוב ב-eFuses), ה-bootloader מאמת את ה-kernel החתום, ו-dm-verity מאמת את הבלוקים של ה-root filesystem.</p>
+<p>הוסף <strong>anti-rollback</strong>, מונה גרסאות שרק עולה (ב-eFuse או ב-RPMB), אחרת תוקף יוכל להתקין image חתום ישן עם חור ידוע. TUF, ובעולם הרכב Uptane, מגדירים פורמלית את ה-metadata ואת תפקידי המפתחות שמאחורי כל זה.</p>
+<p><strong>Cohorts.</strong> אף פעם אל תעדכן את כולם בבת אחת: מכשירים פנימיים ← 1% ← 5% ← 25% ← 100%. אחוז אקראי לא מספיק, כי הוא עלול לפספס לגמרי hardware revision אחד. <em>רבד</em> כל cohort לפי hardware revision, אזור, ספק סלולר ו-firmware נוכחי, כדי שכל שילוב יופיע מוקדם.</p>
+<p>המשך לשלב הבא רק אם מדדי הצי טובים: הצלחת boot, מספר rollbacks, קצב crash, חיבור מחדש תוך N דקות. כשהם לא טובים, עצור אוטומטית. AWS IoT Jobs תומך בקצב rollout ובכללי abort, למשל לעצור אם יותר מ-5% מתוך 1,000 המכשירים הראשונים נכשלים. והיזהר מאוד בעדכונים של ה-bootloader עצמו, הרכיב היחיד ש-A/B לא מגן עליו.</p>
+<p>לא חייבים לבנות את זה לבד. על המכשיר יש <strong>Mender</strong> (client ושרת, A/B ל-root filesystem, אינטגרציה עם Yocto ועם Debian), <strong>SWUpdate</strong> (updater גמיש עם handlers ב-Lua וקבצי swu חתומים) ו-<strong>RAUC</strong> (slots של A/B ו-bundles חתומים, לעיתים קרובות עם Yocto). בענן, AWS IoT Jobs ו-Azure Device Update for IoT Hub מתזמרים את ה-rollout.</p>
+<p>זה הרבה מנגנון בשביל תיקון של שורה אחת. מה קורה לחברות שמוותרות עליו?</p>`
       }
     },
     {
-      h: { en: "Security & regulation: Mirai, default creds, the EU Cyber Resilience Act", he: "אבטחה ורגולציה: Mirai, סיסמאות דיפולטיות, ה-Cyber Resilience Act של האיחוד האירופי" },
+      h: { en: "What an unpatched fleet does, and what the law now says", he: "מה עושה צי בלי עדכונים, ומה החוק אומר היום" },
       body: {
-        en: `<p><strong>Mirai (2016)</strong> scanned the internet for Telnet on cameras and DVRs and logged in with a list of ~60 factory-default username/password pairs. The resulting botnet hit Krebs on Security with ~620 Gbps, OVH with ~1 Tbps, and on 21 October 2016 took down DNS provider Dyn — making Twitter, GitHub, Netflix and others unreachable for parts of the US. Its source was published, and variants still circulate. Every lesson from it is basic hygiene:</p>
+        en: `<p>In 2016 a piece of malware called <strong>Mirai</strong> scanned the internet for Telnet on cameras and video recorders, and logged in with a list of ~60 factory-default usernames and passwords. That was enough to build a huge botnet.</p>
+<p>It hit the site Krebs on Security with ~620 Gbps and the hosting company OVH with ~1 Tbps. On 21 October 2016 it took down the DNS provider Dyn, and Twitter, GitHub, Netflix and others became unreachable for parts of the US. The source code was published, and variants still circulate.</p>
+<p>No clever attack was needed, so the lessons are basic hygiene:</p>
 <ul>
-<li>No universal default passwords; no Telnet/debug shells or open SSH in production images; disable JTAG/UART or lock them.</li>
-<li>Devices make <em>outbound</em> connections to the broker; nothing listens on the internet.</li>
-<li>Per-device credentials, least-privilege topic policies, cert revocation.</li>
-<li>A working, signed update channel for the device's whole supported life — the most important security feature is being able to patch.</li>
-<li>Fleet anomaly detection: sudden traffic spikes, new destinations, auth failures (AWS IoT Device Defender, broker metrics).</li>
+<li>No universal default passwords. No Telnet, debug shells or open SSH in production images, and JTAG and UART disabled or locked.</li>
+<li>Devices make <em>outbound</em> connections to the broker, and nothing on them listens on the internet.</li>
+<li>Each device has its own credential, topic policies with least privilege, and a certificate you can revoke.</li>
+<li>A signed update channel works for the whole supported life of the device. Being able to patch is the most important security feature there is.</li>
+<li>The fleet is watched for anomalies: traffic spikes, new destinations, authentication failures (AWS IoT Device Defender, broker metrics).</li>
 </ul>
-<p><strong>Regulation is catching up</strong> (verify the exact text for your product with counsel):</p>
+<p>You've already met most of this list in the previous sections. What changed since Mirai is that a good part of it is now law. When reading the table, look for the dates and for who is covered, and check the exact text for your product with counsel:</p>
 <table>
 <tr><th>Rule</th><th>Key points</th></tr>
-<tr><td><strong>EU Cyber Resilience Act</strong> — Regulation (EU) 2024/2847</td><td>Entered into force 10 December 2024. Covers "products with digital elements" sold in the EU. Obligation to report actively exploited vulnerabilities and severe incidents applies from 11 September 2026; most other obligations (secure by design and by default, no known exploitable vulnerabilities at release, vulnerability handling, security updates for a support period that is generally at least 5 years unless the product's expected use is shorter, SBOM in the technical documentation, CE marking) apply from 11 December 2027.</td></tr>
+<tr><td><strong>EU Cyber Resilience Act</strong> — Regulation (EU) 2024/2847</td><td>Entered into force 10 December 2024. Covers "products with digital elements" sold in the EU. Obligation to report actively exploited vulnerabilities and severe incidents has applied since 11 September 2026; most other obligations (secure by design and by default, no known exploitable vulnerabilities at release, vulnerability handling, security updates for a support period that is generally at least 5 years unless the product's expected use is shorter, SBOM in the technical documentation, CE marking) apply from 11 December 2027.</td></tr>
 <tr><td><strong>UK PSTI Act</strong></td><td>In force since 29 April 2024 for consumer connectable products: bans universal default passwords, requires a vulnerability disclosure contact and a published minimum support period.</td></tr>
 <tr><td><strong>ETSI EN 303 645</strong></td><td>The consumer IoT security baseline standard many of these laws reference.</td></tr>
 </table>
-<blockquote>💡 Real world: The CRA turns "we'll stop shipping updates after two years" from a business decision into a compliance problem. That pushes OTA infrastructure, signing-key management and SBOM generation (see supply-chain security) from nice-to-have into the product's launch checklist.</blockquote>`,
-        he: `<p><strong>Mirai (2016)</strong> סרק את האינטרנט אחרי Telnet על מצלמות ו-DVRs ונכנס עם רשימה של כ-60 צמדי שם משתמש/סיסמה דיפולטיים מהמפעל. ה-botnet שנוצר תקף את Krebs on Security עם כ-620 Gbps, את OVH עם כ-1 Tbps, וב-21 באוקטובר 2016 הפיל את ספק ה-DNS Dyn — מה שהפך את Twitter, GitHub, Netflix ואחרים ללא נגישים בחלקים מארה"ב. קוד המקור פורסם, וגרסאות שלו עדיין מסתובבות. כל הלקחים ממנו הם היגיינה בסיסית:</p>
+<p>The reporting obligation in the first row is already in force, so a manufacturer that sells in the EU needs a process for it today, and not in 2027.</p>
+<blockquote>💡 Real world: the CRA turns "we'll stop shipping updates after two years" from a business decision into a compliance problem. OTA infrastructure, management of signing keys and generation of an SBOM (see <a href="#/lesson/staff-supply-chain">supply-chain security</a>) move from nice-to-have to the launch checklist.</blockquote>
+<p>Back to the one-line fix and the 100,000 thermostats. You sign the image, send it to your own devices and then to a stratified 1%, and watch boot success and reconnects. A device that fails goes back to slot A by itself, and a cohort that fails stops the rollout. Remember the order: an identity for each device, a broker with a shadow, offline as the normal state, and updates that are signed, A/B and gradual. The same thinking for servers is in <a href="#/lesson/release-engineering">release engineering</a>.</p>`,
+        he: `<p>ב-2016 תוכנה זדונית בשם <strong>Mirai</strong> סרקה את האינטרנט אחרי Telnet על מצלמות ועל מכשירי הקלטה, והתחברה עם רשימה של כ-60 שמות משתמש וסיסמאות של ברירת מחדל מהמפעל. זה הספיק כדי לבנות botnet ענק.</p>
+<p>הוא תקף את האתר Krebs on Security עם כ-620 Gbps, ואת חברת האחסון OVH עם כ-1 Tbps. ב-21 באוקטובר 2016 הוא הפיל את ספק ה-DNS בשם Dyn, והאתרים של Twitter, של GitHub, של Netflix ושל אחרים לא היו נגישים בחלקים מארה"ב. קוד המקור פורסם, וגרסאות שלו עדיין מסתובבות.</p>
+<p>לא היה צורך בתקיפה מתוחכמת, ולכן הלקחים הם היגיינה בסיסית:</p>
 <ul>
-<li>אין סיסמאות דיפולטיות אחידות; אין Telnet/debug shells או SSH פתוח ב-images של פרודקשן; לכבות או לנעול JTAG/UART.</li>
-<li>המכשירים יוצרים connections <em>יוצאים</em> ל-broker; שום דבר לא מאזין לאינטרנט.</li>
-<li>Credentials לכל מכשיר, policies של topics עם least privilege, revocation לתעודות.</li>
-<li>ערוץ עדכונים חתום ועובד לכל חיי התמיכה של המכשיר — יכולת האבטחה הכי חשובה היא היכולת לעשות patch.</li>
-<li>זיהוי אנומליות בצי: קפיצות פתאומיות בתעבורה, יעדים חדשים, כשלי auth (AWS IoT Device Defender, מדדי broker).</li>
+<li>אין סיסמאות ברירת מחדל אחידות. אין Telnet, debug shells או SSH פתוח ב-images של פרודקשן, ו-JTAG ו-UART כבויים או נעולים.</li>
+<li>המכשירים יוצרים connections <em>יוצאים</em> אל ה-broker, ושום דבר עליהם לא מאזין לאינטרנט.</li>
+<li>לכל מכשיר יש credential משלו, policies של topics עם least privilege, ותעודה שאפשר לבטל.</li>
+<li>ערוץ עדכונים חתום עובד לכל אורך חיי התמיכה של המכשיר. היכולת לעשות patch היא יכולת האבטחה החשובה ביותר.</li>
+<li>מחפשים אנומליות בצי: קפיצות בתעבורה, יעדים חדשים, כשלי אימות (AWS IoT Device Defender, מדדים של ה-broker).</li>
 </ul>
-<p><strong>הרגולציה מדביקה את הפער</strong> (תאמת את הנוסח המדויק למוצר שלך מול יועץ משפטי):</p>
+<p>את רוב הרשימה הזאת כבר פגשת בחלקים הקודמים. מה שהשתנה מאז Mirai הוא שחלק גדול ממנה הוא היום חוק. בקריאת הטבלה חפש את התאריכים ועל מי החוק חל, ובדוק את הנוסח המדויק למוצר שלך עם יועץ משפטי:</p>
 <table>
 <tr><th>חקיקה</th><th>עיקרי הדברים</th></tr>
-<tr><td><strong>EU Cyber Resilience Act</strong> — Regulation (EU) 2024/2847</td><td>נכנס לתוקף ב-10 בדצמבר 2024. חל על "מוצרים עם רכיבים דיגיטליים" שנמכרים באיחוד. חובת הדיווח על חולשות שמנוצלות באופן פעיל ועל אירועים חמורים חלה מ-11 בספטמבר 2026; רוב החובות האחרות (secure by design ו-by default, בלי חולשות ידועות שניתנות לניצול בשחרור, טיפול בחולשות, עדכוני אבטחה לתקופת תמיכה של לפחות 5 שנים בדרך כלל, אלא אם השימוש הצפוי במוצר קצר יותר, SBOM בתיעוד הטכני, סימון CE) חלות מ-11 בדצמבר 2027.</td></tr>
+<tr><td><strong>EU Cyber Resilience Act</strong> — Regulation (EU) 2024/2847</td><td>נכנס לתוקף ב-10 בדצמבר 2024. חל על "מוצרים עם רכיבים דיגיטליים" שנמכרים באיחוד. חובת הדיווח על חולשות שמנוצלות באופן פעיל ועל אירועים חמורים חלה כבר מ-11 בספטמבר 2026; רוב החובות האחרות (secure by design ו-by default, בלי חולשות ידועות שניתנות לניצול בשחרור, טיפול בחולשות, עדכוני אבטחה לתקופת תמיכה של לפחות 5 שנים בדרך כלל, אלא אם השימוש הצפוי במוצר קצר יותר, SBOM בתיעוד הטכני, סימון CE) חלות מ-11 בדצמבר 2027.</td></tr>
 <tr><td><strong>UK PSTI Act</strong></td><td>בתוקף מ-29 באפריל 2024 למוצרי צריכה מחוברים: אוסר סיסמאות דיפולטיות אחידות, דורש כתובת לדיווח חולשות ותקופת תמיכה מינימלית מפורסמת.</td></tr>
 <tr><td><strong>ETSI EN 303 645</strong></td><td>תקן הבסיס לאבטחת IoT צרכני שהרבה מהחוקים האלה מפנים אליו.</td></tr>
 </table>
-<blockquote>💡 מהשטח: ה-CRA הופך את "נפסיק לשחרר עדכונים אחרי שנתיים" מהחלטה עסקית לבעיית compliance. זה מעביר את תשתית ה-OTA, ניהול מפתחות החתימה ויצירת SBOM (ראה supply-chain security) מ-nice-to-have לרשימת התנאים להשקת המוצר.</blockquote>`
+<p>חובת הדיווח שבשורה הראשונה כבר בתוקף, ולכן יצרן שמוכר באיחוד האירופי צריך תהליך בשבילה כבר היום, ולא ב-2027.</p>
+<blockquote>💡 מהשטח: ה-CRA הופך את "נפסיק לשחרר עדכונים אחרי שנתיים" מהחלטה עסקית לבעיית compliance. תשתית OTA, ניהול של מפתחות חתימה ויצירת SBOM (ראה את השיעור על <a href="#/lesson/staff-supply-chain">אבטחת שרשרת האספקה</a>) עוברים מ-nice-to-have לרשימת התנאים להשקה.</blockquote>
+<p>נחזור לתיקון של שורה אחת ול-100,000 התרמוסטטים. אתה חותם על ה-image, שולח אותו למכשירים שלכם ואז ל-1% מרובד, ועוקב אחרי הצלחת ה-boot והחיבורים מחדש. מכשיר שנכשל חוזר לבד ל-slot A, ו-cohort שנכשל עוצר את ה-rollout. זכור את הסדר: זהות לכל מכשיר, broker עם shadow, offline בתור המצב הרגיל, ועדכונים חתומים, במבנה A/B, ובהדרגה. אותה חשיבה בעולם השרתים נמצאת בשיעור על <a href="#/lesson/release-engineering">release engineering</a>.</p>`
       }
     }
   ],
