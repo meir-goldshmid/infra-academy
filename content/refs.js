@@ -2377,7 +2377,7 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
   "agents-personal-assistant": [
     { t: "Gmail API: Choose Gmail API scopes", u: "https://developers.google.com/workspace/gmail/api/auth/scopes" },
     { t: "Google Calendar API: Choose scopes", u: "https://developers.google.com/workspace/calendar/api/auth" },
-    { t: "OWASP GenAI: LLM06:2025 Excessive Agency", u: "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/" }
+    { t: "OWASP Top 10 for LLM Applications 2026", u: "https://genai.owasp.org/top-10-for-llm-applications-2026/" }
   ],
   "agents-managing-agents": [
     { t: "AGENTS.md", u: "https://agents.md/" },
