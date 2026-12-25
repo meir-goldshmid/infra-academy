@@ -266,11 +266,11 @@ $ dig +cd example.com @8.8.8.8 | grep status    # same query, checking disabled
       {
         h: t("Keeping the name yours: accounts, locks and dangling records", "לשמור שהשם יישאר שלך: חשבונות, נעילות ורשומות יתומות"),
         body: t(
-`<p>Whoever controls the registrar account controls your email, your certificates and your login pages. The lesson <a href="#/lesson/net-dns-operations">net-dns-operations</a> covers the lock statuses; here is the full checklist:</p>
+`<p>Whoever controls the registrar account controls your email, your certificates and your login pages. The lesson <a href="#/lesson/net-dns-operations">DNS Operations</a> covers the lock statuses; here is the full checklist:</p>
 <ul>
 <li><strong>The registrar account:</strong> SSO or MFA with a hardware key, two or three named admins, a team mailbox as the contact, no shared password. Most domain hijacks start with social engineering of the registrar's support.</li>
 <li><strong>Registry lock</strong> for the few names whose hijacking would end the company. A change to NS or DS then needs a phone or signed confirmation with the registry. It costs money and slows down legitimate changes, and that's the point.</li>
-<li><strong>Monitoring:</strong> alert when the NS set, the DS set or the expiry date at the parent changes, and when a certificate is issued for your names (CT logs, see <a href="#/lesson/tls-certs-acme-caa">tls-certs-acme-caa</a>).</li>
+<li><strong>Monitoring:</strong> alert when the NS set, the DS set or the expiry date at the parent changes, and when a certificate is issued for your names (CT logs, see <a href="#/lesson/tls-certs-acme-caa">Public TLS certificates today</a>).</li>
 <li><strong>Expired third-party domains</strong> inside your zone: an <code>include:</code> in SPF, an MX or an NS that points at a domain someone else can now register.</li>
 </ul>
 <p>One risk deserves its own paragraph, because it needs no hacking at all. The record <code>shop.example.com CNAME shop-prod.azurewebsites.net</code> outlives the app that was deleted. Someone else creates an app called <code>shop-prod</code>, and now they serve content, and get certificates, on your name. This is a <strong>subdomain takeover</strong>, and the record that allows it is called <strong>dangling</strong>. The same happens with deleted S3 buckets, GitHub Pages repos and Heroku apps, and it's worse with an <code>NS</code> delegation to a deleted Route 53 zone.</p>
@@ -284,11 +284,11 @@ $ for h in $(cat hostnames.txt); do
 <p>A <code>DANGLING?</code> line is a candidate and not a verdict, so check each one by hand. And a target that does resolve may still belong to nobody, because some providers answer for every name.</p>
 <blockquote>⚠️ Production tip: delete the DNS record <strong>before</strong> you delete the cloud resource, never after. Put DNS in the same Terraform module as the resource it points to, so destroying one destroys the other.</blockquote>
 <p>Back to the customers who couldn't open the site. Their resolvers validate DNSSEC, the office resolver didn't, and the parent still held the old provider's DS. Next time you'll do one change at a time: copy, compare, DS out, switch NS, wait two days, sign, DS in. The certificates that depend on all this are the subject of <a href="#/lesson/tls-certs-acme-caa">the lesson on public TLS certificates</a>, and the records that are most often lost in a move get their own lesson, <a href="#/lesson/email-dns-spf-dkim-dmarc">email DNS</a>.</p>`,
-`<p>מי שמחזיק את חשבון ה-registrar מחזיק את המייל שלך, את התעודות שלך ואת דפי ההתחברות שלך. השיעור <a href="#/lesson/net-dns-operations">net-dns-operations</a> מכסה את סטטוסי הנעילה, והנה הרשימה המלאה:</p>
+`<p>מי שמחזיק את חשבון ה-registrar מחזיק את המייל שלך, את התעודות שלך ואת דפי ההתחברות שלך. השיעור <a href="#/lesson/net-dns-operations">DNS Operations</a> מכסה את סטטוסי הנעילה, והנה הרשימה המלאה:</p>
 <ul>
 <li><strong>חשבון ה-registrar:</strong> SSO או MFA עם מפתח חומרה, שניים או שלושה אדמינים מוגדרים בשם, תיבת מייל של צוות כאיש קשר, ובלי סיסמה משותפת. רוב החטיפות של דומיינים מתחילות ב-social engineering מול התמיכה של ה-registrar.</li>
 <li><strong>Registry lock</strong> לכמה השמות שחטיפה שלהם תגמור את החברה. כל שינוי ב-NS או ב-DS דורש אז אישור טלפוני או חתום מול ה-registry. זה עולה כסף ומאט שינויים לגיטימיים, וזו בדיוק הכוונה.</li>
-<li><strong>ניטור:</strong> התראה כשסט ה-NS, סט ה-DS או תאריך התפוגה אצל ה-parent משתנים, וכשמונפקת תעודה על השמות שלך (דרך CT logs, ראה <a href="#/lesson/tls-certs-acme-caa">tls-certs-acme-caa</a>).</li>
+<li><strong>ניטור:</strong> התראה כשסט ה-NS, סט ה-DS או תאריך התפוגה אצל ה-parent משתנים, וכשמונפקת תעודה על השמות שלך (דרך CT logs, ראה <a href="#/lesson/tls-certs-acme-caa">תעודות TLS ציבוריות היום</a>).</li>
 <li><strong>דומיינים של צד שלישי שפגו</strong> בתוך ה-zone שלך: <code>include:</code> ב-SPF, רשומת MX או NS שמצביעות על דומיין שמישהו אחר יכול לרשום עכשיו.</li>
 </ul>
 <p>סיכון אחד ראוי לפסקה משלו, כי הוא לא דורש שום פריצה. הרשומה <code>shop.example.com CNAME shop-prod.azurewebsites.net</code> נשארת אחרי שהאפליקציה נמחקה. מישהו אחר יוצר אפליקציה בשם <code>shop-prod</code>, ועכשיו הוא מגיש תוכן, ומקבל תעודות, על השם שלך. זה נקרא <strong>subdomain takeover</strong>, והרשומה שמאפשרת אותו נקראת <strong>רשומה יתומה</strong> (dangling). אותו דבר קורה עם S3 buckets שנמחקו, עם repos של GitHub Pages ועם אפליקציות Heroku, וגרוע יותר עם delegation של <code>NS</code> ל-zone של Route 53 שנמחק.</p>
@@ -563,7 +563,7 @@ Error: CAA record for example.com prevents issuance
       {
         h: t("Certificates are getting shorter, and what breaks because of it", "התעודות מתקצרות, ומה נשבר בגלל זה"),
         body: t(
-`<p>All public CAs must follow one schedule, set by the CA/Browser Forum (ballot SC-081, with details in the lesson <a href="#/lesson/rel-cert-operations">rel-cert-operations</a>). The maximum validity is 200 days since 15 March 2026, <strong>100 days from 15 March 2027</strong>, and <strong>47 days from 15 March 2029</strong>. The time that a domain validation can be reused drops too, down to 10 days.</p>
+`<p>All public CAs must follow one schedule, set by the CA/Browser Forum (ballot SC-081, with details in the lesson <a href="#/lesson/rel-cert-operations">Certificate Operations</a>). The maximum validity is 200 days since 15 March 2026, <strong>100 days from 15 March 2027</strong>, and <strong>47 days from 15 March 2029</strong>. The time that a domain validation can be reused drops too, down to 10 days.</p>
 <p>Let's Encrypt moves faster than the schedule. In this table, look for the rows that touch something you have running today:</p>
 <table><tr><th>Change</th><th>When</th><th>What it means for you</th></tr>
 <tr><td>OCSP URL removed from certs; OCSP service later shut down</td><td>May 2025 / Aug 2025</td><td>Revocation via CRLs only; OCSP stapling configs have nothing to staple</td></tr>
@@ -582,7 +582,7 @@ $ systemctl list-timers | grep certbot             # the renewal schedule exists
 <p>The dry run is the important one. It goes through the entire path against a staging CA, so it finds the broken challenge now and not in two months.</p>
 <blockquote>⚠️ Production tip: issuance is only half. The new cert must be <strong>deployed</strong>: reloaded into nginx, copied to the appliance, pushed to the Java keystore. Most "renewed but still expired" incidents are a missing deploy hook: <code>certbot ... --deploy-hook "systemctl reload nginx"</code>.</blockquote>
 <p>All this is a reason to let someone else do the work wherever possible. Where is it possible?</p>`,
-`<p>כל ה-CAs הציבוריים חייבים לעמוד בלוח זמנים אחד, שקבע ה-CA/Browser Forum (ballot SC-081, בפירוט בשיעור <a href="#/lesson/rel-cert-operations">rel-cert-operations</a>). התוקף המקסימלי הוא 200 יום מאז 15 במרץ 2026, <strong>100 יום מ-15 במרץ 2027</strong>, ו-<strong>47 יום מ-15 במרץ 2029</strong>. גם הזמן שבו אפשר להשתמש שוב ב-domain validation מתקצר, עד 10 ימים.</p>
+`<p>כל ה-CAs הציבוריים חייבים לעמוד בלוח זמנים אחד, שקבע ה-CA/Browser Forum (ballot SC-081, בפירוט בשיעור <a href="#/lesson/rel-cert-operations">Certificate Operations</a>). התוקף המקסימלי הוא 200 יום מאז 15 במרץ 2026, <strong>100 יום מ-15 במרץ 2027</strong>, ו-<strong>47 יום מ-15 במרץ 2029</strong>. גם הזמן שבו אפשר להשתמש שוב ב-domain validation מתקצר, עד 10 ימים.</p>
 <p>Let's Encrypt זזים מהר יותר מלוח הזמנים. חפש בטבלה את השורות שנוגעות במשהו שרץ אצלך היום:</p>
 <table><tr><th>שינוי</th><th>מתי</th><th>מה זה אומר בשבילך</th></tr>
 <tr><td>כתובת OCSP הוסרה מהתעודות, ושירות ה-OCSP נסגר אחר כך</td><td>מאי 2025 / אוגוסט 2025</td><td>ביטול תעודות רק דרך CRLs; להגדרות OCSP stapling אין מה להצמיד</td></tr>
@@ -729,7 +729,7 @@ $ for h in example.com www.example.com api.example.com; do
       {
         h: t("One message, two senders, and the records that check them", "הודעה אחת, שני שולחים, והרשומות שבודקות אותם"),
         body: t(
-`<p>The lesson <a href="#/lesson/pr-email-sms">pr-email-sms</a> explains how SMTP moves mail and why you use a provider. Here we stay on the DNS side: what to publish, and how to roll it out. One fact explains almost everything that follows, and it's that every message has two senders:</p>
+`<p>The lesson <a href="#/lesson/pr-email-sms">Email, SMS &amp; Push</a> explains how SMTP moves mail and why you use a provider. Here we stay on the DNS side: what to publish, and how to roll it out. One fact explains almost everything that follows, and it's that every message has two senders:</p>
 <ul>
 <li><strong>Envelope sender</strong> (<code>MAIL FROM</code>, RFC 5321, shows up as <code>Return-Path</code>): the address that bounces go to. <strong>SPF</strong> checks this domain. ESPs, the companies that send mail for you, usually set it to their own domain or to a bounce subdomain like <code>bounce.example.com</code>.</li>
 <li><strong>Header From</strong> (the <code>From:</code> of RFC 5322): the address the reader sees. <strong>DMARC</strong> protects this domain. It requires that SPF or DKIM pass <em>for a domain aligned with it</em>.</li>
@@ -750,7 +750,7 @@ $ dig +short TXT _dmarc.example.com
 $ dig +short TXT google._domainkey.example.com   # you must know the selector - see the DKIM-Signature s= tag</pre>
 <blockquote>💡 Real world: the quickest truth is a real message. In Gmail use "Show original", or read the <code>Authentication-Results</code> header in any client: it lists the spf, dkim and dmarc verdicts and the domains each one checked.</blockquote>
 <p>We'll take them in order. The first question a receiver asks is simple: may this server send for this domain?</p>`,
-`<p>השיעור <a href="#/lesson/pr-email-sms">pr-email-sms</a> מסביר איך SMTP מעביר מייל ולמה משתמשים בספק. כאן נישאר בצד של ה-DNS: מה לפרסם ואיך לגלגל את זה. עובדה אחת מסבירה כמעט את כל מה שיבוא, והיא שלכל הודעה יש שני שולחים:</p>
+`<p>השיעור <a href="#/lesson/pr-email-sms">מייל, SMS ו-Push</a> מסביר איך SMTP מעביר מייל ולמה משתמשים בספק. כאן נישאר בצד של ה-DNS: מה לפרסם ואיך לגלגל את זה. עובדה אחת מסבירה כמעט את כל מה שיבוא, והיא שלכל הודעה יש שני שולחים:</p>
 <ul>
 <li><strong>Envelope sender</strong> (ה-<code>MAIL FROM</code> לפי RFC 5321, שמופיע כ-<code>Return-Path</code>): הכתובת שאליה הולכים ה-bounces. <strong>SPF</strong> בודק את הדומיין הזה. ספקי ESP, החברות ששולחות מייל בשבילך, שמים פה בדרך כלל דומיין משלהן או subdomain ל-bounces כמו <code>bounce.example.com</code>.</li>
 <li><strong>Header From</strong> (ה-<code>From:</code> לפי RFC 5322): הכתובת שהקורא רואה. <strong>DMARC</strong> מגן על הדומיין הזה. הוא דורש ש-SPF או DKIM יעברו <em>עבור דומיין שמיושר (aligned) איתו</em>.</li>

@@ -31,7 +31,7 @@ INFRA.lessons.push({
       h: { en: "A disk is a device, storage is a service", he: "דיסק הוא התקן, storage הוא שירות" },
       body: {
         en: `<p>The confusion starts because several layers sit on top of each other, and people use one word for all of them. Read them from the bottom up, each built on the one before it:</p>
-<ol><li><strong>Physical drive</strong>: an HDD, a SATA SSD or an NVMe SSD. It stores blocks, and it fails at some rate (see <a href="#/lesson/disks-hdd-ssd-nvme">disks-hdd-ssd-nvme</a>).</li>
+<ol><li><strong>Physical drive</strong>: an HDD, a SATA SSD or an NVMe SSD. It stores blocks, and it fails at some rate (see <a href="#/lesson/disks-hdd-ssd-nvme">Disks Inside</a>).</li>
 <li><strong>Block device, or volume</strong>: what the operating system sees, for example <code>/dev/nvme1n1</code>. In the cloud this is usually <em>not</em> a local drive. It's a volume on the network that pretends to be one: EBS, Azure Managed Disk, GCP Persistent Disk or Hyperdisk.</li>
 <li><strong>Filesystem</strong>: ext4, XFS or NTFS, which turns the blocks into files and directories.</li>
 <li><strong>Storage service</strong>: a product with an API, a durability promise, replication and a price list. File shares over NFS or SMB, object stores over HTTP, archives, and the databases on top of them.</li></ol>
@@ -39,7 +39,7 @@ INFRA.lessons.push({
 <blockquote>💡 Real world: when someone says "we're out of storage", ask which one. A full root disk (<code>df -h</code> shows 100%) is fixed in minutes. A bucket that grew to 400 TB is a problem of cost and lifecycle.</blockquote>
 <p>The top layer is where you make choices. What is there to choose from?</p>`,
         he: `<p>הבלבול מתחיל מזה שכמה שכבות יושבות אחת על השנייה, ומשתמשים במילה אחת לכולן. קרא אותן מלמטה למעלה, כל אחת בנויה על הקודמת:</p>
-<ol><li><strong>כונן פיזי</strong>: HDD, או SSD מסוג SATA או NVMe. הוא שומר blocks, ונכשל בקצב מסוים (ראה <a href="#/lesson/disks-hdd-ssd-nvme">disks-hdd-ssd-nvme</a>).</li>
+<ol><li><strong>כונן פיזי</strong>: HDD, או SSD מסוג SATA או NVMe. הוא שומר blocks, ונכשל בקצב מסוים (ראה <a href="#/lesson/disks-hdd-ssd-nvme">דיסקים מבפנים</a>).</li>
 <li><strong>Block device, או volume</strong>: מה שמערכת ההפעלה רואה, למשל <code>/dev/nvme1n1</code>. בענן זה בדרך כלל <em>לא</em> כונן מקומי. זה volume ברשת שמתחזה לכונן: EBS, או Azure Managed Disk, או Persistent Disk ו-Hyperdisk של GCP.</li>
 <li><strong>Filesystem</strong>: ext4, XFS או NTFS, שהופך את ה-blocks לקבצים ותיקיות.</li>
 <li><strong>שירות storage</strong>: מוצר עם API, הבטחת durability, replication ומחירון. File shares ב-NFS או ב-SMB, object stores ב-HTTP, ארכיון, וה-databases שמעל כל אלה.</li></ol>
@@ -505,7 +505,7 @@ cache-control: public, max-age=86400
 # Cloudflare: cf-cache-status: HIT | MISS | EXPIRED | BYPASS | DYNAMIC</pre>
 <p>Run it twice on the same URL. Two Misses usually mean a <code>Cache-Control</code> that forbids caching, or a key that changes with every request.</p>
 <p>On the dashboards, follow the hit ratio and the byte offload per path prefix, the latency of the origin, and the 4xx/5xx of the edge against those of the origin. A 5xx at the edge while the origin is healthy points at the CDN configuration or at the origin lock.</p>
-<p>So where do you start with the 60% from sale day? With the cache key: look for tracking parameters and cookies that split it. Then check the <code>Cache-Control</code> that the origin sends, add hashed file names, turn on a shield, and add <code>stale-if-error</code> for the day the origin falls anyway. The deploy side of this is in <a href="#/lesson/static-site-hosting">static-site-hosting</a>, and the security side in <a href="#/lesson/net-ddos-edge">net-ddos-edge</a>.</p>`,
+<p>So where do you start with the 60% from sale day? With the cache key: look for tracking parameters and cookies that split it. Then check the <code>Cache-Control</code> that the origin sends, add hashed file names, turn on a shield, and add <code>stale-if-error</code> for the day the origin falls anyway. The deploy side of this is in <a href="#/lesson/static-site-hosting">Static Websites</a>, and the security side in <a href="#/lesson/net-ddos-edge">DDoS &amp; Edge Protection</a>.</p>`,
         he: `<p>הנה במה כל אחד ידוע. בפועל, מתחילים מהמקום שבו ה-origin שלך כבר יושב:</p>
 <table><tr><th>CDN</th><th>במה הוא ידוע</th></tr>
 <tr><td>CloudFront</td><td>אינטגרציה עמוקה עם AWS (OAC, WAF, Shield, ACM). משיכה מ-origins ב-AWS בחינם, בערך $0.085 ל-GB ב-10 ה-TB הראשונים בצפון אמריקה ובאירופה, ו-free tier של 1 TB בחודש</td></tr>
@@ -524,7 +524,7 @@ cache-control: public, max-age=86400
 # Cloudflare: cf-cache-status: HIT | MISS | EXPIRED | BYPASS | DYNAMIC</pre>
 <p>הרץ את זה פעמיים על אותה כתובת. שני Misses אומרים בדרך כלל <code>Cache-Control</code> שאוסר לשמור, או key שמשתנה בכל request.</p>
 <p>ב-dashboards עוקבים אחרי ה-hit ratio וה-byte offload לכל prefix של נתיב, אחרי ה-latency של ה-origin, ואחרי ה-4xx/5xx ב-edge מול אלה של ה-origin. שגיאות 5xx ב-edge כשה-origin בריא מצביעות על הגדרות ה-CDN או על נעילת ה-origin.</p>
-<p>אז מאיפה מתחילים עם ה-60% מיום המבצע? מה-cache key: מחפשים פרמטרי tracking ו-cookies שמפצלים אותו. אחר כך בודקים את ה-<code>Cache-Control</code> שה-origin שולח, מוסיפים שמות קבצים עם hash, מפעילים shield, ומוסיפים <code>stale-if-error</code> ליום שבו ה-origin ייפול בכל זאת. הצד של ה-deploy נמצא ב-<a href="#/lesson/static-site-hosting">static-site-hosting</a>, והצד של האבטחה ב-<a href="#/lesson/net-ddos-edge">net-ddos-edge</a>.</p>`
+<p>אז מאיפה מתחילים עם ה-60% מיום המבצע? מה-cache key: מחפשים פרמטרי tracking ו-cookies שמפצלים אותו. אחר כך בודקים את ה-<code>Cache-Control</code> שה-origin שולח, מוסיפים שמות קבצים עם hash, מפעילים shield, ומוסיפים <code>stale-if-error</code> ליום שבו ה-origin ייפול בכל זאת. הצד של ה-deploy נמצא ב-<a href="#/lesson/static-site-hosting">אתרים סטטיים</a>, והצד של האבטחה ב-<a href="#/lesson/net-ddos-edge">DDoS והגנה ב-edge</a>.</p>`
       }
     }
   ],
@@ -719,14 +719,14 @@ export const handler = async (event) =&gt; {
 <li><strong>Fargate</strong>: no scale to zero, a billing minimum of 1 minute per task, and no DaemonSets or privileged containers on EKS. It also starts more slowly (often 30-60 s) than a Pod on an existing node.</li>
 <li><strong>Knative</strong>: the Cloud Run model on your own Kubernetes cluster, if you need it on-prem or in another cloud. Cloud Run started from the same API.</li></ul>
 <p>Our startup now has a plan. The steady API moves to a platform where many requests share an instance and its pool of connections. The thumbnails and the nightly jobs stay on Lambda, where they cost almost nothing. Nothing was wrong with the first choice, the traffic changed its shape.</p>
-<p>When someone says "serverless", ask two questions: how many requests does one instance handle, and what do I pay when nothing happens? To go deeper into functions and cold starts, continue to <a href="#/lesson/cloud-serverless">cloud-serverless</a>, and for scaling by events on Kubernetes, to <a href="#/lesson/k8s-keda">k8s-keda</a>.</p>`,
+<p>When someone says "serverless", ask two questions: how many requests does one instance handle, and what do I pay when nothing happens? To go deeper into functions and cold starts, continue to <a href="#/lesson/cloud-serverless">Serverless</a>, and for scaling by events on Kubernetes, to <a href="#/lesson/k8s-keda">KEDA</a>.</p>`,
         he: `<ul><li><strong>Lambda</strong>: קריאה סינכרונית מוגבלת ל-6 MB לבקשה וגם לתשובה, ולכן קבצים גדולים עוברים דרך presigned URLs של S3. ברירת המחדל של 1,000 הרצות מקבילות היא לכל חשבון ו-region, ומשותפת לכל הפונקציות: פונקציה אחת שמשתוללת יכולה לעשות throttle לשאר, ולכן מגדירים reserved concurrency. וקוד אחרי <code>return</code> לא בטוח שירוץ.</li>
 <li><strong>Cloud Run</strong>: ב-request-based billing ה-CPU מוגבל מחוץ ל-requests, ולכן עבודה שממשיכה אחרי התשובה זוחלת או מתה. משתמשים ב-instance-based billing, או מעבירים את העבודה ל-Cloud Tasks או ל-Pub/Sub. גם images גדולים מאטים cold starts, אז שומרים אותם רזים.</li>
 <li><strong>Azure Container Apps</strong>: בנוי על Kubernetes, KEDA ו-Envoy בלי לחשוף אותם. ה-scaling לפי אורך תור הופך אותו לפלטפורמה מעולה ל-workers של תורים. ה-Consumption profile יורד לאפס, ו-dedicated workload profiles מתאימים ל-workloads קבועים או גדולים.</li>
 <li><strong>Fargate</strong>: אין scale to zero, יש חיוב מינימלי של דקה לכל task, ואין DaemonSets או קונטיינרים privileged ב-EKS. הוא גם עולה לאט יותר (הרבה פעמים 30-60 שניות) מ-Pod על node קיים.</li>
 <li><strong>Knative</strong>: המודל של Cloud Run על cluster ה-Kubernetes שלך, אם צריך אותו on-prem או בענן אחר. Cloud Run התחיל מאותו API.</li></ul>
 <p>לסטארטאפ שלנו יש עכשיו תוכנית. ה-API הקבוע עובר לפלטפורמה שבה הרבה requests חולקים instance ואת ה-pool של החיבורים שלו. ה-thumbnails והעבודות הליליות נשארים על Lambda, ושם הם עולים כמעט כלום. הבחירה הראשונה לא הייתה טעות, התעבורה שינתה צורה.</p>
-<p>כשמישהו אומר "serverless", שאל שתי שאלות: בכמה requests מטפל instance אחד, וכמה אני משלם כשלא קורה כלום? כדי להעמיק בפונקציות וב-cold starts, המשך אל <a href="#/lesson/cloud-serverless">cloud-serverless</a>, ובשביל scaling לפי events ב-Kubernetes, אל <a href="#/lesson/k8s-keda">k8s-keda</a>.</p>`
+<p>כשמישהו אומר "serverless", שאל שתי שאלות: בכמה requests מטפל instance אחד, וכמה אני משלם כשלא קורה כלום? כדי להעמיק בפונקציות וב-cold starts, המשך אל <a href="#/lesson/cloud-serverless">Serverless</a>, ובשביל scaling לפי events ב-Kubernetes, אל <a href="#/lesson/k8s-keda">KEDA</a>.</p>`
       }
     }
   ],
@@ -889,7 +889,7 @@ HOST                              Loss%   Snt   Last   Avg  Best  Wrst StDev
 <p>For these, use the tool of each layer. In the cloud there are VPC Reachability Analyzer, Network Watcher and Connectivity Tests. <code>curl -w</code> splits the time of one request into phases, and load balancers and the mesh have their own metrics. Distributed tracing shows every hop of the application with its own latency.</p>
 <blockquote>💡 Real world: every proxy in the path adds roughly 0.5-2 ms and one more thing that can time out. A path of CDN → WAF → ALB → ingress → sidecar → app → sidecar → DB can spend more time in proxies than in the network itself. Count application hops in design reviews.</blockquote>
 <p>So was the ticket justified? No: the loss stopped at one router and never reached the server, and the 53 ms are the distance to Frankfurt. The next step is <code>curl -w</code> from the customer's side, and then a trace of one slow request inside your system.</p>
-<p>Remember it in this order: distance decides the milliseconds, only loss that reaches the last line is real, and the proxies don't appear in the report at all. To continue, see <a href="#/lesson/net-troubleshooting">network troubleshooting</a> and <a href="#/lesson/net-errors-by-layer">net-errors-by-layer</a>.</p>`,
+<p>Remember it in this order: distance decides the milliseconds, only loss that reaches the last line is real, and the proxies don't appear in the report at all. To continue, see <a href="#/lesson/net-troubleshooting">network troubleshooting</a> and <a href="#/lesson/net-errors-by-layer">Network Errors Layer by Layer</a>.</p>`,
         he: `<p>למקומות שבהם אף router לא מוריד לך את ה-TTL, או שבהם החיבור שלך נגמר ומתחיל אחר. יש ארבעה נפוצים:</p>
 <ul><li><strong>הרשת שבתוך הענן.</strong> ב-VPC של AWS, traceroute בין שתי מכונות מראה בדרך כלל את היעד כ-hop 1 (או כלום), גם בין AZ-ים. הרשת המוגדרת בתוכנה (כרטיסי Nitro ב-AWS, או Andromeda ב-GCP) עוטפת את ה-packet ומסתירה את המסלול הפיזי שלו.</li>
 <li><strong>MPLS ו-tunnels.</strong> ספקי תקשורת ו-VPNs מעבירים את ה-packet בתוך label או tunnel, ולכן רשת core שלמה יכולה להיראות כמו hop אחד.</li>
@@ -898,7 +898,7 @@ HOST                              Loss%   Snt   Last   Avg  Best  Wrst StDev
 <p>בשביל אלה משתמשים בכלי של כל שכבה. בענן יש VPC Reachability Analyzer, או Network Watcher, או Connectivity Tests. <code>curl -w</code> מפרק את הזמן של request אחד לשלבים, ול-load balancers ול-mesh יש metrics משלהם. ה-distributed tracing מראה כל hop של האפליקציה עם ה-latency שלו.</p>
 <blockquote>💡 מהשטח: כל proxy במסלול מוסיף בערך 0.5-2 ms ועוד דבר אחד שיכול לעשות timeout. מסלול של CDN ← WAF ← ALB ← ingress ← sidecar ← app ← sidecar ← DB יכול לבזבז יותר זמן ב-proxies מאשר ברשת עצמה. ב-design reviews סופרים גם את ה-hops של האפליקציה.</blockquote>
 <p>אז הקריאה לספק הייתה מוצדקת? לא: ה-loss נעצר ב-router אחד ולא הגיע לשרת, ו-53 ה-ms הם המרחק לפרנקפורט. הצעד הבא הוא <code>curl -w</code> מהצד של הלקוח, ואז trace של request איטי אחד בתוך המערכת שלך.</p>
-<p>זכור את זה בסדר הזה: המרחק קובע את המילישניות, רק loss שמגיע לשורה האחרונה הוא אמיתי, וה-proxies בכלל לא מופיעים בדוח. להמשך, ראה <a href="#/lesson/net-troubleshooting">פתרון תקלות ברשת</a> ואת <a href="#/lesson/net-errors-by-layer">net-errors-by-layer</a>.</p>`
+<p>זכור את זה בסדר הזה: המרחק קובע את המילישניות, רק loss שמגיע לשורה האחרונה הוא אמיתי, וה-proxies בכלל לא מופיעים בדוח. להמשך, ראה <a href="#/lesson/net-troubleshooting">פתרון תקלות ברשת</a> ואת <a href="#/lesson/net-errors-by-layer">שגיאות רשת שכבה אחרי שכבה</a>.</p>`
       }
     }
   ],

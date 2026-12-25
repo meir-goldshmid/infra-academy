@@ -34,7 +34,7 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
       {
         h: T("A private bucket that only CloudFront can read", "Bucket פרטי שרק CloudFront יכול לקרוא ממנו"),
         body: T(
-          `<p>The lesson <a href="#/lesson/static-site-hosting">static-site-hosting</a> gave the outline: files in S3, a CDN in front. Now we build it piece by piece, starting with the question from security. The bucket doesn't have to be public at all. We use a <strong>regular S3 bucket</strong> through its REST endpoint, with Block Public Access fully on and Object Ownership set to "bucket owner enforced", and only CloudFront is allowed in.</p>
+          `<p>The lesson <a href="#/lesson/static-site-hosting">Static Websites</a> gave the outline: files in S3, a CDN in front. Now we build it piece by piece, starting with the question from security. The bucket doesn't have to be public at all. We use a <strong>regular S3 bucket</strong> through its REST endpoint, with Block Public Access fully on and Object Ownership set to "bucket owner enforced", and only CloudFront is allowed in.</p>
 <p>The mechanism is called <strong>Origin Access Control (OAC)</strong>. CloudFront signs every request to the bucket with SigV4 as the service principal <code>cloudfront.amazonaws.com</code>, and the bucket policy decides whether to accept it. In the policy below, look at the last part, the <code>Condition</code>:</p>
 <pre>{
   "Version": "2012-10-17",
@@ -61,7 +61,7 @@ window.INFRA = window.INFRA || { lessons: [], glossary: [], scenarios: [] };
 <p>The website endpoint forces the bucket to be public and talks plain HTTP. It still makes sense in two cases: a <strong>redirect-only bucket</strong> (old domain to new one, with no content to protect), or a legacy site that depends on S3 routing rules and isn't worth migrating. For anything new, a small CloudFront Function, which we'll write in section 3, replaces both of its extra features.</p>
 <blockquote>⚠️ Production tip: test the lock, not just the door. <code>curl -I https://example-com-site.s3.eu-west-1.amazonaws.com/index.html</code> must return <strong>403</strong>, while the same path through the distribution returns 200.</blockquote>
 <p>The files are safe now, but visitors reach them at a <code>cloudfront.net</code> address. Next we give the site its real name.</p>`,
-          `<p>השיעור <a href="#/lesson/static-site-hosting">static-site-hosting</a> נתן את קווי המתאר: קבצים ב-S3 ו-CDN מלפנים. עכשיו בונים את זה חלק אחר חלק, ומתחילים מהשאלה של אנשי האבטחה. ה-bucket בכלל לא חייב להיות ציבורי. נשתמש ב-<strong>bucket רגיל של S3</strong> דרך ה-REST endpoint שלו, עם Block Public Access דלוק במלואו ועם Object Ownership במצב "bucket owner enforced", ורק CloudFront יורשה להיכנס.</p>
+          `<p>השיעור <a href="#/lesson/static-site-hosting">אתרים סטטיים</a> נתן את קווי המתאר: קבצים ב-S3 ו-CDN מלפנים. עכשיו בונים את זה חלק אחר חלק, ומתחילים מהשאלה של אנשי האבטחה. ה-bucket בכלל לא חייב להיות ציבורי. נשתמש ב-<strong>bucket רגיל של S3</strong> דרך ה-REST endpoint שלו, עם Block Public Access דלוק במלואו ועם Object Ownership במצב "bucket owner enforced", ורק CloudFront יורשה להיכנס.</p>
 <p>המנגנון נקרא <strong>Origin Access Control (OAC)</strong>. CloudFront חותם כל בקשה ל-bucket עם SigV4, בשם ה-service principal שנקרא <code>cloudfront.amazonaws.com</code>, וה-bucket policy מחליט אם לקבל אותה. ב-policy הבא הסתכל על החלק האחרון, ה-<code>Condition</code>:</p>
 <pre>{
   "Version": "2012-10-17",

@@ -32,10 +32,10 @@ INFRA.lessons.push({
         en: `<p>Every observability stack, whatever its logo, does four jobs. It instruments the apps, collects the data, stores it, and lets you query it and act on it:</p>
 <table>
 <tr><th>Layer</th><th>What lives there</th><th>Deep lesson</th></tr>
-<tr><td>Instrument</td><td>OTel SDKs, vendor tracers, eBPF auto-instrumentation, Prometheus client libraries</td><td><a href="#/lesson/obs-traces">obs-traces</a>, <a href="#/lesson/ebpf-ecosystem">ebpf-ecosystem</a></td></tr>
-<tr><td>Collect</td><td>OTel Collector, Grafana Alloy, Fluent Bit, Vector, vendor agents</td><td><a href="#/lesson/obs-otel-collector">obs-otel-collector</a>, <a href="#/lesson/obs-logging-pipeline">obs-logging-pipeline</a></td></tr>
-<tr><td>Store</td><td>TSDBs, log stores, trace stores, profile stores</td><td><a href="#/lesson/obs-prometheus-deep">obs-prometheus-deep</a>, <a href="#/lesson/db-time-series">db-time-series</a></td></tr>
-<tr><td>Query and act</td><td>Grafana or vendor UI, alerting, SLOs</td><td><a href="#/lesson/obs-slo-as-code">obs-slo-as-code</a>, <a href="#/lesson/k8s-cluster-observability">k8s-cluster-observability</a></td></tr>
+<tr><td>Instrument</td><td>OTel SDKs, vendor tracers, eBPF auto-instrumentation, Prometheus client libraries</td><td><a href="#/lesson/obs-traces">Distributed Tracing &amp; OpenTelemetry</a>, <a href="#/lesson/ebpf-ecosystem">The eBPF Ecosystem in Practice</a></td></tr>
+<tr><td>Collect</td><td>OTel Collector, Grafana Alloy, Fluent Bit, Vector, vendor agents</td><td><a href="#/lesson/obs-otel-collector">OpenTelemetry Collector &amp; Sampling</a>, <a href="#/lesson/obs-logging-pipeline">Logging Pipelines at Scale</a></td></tr>
+<tr><td>Store</td><td>TSDBs, log stores, trace stores, profile stores</td><td><a href="#/lesson/obs-prometheus-deep">Prometheus in Production</a>, <a href="#/lesson/db-time-series">Time-Series Databases</a></td></tr>
+<tr><td>Query and act</td><td>Grafana or vendor UI, alerting, SLOs</td><td><a href="#/lesson/obs-slo-as-code">SLOs as Code</a>, <a href="#/lesson/k8s-cluster-observability">Cluster Observability</a></td></tr>
 </table>
 <p>Place each name from the opening story in a row, and the picture clears up. Loki and Splunk compete with each other, while an OTel SDK and Grafana don't compete at all. If a signal itself is new to you, start with the basics of <a href="#/lesson/obs-metrics">metrics</a>, <a href="#/lesson/obs-logs">logs</a> and <a href="#/lesson/obs-traces">traces</a>.</p>
 <p><strong>The one rule that keeps you portable:</strong> instrument with OpenTelemetry SDKs (or eBPF), send OTLP to a Collector you own, and let the Collector talk to the backend. This is what it looks like while you run two backends side by side:</p>
@@ -61,10 +61,10 @@ service:
         he: `<p>כל stack של observability, לא משנה איזה לוגו יש עליו, עושה ארבע עבודות. הוא מוסיף instrumentation לאפליקציות, אוסף את הנתונים, שומר אותם, ומאפשר לתשאל אותם ולפעול לפיהם:</p>
 <table>
 <tr><th>שכבה</th><th>מה יושב בה</th><th>שיעור לעומק</th></tr>
-<tr><td>Instrumentation</td><td>SDKs של OTel, tracers של vendors, instrumentation אוטומטי עם eBPF, ספריות client של Prometheus</td><td><a href="#/lesson/obs-traces">obs-traces</a>, <a href="#/lesson/ebpf-ecosystem">ebpf-ecosystem</a></td></tr>
-<tr><td>איסוף</td><td>OTel Collector, Grafana Alloy, Fluent Bit, Vector, agents של vendors</td><td><a href="#/lesson/obs-otel-collector">obs-otel-collector</a>, <a href="#/lesson/obs-logging-pipeline">obs-logging-pipeline</a></td></tr>
-<tr><td>אחסון</td><td>TSDBs, אחסון ל-logs, ל-traces ול-profiles</td><td><a href="#/lesson/obs-prometheus-deep">obs-prometheus-deep</a>, <a href="#/lesson/db-time-series">db-time-series</a></td></tr>
-<tr><td>תשאול ופעולה</td><td>Grafana או UI של vendor, alerting ו-SLOs</td><td><a href="#/lesson/obs-slo-as-code">obs-slo-as-code</a>, <a href="#/lesson/k8s-cluster-observability">k8s-cluster-observability</a></td></tr>
+<tr><td>Instrumentation</td><td>SDKs של OTel, tracers של vendors, instrumentation אוטומטי עם eBPF, ספריות client של Prometheus</td><td><a href="#/lesson/obs-traces">Distributed Tracing ו-OpenTelemetry</a>, <a href="#/lesson/ebpf-ecosystem">The eBPF Ecosystem in Practice</a></td></tr>
+<tr><td>איסוף</td><td>OTel Collector, Grafana Alloy, Fluent Bit, Vector, agents של vendors</td><td><a href="#/lesson/obs-otel-collector">OpenTelemetry Collector ו-sampling</a>, <a href="#/lesson/obs-logging-pipeline">Logging Pipelines at Scale</a></td></tr>
+<tr><td>אחסון</td><td>TSDBs, אחסון ל-logs, ל-traces ול-profiles</td><td><a href="#/lesson/obs-prometheus-deep">Prometheus בפרודקשן</a>, <a href="#/lesson/db-time-series">Time-Series Databases</a></td></tr>
+<tr><td>תשאול ופעולה</td><td>Grafana או UI של vendor, alerting ו-SLOs</td><td><a href="#/lesson/obs-slo-as-code">SLOs as Code</a>, <a href="#/lesson/k8s-cluster-observability">Cluster Observability</a></td></tr>
 </table>
 <p>שים כל שם מהסיפור שפתח את השיעור בשורה שלו, והתמונה מתבהרת. Loki ו-Splunk מתחרים זה בזה, אבל SDK של OTel ו-Grafana בכלל לא מתחרים. אם אחד הסיגנלים חדש לך, התחל מהיסודות של <a href="#/lesson/obs-metrics">metrics</a>, של <a href="#/lesson/obs-logs">לוגים</a> ושל <a href="#/lesson/obs-traces">traces</a>.</p>
 <p><strong>הכלל האחד ששומר עליך נייד:</strong> עשה instrumentation עם ה-SDKs של OpenTelemetry (או עם eBPF), שלח OTLP ל-Collector שבבעלותך, ותן ל-Collector לדבר עם ה-backend. כך זה נראה כשמריצים שני backends זה לצד זה:</p>
