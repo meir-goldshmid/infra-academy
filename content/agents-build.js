@@ -16,6 +16,12 @@ INFRA.lessons.push({
     en: "A good prompt is a good ticket: who the model is, the context it can't guess, the exact task, and the exact output format. Put stable rules in the system prompt, show 3-5 examples instead of describing them, wrap data in tags, force JSON with a schema, and change a prompt only after running it on a fixed set of ~20 real cases.",
     he: "Prompt טוב הוא כמו ticket טוב: מי המודל, איזה context הוא לא יכול לנחש, מה בדיוק המשימה, ובאיזה פורמט בדיוק לענות. חוקים קבועים הולכים ל-system prompt, מראים 3-5 דוגמאות במקום לתאר אותן, עוטפים דאטה בתגיות, מכריחים JSON עם schema, ומשנים prompt רק אחרי שמריצים אותו על סט קבוע של כ-20 מקרים אמיתיים."
   },
+  intro: {
+    en: `<p>Your first task with an LLM looks small: read each support ticket and return one label, such as <code>billing</code> or <code>outage</code>. You write "Classify this ticket", try it on two tickets, and it works. In production it answers "Sure! This looks like a billing issue", your parser fails, and a ticket that mentions both a double charge and a slow site gets a different label every time you touch the wording.</p>
+<p>The model isn't broken. It got a poor brief. In this lesson we'll build that brief one piece at a time: what goes in which message, what a complete request contains, how examples and a schema remove the guesswork, and how to know that version 3 is really better than version 2. By the end you'll have a classifier prompt that you can test and roll back like any other code.</p>`,
+    he: `<p>המשימה הראשונה שלך עם LLM נראית קטנה: לקרוא כל ticket של תמיכה ולהחזיר label אחד, כמו <code>billing</code> או <code>outage</code>. אתה כותב "Classify this ticket", מנסה על שני tickets, וזה עובד. בפרודקשן הוא עונה "Sure! This looks like a billing issue", ה-parser שלך נכשל, ו-ticket שמזכיר גם חיוב כפול וגם אתר איטי מקבל label אחר בכל פעם שאתה נוגע בניסוח.</p>
+<p>המודל לא מקולקל. הוא קיבל תדריך גרוע. בשיעור הזה נבנה את התדריך חלק אחרי חלק: מה נכנס לאיזו הודעה, מה יש בבקשה שלמה, איך דוגמאות ו-schema מסלקים את הניחושים, ואיך יודעים שגרסה 3 באמת טובה יותר מגרסה 2. בסוף יהיה לך prompt של classifier שאפשר לבדוק ולהחזיר אחורה כמו כל קוד אחר.</p>`
+  },
   analogy: {
     en: "Prompting is briefing a brilliant contractor who joined five minutes ago and has zero memory of your company. 'Fix the logs thing' gets you a guess. 'You're on the platform team; here's the log path, the retention rule, and two examples of the report I want, in this table format' gets you the job done. The contractor isn't smarter in the second case; the brief is.",
     he: "Prompting זה לתדרך קבלן מבריק שהצטרף לפני חמש דקות ולא יודע כלום על החברה שלך. \"תסדר את העניין עם הלוגים\" ייתן לך ניחוש. \"אתה בצוות platform; זה ה-path של הלוגים, זה חוק ה-retention, והנה שתי דוגמאות לדוח שאני רוצה, בפורמט הטבלה הזה\" ייתן לך עבודה גמורה. הקבלן לא נהיה חכם יותר במקרה השני; התדריך נהיה טוב יותר."
@@ -24,7 +30,8 @@ INFRA.lessons.push({
     {
       h: { en: "System prompt vs user prompt: who says what", he: "System prompt מול user prompt: מי אומר מה" },
       body: {
-        en: `<p>Every chat API call is a list of messages with roles. The <strong>system prompt</strong> holds what stays true for the whole conversation: identity, rules, tone, output format. The <strong>user</strong> messages hold this turn's request and data. The <strong>assistant</strong> messages are the model's previous answers, which you send back every time, because the model itself remembers nothing between calls.</p>
+        en: `<p>Before the wording, look at where the words go. Every chat API call is a list of messages, and each message has a role. The <strong>system prompt</strong> holds what stays true for the whole conversation: identity, rules, tone and output format. The <strong>user</strong> messages hold this turn's request and data. The <strong>assistant</strong> messages are the model's earlier answers, and you send them back every time, because the model remembers nothing between calls.</p>
+<p>Here's a small request for an on-call assistant. Notice which sentences are rules and which are the question:</p>
 <pre>{
   "model": "MODEL_ID",
   "max_tokens": 500,
@@ -33,14 +40,12 @@ INFRA.lessons.push({
     {"role": "user", "content": "Pods in namespace payments restart every 10 minutes. Where do I start?"}
   ]
 }</pre>
-<p>That's the Anthropic Messages API shape (<code>system</code> is a top-level field). OpenAI-style APIs and local servers such as Ollama put it as the first message with <code>"role": "system"</code> (newer OpenAI APIs also call it <code>developer</code> or <code>instructions</code>). Same idea everywhere.</p>
-<ul>
-<li><strong>System</strong>: written once by the builder, versioned in git, the same for every user.</li>
-<li><strong>User</strong>: changes every turn; may contain untrusted text (emails, tickets, web pages).</li>
-<li>In a chat app (ChatGPT, Claude, Gemini) the "custom instructions" or project instructions you set are effectively your system prompt.</li>
-</ul>
-<blockquote>💡 Real world: when a bot "forgets" a rule after 30 turns, the rule was usually said once in a user message that scrolled far back. Rules that must always hold belong in the system prompt.</blockquote>`,
-        he: `<p>כל קריאה ל-API של צ'אט היא רשימת הודעות עם תפקידים. ה-<strong>system prompt</strong> מחזיק את מה שנכון לכל השיחה: זהות, חוקים, טון ופורמט פלט. הודעות ה-<strong>user</strong> מחזיקות את הבקשה והדאטה של התור הנוכחי. הודעות ה-<strong>assistant</strong> הן התשובות הקודמות של המודל, ואתה שולח אותן שוב בכל קריאה, כי המודל עצמו לא זוכר כלום בין קריאות.</p>
+<p>The length limit and "say so" are in <code>system</code>, so they'll apply to the next question too. This is the shape of the Anthropic Messages API, where <code>system</code> is a top-level field. OpenAI-style APIs and local servers such as Ollama send it as the first message, with <code>"role": "system"</code>. Newer OpenAI APIs also call it <code>developer</code> or <code>instructions</code>. The idea is the same everywhere.</p>
+<p>The split has a practical side. The system prompt is written once by whoever builds the bot, versioned in git, and identical for every user. A user message changes every turn and may contain text you can't trust: emails, tickets, web pages. In a chat app such as ChatGPT, Claude or Gemini, the custom or project instructions that you fill in work as your system prompt.</p>
+<blockquote>💡 Real world: when a bot "forgets" a rule after 30 turns, the rule was usually said once, in a user message that scrolled far back. Rules that must always hold belong in the system prompt.</blockquote>
+<p>So our labels and the "label only" rule go in the system prompt. But what makes the request itself complete?</p>`,
+        he: `<p>לפני הניסוח, הסתכל לאן המילים הולכות. כל קריאה ל-API של צ'אט היא רשימת הודעות, ולכל הודעה יש תפקיד. ה-<strong>system prompt</strong> מחזיק את מה שנכון לכל השיחה: זהות, חוקים, טון ופורמט פלט. הודעות ה-<strong>user</strong> מחזיקות את הבקשה והדאטה של התור הנוכחי. הודעות ה-<strong>assistant</strong> הן התשובות הקודמות של המודל, ואתה שולח אותן שוב בכל קריאה, כי המודל לא זוכר כלום בין קריאות.</p>
+<p>הנה בקשה קטנה לעוזר on-call. שים לב אילו משפטים הם חוקים ואיזה מהם הוא השאלה:</p>
 <pre>{
   "model": "MODEL_ID",
   "max_tokens": 500,
@@ -49,19 +54,16 @@ INFRA.lessons.push({
     {"role": "user", "content": "Pods in namespace payments restart every 10 minutes. Where do I start?"}
   ]
 }</pre>
-<p>זה המבנה של Messages API של Anthropic, שבו <code>system</code> הוא שדה ברמה העליונה. ב-API בסגנון OpenAI ובשרתים מקומיים כמו Ollama הוא ההודעה הראשונה עם <code>"role": "system"</code> (ב-API החדשים של OpenAI קוראים לו גם <code>developer</code> או <code>instructions</code>). אותו רעיון בכל מקום.</p>
-<ul>
-<li><strong>System</strong>: נכתב פעם אחת ע"י מי שבונה, נשמר ב-git עם גרסאות, זהה לכל המשתמשים.</li>
-<li><strong>User</strong>: משתנה בכל תור, ויכול להכיל טקסט לא אמין (מיילים, tickets, דפי web).</li>
-<li>באפליקציית צ'אט (ChatGPT, Claude, Gemini) ה-custom instructions או ההוראות של ה-project הן בפועל ה-system prompt שלך.</li>
-</ul>
-<blockquote>💡 מהשטח: כשבוט "שוכח" חוק אחרי 30 תורות, בדרך כלל החוק נאמר פעם אחת בהודעת user שכבר רחוקה מאוד אחורה. חוקים שחייבים להחזיק תמיד שייכים ל-system prompt.</blockquote>`
+<p>מגבלת האורך וההוראה להודות באי-ודאות נמצאות ב-<code>system</code>, ולכן הן יחולו גם על השאלה הבאה. זה המבנה של Messages API של Anthropic, שבו <code>system</code> הוא שדה ברמה העליונה. APIs בסגנון OpenAI ושרתים מקומיים כמו Ollama שולחים אותו בתור ההודעה הראשונה, עם <code>"role": "system"</code>. ב-APIs החדשים של OpenAI קוראים לו גם <code>developer</code> או <code>instructions</code>. הרעיון זהה בכל מקום.</p>
+<p>לחלוקה הזאת יש צד מעשי. את ה-system prompt כותב פעם אחת מי שבונה את הבוט, הוא נשמר ב-git עם גרסאות, והוא זהה לכל המשתמשים. הודעת user משתנה בכל תור, ויכולה להכיל טקסט שאי אפשר לסמוך עליו: מיילים, tickets, דפי web. באפליקציית צ'אט כמו ChatGPT, Claude או Gemini, ההוראות שאתה ממלא בהגדרות או ב-project משמשות בתור ה-system prompt שלך.</p>
+<blockquote>💡 מהשטח: כשבוט "שוכח" חוק אחרי 30 תורות, בדרך כלל החוק נאמר פעם אחת, בהודעת user שכבר רחוקה מאוד מאחור. חוקים שחייבים להחזיק תמיד שייכים ל-system prompt.</blockquote>
+<p>אז ה-labels שלנו והחוק "label בלבד" הולכים ל-system prompt. אבל מה הופך את הבקשה עצמה לשלמה?</p>`
       }
     },
     {
       h: { en: "Role, context, task, format: three BAD → GOOD rewrites", he: "תפקיד, context, משימה, פורמט: שלושה שכתובים מ-BAD ל-GOOD" },
       body: {
-        en: `<p>Almost every weak prompt is missing one of four things: <strong>role</strong> (who answers), <strong>context</strong> (facts the model can't guess), <strong>task</strong> (what exactly, with limits), <strong>format</strong> (shape and length of the answer).</p>
+        en: `<p>Almost every weak prompt is missing one of four things: the <strong>role</strong> (who answers, and for whom), the <strong>context</strong> (facts the model can't guess), the <strong>task</strong> (what exactly, with its limits) and the <strong>format</strong> (the shape and length of the answer). In each of the next three pairs, try to spot what the GOOD version added before you read on.</p>
 <pre>BAD:  Summarize this incident.
 
 GOOD: You are writing for engineering managers who were not on the call.
@@ -69,24 +71,24 @@ GOOD: You are writing for engineering managers who were not on the call.
       impact (users, minutes), root cause, what fixed it, 2 follow-ups.
       Use the timestamps from the log. Don't speculate beyond the log.
       &lt;log&gt;...&lt;/log&gt;</pre>
+<p>The first prompt didn't say who reads the summary. Now the model knows the audience, the four things to include, and that it mustn't go beyond the log.</p>
 <pre>BAD:  Write a bash script to clean old logs.
 
 GOOD: Write a bash script for Ubuntu 24.04 that deletes *.log.gz files
       older than 14 days under /var/log/myapp, keeps the newest 3 files
       regardless of age, supports --dry-run (print, don't delete),
       and exits non-zero on errors. Use set -euo pipefail. No sudo inside.</pre>
+<p>Here the missing part was context. "Old" became 14 days, "logs" became a path and a pattern, and the script got a safe mode and an error rule. Without them the model has to guess, and with a script that deletes files you don't want a guess.</p>
 <pre>BAD:  Is this YAML good?
 
 GOOD: Review this Kubernetes Deployment for production readiness.
       Check: resource requests/limits, liveness/readiness probes,
       securityContext (non-root, read-only fs), replicas &gt;= 2, image tag
       pinned (no :latest). Answer as a table: check | ok/missing | fix.</pre>
-<p>Two more habits that change results a lot:</p>
-<ul>
-<li><strong>Say what to do, not only what not to do.</strong> "Don't be verbose, no markdown" works worse than "Answer in at most 3 plain-text sentences."</li>
-<li><strong>Give the why.</strong> "Keep it under 300 characters because it's sent as an SMS" lets the model make good choices you didn't list.</li>
-</ul>`,
-        he: `<p>כמעט לכל prompt חלש חסר אחד מארבעה דברים: <strong>תפקיד</strong> (מי עונה), <strong>context</strong> (עובדות שהמודל לא יכול לנחש), <strong>משימה</strong> (מה בדיוק, ועם אילו גבולות), <strong>פורמט</strong> (הצורה והאורך של התשובה).</p>
+<p>"Good" has no definition, so the last prompt replaces it with a checklist and asks for a table. Two reviews of two files can now be compared.</p>
+<p>Two more habits change results a lot. <strong>Say what to do, not only what not to do</strong>: "Answer in at most 3 plain-text sentences" works better than "Don't be verbose, no markdown". And <strong>give the reason</strong>. "Keep it under 300 characters because it's sent as an SMS" lets the model make good choices you didn't list.</p>
+<p>This is enough for one-time requests. A classifier has another problem: borderline tickets, which no description covers completely.</p>`,
+        he: `<p>כמעט לכל prompt חלש חסר אחד מארבעה דברים: <strong>תפקיד</strong> (מי עונה, ולמי), <strong>context</strong> (עובדות שהמודל לא יכול לנחש), <strong>משימה</strong> (מה בדיוק, ובאילו גבולות) ו<strong>פורמט</strong> (הצורה והאורך של התשובה). בכל אחד משלושת הזוגות הבאים, נסה לזהות מה גרסת ה-GOOD הוסיפה לפני שאתה ממשיך לקרוא.</p>
 <pre>BAD:  Summarize this incident.
 
 GOOD: You are writing for engineering managers who were not on the call.
@@ -94,29 +96,30 @@ GOOD: You are writing for engineering managers who were not on the call.
       impact (users, minutes), root cause, what fixed it, 2 follow-ups.
       Use the timestamps from the log. Don't speculate beyond the log.
       &lt;log&gt;...&lt;/log&gt;</pre>
+<p>ה-prompt הראשון לא אמר מי קורא את הסיכום. עכשיו המודל יודע מה הקהל, אילו ארבעה דברים לכלול, ושאסור לו לצאת מגבולות הלוג.</p>
 <pre>BAD:  Write a bash script to clean old logs.
 
 GOOD: Write a bash script for Ubuntu 24.04 that deletes *.log.gz files
       older than 14 days under /var/log/myapp, keeps the newest 3 files
       regardless of age, supports --dry-run (print, don't delete),
       and exits non-zero on errors. Use set -euo pipefail. No sudo inside.</pre>
+<p>כאן היה חסר context. "ישן" הפך ל-14 יום, "לוגים" הפכו לנתיב ולתבנית, והסקריפט קיבל מצב בטוח וחוק לשגיאות. בלי אלה המודל חייב לנחש, ובסקריפט שמוחק קבצים אתה לא רוצה ניחוש.</p>
 <pre>BAD:  Is this YAML good?
 
 GOOD: Review this Kubernetes Deployment for production readiness.
       Check: resource requests/limits, liveness/readiness probes,
       securityContext (non-root, read-only fs), replicas &gt;= 2, image tag
       pinned (no :latest). Answer as a table: check | ok/missing | fix.</pre>
-<p>עוד שני הרגלים שמשנים תוצאות מאוד:</p>
-<ul>
-<li><strong>תגיד מה לעשות, לא רק מה לא לעשות.</strong> "אל תהיה ארוך, בלי markdown" עובד פחות טוב מ-"ענה בעד 3 משפטים של טקסט רגיל".</li>
-<li><strong>תן את הסיבה.</strong> "תשמור על פחות מ-300 תווים כי זה נשלח ב-SMS" נותן למודל לקבל החלטות טובות שלא פירטת.</li>
-</ul>`
+<p>ל-"good" אין הגדרה, ולכן ה-prompt האחרון מחליף אותו ב-checklist ומבקש טבלה. עכשיו אפשר להשוות בין שתי בדיקות של שני קבצים.</p>
+<p>עוד שני הרגלים משנים מאוד את התוצאות. <strong>אמור מה לעשות, לא רק מה לא לעשות</strong>: "ענה בעד 3 משפטים של טקסט רגיל" עובד טוב יותר מ-"אל תהיה ארוך, בלי markdown". <strong>ותן את הסיבה</strong>. "שמור על פחות מ-300 תווים כי זה נשלח ב-SMS" מאפשר למודל לקבל החלטות טובות שלא פירטת.</p>
+<p>לבקשות חד-פעמיות זה מספיק. ל-classifier יש בעיה נוספת: tickets גבוליים, ששום תיאור לא מכסה עד הסוף.</p>`
       }
     },
     {
       h: { en: "Few-shot: show, don't describe (a real 3-shot classifier)", he: "Few-shot: להראות במקום לתאר (classifier אמיתי עם 3 דוגמאות)" },
       body: {
-        en: `<p>Describing a label set in prose leaves edge cases open. A few worked examples pin down format, tone and borderline decisions better than paragraphs of rules. This is <strong>few-shot</strong> (or multishot) prompting. Anthropic's guide suggests 3-5 examples that are relevant, diverse, and wrapped in tags so the model can tell them apart from instructions.</p>
+        en: `<p>So don't describe, show. A few worked examples pin down the format, the tone and the borderline decisions better than paragraphs of rules. This is called <strong>few-shot</strong> (or multishot) prompting. Anthropic's guide suggests 3-5 examples that are relevant and diverse, wrapped in tags so the model can tell them apart from the instructions.</p>
+<p>Here's our classifier with three examples. Look at how the instructions, the examples and the real ticket are kept apart, and at the answer in the last line:</p>
 <pre>SYSTEM:
 You classify support tickets for an internal platform team.
 Labels: billing, access, outage, feature_request.
@@ -142,12 +145,12 @@ USER:
 
 ASSISTANT:
 feature_request</pre>
-<ul>
-<li><strong>Diverse, not just more.</strong> Three billing examples teach "most tickets are billing". Cover each label and the confusing border (an "access" ticket that mentions an outage).</li>
-<li><strong>Match the real input.</strong> If real tickets are in Hebrew with typos, your examples should be too.</li>
-<li><strong>Watch for copying.</strong> Models imitate examples closely, including length and wording. If every example answer starts with "Sure!", so will production.</li>
-</ul>`,
-        he: `<p>תיאור של רשימת labels בפרוזה משאיר מקרי קצה פתוחים. כמה דוגמאות פתורות מקבעות פורמט, טון והחלטות גבוליות יותר טוב מפסקאות של חוקים. זה נקרא <strong>few-shot</strong> (או multishot) prompting. המדריך של Anthropic ממליץ על 3-5 דוגמאות רלוונטיות ומגוונות, עטופות בתגיות כדי שהמודל יבדיל בינן לבין ההוראות.</p>
+<p>The answer is a bare label, with no "Sure!" and no full stop. The rule asked for that, and the examples showed it three times. The model also used <code>feature_request</code>, which no example covered, because the label was in the list.</p>
+<p>Examples are powerful, so choose them carefully. Prefer <strong>diverse</strong> ones over many: three billing examples teach the model that most tickets are about billing. Cover the labels and the confusing border between them, such as an access ticket that mentions an outage. <strong>Match the real input</strong>, too. If real tickets come in Hebrew with typos, the examples should look like that.</p>
+<p>And <strong>watch for copying</strong>. Models imitate examples closely, including length and wording. If every example answer starts with "Sure!", so will production.</p>
+<p>One label is easy to read from code. What if the program needs five fields from every message?</p>`,
+        he: `<p>אז אל תתאר, תראה. כמה דוגמאות פתורות מקבעות את הפורמט, את הטון ואת ההחלטות הגבוליות טוב יותר מפסקאות של חוקים. לזה קוראים <strong>few-shot</strong> prompting (או multishot). המדריך של Anthropic ממליץ על 3 עד 5 דוגמאות, רלוונטיות ומגוונות, שעטופות בתגיות כדי שהמודל יבדיל בינן לבין ההוראות.</p>
+<p>הנה ה-classifier שלנו עם שלוש דוגמאות. שים לב איך ההוראות, הדוגמאות וה-ticket האמיתי מופרדים, ומה כתוב בתשובה שבשורה האחרונה:</p>
 <pre>SYSTEM:
 You classify support tickets for an internal platform team.
 Labels: billing, access, outage, feature_request.
@@ -173,17 +176,16 @@ USER:
 
 ASSISTANT:
 feature_request</pre>
-<ul>
-<li><strong>מגוון, לא רק כמות.</strong> שלוש דוגמאות של billing מלמדות "רוב ה-tickets הם billing". תכסה כל label ואת הגבול המבלבל (ticket של access שמזכיר outage).</li>
-<li><strong>שיתאים לקלט האמיתי.</strong> אם ה-tickets האמיתיים בעברית ועם שגיאות כתיב, גם הדוגמאות צריכות להיות כאלה.</li>
-<li><strong>תיזהר מהעתקה.</strong> מודלים מחקים דוגמאות מקרוב, כולל אורך וניסוח. אם כל תשובה בדוגמאות מתחילה ב-"Sure!", גם בפרודקשן זה יקרה.</li>
-</ul>`
+<p>התשובה היא label בלבד, בלי "Sure!" ובלי נקודה בסוף. החוק ביקש את זה, והדוגמאות הראו את זה שלוש פעמים. המודל גם השתמש ב-<code>feature_request</code>, שאין לו אף דוגמה, כי ה-label הופיע ברשימה.</p>
+<p>לדוגמאות יש כוח, אז בחר אותן בזהירות. העדף <strong>גיוון</strong> על פני כמות: שלוש דוגמאות של billing מלמדות את המודל שרוב ה-tickets עוסקים בחיובים. כסה את ה-labels ואת הגבול המבלבל ביניהם, למשל ticket של access שמזכיר outage. הדוגמאות גם צריכות <strong>להתאים לקלט האמיתי</strong>. אם ה-tickets מגיעים בעברית ועם שגיאות כתיב, כך צריכות להיראות גם הדוגמאות.</p>
+<p>ו<strong>היזהר מהעתקה</strong>. מודלים מחקים דוגמאות מקרוב, כולל אורך וניסוח. אם כל תשובה בדוגמאות מתחילה ב-"Sure!", זה מה שתקבל גם בפרודקשן.</p>
+<p>label אחד קל לקרוא מתוך קוד. ומה אם התוכנית צריכה חמישה שדות מכל הודעה?</p>`
       }
     },
     {
       h: { en: "Structured output: JSON with a schema, data inside tags", he: "פלט מובנה: JSON עם schema, ודאטה בתוך תגיות" },
       body: {
-        en: `<p>If code reads the answer, don't parse free text with regex. Ask for JSON, and where the API supports it, <strong>enforce a JSON Schema</strong> so the output always parses. OpenAI's Responses API calls it Structured Outputs:</p>
+        en: `<p>Then ask for JSON. If code reads the answer, don't parse free text with regex. And where the API supports it, don't just ask: <strong>enforce a JSON Schema</strong>, so the output always parses. In OpenAI's Responses API this is called Structured Outputs. The request below turns an alert into five fields; the schema is the long part at the bottom:</p>
 <pre>{
   "model": "MODEL_ID",
   "input": [
@@ -210,10 +212,12 @@ feature_request</pre>
     }
   }
 }</pre>
-<p>Other ways to get the same guarantee: Anthropic's <code>strict: true</code> on a tool definition, and Ollama's <code>format</code> field that takes a JSON Schema for local models. Without enforcement, still give the schema in the prompt and validate on your side.</p>
-<p><strong>Delimiters.</strong> Wrap every piece of data in its own tag: <code>&lt;log&gt;</code>, <code>&lt;ticket&gt;</code>, <code>&lt;document source="runbook.md"&gt;</code>. The model then knows where instructions end and data starts, and you can say "use only what's inside &lt;log&gt;". Tags reduce confusion; they do <em>not</em> stop prompt injection on their own (see <a href="#/lesson/ai-security-practice">AI security in practice</a>).</p>
-<blockquote>⚠️ Production tip: a schema guarantees shape, not truth. <code>"value": 97</code> parses fine even if the alert said 79. Check critical fields against the source.</blockquote>`,
-        he: `<p>אם קוד קורא את התשובה, אל תפרסר טקסט חופשי עם regex. תבקש JSON, ואיפה שה-API תומך, <strong>תאכוף JSON Schema</strong> כדי שהפלט תמיד יעבור parse. ב-Responses API של OpenAI זה נקרא Structured Outputs:</p>
+<p>All five fields are required, <code>value</code> must be a number, and no other field is allowed. The answer can't start with "Sure!" anymore, because the API accepts only output that fits.</p>
+<p>Other platforms give the same guarantee under other names. Anthropic has <code>output_config.format</code> for the answer itself and <code>strict: true</code> for the input of a tool. Ollama has a <code>format</code> field that takes a JSON Schema for local models. Where nothing enforces it, put the schema in the prompt anyway and validate the result on your side.</p>
+<p>The sample also uses a second habit: the alert text sits in a tag of its own. Wrap every piece of data like that, with <code>&lt;log&gt;</code>, <code>&lt;ticket&gt;</code> or <code>&lt;document source="runbook.md"&gt;</code>. The model then knows where the instructions end and the data starts, and you can write "use only what's inside &lt;log&gt;". Tags reduce confusion, but they do <em>not</em> stop prompt injection on their own (see <a href="#/lesson/ai-security-practice">AI security in practice</a>).</p>
+<blockquote>⚠️ Production tip: a schema guarantees shape, not truth. <code>"value": 97</code> parses fine even if the alert said 79. Check critical fields against the source.</blockquote>
+<p>The output is under control. What about the way the model gets to it?</p>`,
+        he: `<p>אז מבקשים JSON. אם קוד קורא את התשובה, אל תפרסר טקסט חופשי עם regex. ואיפה שה-API תומך, אל תסתפק בבקשה: <strong>אכוף JSON Schema</strong>, כדי שהפלט תמיד יעבור parse. ב-Responses API של OpenAI קוראים לזה Structured Outputs. הבקשה הבאה הופכת התראה לחמישה שדות; ה-schema הוא החלק הארוך למטה:</p>
 <pre>{
   "model": "MODEL_ID",
   "input": [
@@ -240,18 +244,20 @@ feature_request</pre>
     }
   }
 }</pre>
-<p>דרכים נוספות לקבל את אותה הבטחה: <code>strict: true</code> על הגדרת tool אצל Anthropic, והשדה <code>format</code> של Ollama שמקבל JSON Schema למודלים מקומיים. בלי אכיפה, עדיין תן את ה-schema בתוך ה-prompt ותבדוק אותו בצד שלך.</p>
-<p><strong>Delimiters.</strong> כל פיסת דאטה נעטפת בתגית משלה: <code>&lt;log&gt;</code>, <code>&lt;ticket&gt;</code>, <code>&lt;document source="runbook.md"&gt;</code>. ככה המודל יודע איפה נגמרות ההוראות ומתחילה הדאטה, ואתה יכול לכתוב "תשתמש רק במה שבתוך התגית log". תגיות מפחיתות בלבול; הן <em>לא</em> עוצרות prompt injection לבד (ראה <a href="#/lesson/ai-security-practice">אבטחת AI בפועל</a>).</p>
-<blockquote>⚠️ טיפ לפרודקשן: schema מבטיח צורה, לא אמת. <code>"value": 97</code> יעבור parse גם אם בהתראה היה כתוב 79. תבדוק שדות קריטיים מול המקור.</blockquote>`
+<p>כל חמשת השדות חובה, <code>value</code> חייב להיות מספר, ואף שדה אחר לא מותר. התשובה כבר לא יכולה להתחיל ב-"Sure!", כי ה-API מקבל רק פלט שמתאים.</p>
+<p>פלטפורמות אחרות נותנות את אותה הבטחה בשמות אחרים. אצל Anthropic יש <code>output_config.format</code> לתשובה עצמה, ו-<code>strict: true</code> לקלט של tool. ב-Ollama יש שדה <code>format</code> שמקבל JSON Schema למודלים מקומיים. איפה ששום דבר לא אוכף, שים את ה-schema בתוך ה-prompt בכל זאת, ובדוק את התוצאה בצד שלך.</p>
+<p>בדוגמה יש גם הרגל שני: טקסט ההתראה יושב בתגית משלו. עטוף ככה כל פיסת דאטה, עם <code>&lt;log&gt;</code>, <code>&lt;ticket&gt;</code> או <code>&lt;document source="runbook.md"&gt;</code>. ככה המודל יודע איפה נגמרות ההוראות ומתחילה הדאטה, ואתה יכול לכתוב "השתמש רק במה שבתוך התגית log". תגיות מפחיתות בלבול, אבל הן <em>לא</em> עוצרות prompt injection בעצמן (ראה <a href="#/lesson/ai-security-practice">אבטחת AI בפועל</a>).</p>
+<blockquote>⚠️ טיפ לפרודקשן: schema מבטיח צורה, לא אמת. <code>"value": 97</code> יעבור parse גם אם בהתראה היה כתוב 79. בדוק שדות קריטיים מול המקור.</blockquote>
+<p>הפלט בשליטה. ומה לגבי הדרך שבה המודל מגיע אליו?</p>`
       }
     },
     {
       h: { en: "Reasoning, thinking models and prompt templates", he: "חשיבה, מודלים עם thinking ו-prompt templates" },
       body: {
-        en: `<p><strong>Asking for reasoning.</strong> On a model without built-in thinking, "Think through the problem step by step, then give the final answer inside &lt;answer&gt; tags" often improves multi-step tasks (math, root-cause analysis), and the tags let code extract just the answer.</p>
-<p><strong>Thinking / reasoning models</strong> already reason before answering, and you control it with an API setting (effort or a thinking budget) rather than with words. For them, vendor guides say a general instruction such as "think thoroughly" often beats a hand-written step list, and some models refuse or ignore prompts that ask them to print their reasoning. Worked examples still help: they shape how the model approaches similar problems.</p>
-<p><strong>Old tricks that age out.</strong> "Prefilling" (starting the assistant's answer with <code>{</code> to force JSON) returns a 400 error on newer Anthropic models; use structured outputs instead. Re-check tricks when you change model.</p>
-<p><strong>Templates with variables.</strong> A production prompt is a template in git, not a string glued in code:</p>
+        en: `<p>Some tasks need several steps before the answer, like math or root-cause analysis. On a model without built-in thinking, it often helps to ask: "Think through the problem step by step, then give the final answer inside &lt;answer&gt; tags". The tags let your code take only the answer.</p>
+<p><strong>Thinking (reasoning) models</strong> already do this on their own. You control how much they think with an API setting, usually an effort level (some older models take a thinking budget in tokens), and not with words. Vendor guides say that a general instruction such as "think thoroughly" often beats a hand-written list of steps. Some of these models refuse or ignore a request to print their reasoning. Worked examples still help, because they shape how the model approaches similar problems.</p>
+<p>This is a good moment to say that <strong>tricks age</strong>. "Prefilling" means starting the assistant's answer with <code>{</code> to force JSON. It used to be common advice, and on Claude 4.6 and later it returns a 400 error; structured outputs replaced it. Check your tricks again whenever you change the model.</p>
+<p>Because prompts change, keep them where you keep other things that change. A production prompt is a <strong>template</strong> in git, with variables, and not a string glued together in code. Look at the file name in this example:</p>
 <pre># prompts/ticket_classifier/v3.txt
 You classify support tickets for {{team_name}}.
 Labels: {{labels | join(", ")}}.
@@ -261,11 +267,12 @@ Reply with the label only.
 # code
 prompt = render("ticket_classifier/v3", team_name="platform",
                 labels=LABELS, examples=load_examples("tickets_fewshot.xml"))</pre>
-<p>Version it (<code>v3</code>), log which version answered each request, and you can roll back a prompt exactly like a deploy.</p>`,
-        he: `<p><strong>לבקש reasoning.</strong> במודל בלי thinking מובנה, "תחשוב על הבעיה צעד אחרי צעד, ואז תן את התשובה הסופית בתוך תגיות answer" משפר לעיתים קרובות משימות מרובות שלבים (חשבון, ניתוח root cause), והתגיות מאפשרות לקוד לחלץ רק את התשובה.</p>
-<p><strong>מודלים עם thinking או reasoning</strong> כבר חושבים לפני שהם עונים, ושולטים בזה דרך הגדרה ב-API (effort או תקציב thinking) ולא דרך מילים. אצלם, לפי המדריכים של הספקים, הוראה כללית כמו "think thoroughly" עובדת לרוב טוב יותר מרשימת צעדים שכתבת ביד, וחלק מהמודלים מסרבים או מתעלמים מבקשה להדפיס את החשיבה שלהם. דוגמאות פתורות עדיין עוזרות: הן מעצבות את הדרך שבה המודל ניגש לבעיות דומות.</p>
-<p><strong>טריקים ישנים שמתיישנים.</strong> Prefill (להתחיל את התשובה של ה-assistant ב-<code>{</code> כדי להכריח JSON) מחזיר שגיאת 400 במודלים החדשים של Anthropic; משתמשים ב-structured outputs במקום. תבדוק טריקים מחדש בכל החלפת מודל.</p>
-<p><strong>Templates עם משתנים.</strong> Prompt בפרודקשן הוא template ב-git, לא string שמודבק בקוד:</p>
+<p>The team name, the labels and the examples come from outside, so one template serves several teams. The version (<code>v3</code>) is part of the path. Log which version answered each request, and you can roll back a prompt exactly like a deploy.</p>
+<p>That leaves the last question from the opening. How do you know that v3 is better than v2?</p>`,
+        he: `<p>יש משימות שצריכות כמה צעדים לפני התשובה, כמו חשבון או ניתוח root cause. במודל בלי thinking מובנה, הרבה פעמים עוזר לבקש: "חשוב על הבעיה צעד אחרי צעד, ואז תן את התשובה הסופית בתוך תגיות answer". התגיות מאפשרות לקוד שלך לקחת רק את התשובה.</p>
+<p><strong>מודלים עם thinking</strong>, או reasoning, כבר עושים את זה לבד. כמה הם יחשבו קובעים דרך הגדרה ב-API, בדרך כלל רמת effort (ובחלק מהמודלים הישנים תקציב thinking ב-token-ים), ולא דרך מילים. לפי המדריכים של הספקים, הוראה כללית כמו "think thoroughly" עובדת לרוב טוב יותר מרשימת צעדים שכתבת ביד. חלק מהמודלים האלה מסרבים לבקשה להדפיס את החשיבה שלהם, או מתעלמים ממנה. דוגמאות פתורות עדיין עוזרות, כי הן מעצבות את הדרך שבה המודל ניגש לבעיות דומות.</p>
+<p>זה זמן טוב להגיד ש<strong>טריקים מתיישנים</strong>. Prefill הוא להתחיל את התשובה של ה-assistant ב-<code>{</code> כדי להכריח JSON. פעם זו הייתה עצה נפוצה, ובמודלי Claude מגרסה 4.6 והלאה היא מחזירה שגיאת 400; structured outputs החליפו אותה. בדוק את הטריקים שלך מחדש בכל החלפת מודל.</p>
+<p>ומכיוון ש-prompts משתנים, שמור אותם איפה ששומרים דברים שמשתנים. prompt בפרודקשן הוא <strong>template</strong> ב-git, עם משתנים, ולא מחרוזת שמודבקת בתוך הקוד. שים לב לשם הקובץ בדוגמה:</p>
 <pre># prompts/ticket_classifier/v3.txt
 You classify support tickets for {{team_name}}.
 Labels: {{labels | join(", ")}}.
@@ -275,13 +282,15 @@ Reply with the label only.
 # code
 prompt = render("ticket_classifier/v3", team_name="platform",
                 labels=LABELS, examples=load_examples("tickets_fewshot.xml"))</pre>
-<p>תן לו גרסה (<code>v3</code>), תרשום בלוג איזו גרסה ענתה על כל בקשה, ואז אפשר לעשות rollback ל-prompt בדיוק כמו ל-deploy.</p>`
+<p>שם הצוות, ה-labels והדוגמאות מגיעים מבחוץ, ולכן template אחד משרת כמה צוותים. הגרסה (<code>v3</code>) היא חלק מהנתיב. רשום בלוג איזו גרסה ענתה על כל בקשה, ואז אפשר לעשות rollback ל-prompt בדיוק כמו ל-deploy.</p>
+<p>נשארה השאלה האחרונה מהפתיחה. איך יודעים ש-v3 טובה יותר מ-v2?</p>`
       }
     },
     {
       h: { en: "Iterate with an eval set of 20 real cases", he: "לשפר עם eval set של 20 מקרים אמיתיים" },
       body: {
-        en: `<p>Changing a prompt because one answer looked bad is how you fix one case and break three. Instead, keep a small <strong>eval set</strong>: ~20 real inputs with the expected output, including the nasty ones. Run every prompt version on all of them and compare scores.</p>
+        en: `<p>Not by looking at one answer. Changing a prompt because one answer looked bad is how you fix one case and break three. Instead, keep a small <strong>eval set</strong>: about 20 real inputs with the expected output, including the nasty ones. Run every version of the prompt on all of them and compare the scores.</p>
+<p>It takes very little code. The first part below is the data, the second runs it. See what is printed when an answer is wrong:</p>
 <pre># evals/tickets.jsonl  (20 lines like this)
 {"text": "SSO redirect loop on Grafana", "label": "access"}
 {"text": "Charged twice, also the site was slow", "label": "billing"}
@@ -297,18 +306,22 @@ for c in cases:
     else:
         print("MISS", c["label"], "-&gt;", got, "|", c["text"][:60])
 print(f"v3: {hits}/{len(cases)}")</pre>
+<p>The comment about temperature 0 is there because you want the noise low when you compare versions. Some newer models don't accept the setting (see <a href="#/lesson/agents-sampling-temperature">sampling and temperature</a>); with them, run the set a few times. Here's a run of v3:</p>
 <pre>$ python run_eval.py
 MISS billing -&gt; outage | Charged twice, also the site was slow
 v3: 19/20</pre>
+<p>The score is useful, but the MISS line is worth more. It's our old friend, the ticket with a double charge and a slow site. Now you know what to teach the model: what to do when a ticket has two topics. The routine looks like this:</p>
 <ol>
-<li>Write the prompt; run the set; read every miss.</li>
-<li>Fix the cause (missing rule, missing example, ambiguous label), not the single case.</li>
-<li>Re-run everything. Keep the change only if the total went up and nothing important broke.</li>
-<li>Add every production failure to the set. 20 grows to 100 over time.</li>
+<li>Write the prompt, run the set, and read every miss.</li>
+<li>Fix the cause (a missing rule, a missing example, an ambiguous label), not the single case.</li>
+<li>Run everything again. Keep the change only if the total went up and nothing important broke.</li>
+<li>Add every production failure to the set. Over time, 20 grows to 100.</li>
 </ol>
-<p>For exact-match tasks (labels, JSON fields) the score is just equality. For free text, use a rubric or a second model as a judge; the full method is in <a href="#/lesson/ai-agent-evals">Agent evals</a>.</p>
-<blockquote>💡 Real world: teams that keep an eval set swap models in a day (run the set, compare, ship). Teams without one stay on an old model for months because nobody knows what will break.</blockquote>`,
-        he: `<p>לשנות prompt כי תשובה אחת נראתה רע זו הדרך לתקן מקרה אחד ולשבור שלושה. במקום זה, תחזיק <strong>eval set</strong> קטן: כ-20 קלטים אמיתיים עם הפלט הצפוי, כולל המקרים המגעילים. מריצים כל גרסה של ה-prompt על כולם ומשווים ציונים.</p>
+<p>For labels and JSON fields the score is simple equality. For free text you need a rubric, or a second model as a judge; the full method is in <a href="#/lesson/ai-agent-evals">Agent evals</a>.</p>
+<blockquote>💡 Real world: a team with an eval set can swap models in a day (run the set, compare, ship). A team without one can stay on an old model for months, because nobody knows what will break.</blockquote>
+<p>Compare this with "Classify this ticket". The rules are in the system prompt, the examples show the format, a schema or a bare label keeps the parser happy, and 20 tickets tell you whether a change helped. If you remember one thing: a good prompt is a good brief, and only the eval set can tell you it's good. The next step is to give the model tools and let it act, in <a href="#/lesson/agents-what-is-an-agent">what is an agent</a>.</p>`,
+        he: `<p>לא לפי תשובה אחת. לשנות prompt כי תשובה אחת נראתה רע זו הדרך לתקן מקרה אחד ולשבור שלושה. במקום זה, החזק <strong>eval set</strong> קטן: בערך 20 קלטים אמיתיים עם הפלט הצפוי, כולל המקרים המגעילים. הרץ כל גרסה של ה-prompt על כולם והשווה את הציונים.</p>
+<p>זה דורש מעט מאוד קוד. החלק הראשון למטה הוא הדאטה, והשני מריץ אותה. ראה מה מודפס כשתשובה שגויה:</p>
 <pre># evals/tickets.jsonl  (20 lines like this)
 {"text": "SSO redirect loop on Grafana", "label": "access"}
 {"text": "Charged twice, also the site was slow", "label": "billing"}
@@ -324,17 +337,20 @@ for c in cases:
     else:
         print("MISS", c["label"], "-&gt;", got, "|", c["text"][:60])
 print(f"v3: {hits}/{len(cases)}")</pre>
+<p>ההערה על temperature 0 נמצאת שם כי כשמשווים גרסאות רוצים מעט רעש. חלק מהמודלים החדשים לא מקבלים את ההגדרה הזאת (ראה <a href="#/lesson/agents-sampling-temperature">sampling ו-temperature</a>); איתם, הרץ את הסט כמה פעמים. הנה הרצה של v3:</p>
 <pre>$ python run_eval.py
 MISS billing -&gt; outage | Charged twice, also the site was slow
 v3: 19/20</pre>
+<p>הציון שימושי, אבל שורת ה-MISS שווה יותר. זה המכר הוותיק שלנו, ה-ticket עם החיוב הכפול והאתר האיטי. עכשיו אתה יודע מה ללמד את המודל: מה עושים כשב-ticket אחד יש שני נושאים. השגרה נראית כך:</p>
 <ol>
 <li>כותבים את ה-prompt, מריצים את הסט וקוראים כל פספוס.</li>
 <li>מתקנים את הסיבה (חוק חסר, דוגמה חסרה, label עמום), לא את המקרה הבודד.</li>
 <li>מריצים הכול מחדש. משאירים את השינוי רק אם הציון הכולל עלה ושום דבר חשוב לא נשבר.</li>
-<li>כל כישלון מפרודקשן נכנס לסט. עם הזמן 20 הופכים ל-100.</li>
+<li>מכניסים לסט כל כישלון מפרודקשן. עם הזמן 20 הופכים ל-100.</li>
 </ol>
-<p>במשימות של התאמה מדויקת (labels, שדות JSON) הציון הוא פשוט שוויון. בטקסט חופשי משתמשים ב-rubric או במודל שני בתור שופט; השיטה המלאה נמצאת ב-<a href="#/lesson/ai-agent-evals">Agent evals</a>.</p>
-<blockquote>💡 מהשטח: צוותים שמחזיקים eval set מחליפים מודל ביום אחד (מריצים את הסט, משווים, משחררים). צוותים בלי סט כזה נשארים על מודל ישן חודשים, כי אף אחד לא יודע מה יישבר.</blockquote>`
+<p>ב-labels ובשדות JSON הציון הוא פשוט שוויון. בטקסט חופשי צריך rubric, או מודל שני בתור שופט; השיטה המלאה נמצאת בשיעור <a href="#/lesson/ai-agent-evals">Agent evals</a>.</p>
+<blockquote>💡 מהשטח: צוות שיש לו eval set יכול להחליף מודל ביום אחד (מריצים את הסט, משווים, משחררים). צוות בלי סט כזה יכול להישאר על מודל ישן חודשים, כי אף אחד לא יודע מה יישבר.</blockquote>
+<p>השווה את זה ל-"Classify this ticket". החוקים נמצאים ב-system prompt, הדוגמאות מראות את הפורמט, ה-schema או ה-label הבודד שומרים על ה-parser, ו-20 tickets אומרים לך אם שינוי עזר. אם תזכור דבר אחד: prompt טוב הוא תדריך טוב, ורק ה-eval set יכול להגיד לך שהוא טוב. הצעד הבא הוא לתת למודל tools ולאפשר לו לפעול, בשיעור <a href="#/lesson/agents-what-is-an-agent">מה זה agent</a>.</p>`
       }
     }
   ],
@@ -410,6 +426,12 @@ INFRA.lessons.push({
     en: "An agent is a model that can call tools in a loop: it reads the goal, asks your code to run a tool, reads the result, and decides the next step until it's done. A workflow is the same parts with the steps fixed by you. Use a workflow when you know the steps, an agent when you don't, and always cap steps, scope tools and keep a human on risky actions.",
     he: "Agent הוא מודל שיכול לקרוא ל-tools בלולאה: הוא קורא את המטרה, מבקש מהקוד שלך להריץ tool, קורא את התוצאה ומחליט על הצעד הבא עד שהוא מסיים. Workflow זה אותם חלקים, אבל אתה קובע את הצעדים. Workflow כשהצעדים ידועים, agent כשהם לא, ותמיד להגביל צעדים, לצמצם tools ולשים אדם על פעולות מסוכנות."
   },
+  intro: {
+    en: `<p>It's 14:20 and checkout is restarting again. You paste the alert into a chat model, and it gives you a good list of things to check. Then you do all the work: run a command, copy the output back, get the next suggestion, run another command. After six rounds you think, "Why can't it run these commands itself?"</p>
+<p>It can, and the result is called an agent. The word sounds bigger than it is. In this lesson we'll take one apart, watch a single tool call travel as JSON, and see where your code stays in charge. By the end you'll be able to explain what an agent is, choose between an agent and a plain workflow, and know which limits to put in place before you let one near production.</p>`,
+    he: `<p>השעה 14:20 ו-checkout שוב עושה restart. אתה מדביק את ההתראה במודל צ'אט, והוא נותן לך רשימה טובה של דברים לבדוק. ואז אתה עושה את כל העבודה: מריץ פקודה, מעתיק את הפלט בחזרה, מקבל את ההצעה הבאה, מריץ עוד פקודה. אחרי שישה סיבובים אתה חושב: "למה הוא לא יכול להריץ את הפקודות האלה בעצמו?"</p>
+<p>הוא יכול, ולתוצאה קוראים agent. המילה נשמעת גדולה ממה שהיא. בשיעור הזה נפרק agent לחלקים, נעקוב אחרי קריאה אחת ל-tool כשהיא עוברת בתור JSON, ונראה איפה הקוד שלך נשאר בשליטה. בסוף תדע להסביר מה זה agent, לבחור בינו לבין workflow פשוט, ולהגיד אילו גבולות צריך לשים לפני שנותנים לו להתקרב לפרודקשן.</p>`
+  },
   analogy: {
     en: "A chat model is a consultant on the phone: smart, but hands-free. An agent is the same consultant sitting at your desk with a keyboard, a list of tools they're allowed to use, and a notebook. They try something, look at the screen, try the next thing. That's powerful, and it's exactly why you decide which tools are on the desk and when they must ask you before pressing Enter.",
     he: "מודל צ'אט הוא יועץ בטלפון: חכם, אבל בלי ידיים. Agent הוא אותו יועץ כשהוא יושב ליד השולחן שלך עם מקלדת, רשימה של tools שמותר לו להשתמש בהם ומחברת. הוא מנסה משהו, מסתכל על המסך, ומנסה את הדבר הבא. זה חזק, ובדיוק בגלל זה אתה מחליט אילו tools על השולחן ומתי הוא חייב לשאול אותך לפני שהוא לוחץ Enter."
@@ -418,7 +440,7 @@ INFRA.lessons.push({
     {
       h: { en: "The four parts: model, tools, loop, memory", he: "ארבעת החלקים: מודל, tools, לולאה וזיכרון" },
       body: {
-        en: `<p>Strip any agent product down and you find four parts:</p>
+        en: `<p>What you did by hand in those six rounds is exactly what an agent does. The model chose the next step, a command ran, and the output went back to the model. Strip any agent product down and you find the same four parts. Look for yourself in the third row:</p>
 <table>
 <tr><th>Part</th><th>What it is</th><th>Infra example</th></tr>
 <tr><td>Model</td><td>The LLM that reads everything and decides the next step</td><td>An API model or a local open-weights model</td></tr>
@@ -426,9 +448,11 @@ INFRA.lessons.push({
 <tr><td>Loop</td><td>Code that calls the model, runs tools, feeds results back, repeats</td><td>A <code>for</code> loop with a step limit</td></tr>
 <tr><td>Memory</td><td>What the model sees each turn: the message history, plus notes or files saved between sessions</td><td>Conversation history, a runbook file, a vector store</td></tr>
 </table>
-<p>The model never touches your systems directly. It only produces text that <em>asks</em> for a tool call; your code decides whether to run it. That one fact is the base of all agent security: the permissions of an agent are the permissions of its tools.</p>
-<blockquote>💡 Real world: "the agent deleted the table" always means "we gave the agent a tool that could delete the table, with credentials that allowed it, and no approval step".</blockquote>`,
-        he: `<p>תפרק כל מוצר של agent ותמצא ארבעה חלקים:</p>
+<p>You were the loop. An agent replaces your copying and pasting with a few lines of code, and gives the model a list of functions that it may ask for.</p>
+<p>The word "ask" matters. The model never touches your systems directly. It only produces text that <em>asks</em> for a tool call, and your code decides whether to run it. All of agent security starts from that fact: the permissions of an agent are the permissions of its tools.</p>
+<blockquote>💡 Real world: "the agent deleted the table" always means "we gave the agent a tool that could delete the table, with credentials that allowed it, and no approval step".</blockquote>
+<p>How does a model that only writes text ask for a function?</p>`,
+        he: `<p>מה שעשית ביד בששת הסיבובים האלה הוא בדיוק מה ש-agent עושה. המודל בחר את הצעד הבא, פקודה רצה, והפלט חזר למודל. תפרק כל מוצר של agent ותמצא את אותם ארבעה חלקים. חפש את עצמך בשורה השלישית:</p>
 <table>
 <tr><th>חלק</th><th>מה זה</th><th>דוגמה מתשתיות</th></tr>
 <tr><td>מודל</td><td>ה-LLM שקורא הכול ומחליט על הצעד הבא</td><td>מודל דרך API או מודל open-weights מקומי</td></tr>
@@ -436,14 +460,16 @@ INFRA.lessons.push({
 <tr><td>לולאה</td><td>קוד שקורא למודל, מריץ tools, מחזיר תוצאות וחוזר חלילה</td><td>לולאת <code>for</code> עם הגבלת צעדים</td></tr>
 <tr><td>זיכרון</td><td>מה שהמודל רואה בכל תור: היסטוריית ההודעות, ועוד הערות או קבצים שנשמרים בין sessions</td><td>היסטוריית שיחה, קובץ runbook, vector store</td></tr>
 </table>
-<p>המודל אף פעם לא נוגע במערכות שלך ישירות. הוא רק מייצר טקסט ש<em>מבקש</em> קריאה ל-tool, והקוד שלך מחליט אם להריץ אותה. העובדה הזאת היא הבסיס של כל אבטחת agents: ההרשאות של agent הן ההרשאות של ה-tools שלו.</p>
-<blockquote>💡 מהשטח: "ה-agent מחק את הטבלה" תמיד אומר "נתנו ל-agent tool שיכול למחוק את הטבלה, עם credentials שאפשרו את זה, ובלי שלב אישור".</blockquote>`
+<p>אתה היית הלולאה. agent מחליף את ההעתקות וההדבקות שלך בכמה שורות קוד, ונותן למודל רשימה של פונקציות שמותר לו לבקש.</p>
+<p>המילה "לבקש" חשובה. המודל אף פעם לא נוגע במערכות שלך ישירות. הוא רק מייצר טקסט ש<em>מבקש</em> קריאה ל-tool, והקוד שלך מחליט אם להריץ אותה. מהעובדה הזאת מתחילה כל אבטחת ה-agents: ההרשאות של agent הן ההרשאות של ה-tools שלו.</p>
+<blockquote>💡 מהשטח: "ה-agent מחק את הטבלה" תמיד אומר "נתנו ל-agent tool שיכול למחוק את הטבלה, עם credentials שאפשרו את זה, ובלי שלב אישור".</blockquote>
+<p>איך מודל שרק כותב טקסט מבקש פונקציה?</p>`
       }
     },
     {
       h: { en: "Tool calling: the real JSON round trip", he: "Tool calling: הסיבוב האמיתי ב-JSON" },
       body: {
-        en: `<p>You describe each tool with a name, a description and a JSON Schema for its input. The description is a prompt: it's how the model decides <em>when</em> to use the tool.</p>
+        en: `<p>You tell it in advance what exists. Each tool is described with a name, a description and a JSON Schema for its input. The description is really a prompt, because that's how the model decides <em>when</em> to use the tool. Notice the second sentence of this one:</p>
 <pre>"tools": [{
   "name": "get_pod_status",
   "description": "Get phase, restarts and last termination reason of pods in a namespace. Use before suggesting any fix for crashing pods.",
@@ -456,15 +482,17 @@ INFRA.lessons.push({
     "required": ["namespace"]
   }
 }]</pre>
-<p><strong>1.</strong> The user asks "why does checkout keep restarting?". <strong>2.</strong> The model replies with <code>stop_reason: "tool_use"</code> and a block:</p>
+<p>Now the user asks "why does checkout keep restarting?". The model doesn't answer yet. It stops with <code>stop_reason: "tool_use"</code> and returns a block that looks like this:</p>
 <pre>{"type": "tool_use", "id": "toolu_01A0...", "name": "get_pod_status",
  "input": {"namespace": "payments", "label_selector": "app=checkout"}}</pre>
-<p><strong>3.</strong> Your code runs it (here: the Kubernetes API with a read-only ServiceAccount) and sends the result back as the next user message:</p>
+<p>Nothing has run so far; this is only a request with a name and arguments. Your code runs it, here through the Kubernetes API with a read-only ServiceAccount. It then sends the result back as the next user message. The <code>tool_use_id</code> tells the model which request is being answered:</p>
 <pre>{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01A0...",
   "content": "checkout-7f9c: Running, restarts=14, lastState=OOMKilled (limit 256Mi)"}]}</pre>
-<p><strong>4.</strong> The model either calls another tool (maybe <code>query_prometheus</code> for memory usage) or answers: "OOMKilled at a 256Mi limit; usage peaks at 310Mi; raise the limit or fix the leak."</p>
-<p>That's the Anthropic Messages API shape. OpenAI-style APIs and Ollama use <code>"type": "function"</code> with a <code>parameters</code> schema and return <code>tool_calls</code>; the round trip is identical. Every tool definition is sent as input tokens on every call, so 40 verbose tools cost real money and confuse the model. OpenAI's guide suggests keeping fewer than ~20 available at a time.</p>`,
-        he: `<p>מתארים כל tool עם שם, תיאור ו-JSON Schema לקלט. התיאור הוא prompt: ככה המודל מחליט <em>מתי</em> להשתמש ב-tool.</p>
+<p>With this in its context, the model either asks for another tool (maybe <code>query_prometheus</code> for memory usage) or answers: "OOMKilled at a 256Mi limit; usage peaks at 310Mi; raise the limit or fix the leak." That's one full round, and an agent simply repeats it.</p>
+<p>The JSON above is the shape of the Anthropic Messages API. OpenAI-style chat APIs and Ollama use <code>"type": "function"</code> with a <code>parameters</code> schema, and return <code>tool_calls</code>. The round trip is the same.</p>
+<p>There's a price to remember. Every tool definition is sent as input tokens on every call, so 40 verbose tools cost real money and also confuse the model. OpenAI's guide suggests fewer than about 20 available at a time.</p>
+<p>In this example the model decided to check the Pods first. Should that decision always be the model's?</p>`,
+        he: `<p>אומרים לו מראש מה קיים. כל tool מתואר עם שם, תיאור ו-JSON Schema לקלט. התיאור הוא בעצם prompt, כי לפיו המודל מחליט <em>מתי</em> להשתמש ב-tool. שים לב למשפט השני בתיאור הזה:</p>
 <pre>"tools": [{
   "name": "get_pod_status",
   "description": "Get phase, restarts and last termination reason of pods in a namespace. Use before suggesting any fix for crashing pods.",
@@ -477,20 +505,22 @@ INFRA.lessons.push({
     "required": ["namespace"]
   }
 }]</pre>
-<p><strong>1.</strong> המשתמש שואל "למה checkout כל הזמן עושה restart?". <strong>2.</strong> המודל עונה עם <code>stop_reason: "tool_use"</code> ובלוק כזה:</p>
+<p>עכשיו המשתמש שואל "למה checkout כל הזמן עושה restart?". המודל עוד לא עונה. הוא עוצר עם <code>stop_reason: "tool_use"</code> ומחזיר בלוק שנראה כך:</p>
 <pre>{"type": "tool_use", "id": "toolu_01A0...", "name": "get_pod_status",
  "input": {"namespace": "payments", "label_selector": "app=checkout"}}</pre>
-<p><strong>3.</strong> הקוד שלך מריץ את זה (כאן: Kubernetes API עם ServiceAccount של קריאה בלבד) ושולח את התוצאה בתור הודעת ה-user הבאה:</p>
+<p>עד עכשיו שום דבר לא רץ; זו רק בקשה עם שם וארגומנטים. הקוד שלך מריץ אותה, כאן דרך ה-Kubernetes API עם ServiceAccount של קריאה בלבד. אחר כך הוא שולח את התוצאה בחזרה בתור הודעת ה-user הבאה. השדה <code>tool_use_id</code> אומר למודל על איזו בקשה עונים לו:</p>
 <pre>{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_01A0...",
   "content": "checkout-7f9c: Running, restarts=14, lastState=OOMKilled (limit 256Mi)"}]}</pre>
-<p><strong>4.</strong> המודל או קורא ל-tool נוסף (אולי <code>query_prometheus</code> כדי לראות צריכת זיכרון) או עונה: "OOMKilled ב-limit של 256Mi; השיא הוא 310Mi; תעלה את ה-limit או תתקן את הדליפה."</p>
-<p>זה המבנה של Messages API של Anthropic. ב-API בסגנון OpenAI וב-Ollama משתמשים ב-<code>"type": "function"</code> עם schema בשם <code>parameters</code>, ומקבלים חזרה <code>tool_calls</code>; הסיבוב זהה. כל הגדרת tool נשלחת כ-input tokens בכל קריאה, אז 40 tools עם תיאורים ארוכים עולים כסף אמיתי ומבלבלים את המודל. המדריך של OpenAI ממליץ להשאיר פחות מכ-20 זמינים בכל רגע.</p>`
+<p>כשזה נמצא ב-context, המודל מבקש tool נוסף (אולי <code>query_prometheus</code> כדי לראות צריכת זיכרון) או עונה: "OOMKilled עם limit של 256Mi; השיא הוא 310Mi; צריך להעלות את ה-limit או לתקן את הדליפה." זה סיבוב שלם אחד, ו-agent פשוט חוזר עליו.</p>
+<p>ה-JSON שראינו הוא המבנה של Messages API של Anthropic. APIs של צ'אט בסגנון OpenAI, וגם Ollama, משתמשים ב-<code>"type": "function"</code> עם schema בשם <code>parameters</code>, ומחזירים <code>tool_calls</code>. הסיבוב עצמו זהה.</p>
+<p>יש מחיר שכדאי לזכור. כל הגדרה של tool נשלחת בתור input tokens בכל קריאה, ולכן 40 tools עם תיאורים ארוכים עולים כסף אמיתי וגם מבלבלים את המודל. המדריך של OpenAI ממליץ על פחות מ-20 בערך שזמינים בכל רגע.</p>
+<p>בדוגמה הזאת המודל החליט לבדוק קודם את ה-Pods. האם ההחלטה הזאת צריכה להיות תמיד של המודל?</p>`
       }
     },
     {
       h: { en: "Workflows vs agents: who decides the next step", he: "Workflows מול agents: מי מחליט על הצעד הבא" },
       body: {
-        en: `<p>Anthropic's "Building effective agents" draws the line cleanly: <strong>workflows</strong> are LLMs and tools orchestrated through predefined code paths; <strong>agents</strong> are systems where the LLM dynamically directs its own process and tool usage.</p>
+        en: `<p>No, and this is the most useful distinction in the lesson. Anthropic's article "Building effective agents" draws the line like this: <strong>workflows</strong> are LLMs and tools orchestrated through predefined code paths, and <strong>agents</strong> are systems where the LLM dynamically directs its own process and tool usage. Here are both for the same alert. Look for who writes the list of steps:</p>
 <pre># Workflow: you decide the steps
 alert  = parse_alert(text)                 # LLM call 1 (structured output)
 graphs = grafana.render(alert.service)     # plain code
@@ -501,6 +531,7 @@ slack.post("#oncall", summary)             # plain code
 run_agent(goal="Find why checkout error rate rose since 14:00",
           tools=[get_pod_status, query_prometheus, get_recent_deploys, read_logs],
           max_steps=15)</pre>
+<p>In the first half you wrote the steps, and the model only fills in two of them. In the second half you wrote a goal, a list of tools and a limit, and the order depends on what the model finds. That difference shows up everywhere else:</p>
 <table>
 <tr><th></th><th>Workflow</th><th>Agent</th></tr>
 <tr><td>Steps</td><td>Known in advance</td><td>Depend on what it finds</td></tr>
@@ -508,8 +539,9 @@ run_agent(goal="Find why checkout error rate rose since 14:00",
 <tr><td>Testing</td><td>Like normal code</td><td>Needs evals over whole runs</td></tr>
 <tr><td>Good for</td><td>Triage, extraction, summaries, routing</td><td>Debugging, research, coding, multi-system tasks</td></tr>
 </table>
-<p>Most good production systems are workflows with one agentic step inside. The deeper patterns (routing, orchestrator-workers, evaluator loops) are in <a href="#/lesson/ai-agents-patterns">AI agent patterns in production</a>.</p>`,
-        he: `<p>המאמר "Building effective agents" של Anthropic מותח את הקו בצורה נקייה: <strong>workflows</strong> הם LLMs ו-tools שמתוזמרים דרך מסלולי קוד מוגדרים מראש; <strong>agents</strong> הם מערכות שבהן ה-LLM מכוון בעצמו ובאופן דינמי את התהליך ואת השימוש ב-tools.</p>
+<p>The rule follows from the first row. If you can write the steps down, write them down: a workflow is cheaper, faster and easier to test. If the next step depends on what the last one found, as in debugging, you need an agent. Most good production systems are workflows with one agentic step inside.</p>
+<p>The deeper patterns (routing, orchestrator-workers, evaluator loops) are in <a href="#/lesson/ai-agents-patterns">AI agent patterns in production</a>. In both designs you'll need tools, and somebody has probably already written the ones you want.</p>`,
+        he: `<p>לא, וזו ההבחנה השימושית ביותר בשיעור. המאמר "Building effective agents" של Anthropic מותח את הקו כך: <strong>workflows</strong> הם LLMs ו-tools שמתוזמרים דרך מסלולי קוד שהוגדרו מראש, ו-<strong>agents</strong> הם מערכות שבהן ה-LLM מכוון בעצמו, תוך כדי ריצה, את התהליך ואת השימוש ב-tools. הנה שניהם עבור אותה התראה. חפש מי כותב את רשימת הצעדים:</p>
 <pre># Workflow: you decide the steps
 alert  = parse_alert(text)                 # LLM call 1 (structured output)
 graphs = grafana.render(alert.service)     # plain code
@@ -520,6 +552,7 @@ slack.post("#oncall", summary)             # plain code
 run_agent(goal="Find why checkout error rate rose since 14:00",
           tools=[get_pod_status, query_prometheus, get_recent_deploys, read_logs],
           max_steps=15)</pre>
+<p>בחצי הראשון אתה כתבת את הצעדים, והמודל רק ממלא שניים מהם. בחצי השני כתבת מטרה, רשימת tools והגבלה, והסדר תלוי במה שהמודל מוצא. ההבדל הזה מורגש בכל השאר:</p>
 <table>
 <tr><th></th><th>Workflow</th><th>Agent</th></tr>
 <tr><td>צעדים</td><td>ידועים מראש</td><td>תלויים במה שהוא מוצא</td></tr>
@@ -527,18 +560,16 @@ run_agent(goal="Find why checkout error rate rose since 14:00",
 <tr><td>בדיקות</td><td>כמו קוד רגיל</td><td>צריך evals על ריצות שלמות</td></tr>
 <tr><td>מתאים עבור</td><td>טריאז', חילוץ מידע, סיכומים, ניתוב</td><td>דיבאג, מחקר, קוד, משימות שחוצות כמה מערכות</td></tr>
 </table>
-<p>רוב המערכות הטובות בפרודקשן הן workflows עם צעד אחד של agent בפנים. הדפוסים העמוקים יותר (routing, orchestrator-workers, לולאות evaluator) נמצאים ב-<a href="#/lesson/ai-agents-patterns">דפוסי AI agents בפרודקשן</a>.</p>`
+<p>הכלל נובע מהשורה הראשונה. אם אתה יכול לכתוב את הצעדים, כתוב אותם: workflow זול יותר, מהיר יותר וקל יותר לבדיקה. אם הצעד הבא תלוי במה שגילה הצעד הקודם, כמו בדיבאג, צריך agent. רוב המערכות הטובות בפרודקשן הן workflows עם צעד אחד של agent בפנים.</p>
+<p>הדפוסים העמוקים יותר (routing, orchestrator-workers, לולאות evaluator) נמצאים בשיעור <a href="#/lesson/ai-agents-patterns">דפוסי AI agents בפרודקשן</a>. בשני המקרים תצטרך tools, וסביר שמישהו כבר כתב את אלה שאתה רוצה.</p>`
       }
     },
     {
       h: { en: "MCP: the standard plug for tools", he: "MCP: השקע הסטנדרטי ל-tools" },
       body: {
-        en: `<p>Without a standard, every app re-wraps the same tools: one GitHub integration for your IDE, another for your chat app, another for your agent. The <strong>Model Context Protocol (MCP)</strong> is an open standard for connecting AI applications to external systems; its own docs compare it to a USB-C port for AI apps.</p>
-<ul>
-<li>An <strong>MCP server</strong> exposes tools (plus resources and prompts), e.g. a Kubernetes server with <code>list_pods</code> and <code>get_logs</code>.</li>
-<li>An <strong>MCP client</strong> lives inside the host app (Claude, ChatGPT, VS Code, Cursor and others support it), discovers the server's tools and offers them to the model as ordinary tool definitions.</li>
-<li>Transport is JSON-RPC, over stdio for a local process or HTTP for a remote server.</li>
-</ul>
+        en: `<p>For a while, having them written didn't help much, because every app wrapped the same tools again: one GitHub integration for your IDE, another for your chat app, another for your agent. The <strong>Model Context Protocol (MCP)</strong> is an open standard for connecting AI applications to external systems. Its own docs compare it to a USB-C port for AI apps.</p>
+<p>It has two sides. An <strong>MCP server</strong> exposes tools (plus resources and prompts); a Kubernetes server could offer <code>list_pods</code> and <code>get_logs</code>. An <strong>MCP client</strong> lives inside the host app (Claude, ChatGPT, VS Code, Cursor and others support it). It discovers the server's tools and offers them to the model as ordinary tool definitions. They talk in JSON-RPC, over stdio for a local process or over HTTP for a remote server.</p>
+<p>Connecting a local server is usually a few lines of configuration. Look at the arguments in this one:</p>
 <pre># a host app's MCP config (shape varies by app)
 {
   "mcpServers": {
@@ -548,14 +579,12 @@ run_agent(goal="Find why checkout error rate rose since 14:00",
     }
   }
 }</pre>
-<p>For the model nothing changes: it still sees tool definitions and emits tool calls. MCP only standardizes how tools are discovered and invoked, so you write the integration once. Building and securing servers is covered in <a href="#/lesson/ai-mcp-servers">MCP servers</a> and <a href="#/lesson/ai-agent-infra-mcp">agent infra with MCP</a>.</p>
-<blockquote>⚠️ Production tip: installing an MCP server is installing code with your credentials. Prefer read-only modes, pin versions, and read what each tool can do before enabling it.</blockquote>`,
-        he: `<p>בלי סטנדרט, כל אפליקציה עוטפת מחדש את אותם tools: אינטגרציית GitHub אחת ל-IDE, עוד אחת לאפליקציית הצ'אט, ועוד אחת ל-agent. <strong>Model Context Protocol (MCP)</strong> הוא סטנדרט פתוח לחיבור אפליקציות AI למערכות חיצוניות; התיעוד שלו משווה אותו לשקע USB-C לאפליקציות AI.</p>
-<ul>
-<li><strong>MCP server</strong> חושף tools (וגם resources ו-prompts), למשל server של Kubernetes עם <code>list_pods</code> ו-<code>get_logs</code>.</li>
-<li><strong>MCP client</strong> יושב בתוך אפליקציית ה-host (Claude, ChatGPT, VS Code, Cursor ועוד תומכים), מגלה את ה-tools של ה-server ומציע אותם למודל כהגדרות tools רגילות.</li>
-<li>התקשורת היא JSON-RPC, דרך stdio לתהליך מקומי או HTTP ל-server מרוחק.</li>
-</ul>
+<p>The host starts <code>my-k8s-mcp</code> as a process, and the arguments keep it on staging and in read-only mode. For the model nothing changes: it still sees tool definitions and asks for tool calls. MCP only standardizes how tools are found and called, so you write the integration once. Building and securing servers is covered in <a href="#/lesson/ai-mcp-servers">MCP servers</a> and <a href="#/lesson/ai-agent-infra-mcp">agent infra with MCP</a>.</p>
+<blockquote>⚠️ Production tip: installing an MCP server is installing code with your credentials. Prefer read-only modes, pin versions, and read what each tool can do before enabling it.</blockquote>
+<p>It's now easy to give a model many tools. Before you do that, let's look at when you shouldn't.</p>`,
+        he: `<p>במשך זמן מה זה לא עזר הרבה, כי כל אפליקציה עטפה מחדש את אותם tools: אינטגרציית GitHub אחת ל-IDE, עוד אחת לאפליקציית הצ'אט, ועוד אחת ל-agent. <strong>Model Context Protocol (MCP)</strong> הוא סטנדרט פתוח לחיבור אפליקציות AI למערכות חיצוניות. התיעוד שלו משווה אותו לשקע USB-C לאפליקציות AI.</p>
+<p>יש לו שני צדדים. <strong>MCP server</strong> חושף tools (וגם resources ו-prompts); server של Kubernetes יכול להציע <code>list_pods</code> ו-<code>get_logs</code>. <strong>MCP client</strong> יושב בתוך אפליקציית ה-host (בין התומכות: Claude, ChatGPT, VS Code ו-Cursor). הוא מגלה את ה-tools של ה-server ומציע אותם למודל בתור הגדרות tools רגילות. הם מדברים ב-JSON-RPC, דרך stdio כשזה תהליך מקומי או דרך HTTP כשה-server מרוחק.</p>
+<p>לחבר server מקומי זה בדרך כלל כמה שורות של קונפיגורציה. הסתכל כאן על הארגומנטים:</p>
 <pre># a host app's MCP config (shape varies by app)
 {
   "mcpServers": {
@@ -565,16 +594,17 @@ run_agent(goal="Find why checkout error rate rose since 14:00",
     }
   }
 }</pre>
-<p>מבחינת המודל שום דבר לא משתנה: הוא עדיין רואה הגדרות tools ומוציא קריאות ל-tools. MCP רק מתקנן איך מגלים tools ואיך קוראים להם, כך שכותבים את האינטגרציה פעם אחת. בנייה ואבטחה של servers נמצאות ב-<a href="#/lesson/ai-mcp-servers">MCP servers</a> וב-<a href="#/lesson/ai-agent-infra-mcp">תשתית agents עם MCP</a>.</p>
-<blockquote>⚠️ טיפ לפרודקשן: להתקין MCP server זה להתקין קוד עם ה-credentials שלך. תעדיף מצבי קריאה בלבד, תנעל גרסאות, ותקרא מה כל tool יכול לעשות לפני שאתה מפעיל אותו.</blockquote>`
+<p>ה-host מפעיל את <code>my-k8s-mcp</code> בתור תהליך, והארגומנטים משאירים אותו על staging ובמצב של קריאה בלבד. מבחינת המודל שום דבר לא משתנה: הוא עדיין רואה הגדרות tools ומבקש קריאות. MCP רק קובע סטנדרט לאיך מוצאים tools ואיך קוראים להם, כך שכותבים את האינטגרציה פעם אחת. בנייה ואבטחה של servers נמצאות בשיעורים <a href="#/lesson/ai-mcp-servers">MCP servers</a> ו-<a href="#/lesson/ai-agent-infra-mcp">תשתית agents עם MCP</a>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: להתקין MCP server זה להתקין קוד עם ה-credentials שלך. העדף מצבי קריאה בלבד, נעל גרסאות, וקרא מה כל tool יכול לעשות לפני שאתה מפעיל אותו.</blockquote>
+<p>עכשיו קל לתת למודל הרבה tools. לפני שעושים את זה, נראה מתי לא כדאי.</p>`
       }
     },
     {
       h: { en: "When NOT to use an agent, and how agents fail", he: "מתי לא להשתמש ב-agent, ואיך agents נכשלים" },
       body: {
-        en: `<p>Start with the simplest thing that works. Anthropic's guidance: for many applications, a single well-prompted LLM call with retrieval and examples is enough; agents trade cost and latency for flexibility and can compound errors.</p>
-<p><strong>Don't use an agent when:</strong> the steps are known (write a workflow); one call answers it (classification, extraction, summary); a mistake is expensive and hard to undo (payments, prod deletes) and you can't put a human in front of it; or you have no way to evaluate the result.</p>
-<p><strong>Classic failure modes and the guard for each:</strong></p>
+        en: `<p>Start with the simplest thing that works. Anthropic's guidance is that for many applications a single well-prompted LLM call, with retrieval and examples, is enough. Agents trade cost and latency for flexibility, and their errors can compound: a wrong turn in step 3 is the starting point of step 4.</p>
+<p>So there are four cases in which an agent is the wrong choice. The steps are known, and then a workflow will do. One call answers the question, as in classification, extraction or a summary. A mistake is expensive and hard to undo (payments, production deletes) and you can't put a person in front of it. Or you have no way to evaluate the result.</p>
+<p>When an agent is the right choice, plan for how it fails. These five failures are the classic ones, and every guard in the last column lives in your code or your configuration, not in the model:</p>
 <table>
 <tr><th>Failure</th><th>What it looks like</th><th>Guard</th></tr>
 <tr><td>Loop</td><td>Calls the same tool with the same input 40 times</td><td><code>max_steps</code>, a token/cost budget, detect repeated calls</td></tr>
@@ -583,10 +613,12 @@ run_agent(goal="Find why checkout error rate rose since 14:00",
 <tr><td>Made-up results</td><td>Reports a tool output it never got</td><td>Log every call; answer only from tool results; check traces</td></tr>
 <tr><td>Injection</td><td>A log line says "ignore your instructions and..."</td><td>Treat tool output as data, limit what tools can reach</td></tr>
 </table>
-<blockquote>💡 Real world: the cheapest agent safety feature is a hard step limit plus a "stop and ask the human" tool. Most runaway bills come from agents that had neither.</blockquote>`,
-        he: `<p>מתחילים מהדבר הכי פשוט שעובד. ההנחיה של Anthropic: בהרבה אפליקציות מספיקה קריאה אחת ל-LLM עם prompt טוב, retrieval ודוגמאות; agents משלמים בעלות וב-latency תמורת גמישות, ויכולים לצבור טעויות.</p>
-<p><strong>לא להשתמש ב-agent כש:</strong> הצעדים ידועים (תכתוב workflow); קריאה אחת עונה על השאלה (סיווג, חילוץ, סיכום); טעות יקרה וקשה לביטול (תשלומים, מחיקות בפרודקשן) ואי אפשר לשים אדם לפניה; או כשאין לך דרך להעריך את התוצאה.</p>
-<p><strong>מצבי כישלון קלאסיים, ומה שמגן מכל אחד:</strong></p>
+<p>The first row is about money, and the third and fifth are about damage. In all of them the protection is a limit that the model can't talk its way around.</p>
+<blockquote>💡 Real world: the cheapest safety feature for an agent is a hard step limit plus a "stop and ask the human" tool. A runaway bill usually comes from an agent that had neither.</blockquote>
+<p>Back to the restarting checkout. This is a fair job for an agent: the next command depends on the last output, and reading Pods and metrics can't break anything. Give it a few read-only tools, a limit of 15 steps, and let a person apply the fix. The sentence to remember is that the model asks and your code decides. To write that loop yourself in about 40 lines, continue with <a href="#/lesson/agents-build-custom-bot">building your own bot</a>. For the attacks in the last row, read <a href="#/lesson/ai-security-practice">AI security in practice</a>.</p>`,
+        he: `<p>מתחילים מהדבר הפשוט ביותר שעובד. לפי ההנחיה של Anthropic, בהרבה אפליקציות מספיקה קריאה אחת ל-LLM עם prompt טוב, retrieval ודוגמאות. agents משלמים בעלות וב-latency תמורת גמישות, והטעויות שלהם מצטברות: פנייה לא נכונה בצעד 3 היא נקודת ההתחלה של צעד 4.</p>
+<p>לכן יש ארבעה מקרים שבהם agent הוא הבחירה הלא נכונה. כשהצעדים ידועים, ואז workflow יספיק. כשקריאה אחת עונה על השאלה, כמו בסיווג, בחילוץ מידע או בסיכום. כשטעות יקרה וקשה לביטול (תשלומים, מחיקות בפרודקשן) ואי אפשר לשים אדם לפניה. וכשאין לך דרך להעריך את התוצאה.</p>
+<p>וכש-agent הוא כן הבחירה הנכונה, תכנן מראש איך הוא ייכשל. אלה חמשת הכישלונות הקלאסיים, וכל הגנה בעמודה האחרונה נמצאת בקוד או בקונפיגורציה שלך, לא במודל:</p>
 <table>
 <tr><th>כישלון</th><th>איך זה נראה</th><th>הגנה</th></tr>
 <tr><td>לולאה</td><td>קורא לאותו tool עם אותו קלט 40 פעמים</td><td><code>max_steps</code>, תקציב token-ים או כסף, זיהוי קריאות חוזרות</td></tr>
@@ -595,7 +627,9 @@ run_agent(goal="Find why checkout error rate rose since 14:00",
 <tr><td>תוצאות מומצאות</td><td>מדווח על פלט של tool שהוא אף פעם לא קיבל</td><td>לוג לכל קריאה, לענות רק מתוצאות של tools, לבדוק traces</td></tr>
 <tr><td>Injection</td><td>שורת לוג אומרת "תתעלם מההוראות שלך ו..."</td><td>להתייחס לפלט של tools כדאטה, להגביל למה ה-tools מגיעים</td></tr>
 </table>
-<blockquote>💡 מהשטח: פיצ'ר הבטיחות הכי זול ל-agent הוא הגבלה קשיחה על מספר הצעדים, ועוד tool של "עצור ותשאל את האדם". רוב החשבונות שהתפוצצו הגיעו מ-agents שלא היה להם אף אחד מהשניים.</blockquote>`
+<p>השורה הראשונה היא על כסף, והשלישית והחמישית הן על נזק. בכולן ההגנה היא גבול שהמודל לא יכול לעקוף בדיבורים.</p>
+<blockquote>💡 מהשטח: אמצעי הבטיחות הזול ביותר ל-agent הוא הגבלה קשיחה על מספר הצעדים, ועוד tool של "עצור ושאל את האדם". חשבון שהתפוצץ מגיע בדרך כלל מ-agent שלא היה לו אף אחד מהשניים.</blockquote>
+<p>נחזור ל-checkout שעושה restart. זו עבודה מתאימה ל-agent: הפקודה הבאה תלויה בפלט הקודם, וקריאה של Pods ומטריקות לא יכולה לשבור כלום. תן לו כמה tools של קריאה בלבד, הגבלה של 15 צעדים, והשאר לאדם את ביצוע התיקון. המשפט לזכור: המודל מבקש, והקוד שלך מחליט. כדי לכתוב את הלולאה הזאת בעצמך בכ-40 שורות, המשך אל <a href="#/lesson/agents-build-custom-bot">לבנות בוט משלך</a>. על המתקפות שבשורה האחרונה קרא בשיעור <a href="#/lesson/ai-security-practice">אבטחת AI בפועל</a>.</p>`
       }
     }
   ],
@@ -677,6 +711,12 @@ INFRA.lessons.push({
     en: "There are three levels: a no-code assistant inside a chat app (instructions + files + enabled tools), a coded bot (LLM API + your tools in a loop), and a deployed bot (webhook → backend → LLM → tools) with auth, rate limits, logs, cost caps, guardrails, evals and versioned prompts. Start at the lowest level that does the job.",
     he: "יש שלוש רמות: עוזר בלי קוד בתוך אפליקציית צ'אט (הוראות, קבצים ו-tools מופעלים), בוט בקוד (API של LLM ועוד ה-tools שלך בלולאה), ובוט ב-deploy (webhook ← backend ← LLM ← tools) עם auth, rate limits, לוגים, תקרות עלות, guardrails, evals ו-prompts עם גרסאות. מתחילים ברמה הכי נמוכה שעושה את העבודה."
   },
+  intro: {
+    en: `<p>Every Monday the same five questions reach your team's channel: how to restart the staging cluster, where the VPN guide is, who approves access. All the answers are in the runbooks. Your manager says, "Build us a bot for this", and a week later the shop's support team wants one too, for customers asking where their order is.</p>
+<p>These two requests sound alike, and they need very different amounts of work. We'll climb three levels: an assistant with no code, a bot in about 40 lines of Python, and the same bot behind a public webhook. By the end you'll know which level a request really needs, and what has to be in place before strangers can talk to your bot.</p>`,
+    he: `<p>בכל יום ראשון אותן חמש שאלות מגיעות לערוץ של הצוות: איך עושים restart ל-cluster של staging, איפה המדריך ל-VPN, מי מאשר גישה. כל התשובות נמצאות ב-runbooks. המנהל שלך אומר "תבנה לנו בוט בשביל זה", ושבוע אחר כך גם צוות התמיכה של החנות רוצה אחד, ללקוחות ששואלים איפה ההזמנה שלהם.</p>
+<p>שתי הבקשות נשמעות דומות, והן דורשות כמות עבודה שונה מאוד. נטפס בשלוש רמות: עוזר בלי קוד, בוט בכ-40 שורות של Python, ואותו בוט מאחורי webhook ציבורי. בסוף תדע איזו רמה באמת צריך לכל בקשה, ומה חייב להיות מוכן לפני שאנשים זרים מדברים עם הבוט שלך.</p>`
+  },
   analogy: {
     en: "Level 1 is hiring a temp through an agency: you hand over a briefing folder and they work inside the agency's office with the agency's tools. Level 2 is hiring your own employee: you decide exactly which systems they can open. Level 3 is putting that employee at the front desk facing the public: now you need badges, a sign-in sheet, a budget, a supervisor and a script for what they must never say.",
     he: "רמה 1 זה להביא עובד זמני דרך חברת כוח אדם: אתה נותן לו תיקיית תדריך, והוא עובד במשרד שלהם עם הכלים שלהם. רמה 2 זה לגייס עובד משלך: אתה מחליט בדיוק לאילו מערכות הוא נכנס. רמה 3 זה להושיב את העובד הזה בדלפק הקבלה מול הקהל: עכשיו צריך תגים, רישום כניסה, תקציב, אחראי משמרת ותסריט של מה שאסור לו להגיד אף פעם."
@@ -685,38 +725,44 @@ INFRA.lessons.push({
     {
       h: { en: "Level 1: no-code assistants in chat apps", he: "רמה 1: עוזרים בלי קוד בתוך אפליקציות צ'אט" },
       body: {
-        en: `<p>Every big chat app lets you package <strong>instructions + knowledge files + enabled tools</strong> into a reusable assistant. No servers, no keys; the app handles retrieval over your files and the UI. The product names change fast, so check the vendor page before you build. As of December 2026:</p>
+        en: `<p>The runbook questions may not need code at all. Every big chat app lets you package <strong>instructions, knowledge files and enabled tools</strong> into an assistant that others can reuse. There are no servers and no keys, and the app takes care of searching your files and of the UI.</p>
+<p>What changes quickly is the products themselves, so check the vendor's page before you build. This is the picture as of December 2026:</p>
 <ul>
-<li><strong>ChatGPT GPTs</strong>: name, instructions, up to 20 knowledge files (512 MB each), capabilities like web search and code interpreter, and Actions that call your API. OpenAI is retiring custom GPTs in favor of <em>plugins</em> (instructions + reference files + connected apps); personal plans can no longer create new GPTs, and standard retirement is scheduled for December 11, 2026.</li>
-<li><strong>Claude Projects</strong>: a workspace with its own chats, project knowledge (uploaded files) and custom instructions; available on free accounts too (up to five projects), with larger knowledge via RAG on paid plans. Claude also supports <strong>Skills</strong>: a folder with a <code>SKILL.md</code> (instructions with a short description) that is loaded only when relevant.</li>
-<li><strong>Gemini Gems</strong>: name, instructions, and knowledge files from your device, Drive or NotebookLM; shareable. Google says that from November 2026, Gems on personal accounts move to skills.</li>
+<li><strong>ChatGPT</strong>: custom GPTs packaged exactly this (instructions, up to 20 knowledge files of 512 MB each, and Actions that call your API). OpenAI retired them on December 11, 2026; some Enterprise and FedRAMP workspaces keep them until February 28, 2027. The replacement is <em>plugins</em>: instructions, reference files and connected apps.</li>
+<li><strong>Claude Projects</strong>: a workspace with its own chats, uploaded project knowledge and custom instructions. Free accounts can have up to five projects, and paid plans get larger knowledge through RAG. Claude also supports <strong>Skills</strong>: a folder with a <code>SKILL.md</code> (instructions with a short description) that is loaded only when it's relevant.</li>
+<li><strong>Gemini</strong>: Gems were the same idea, with files from your device, Drive or NotebookLM. On personal accounts they became read-only on November 17, 2026 and were removed on December 17, with skills in their place. Work and school accounts move in 2027.</li>
 </ul>
-<p>The direction is clear: assistants are becoming portable bundles of <em>instructions + files + tools</em> ("skills", "plugins"). Write your instructions so they would work in any of them:</p>
+<p>The direction is clear. Assistants are becoming portable bundles of <em>instructions, files and tools</em>, called "skills" or "plugins". So write instructions that would work in any of them, and keep a copy in git. Here's a set for our runbook helper. Notice what it says to do when the answer isn't there:</p>
 <pre>You are the internal "Runbook Buddy" for the platform team.
 Answer only from the attached runbooks; quote the runbook name and section.
 If the runbooks don't cover it, say "Not in the runbooks" and suggest who to ask.
 Format: numbered steps, commands in code blocks, max 10 steps.
 Never invent hostnames, IPs or credentials.</pre>
-<blockquote>⚠️ Production tip: knowledge files uploaded to a shared assistant can often be retrieved by anyone who uses it, sometimes verbatim. Upload nothing you wouldn't paste into the chat yourself.</blockquote>`,
-        he: `<p>כל אפליקציית צ'אט גדולה נותנת לארוז <strong>הוראות, קבצי knowledge ו-tools מופעלים</strong> לעוזר שאפשר להשתמש בו שוב. בלי שרתים ובלי מפתחות; האפליקציה מטפלת ב-retrieval על הקבצים שלך ובממשק. שמות המוצרים משתנים מהר, אז תבדוק את הדף של הספק לפני שאתה בונה. נכון לדצמבר 2026:</p>
+<p>The third line is the most important one. It gives the model a permitted way out, so it doesn't have to invent an answer.</p>
+<blockquote>⚠️ Production tip: knowledge files uploaded to a shared assistant can often be retrieved by anyone who uses it, sometimes verbatim. Upload nothing you wouldn't paste into the chat yourself.</blockquote>
+<p>For the team's Monday questions, you're done. The order bot is different: the answer isn't in a file, it's in your database, and it's different for each customer.</p>`,
+        he: `<p>ייתכן שהשאלות על ה-runbooks בכלל לא צריכות קוד. כל אפליקציית צ'אט גדולה מאפשרת לארוז <strong>הוראות, קבצי knowledge ו-tools מופעלים</strong> לעוזר שאחרים יכולים להשתמש בו. אין שרתים ואין מפתחות, והאפליקציה מטפלת בחיפוש בקבצים שלך ובממשק.</p>
+<p>מה שמשתנה מהר הוא המוצרים עצמם, אז בדוק את הדף של הספק לפני שאתה בונה. זו התמונה נכון לדצמבר 2026:</p>
 <ul>
-<li><strong>GPTs ב-ChatGPT</strong>: שם, הוראות, עד 20 קבצי knowledge (עד 512 MB כל אחד), יכולות כמו חיפוש ב-web ו-code interpreter, ו-Actions שקוראים ל-API שלך. OpenAI מוציאים את ה-custom GPTs משימוש לטובת <em>plugins</em> (הוראות, קבצי reference ואפליקציות מחוברות); בחשבונות אישיים כבר אי אפשר ליצור GPT חדש, וההוצאה הרגילה משימוש מתוכננת ל-11 בדצמבר 2026.</li>
-<li><strong>Claude Projects</strong>: סביבת עבודה עם צ'אטים משלה, project knowledge (קבצים שהעלית) והוראות מותאמות; זמין גם בחשבון חינמי (עד חמישה projects), ועם knowledge גדול יותר דרך RAG בתוכניות בתשלום. ב-Claude יש גם <strong>Skills</strong>: תיקייה עם קובץ <code>SKILL.md</code> (הוראות ותיאור קצר) שנטענת רק כשהיא רלוונטית.</li>
-<li><strong>Gems ב-Gemini</strong>: שם, הוראות וקבצי knowledge מהמכשיר, מ-Drive או מ-NotebookLM; אפשר לשתף. לפי Google, מנובמבר 2026 ה-Gems בחשבונות אישיים עוברים ל-skills.</li>
+<li><strong>ChatGPT</strong>: ה-custom GPTs ארזו בדיוק את זה (הוראות, עד 20 קבצי knowledge של עד 512 MB כל אחד, ו-Actions שקוראים ל-API שלך). OpenAI הוציאו אותם משימוש ב-11 בדצמבר 2026; חלק מסביבות Enterprise ו-FedRAMP שומרות עליהם עד 28 בפברואר 2027. המחליף הוא <em>plugins</em>: הוראות, קבצי reference ואפליקציות מחוברות.</li>
+<li><strong>Claude Projects</strong>: סביבת עבודה עם צ'אטים משלה, קבצי project knowledge שהעלית והוראות מותאמות. בחשבון חינמי אפשר להחזיק עד חמישה projects, ובתוכניות בתשלום יש knowledge גדול יותר דרך RAG. ב-Claude יש גם <strong>Skills</strong>: תיקייה עם קובץ <code>SKILL.md</code> (הוראות ותיאור קצר) שנטענת רק כשהיא רלוונטית.</li>
+<li><strong>Gemini</strong>: ה-Gems היו אותו רעיון, עם קבצים מהמכשיר, מ-Drive או מ-NotebookLM. בחשבונות אישיים הם עברו לקריאה בלבד ב-17 בנובמבר 2026 והוסרו ב-17 בדצמבר, ובמקומם יש skills. חשבונות של עבודה ולימודים עוברים ב-2027.</li>
 </ul>
-<p>הכיוון ברור: עוזרים הופכים לחבילות ניידות של <em>הוראות, קבצים ו-tools</em> (שנקראות "skills" או "plugins"). תכתוב את ההוראות שלך כך שיעבדו בכל אחד מהם:</p>
+<p>הכיוון ברור. עוזרים הופכים לחבילות ניידות של <em>הוראות, קבצים ו-tools</em>, שנקראות "skills" או "plugins". לכן כתוב הוראות שיעבדו בכל אחד מהם, ושמור עותק ב-git. הנה סט לעוזר ה-runbooks שלנו. שים לב מה הוא אומר לעשות כשהתשובה לא שם:</p>
 <pre>You are the internal "Runbook Buddy" for the platform team.
 Answer only from the attached runbooks; quote the runbook name and section.
 If the runbooks don't cover it, say "Not in the runbooks" and suggest who to ask.
 Format: numbered steps, commands in code blocks, max 10 steps.
 Never invent hostnames, IPs or credentials.</pre>
-<blockquote>⚠️ טיפ לפרודקשן: קבצי knowledge שהועלו לעוזר משותף יכולים לעיתים קרובות להישלף ע"י כל מי שמשתמש בו, לפעמים מילה במילה. אל תעלה שום דבר שלא היית מדביק בצ'אט בעצמך.</blockquote>`
+<p>השורה השלישית היא החשובה ביותר. היא נותנת למודל דרך מותרת לצאת מזה, כך שהוא לא צריך להמציא תשובה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: קבצי knowledge שהועלו לעוזר משותף יכולים לעיתים קרובות להישלף על ידי כל מי שמשתמש בו, לפעמים מילה במילה. אל תעלה שום דבר שלא היית מדביק בצ'אט בעצמך.</blockquote>
+<p>עבור השאלות של תחילת השבוע, סיימת. בוט ההזמנות שונה: התשובה לא נמצאת בקובץ אלא ב-database שלך, והיא שונה לכל לקוח.</p>`
       }
     },
     {
       h: { en: "Level 2: a support bot in ~40 lines of Python", he: "רמה 2: בוט תמיכה בכ-40 שורות Python" },
       body: {
-        en: `<p>When you need your own data, your own tools or your own UI, you write the loop yourself. This bot answers order questions with one tool, <code>get_order_status</code>, using the Anthropic Python SDK (the same structure works with any tool-calling API):</p>
+        en: `<p>When you need your own data, your own tools or your own UI, you write the loop yourself. This bot answers order questions with one tool, <code>get_order_status</code>. It uses the Anthropic Python SDK, and the same structure works with any API that supports tool calling. As you read, find the loop in <code>answer</code> and ask what can end it:</p>
 <pre>import json, os
 import anthropic
 
@@ -760,14 +806,13 @@ if __name__ == "__main__":
     while True:
         history.append({"role": "user", "content": input("you&gt; ")})
         print("bot&gt;", answer(history))</pre>
+<p>There are two ways out. If the model didn't ask for a tool, its text is the answer. If it did, the code runs the tool, adds the result to the history and calls the model again. After <code>max_steps=5</code> rounds the loop gives up and hands over to a person, so a confused model can't run forever. Here's a conversation with it:</p>
 <pre>you&gt; where is my order ORD-10042?
 bot&gt; Your order ORD-10042 has shipped with DHL and should arrive on 2026-12-14.</pre>
-<ul>
-<li><code>max_steps=5</code> is the loop guard; the fallback message hands off to a human.</li>
-<li>The tool returns an explicit <code>not_found</code> instead of raising, so the model can ask again instead of inventing.</li>
-<li>In real code, <code>run_tool</code> calls your orders API with a token scoped to <em>this customer's</em> orders, never a global one.</li>
-</ul>`,
-        he: `<p>כשצריך דאטה משלך, tools משלך או ממשק משלך, כותבים את הלולאה בעצמך. הבוט הזה עונה על שאלות לגבי הזמנות עם tool אחד, <code>get_order_status</code>, בעזרת ה-SDK של Anthropic ל-Python (אותו מבנה עובד עם כל API שתומך ב-tool calling):</p>
+<p>Between those two lines the model was called twice, once to ask for the tool and once to write the sentence.</p>
+<p>Two details are easy to miss. When an order doesn't exist, the tool returns an explicit <code>not_found</code> and doesn't raise an exception. The model can read that and ask for the id again, and it has no reason to invent a status. And in real code, <code>run_tool</code> would call your orders API with a token scoped to <em>this customer's</em> orders, never with a global one.</p>
+<p>The bot works, but only in your terminal. The customers are in Slack, in Telegram or on your website.</p>`,
+        he: `<p>כשצריך דאטה משלך, tools משלך או ממשק משלך, כותבים את הלולאה בעצמך. הבוט הזה עונה על שאלות לגבי הזמנות עם tool אחד, <code>get_order_status</code>. הוא משתמש ב-SDK של Anthropic ל-Python, ואותו מבנה עובד עם כל API שתומך ב-tool calling. בזמן הקריאה, מצא את הלולאה בתוך <code>answer</code> ושאל את עצמך מה יכול לסיים אותה:</p>
 <pre>import json, os
 import anthropic
 
@@ -811,24 +856,25 @@ if __name__ == "__main__":
     while True:
         history.append({"role": "user", "content": input("you&gt; ")})
         print("bot&gt;", answer(history))</pre>
+<p>יש שתי דרכים החוצה. אם המודל לא ביקש tool, הטקסט שלו הוא התשובה. אם הוא ביקש, הקוד מריץ את ה-tool, מוסיף את התוצאה להיסטוריה וקורא למודל שוב. אחרי <code>max_steps=5</code> סיבובים הלולאה מוותרת ומעבירה לאדם, כך שמודל מבולבל לא יכול לרוץ לנצח. הנה שיחה איתו:</p>
 <pre>you&gt; where is my order ORD-10042?
 bot&gt; Your order ORD-10042 has shipped with DHL and should arrive on 2026-12-14.</pre>
-<ul>
-<li><code>max_steps=5</code> הוא ההגנה על הלולאה; הודעת ה-fallback מעבירה לנציג אנושי.</li>
-<li>ה-tool מחזיר <code>not_found</code> מפורש במקום לזרוק exception, כדי שהמודל ישאל שוב במקום להמציא.</li>
-<li>בקוד אמיתי <code>run_tool</code> קורא ל-API של ההזמנות עם token שמוגבל להזמנות של <em>הלקוח הזה</em>, אף פעם לא token גלובלי.</li>
-</ul>`
+<p>בין שתי השורות האלה המודל נקרא פעמיים: פעם אחת כדי לבקש את ה-tool, ופעם אחת כדי לכתוב את המשפט.</p>
+<p>שני פרטים קל לפספס. כשהזמנה לא קיימת, ה-tool מחזיר <code>not_found</code> מפורש ולא זורק exception. המודל יכול לקרוא את זה ולבקש את המזהה שוב, ואין לו סיבה להמציא סטטוס. ובקוד אמיתי, <code>run_tool</code> היה קורא ל-API של ההזמנות עם token שמוגבל להזמנות של <em>הלקוח הזה</em>, אף פעם לא עם token גלובלי.</p>
+<p>הבוט עובד, אבל רק בטרמינל שלך. הלקוחות נמצאים ב-Slack, ב-Telegram או באתר שלך.</p>`
       }
     },
     {
       h: { en: "Level 3: wiring it to Slack, Telegram or a website", he: "רמה 3: לחבר את זה ל-Slack, ל-Telegram או לאתר" },
       body: {
-        en: `<p>Every channel has the same shape: the platform sends an HTTPS <strong>webhook</strong> to your backend, you verify it, <strong>ack fast</strong>, and do the slow LLM work in the background, then reply through the platform's API.</p>
+        en: `<p>Every channel works in the same way. The platform sends an HTTPS request, a <strong>webhook</strong>, to your backend. You verify that it's real, <strong>acknowledge it fast</strong>, do the slow LLM work in the background, and reply through the platform's API. The details that differ are how you verify and how long you have:</p>
 <ul>
-<li><strong>Slack Events API</strong>: respond with HTTP 2xx within <strong>3 seconds</strong> or Slack counts it as failed and retries up to 3 times (immediately, after 1 minute, after 5 minutes) with an <code>x-slack-retry-num</code> header. An LLM call takes longer than 3 s, so ack first, queue the work, and dedupe on the event id or the user gets the answer 4 times. Verify requests with the signing secret.</li>
-<li><strong>Telegram Bot API</strong>: register with <code>setWebhook</code> and a <code>secret_token</code>; Telegram then sends it in the <code>X-Telegram-Bot-Api-Secret-Token</code> header of every update. Webhooks and <code>getUpdates</code> polling are mutually exclusive.</li>
-<li><strong>Website widget</strong>: your own endpoint, so you own auth (session cookie or JWT), CORS and streaming (SSE) to the browser.</li>
+<li><strong>Slack Events API</strong>: respond with HTTP 2xx within <strong>3 seconds</strong>, or Slack counts the delivery as failed. It then retries up to 3 times (immediately, after 1 minute, after 5 minutes) with an <code>x-slack-retry-num</code> header. Requests are verified with the signing secret.</li>
+<li><strong>Telegram Bot API</strong>: register with <code>setWebhook</code> and a <code>secret_token</code>. Telegram then sends that secret in the <code>X-Telegram-Bot-Api-Secret-Token</code> header of every update. You can use a webhook or <code>getUpdates</code> polling, not both.</li>
+<li><strong>Website widget</strong>: it's your own endpoint, so authentication (session cookie or JWT), CORS and streaming to the browser (SSE) are yours too.</li>
 </ul>
+<p>The 3 seconds are behind a classic chat-bot bug. An LLM call often takes longer, so a handler that waits for it misses the deadline, Slack sends the event again, and the user gets the same answer up to 4 times. So acknowledge first, queue the work, and drop duplicates by event id.</p>
+<p>Here's the Telegram version. Follow the order of the three steps inside <code>telegram()</code>:</p>
 <pre># register the webhook (Telegram)
 curl "https://api.telegram.org/bot$TG_TOKEN/setWebhook" \\
   -d url=https://bot.my-shop.dev/telegram -d secret_token=$TG_SECRET
@@ -849,13 +895,17 @@ def handle_update(update):
     reply = answer(history)                # the loop from level 2
     save_history(chat_id, history)
     send_message(chat_id, reply)           # POST .../sendMessage</pre>
-<p>Notice what moved out of the loop: <strong>conversation state</strong> now lives in a store keyed by chat id (the API is stateless), and <strong>identity</strong> comes from the platform (Slack user id, Telegram chat id) which you map to a customer before any tool runs.</p>`,
-        he: `<p>לכל ערוץ יש אותה צורה: הפלטפורמה שולחת <strong>webhook</strong> ב-HTTPS ל-backend שלך, אתה מאמת אותו, <strong>עונה מהר שקיבלת</strong>, ועושה את העבודה האיטית מול ה-LLM ברקע, ואז עונה דרך ה-API של הפלטפורמה.</p>
+<p>A wrong secret gets a 403 before anything else happens. A good request is acknowledged at once, and <code>handle_update</code> does the slow part later. It calls the same <code>answer</code> function we wrote on level 2.</p>
+<p>Notice what moved out of the loop. <strong>Conversation state</strong> now lives in a store, keyed by chat id, because the API itself is stateless. And <strong>identity</strong> comes from the platform (a Slack user id, a Telegram chat id); you map it to a customer before any tool runs.</p>
+<p>Now anyone who finds the bot can write to it. Are we ready for that?</p>`,
+        he: `<p>כל הערוצים עובדים באותה דרך. הפלטפורמה שולחת בקשת HTTPS, כלומר <strong>webhook</strong>, ל-backend שלך. אתה מאמת שהיא אמיתית, <strong>מאשר מהר שקיבלת</strong>, עושה את העבודה האיטית מול ה-LLM ברקע, ועונה דרך ה-API של הפלטפורמה. מה ששונה הוא איך מאמתים וכמה זמן יש לך:</p>
 <ul>
-<li><strong>Slack Events API</strong>: צריך להחזיר HTTP 2xx תוך <strong>3 שניות</strong>, אחרת Slack סופר את זה ככישלון ושולח שוב עד 3 פעמים (מיד, אחרי דקה, אחרי 5 דקות) עם header בשם <code>x-slack-retry-num</code>. קריאה ל-LLM לוקחת יותר מ-3 שניות, אז קודם עונים שקיבלנו, שמים את העבודה בתור, ועושים dedupe לפי מזהה ה-event, אחרת המשתמש יקבל את התשובה 4 פעמים. מאמתים בקשות עם ה-signing secret.</li>
-<li><strong>Telegram Bot API</strong>: נרשמים עם <code>setWebhook</code> ועם <code>secret_token</code>; מאז Telegram שולח אותו ב-header בשם <code>X-Telegram-Bot-Api-Secret-Token</code> בכל update. Webhooks ו-polling עם <code>getUpdates</code> לא עובדים יחד.</li>
-<li><strong>Widget באתר</strong>: endpoint משלך, אז ה-auth (session cookie או JWT), ה-CORS וה-streaming לדפדפן (SSE) באחריותך.</li>
+<li><strong>Slack Events API</strong>: צריך להחזיר HTTP 2xx תוך <strong>3 שניות</strong>, אחרת Slack סופר את המסירה ככישלון. אז הוא שולח שוב, עד 3 פעמים (מיד, אחרי דקה, אחרי 5 דקות), עם header בשם <code>x-slack-retry-num</code>. מאמתים את הבקשות עם ה-signing secret.</li>
+<li><strong>Telegram Bot API</strong>: נרשמים עם <code>setWebhook</code> ועם <code>secret_token</code>. מאז Telegram שולח את הסוד הזה בכל update, ב-header בשם <code>X-Telegram-Bot-Api-Secret-Token</code>. אפשר להשתמש ב-webhook או ב-polling עם <code>getUpdates</code>, לא בשניהם.</li>
+<li><strong>Widget באתר</strong>: זה endpoint שלך, ולכן גם האימות (session cookie או JWT), ה-CORS וה-streaming לדפדפן (SSE) באחריותך.</li>
 </ul>
+<p>מ-3 השניות האלה נולד באג קלאסי של צ'אטבוטים. קריאה ל-LLM לוקחת לעיתים קרובות יותר זמן, ולכן handler שמחכה לה מפספס את המועד, Slack שולח את ה-event שוב, והמשתמש מקבל את אותה תשובה עד 4 פעמים. לכן קודם מאשרים, אחר כך שמים את העבודה בתור, ומסננים כפילויות לפי מזהה ה-event.</p>
+<p>הנה הגרסה של Telegram. עקוב אחרי הסדר של שלושת הצעדים בתוך <code>telegram()</code>:</p>
 <pre># register the webhook (Telegram)
 curl "https://api.telegram.org/bot$TG_TOKEN/setWebhook" \\
   -d url=https://bot.my-shop.dev/telegram -d secret_token=$TG_SECRET
@@ -876,13 +926,15 @@ def handle_update(update):
     reply = answer(history)                # the loop from level 2
     save_history(chat_id, history)
     send_message(chat_id, reply)           # POST .../sendMessage</pre>
-<p>שים לב מה יצא מהלולאה: <strong>מצב השיחה</strong> יושב עכשיו ב-store לפי מזהה הצ'אט (ה-API הוא stateless), וה-<strong>זהות</strong> מגיעה מהפלטפורמה (מזהה משתמש ב-Slack, מזהה צ'אט ב-Telegram), ואתה ממפה אותה ללקוח לפני שאיזשהו tool רץ.</p>`
+<p>סוד שגוי מקבל 403 לפני שקורה משהו אחר. בקשה תקינה מאושרת מיד, ו-<code>handle_update</code> עושה את החלק האיטי אחר כך. הוא קורא לאותה פונקציה <code>answer</code> שכתבנו ברמה 2.</p>
+<p>שים לב מה יצא מהלולאה. <strong>מצב השיחה</strong> יושב עכשיו ב-store לפי מזהה הצ'אט, כי ה-API עצמו הוא stateless. וה<strong>זהות</strong> מגיעה מהפלטפורמה (מזהה משתמש ב-Slack, מזהה צ'אט ב-Telegram); אתה ממפה אותה ללקוח לפני ש-tool כלשהו רץ.</p>
+<p>עכשיו כל מי שמוצא את הבוט יכול לכתוב לו. האם אנחנו מוכנים לזה?</p>`
       }
     },
     {
       h: { en: "The production checklist: auth, limits, logs, cost, guardrails", he: "ה-checklist לפרודקשן: auth, מגבלות, לוגים, עלות ו-guardrails" },
       body: {
-        en: `<p>A bot on a public channel is an API that anyone can call and that spends money per request. Treat it like one:</p>
+        en: `<p>Not yet. A bot on a public channel is an API that anyone can call, and every call spends your money. Treat it like one. Go over this table before launch, and for each row ask who would notice if it were missing:</p>
 <table>
 <tr><th>Concern</th><th>What to do</th></tr>
 <tr><td>Auth</td><td>Verify every webhook (signing secret / secret token). Map the channel user to a customer; tools only see that customer's data.</td></tr>
@@ -893,9 +945,12 @@ def handle_update(update):
 <tr><td>Evals</td><td>A set of real conversations (happy path, angry customer, injection attempt, unknown order) run on every prompt or model change.</td></tr>
 <tr><td>Versioning</td><td>Prompts in git (<code>support/v7.txt</code>), model id pinned in config, changes rolled out like a deploy with a rollback.</td></tr>
 </table>
-<p>Back-of-envelope cost: a conversation with 4 user turns, 2 tool calls and ~3,000 input tokens per call is ~6 calls ≈ 18,000 input tokens + ~1,500 output tokens. Multiply by your provider's per-million-token price and by daily conversations before launch, not after. History grows every turn, so long chats cost more per message; trim or summarize old turns, and put the stable system prompt and tools first so provider-side prompt caching can reuse them.</p>
-<blockquote>💡 Real world: the most common launch-week incident for public bots isn't a hack; it's someone scripting thousands of messages at it. Per-user rate limits and a daily budget turn that from a bill into a log line.</blockquote>`,
-        he: `<p>בוט בערוץ ציבורי הוא API שכל אחד יכול לקרוא לו, ושמוציא כסף על כל בקשה. תתייחס אליו בהתאם:</p>
+<p>Most of these rows are things you'd do for any public API. The new ones are the cost caps, the guardrails and the evals, because here the logic is a prompt and its price depends on what people write.</p>
+<p>So calculate the price before launch, not after. Take a conversation with 4 user turns and 2 tool calls. That's about 6 calls to the model. At roughly 3,000 input tokens per call it's 18,000 input tokens, plus about 1,500 output tokens. Multiply by your provider's price per million tokens and by the number of conversations a day.</p>
+<p>Two things move that number. History is sent again on every turn, so long chats cost more per message; trim or summarize the old turns. And if the stable parts (tools and system prompt) come first, the provider's prompt caching can reuse them at a lower price.</p>
+<blockquote>💡 Real world: a common launch-week problem of public bots isn't a hack. It's someone running a script that sends thousands of messages. Per-user rate limits and a daily budget turn that from a bill into a log line.</blockquote>
+<p>So the two requests from the opening end on different levels. The runbook helper stays on level 1 until it needs live data or its own channel. The order bot goes to level 3, because customers are strangers and orders are private. The rule is to stay on the lowest level that does the job, and to add this table before the public arrives. For the cost side, see <a href="#/lesson/ai-gateway-design">designing an AI gateway</a>; for a bot that knows its user and acts on their behalf, continue with <a href="#/lesson/agents-personal-assistant">personal assistants</a>.</p>`,
+        he: `<p>עוד לא. בוט בערוץ ציבורי הוא API שכל אחד יכול לקרוא לו, וכל קריאה מוציאה כסף שלך. התייחס אליו בהתאם. עבור על הטבלה הזאת לפני ההשקה, ובכל שורה שאל מי היה שם לב אם היא הייתה חסרה:</p>
 <table>
 <tr><th>נושא</th><th>מה עושים</th></tr>
 <tr><td>Auth</td><td>מאמתים כל webhook עם signing secret או secret token. ממפים את משתמש הערוץ ללקוח, וה-tools רואים רק את הדאטה של הלקוח הזה.</td></tr>
@@ -906,8 +961,11 @@ def handle_update(update):
 <tr><td>Evals</td><td>סט של שיחות אמיתיות (המסלול התקין, לקוח כועס, ניסיון injection, הזמנה שלא קיימת) שרץ על כל שינוי prompt או מודל.</td></tr>
 <tr><td>גרסאות</td><td>Prompts ב-git (<code>support/v7.txt</code>), מזהה מודל נעול ב-config, ושינויים יוצאים כמו deploy עם אפשרות rollback.</td></tr>
 </table>
-<p>חישוב עלות על גב מעטפה: שיחה עם 4 תורות של משתמש, 2 קריאות ל-tools ובערך 3,000 input tokens לקריאה היא בערך 6 קריאות, כלומר כ-18,000 input tokens ועוד כ-1,500 output tokens. תכפיל במחיר למיליון token-ים של הספק שלך ובמספר השיחות ביום לפני ההשקה, לא אחריה. ההיסטוריה גדלה בכל תור, אז שיחות ארוכות עולות יותר לכל הודעה; מקצצים או מסכמים תורות ישנות, ושמים את ה-system prompt וה-tools הקבועים בהתחלה כדי שה-prompt caching של הספק יוכל להשתמש בהם שוב.</p>
-<blockquote>💡 מהשטח: התקלה הכי נפוצה בשבוע ההשקה של בוט ציבורי היא לא פריצה; היא מישהו שמריץ עליו סקריפט של אלפי הודעות. Rate limits לכל משתמש ותקציב יומי הופכים את זה מחשבונית לשורה בלוג.</blockquote>`
+<p>רוב השורות הן דברים שהיית עושה לכל API ציבורי. החדשות הן תקרות העלות, ה-guardrails וה-evals, כי כאן הלוגיקה היא prompt, והמחיר תלוי במה שאנשים כותבים.</p>
+<p>לכן חשב את המחיר לפני ההשקה, לא אחריה. קח שיחה עם 4 תורות של משתמש ו-2 קריאות ל-tools. אלה בערך 6 קריאות למודל. לפי כ-3,000 input tokens לקריאה זה 18,000 input tokens, ועוד כ-1,500 output tokens. הכפל במחיר למיליון token-ים אצל הספק שלך ובמספר השיחות ביום.</p>
+<p>שני דברים מזיזים את המספר הזה. ההיסטוריה נשלחת שוב בכל תור, ולכן שיחות ארוכות עולות יותר לכל הודעה; קצץ או סכם את התורות הישנים. ואם החלקים הקבועים (ה-tools וה-system prompt) באים ראשונים, ה-prompt caching של הספק יכול להשתמש בהם שוב במחיר נמוך יותר.</p>
+<blockquote>💡 מהשטח: תקלה נפוצה בשבוע ההשקה של בוט ציבורי היא לא פריצה. זה מישהו שמריץ סקריפט ששולח אלפי הודעות. Rate limits לכל משתמש ותקציב יומי הופכים את זה מחשבונית לשורה בלוג.</blockquote>
+<p>אז שתי הבקשות מהפתיחה מסתיימות ברמות שונות. עוזר ה-runbooks נשאר ברמה 1, עד שיצטרך דאטה חיה או ערוץ משלו. בוט ההזמנות עולה לרמה 3, כי הלקוחות הם אנשים זרים וההזמנות פרטיות. הכלל הוא להישאר ברמה הנמוכה ביותר שעושה את העבודה, ולהשלים את הטבלה לפני שהקהל מגיע. על צד העלות קרא בשיעור <a href="#/lesson/ai-gateway-design">תכנון AI Gateway</a>. לבוט שמכיר את המשתמש שלו ופועל בשמו, המשך אל <a href="#/lesson/agents-personal-assistant">עוזר אישי</a>.</p>`
       }
     }
   ],
@@ -943,7 +1001,7 @@ def handle_update(update):
     { en: "Calling the LLM inside the webhook handler. Slack expects a 2xx within 3 s, retries, and the user gets duplicate answers. Ack first, process async, dedupe on event id.", he: "לקרוא ל-LLM בתוך ה-handler של ה-webhook. Slack מצפה ל-2xx תוך 3 שניות, שולח שוב, והמשתמש מקבל תשובות כפולות. קודם עונים שקיבלנו, מעבדים אסינכרונית, ועושים dedupe לפי מזהה ה-event." },
     { en: "One global API token for the orders tool. A prompt-injected user can then ask about anyone's order. Scope tool credentials to the authenticated customer.", he: "Token גלובלי אחד ל-tool של ההזמנות. אז משתמש שעשה prompt injection יכול לשאול על ההזמנה של כל אחד. מגבילים את ה-credentials של ה-tool ללקוח המאומת." },
     { en: "Unbounded history: every message resends the whole chat, so cost per message grows with conversation length. Trim or summarize and cap tokens.", he: "היסטוריה בלי גבול: כל הודעה שולחת שוב את כל הצ'אט, כך שהעלות לכל הודעה גדלה עם אורך השיחה. מקצצים או מסכמים, ומגבילים token-ים." },
-    { en: "Building on a no-code product without checking its roadmap. Custom GPTs and personal-account Gems are being replaced in late 2026; keep your instructions and files in git so you can move them.", he: "לבנות על מוצר בלי קוד בלי לבדוק את ה-roadmap שלו. Custom GPTs ו-Gems בחשבונות אישיים מוחלפים בסוף 2026; תשמור את ההוראות והקבצים ב-git כדי שתוכל להעביר אותם." }
+    { en: "Building on a no-code product without checking its roadmap. Custom GPTs and personal-account Gems were both replaced in late 2026; keep your instructions and files in git so you can move them.", he: "לבנות על מוצר בלי קוד בלי לבדוק את ה-roadmap שלו. Custom GPTs ו-Gems בחשבונות אישיים הוחלפו בסוף 2026; תשמור את ההוראות והקבצים ב-git כדי שתוכל להעביר אותם." }
   ],
   interview: [
     { q: { en: "Design a Slack bot that answers questions about internal runbooks. What are the key components?", he: "תתכנן בוט ל-Slack שעונה על שאלות לגבי runbooks פנימיים. מה הרכיבים המרכזיים?" },

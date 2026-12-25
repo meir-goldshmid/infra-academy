@@ -16,6 +16,12 @@ INFRA.lessons.push({
     en: "An LLM turns your text into tokens, runs them through billions of learned numbers (the weights), and predicts one next token at a time. Everything else follows from that: you pay per token, Hebrew costs more tokens, the context window is a hard size limit, and a fluent wrong answer is just a likely-sounding continuation.",
     he: "LLM הופך את הטקסט שלך ל-token-ים, מעביר אותם דרך מיליארדי מספרים שנלמדו באימון (המשקולות), וחוזה token אחד הבא בכל פעם. כל השאר נובע מזה: משלמים לפי token, עברית עולה יותר token-ים, ה-context window הוא מגבלת גודל קשיחה, ותשובה שגויה ושוטפת היא פשוט המשך שנשמע סביר."
   },
+  intro: {
+    en: `<p>Your team's new support bot works nicely in the demo. In the first week the bill is higher than planned, mostly from customers who write in Hebrew. Then somebody pastes a long log and the bot forgets its own instructions, and a day later it recommends a <code>kubectl</code> flag that doesn't exist. Three complaints, and it isn't clear that they have anything in common.</p>
+<p>They do. All three follow from the way a language model works: it cuts text into pieces, sees a limited number of them at a time, and guesses the next one. In this lesson we'll follow a sentence through the model step by step. By the end you'll be able to explain each complaint, and know what to change.</p>`,
+    he: `<p>בוט התמיכה החדש של הצוות עובד יפה בדמו. בשבוע הראשון החשבון גבוה מהמתוכנן, בעיקר בגלל לקוחות שכותבים בעברית. אחר כך מישהו מדביק לוג ארוך והבוט שוכח את ההוראות של עצמו, ויום אחרי זה הוא ממליץ על flag של <code>kubectl</code> שלא קיים. שלוש תלונות, ולא ברור שיש ביניהן קשר.</p>
+<p>יש קשר. שלושתן נובעות מהדרך שבה מודל שפה עובד: הוא חותך טקסט לחתיכות, רואה מספר מוגבל של חתיכות בכל פעם, ומנחש את הבאה. בשיעור הזה נלווה משפט אחד דרך המודל, צעד אחרי צעד. בסוף תדע להסביר כל אחת מהתלונות, וגם מה לשנות.</p>`
+  },
   analogy: {
     en: "Picture the world's most well-read autocomplete. It has read a huge library once, and instead of keeping the books it kept billions of tiny dials tuned by that reading. You hand it the start of a page; it looks at the page (never at the library) and guesses the next word piece, writes it down, and guesses again. It never looks anything up, so when the page asks about something it barely saw, it still writes something that sounds right.",
     he: "תדמיין את ה-autocomplete הכי קורא בעולם. הוא קרא פעם אחת ספרייה ענקית, ובמקום לשמור את הספרים הוא שמר מיליארדי כפתורי כיוון קטנים שכוונו מהקריאה הזאת. אתה נותן לו התחלה של עמוד; הוא מסתכל על העמוד (אף פעם לא על הספרייה), מנחש את חתיכת המילה הבאה, כותב אותה ומנחש שוב. הוא לא מחפש כלום, אז כשהעמוד שואל על משהו שהוא כמעט לא ראה, הוא עדיין כותב משהו שנשמע נכון."
@@ -24,36 +30,31 @@ INFRA.lessons.push({
     {
       h: { en: "Tokens: how text becomes numbers", he: "Token-ים: איך טקסט הופך למספרים" },
       body: {
-        en: `<p>A model never sees letters. A <strong>tokenizer</strong> cuts text into pieces from a fixed vocabulary (tens of thousands to a few hundred thousand entries) and replaces each piece with its id. Most modern LLMs use byte-level <strong>BPE</strong>: start from bytes, repeatedly merge the most frequent neighbouring pairs, stop at the target vocabulary size. Common words become one token; rare words split into pieces.</p>
-<p>Real output from OpenAI's open-source <code>tiktoken</code> library, encoding <code>o200k_base</code>:</p>
+        en: `<p>The first surprise is that a model never sees letters. Before anything else, a <strong>tokenizer</strong> cuts the text into pieces from a fixed vocabulary (tens of thousands to a few hundred thousand entries) and replaces each piece with its id. Such a piece is called a <strong>token</strong>.</p>
+<p>Most modern LLMs build that vocabulary with byte-level <strong>BPE</strong>: start from bytes, repeatedly merge the most frequent neighbouring pairs, and stop at the target size. So a common word becomes one token, and a rare word is split into several.</p>
+<p>Here is real output from OpenAI's open-source <code>tiktoken</code> library with the encoding <code>o200k_base</code>. Count the pieces:</p>
 <pre>"The server is down, please check the logs."   = 10 tokens
 The | server | is | down | , | please | check | the | logs | .</pre>
-<p>The same sentence in Hebrew, <strong>"השרת למטה, תבדוק בבקשה את הלוגים"</strong>, takes <strong>16 tokens</strong>: ה · שרת · למ · טה · , · ת · בד · וק · בב · ק · שה · את · הל · וג · ים, plus the final period.</p>
-<p>The same sentence costs <strong>1.6x</strong> the tokens in Hebrew with this tokenizer, and <strong>3.1x</strong> (31 tokens) with the older <code>cl100k_base</code>, which splits many Hebrew letters into raw UTF-8 bytes. Every tokenizer is different, so measure with the one your model uses.</p>
-<p>Why you care as an engineer:</p>
-<ul>
-<li><strong>Billing and limits are in tokens</strong>: price per million input/output tokens, rate limits in TPM, context size in tokens. A rough rule for English is ~4 characters or ~0.75 words per token.</li>
-<li><strong>Hebrew, code with odd identifiers, and base64 blobs are expensive.</strong> A log dump full of UUIDs eats context fast.</li>
-<li><strong>Models are weak at character-level tasks</strong> (count the letters, reverse a string) because they see pieces, not letters.</li>
-</ul>`,
-        he: `<p>המודל אף פעם לא רואה אותיות. <strong>Tokenizer</strong> חותך את הטקסט לחתיכות מתוך אוצר מילים קבוע (עשרות אלפים עד כמה מאות אלפים ערכים) ומחליף כל חתיכה במזהה שלה. רוב ה-LLMs המודרניים משתמשים ב-<strong>BPE</strong> ברמת byte: מתחילים מ-bytes, ממזגים שוב ושוב את הזוגות השכנים הכי נפוצים, ועוצרים בגודל אוצר המילים שנקבע. מילה נפוצה הופכת ל-token אחד; מילה נדירה מתפרקת לחתיכות.</p>
-<p>פלט אמיתי מהספרייה הפתוחה <code>tiktoken</code> של OpenAI, עם ה-encoding שנקרא <code>o200k_base</code>:</p>
+<p>Almost every word is one token. Now the same sentence in Hebrew, <strong>"השרת למטה, תבדוק בבקשה את הלוגים"</strong>. It takes <strong>16 tokens</strong>: ה · שרת · למ · טה · , · ת · בד · וק · בב · ק · שה · את · הל · וג · ים, plus the final period.</p>
+<p>That is <strong>1.6x</strong> the tokens for the same meaning. With the older <code>cl100k_base</code>, which splits many Hebrew letters into raw UTF-8 bytes, it's 31 tokens, or <strong>3.1x</strong>. Every tokenizer is different, so measure with the one your model uses.</p>
+<p>This explains the first complaint, because <strong>billing and limits are counted in tokens</strong>: price per million input or output tokens, rate limits in TPM (tokens per minute), context size. In English, a rough rule is 4 characters or 0.75 words per token. Hebrew costs more, and so do code with odd identifiers and base64 blobs. A log dump full of UUIDs adds up fast.</p>
+<p>It also explains a known weakness. Models are bad at character-level tasks, such as counting letters or reversing a string, because they see pieces and not letters. So the text is now a list of ids. What does the model do with them?</p>`,
+        he: `<p>ההפתעה הראשונה: המודל אף פעם לא רואה אותיות. לפני הכול, <strong>tokenizer</strong> חותך את הטקסט לחתיכות מתוך אוצר מילים קבוע (מעשרות אלפים ועד כמה מאות אלפי ערכים) ומחליף כל חתיכה במזהה שלה. לחתיכה כזאת קוראים <strong>token</strong>.</p>
+<p>רוב ה-LLMs המודרניים בונים את אוצר המילים הזה עם <strong>BPE</strong> ברמת byte: מתחילים מ-bytes, ממזגים שוב ושוב את הזוגות השכנים הנפוצים ביותר, ועוצרים בגודל שנקבע. לכן מילה נפוצה הופכת ל-token אחד, ומילה נדירה מתפרקת לכמה.</p>
+<p>הנה פלט אמיתי מהספרייה הפתוחה <code>tiktoken</code> של OpenAI, עם ה-encoding שנקרא <code>o200k_base</code>. ספור את החתיכות:</p>
 <pre>"The server is down, please check the logs."   = 10 tokens
 The | server | is | down | , | please | check | the | logs | .</pre>
-<p>אותו משפט בעברית, <strong>"השרת למטה, תבדוק בבקשה את הלוגים"</strong>, לוקח <strong>16 token-ים</strong>: ה · שרת · למ · טה · , · ת · בד · וק · בב · ק · שה · את · הל · וג · ים, ועוד הנקודה בסוף.</p>
-<p>אותו משפט עולה בעברית <strong>פי 1.6</strong> token-ים עם ה-tokenizer הזה, ו<strong>פי 3.1</strong> (31 token-ים) עם <code>cl100k_base</code> הישן יותר, שמפרק הרבה אותיות עבריות ל-bytes גולמיים של UTF-8. כל tokenizer שונה, אז תמדוד עם זה שהמודל שלך משתמש בו.</p>
-<p>למה זה חשוב לך כמהנדס:</p>
-<ul>
-<li><strong>חיוב ומגבלות נמדדים ב-token-ים</strong>: מחיר למיליון token-ים של input ושל output, rate limits ב-TPM, וגודל ה-context ב-token-ים. כלל אצבע לאנגלית: בערך 4 תווים, או 0.75 מילה, ל-token.</li>
-<li><strong>עברית, קוד עם שמות משונים ו-blobs של base64 יקרים.</strong> dump של לוגים מלא ב-UUIDs אוכל context מהר.</li>
-<li><strong>מודלים חלשים במשימות ברמת תו</strong> (לספור אותיות, להפוך מחרוזת), כי הם רואים חתיכות ולא אותיות.</li>
-</ul>`
+<p>כמעט כל מילה היא token אחד. עכשיו אותו משפט בעברית, <strong>"השרת למטה, תבדוק בבקשה את הלוגים"</strong>. הוא לוקח <strong>16 token-ים</strong>: ה · שרת · למ · טה · , · ת · בד · וק · בב · ק · שה · את · הל · וג · ים, ועוד הנקודה בסוף.</p>
+<p>זה <strong>פי 1.6</strong> token-ים בשביל אותה משמעות. עם <code>cl100k_base</code> הישן יותר, שמפרק הרבה אותיות עבריות ל-bytes גולמיים של UTF-8, אלה כבר 31 token-ים, כלומר <strong>פי 3.1</strong>. כל tokenizer שונה, אז מדוד עם זה שהמודל שלך משתמש בו.</p>
+<p>כאן נמצא ההסבר לתלונה הראשונה, כי <strong>חיוב ומגבלות נמדדים ב-token-ים</strong>: מחיר למיליון token-ים של input ושל output, מגבלת קצב ב-TPM (כמה token-ים בדקה), וגודל ה-context. באנגלית, כלל אצבע הוא 4 תווים או 0.75 מילה ל-token. עברית עולה יותר, וכך גם קוד עם שמות משונים ו-blobs של base64. לוג מלא ב-UUIDs מצטבר מהר.</p>
+<p>זה מסביר גם חולשה מוכרת. מודלים גרועים במשימות ברמת התו, כמו לספור אותיות או להפוך מחרוזת, כי הם רואים חתיכות ולא אותיות. אז עכשיו הטקסט הוא רשימה של מזהים. מה המודל עושה איתם?</p>`
       }
     },
     {
       h: { en: "Next-token prediction: the only thing it does", he: "חיזוי ה-token הבא: הדבר היחיד שהוא עושה" },
       body: {
-        en: `<p>Inside, an LLM is a <strong>transformer</strong>: a stack of identical layers (32 in a typical 8B model). Each token id becomes a vector, the layers let every token "look at" the tokens before it (attention), and at the end the model outputs one score per vocabulary entry: the <strong>logits</strong>. Softmax turns them into probabilities for the <em>next</em> token.</p>
+        en: `<p>It guesses which one comes next, and that is the only thing it does. Inside, an LLM is a <strong>transformer</strong>: a stack of identical layers (32 in a typical 8B model). Each token id becomes a vector, and the layers let every token "look at" the tokens before it. That mechanism is called attention.</p>
+<p>At the end the model outputs one score for every entry in the vocabulary. These scores are the <strong>logits</strong>, and a function called softmax turns them into probabilities for the <em>next</em> token. For one unfinished sentence it could look like this:</p>
 <pre>prompt:  "The deploy failed, so we rolled"
 next-token probabilities (illustrative):
   " back"     86%
@@ -61,13 +62,12 @@ next-token probabilities (illustrative):
   " forward"   4%
   " over"      2%
   ...</pre>
-<p>Then a <strong>sampler</strong> picks one token (see <a href="#/lesson/agents-sampling-temperature">sampling and temperature</a>), it is appended to the input, and the whole thing runs again. A 500-token answer is 500 passes through the network. That loop explains two production facts:</p>
-<ul>
-<li><strong>Reading is fast, writing is slow.</strong> The prompt is processed in parallel in one big pass (prefill); the answer is produced one token at a time (decode). That's why time-to-first-token and tokens-per-second are separate metrics, and why output tokens cost several times more than input tokens.</li>
-<li><strong>The model has no plan beyond the next token</strong> unless it writes one out. Reasoning models do exactly that: they write intermediate "thinking" tokens before the answer.</li>
-</ul>
-<p>The hop-by-hop path of a real request (gateway, queue, GPU, streaming) is in <a href="#/lesson/flow-llm-request">the LLM request flow</a>.</p>`,
-        he: `<p>מבפנים, LLM הוא <strong>transformer</strong>: ערימה של שכבות זהות (32 במודל טיפוסי של 8B). כל מזהה של token הופך לווקטור, השכבות מאפשרות לכל token "להסתכל" על ה-token-ים שלפניו (attention), ובסוף המודל מוציא ציון אחד לכל ערך באוצר המילים: ה-<strong>logits</strong>. Softmax הופך אותם להסתברויות ל-token ה<em>בא</em>.</p>
+<p>The model hasn't chosen anything yet. It only says how likely each continuation is. A <strong>sampler</strong> then picks one token (<a href="#/lesson/agents-sampling-temperature">sampling and temperature</a> shows how), the token is added to the input, and the whole thing runs again. A 500-token answer is 500 passes through the network.</p>
+<p>This loop is why <strong>reading is fast and writing is slow</strong>. The prompt is processed in parallel, in one big pass (prefill). The answer is produced one token at a time (decode). So time-to-first-token and tokens-per-second are separate metrics, and output tokens cost several times more than input tokens.</p>
+<p>It also means that <strong>the model has no plan beyond the next token</strong>, unless it writes one out. Reasoning models do exactly that: they write intermediate "thinking" tokens before the answer.</p>
+<p>The path of a real request, with its gateway, queue, GPU and streaming, is in <a href="#/lesson/flow-llm-request">the LLM request flow</a>. Here we stay inside the model. Where do these probabilities come from?</p>`,
+        he: `<p>הוא מנחש איזה מזהה בא אחר כך, וזה הדבר היחיד שהוא עושה. מבפנים, LLM הוא <strong>transformer</strong>: ערימה של שכבות זהות (32 במודל טיפוסי של 8B). כל מזהה של token הופך לווקטור, והשכבות מאפשרות לכל token "להסתכל" על ה-token-ים שלפניו. למנגנון הזה קוראים attention.</p>
+<p>בסוף המודל מוציא ציון אחד לכל ערך באוצר המילים. הציונים האלה הם ה-<strong>logits</strong>, ופונקציה בשם softmax הופכת אותם להסתברויות של ה-token <em>הבא</em>. עבור משפט אחד שנקטע באמצע זה יכול להיראות כך:</p>
 <pre>prompt:  "The deploy failed, so we rolled"
 next-token probabilities (illustrative):
   " back"     86%
@@ -75,19 +75,17 @@ next-token probabilities (illustrative):
   " forward"   4%
   " over"      2%
   ...</pre>
-<p>אחר כך <strong>sampler</strong> בוחר token אחד (ראה <a href="#/lesson/agents-sampling-temperature">sampling ו-temperature</a>), הוא מתווסף ל-input, וכל התהליך רץ שוב. תשובה של 500 token-ים היא 500 מעברים ברשת. הלולאה הזאת מסבירה שתי עובדות של פרודקשן:</p>
-<ul>
-<li><strong>קריאה מהירה, כתיבה איטית.</strong> ה-prompt מעובד במקביל במעבר גדול אחד (prefill); התשובה נוצרת token אחרי token (decode). לכן time-to-first-token ו-tokens לשנייה הם מטריקות נפרדות, ולכן token של output עולה פי כמה מ-token של input.</li>
-<li><strong>למודל אין תוכנית מעבר ל-token הבא</strong>, אלא אם הוא כותב אותה. מודלי reasoning עושים בדיוק את זה: הם כותבים token-ים של "חשיבה" לפני התשובה.</li>
-</ul>
-<p>המסלול המלא של בקשה אמיתית, תחנה אחרי תחנה (gateway, תור, GPU, streaming), נמצא בשיעור <a href="#/lesson/flow-llm-request">זרימת בקשת LLM</a>.</p>`
+<p>המודל עדיין לא בחר כלום. הוא רק אומר כמה סביר כל המשך. אחר כך <strong>sampler</strong> בוחר token אחד (איך בדיוק? על זה השיעור <a href="#/lesson/agents-sampling-temperature">sampling ו-temperature</a>), ה-token מתווסף ל-input, וכל התהליך רץ שוב. תשובה של 500 token-ים היא 500 מעברים ברשת.</p>
+<p>בגלל הלולאה הזאת <strong>הקריאה מהירה והכתיבה איטית</strong>. ה-prompt מעובד במקביל, במעבר גדול אחד (prefill). התשובה נוצרת token אחרי token (decode). לכן הזמן עד ה-token הראשון ומספר ה-token-ים לשנייה הם מטריקות נפרדות, ולכן token של output עולה פי כמה מ-token של input.</p>
+<p>מכאן גם ש<strong>למודל אין תוכנית מעבר ל-token הבא</strong>, אלא אם הוא כותב אותה. מודלי reasoning עושים בדיוק את זה: הם כותבים token-ים של "חשיבה" לפני התשובה.</p>
+<p>המסלול של בקשה אמיתית, עם gateway, תור, GPU ו-streaming, נמצא בשיעור <a href="#/lesson/flow-llm-request">זרימת בקשת LLM</a>. כאן נישאר בתוך המודל. מאיפה מגיעות ההסתברויות האלה?</p>`
       }
     },
     {
       h: { en: "Weights: what is actually inside the model file", he: "משקולות: מה באמת יש בתוך קובץ המודל" },
       body: {
-        en: `<p>The <strong>weights</strong> (or <strong>parameters</strong>) are just numbers stored in big matrices: the token embedding table, the attention projections and the feed-forward layers of every block. "8B" means about 8 billion of them. Nobody writes them; training finds them.</p>
-<p>Size on disk and in memory is simple arithmetic: <code>parameters x bytes per parameter</code>.</p>
+        en: `<p>From the <strong>weights</strong>, also called <strong>parameters</strong>. They are just numbers stored in big matrices: the token embedding table, the attention projections and the feed-forward layers of every block. When a model is called "8B", it has about 8 billion of them. Nobody writes these numbers; training finds them.</p>
+<p>That makes the size of a model simple arithmetic: <code>parameters x bytes per parameter</code>. The table shows what happens to the same model when each number is stored in fewer bytes:</p>
 <table>
 <tr><th>Precision</th><th>Bytes / param</th><th>7B model</th><th>8B model (measured, llama.cpp)</th></tr>
 <tr><td>FP32</td><td>4</td><td>~28 GB</td><td>32.1 GB</td></tr>
@@ -95,14 +93,12 @@ next-token probabilities (illustrative):
 <tr><td>8-bit (Q8_0)</td><td>~1.06</td><td>~7.5 GB</td><td>~8.5 GB</td></tr>
 <tr><td>4-bit (Q4_K_M)</td><td>~0.6</td><td>~4 GB</td><td>~4.9 GB</td></tr>
 </table>
-<p>Two file formats you'll meet:</p>
-<ul>
-<li><strong>safetensors</strong>: a JSON header plus raw tensor bytes, usually full or half precision, split into shards (<code>model-00001-of-00004.safetensors</code>) next to <code>config.json</code> and <code>tokenizer.json</code>. Loads without executing code, unlike old pickle <code>.bin</code> files. This is what vLLM and Transformers load.</li>
-<li><strong>GGUF</strong>: one file holding tensors <em>and</em> metadata (architecture, tokenizer, chat template), usually quantized. This is what llama.cpp, Ollama and LM Studio run.</li>
-</ul>
-<p><strong>Open weights vs closed.</strong> Open-weights models publish these files; you can download and run them yourself (<a href="#/lesson/agents-open-weights-local">running models locally</a>). Closed models are only reachable through the vendor's API. Open weights is not the same as open source: the training data and code are usually not published, and the license may restrict use.</p>`,
-        he: `<p>ה-<strong>משקולות</strong> (weights, או <strong>parameters</strong>) הן פשוט מספרים שמאוחסנים במטריצות גדולות: טבלת ה-embeddings של ה-token-ים, ההטלות של ה-attention ושכבות ה-feed-forward בכל בלוק. "8B" אומר בערך 8 מיליארד כאלה. אף אחד לא כותב אותם; האימון מוצא אותם.</p>
-<p>הגודל בדיסק ובזיכרון הוא חשבון פשוט: <code>parameters x bytes per parameter</code>.</p>
+<p>From the first row to the last, an 8B model shrinks from 32 GB to about 5 GB. That's the difference between a server GPU and a laptop. Storing weights in fewer bits is called quantization, and it costs some quality.</p>
+<p>When you download weights you'll meet two file formats. <strong>safetensors</strong> is a JSON header plus raw tensor bytes, usually in full or half precision. A model is split into shards (<code>model-00001-of-00004.safetensors</code>) that sit next to <code>config.json</code> and <code>tokenizer.json</code>. It loads without executing code, unlike the old pickle <code>.bin</code> files, and it's what vLLM and Transformers load. <strong>GGUF</strong> is one file that holds the tensors <em>and</em> the metadata (architecture, tokenizer, chat template), usually quantized. llama.cpp, Ollama and LM Studio run it.</p>
+<p>Not every vendor gives you these files. <strong>Open-weights</strong> models publish them, so you can <a href="#/lesson/agents-open-weights-local">run them yourself</a>. Closed models are reachable only through the vendor's API. And open weights is not the same as open source: the training data and code are usually not published, and the license may restrict use.</p>
+<p>So a model is a file full of numbers that training found. Does it keep learning when you talk to it?</p>`,
+        he: `<p>מה<strong>משקולות</strong> (weights, או <strong>parameters</strong>). אלה פשוט מספרים שמאוחסנים במטריצות גדולות: טבלת ה-embeddings של ה-token-ים, ההטלות של ה-attention ושכבות ה-feed-forward בכל בלוק. כשמודל נקרא "8B", יש בו בערך 8 מיליארד כאלה. אף אחד לא כותב את המספרים האלה; האימון מוצא אותם.</p>
+<p>לכן גודל המודל הוא חשבון פשוט: <code>parameters x bytes per parameter</code>. הטבלה מראה מה קורה לאותו מודל כששומרים כל מספר בפחות bytes:</p>
 <table>
 <tr><th>דיוק</th><th>Bytes לפרמטר</th><th>מודל 7B</th><th>מודל 8B, נמדד ב-llama.cpp</th></tr>
 <tr><td>FP32</td><td>4</td><td>~28 GB</td><td>~32 GB</td></tr>
@@ -110,113 +106,97 @@ next-token probabilities (illustrative):
 <tr><td>Q8_0, כלומר 8-bit</td><td>~1.06</td><td>~7.5 GB</td><td>~8.5 GB</td></tr>
 <tr><td>Q4_K_M, כלומר 4-bit</td><td>~0.6</td><td>~4 GB</td><td>~4.9 GB</td></tr>
 </table>
-<p>שני פורמטים של קבצים שתפגוש:</p>
-<ul>
-<li><strong>safetensors</strong>: header של JSON ועוד bytes גולמיים של tensors, בדרך כלל בדיוק מלא או חצי, מפוצל ל-shards (<code>model-00001-of-00004.safetensors</code>) ליד <code>config.json</code> ו-<code>tokenizer.json</code>. נטען בלי להריץ קוד, בניגוד לקבצי <code>.bin</code> הישנים של pickle. את זה vLLM ו-Transformers טוענים.</li>
-<li><strong>GGUF</strong>: קובץ אחד שמחזיק tensors <em>וגם</em> metadata (ארכיטקטורה, tokenizer, chat template), בדרך כלל אחרי quantization. את זה llama.cpp, Ollama ו-LM Studio מריצים.</li>
-</ul>
-<p><strong>Open weights מול מודל סגור.</strong> מודלים עם open weights מפרסמים את הקבצים האלה; אפשר להוריד ולהריץ אותם בעצמך (<a href="#/lesson/agents-open-weights-local">הרצת מודלים מקומית</a>). למודלים סגורים מגיעים רק דרך ה-API של הספק. Open weights זה לא open source: בדרך כלל לא מפרסמים את דאטת האימון והקוד, והרישיון יכול להגביל שימוש.</p>`
+<p>מהשורה הראשונה ועד האחרונה, מודל 8B מתכווץ מ-32 GB לבערך 5 GB. זה ההבדל בין GPU של שרת לבין לפטופ. לשמירת משקולות בפחות bits קוראים quantization, והיא עולה קצת באיכות.</p>
+<p>כשמורידים משקולות פוגשים שני פורמטים של קבצים. <strong>safetensors</strong> הוא header של JSON ואחריו bytes גולמיים של tensors, בדרך כלל בדיוק מלא או חצי. המודל מפוצל ל-shards (<code>model-00001-of-00004.safetensors</code>) שיושבים ליד <code>config.json</code> ו-<code>tokenizer.json</code>. הוא נטען בלי להריץ קוד, בניגוד לקבצי <code>.bin</code> הישנים של pickle, ואותו טוענים vLLM ו-Transformers. <strong>GGUF</strong> הוא קובץ אחד שמחזיק את ה-tensors <em>וגם</em> את ה-metadata (ארכיטקטורה, tokenizer, chat template), בדרך כלל אחרי quantization. אותו מריצים llama.cpp, Ollama ו-LM Studio.</p>
+<p>לא כל ספק נותן לך את הקבצים האלה. מודלים עם <strong>open weights</strong> מפרסמים אותם, ולכן אפשר <a href="#/lesson/agents-open-weights-local">להריץ אותם בעצמך</a>. למודלים סגורים מגיעים רק דרך ה-API של הספק. וגם open weights זה עדיין לא open source: בדרך כלל לא מפרסמים את הדאטה ואת הקוד של האימון, והרישיון יכול להגביל שימוש.</p>
+<p>אז מודל הוא קובץ מלא במספרים שהאימון מצא. האם הוא ממשיך ללמוד כשאתה מדבר איתו?</p>`
       }
     },
     {
       h: { en: "Training, fine-tuning, inference; base, instruct and reasoning models", he: "אימון, fine-tuning, inference; מודלי base, instruct ו-reasoning" },
       body: {
-        en: `<p>Three very different jobs touch the same weights:</p>
+        en: `<p>No. Three very different jobs touch the same weights, and only two of them change anything. Look at the middle column:</p>
 <table>
 <tr><th>Phase</th><th>What changes</th><th>Cost</th></tr>
 <tr><td>Pre-training</td><td>All weights, from random, on trillions of tokens of text</td><td>Thousands of GPUs for weeks or months</td></tr>
 <tr><td>Fine-tuning / post-training</td><td>All weights or a small adapter (LoRA), on thousands to millions of curated examples</td><td>One GPU to a small cluster, hours to days</td></tr>
 <tr><td>Inference</td><td>Nothing. Weights are read-only</td><td>Per request, per token</td></tr>
 </table>
-<p>The key consequence: <strong>using a model never teaches it anything.</strong> Your chat does not update the weights. Anything the model "remembers" about you is text that an application put back into the prompt (see <a href="#/lesson/agents-context-memory">context and memory</a>).</p>
-<p>Model flavours you'll see on download pages:</p>
-<ul>
-<li><strong>Base model</strong>: only pre-trained. It continues text; ask it a question and it may answer with three more questions, because that's how quiz pages look.</li>
-<li><strong>Instruct / chat model</strong>: post-trained on conversations and human preferences to follow instructions in a chat format (system, user, assistant turns wrapped in special tokens by a <em>chat template</em>). This is what you want for bots.</li>
-<li><strong>Reasoning ("thinking") model</strong>: further trained to write a long chain of intermediate reasoning tokens before answering. Better at multi-step math, code and planning; slower, and you pay for the thinking tokens.</li>
-</ul>
-<p>When to fine-tune vs add retrieval vs just prompt better is its own decision: <a href="#/lesson/ai-finetune-vs-rag">fine-tuning vs RAG</a>.</p>`,
-        he: `<p>שלוש עבודות שונות לגמרי נוגעות באותן משקולות:</p>
+<p>The last row is where your application lives, and there the weights are read-only. In other words, <strong>using a model never teaches it anything.</strong> If the bot "remembers" a customer, an application put that text back into the prompt (see <a href="#/lesson/agents-context-memory">context and memory</a>).</p>
+<p>The first two rows also explain the names on download pages. A <strong>base model</strong> went only through pre-training, so it continues text. Ask it a question and it may answer with three more questions, because that's how quiz pages look.</p>
+<p>An <strong>instruct</strong> or <strong>chat model</strong> was then post-trained on conversations and human preferences, so it follows instructions. It expects a chat format, where system, user and assistant turns are wrapped in special tokens by a <em>chat template</em>. This is the one you want for bots.</p>
+<p>A <strong>reasoning ("thinking") model</strong> was trained further to write a long chain of intermediate tokens before it answers. It's better at multi-step math, code and planning. It's also slower, and you pay for the thinking tokens.</p>
+<p>Whether to fine-tune, add retrieval or just write a better prompt is a separate decision: <a href="#/lesson/ai-finetune-vs-rag">fine-tuning vs RAG</a>. For most bots the prompt is where the work happens, and the prompt has a size limit.</p>`,
+        he: `<p>לא. שלוש עבודות שונות לגמרי נוגעות באותן משקולות, ורק שתיים מהן משנות משהו. הסתכל על העמודה האמצעית:</p>
 <table>
 <tr><th>שלב</th><th>מה משתנה</th><th>עלות</th></tr>
 <tr><td>Pre-training</td><td>כל המשקולות, מאקראי, על טריליוני token-ים של טקסט</td><td>אלפי GPU-ים במשך שבועות או חודשים</td></tr>
 <tr><td>Fine-tuning ו-post-training</td><td>כל המשקולות או adapter קטן כמו LoRA, על אלפים עד מיליוני דוגמאות שנבחרו בקפידה</td><td>מ-GPU אחד עד cluster קטן, שעות עד ימים</td></tr>
 <tr><td>Inference</td><td>כלום. המשקולות לקריאה בלבד</td><td>לכל בקשה, לכל token</td></tr>
 </table>
-<p>המסקנה החשובה: <strong>שימוש במודל אף פעם לא מלמד אותו כלום.</strong> השיחה שלך לא מעדכנת את המשקולות. כל מה שהמודל "זוכר" עליך הוא טקסט שאפליקציה החזירה לתוך ה-prompt (ראה <a href="#/lesson/agents-context-memory">context וזיכרון</a>).</p>
-<p>סוגי מודלים שתראה בדפי ההורדה:</p>
-<ul>
-<li><strong>מודל base</strong>: עבר רק pre-training. הוא ממשיך טקסט; תשאל אותו שאלה והוא עלול לענות בעוד שלוש שאלות, כי ככה נראים דפי חידונים.</li>
-<li><strong>מודל instruct או chat</strong>: עבר post-training על שיחות ועל העדפות של בני אדם, כדי למלא הוראות בפורמט של צ'אט (תורות של system, user ו-assistant שעטופים ב-token-ים מיוחדים לפי <em>chat template</em>). את זה אתה רוצה לבוטים.</li>
-<li><strong>מודל reasoning ("thinking")</strong>: אומן עוד כדי לכתוב שרשרת ארוכה של token-ים של חשיבת ביניים לפני התשובה. טוב יותר במתמטיקה, קוד ותכנון של כמה שלבים; איטי יותר, ומשלמים גם על token-ים של החשיבה.</li>
-</ul>
-<p>מתי לעשות fine-tuning, מתי להוסיף retrieval ומתי פשוט לכתוב prompt טוב יותר זו החלטה בפני עצמה: <a href="#/lesson/ai-finetune-vs-rag">fine-tuning מול RAG</a>.</p>`
+<p>האפליקציה שלך חיה בשורה האחרונה, ושם המשקולות הן לקריאה בלבד. במילים אחרות, <strong>שימוש במודל אף פעם לא מלמד אותו כלום.</strong> אם הבוט "זוכר" לקוח, זה כי אפליקציה החזירה את הטקסט הזה לתוך ה-prompt (ראה <a href="#/lesson/agents-context-memory">context וזיכרון</a>).</p>
+<p>שתי השורות הראשונות מסבירות גם את השמות בדפי ההורדה. <strong>מודל base</strong> עבר רק pre-training, ולכן הוא ממשיך טקסט. שאל אותו שאלה והוא עלול לענות בעוד שלוש שאלות, כי ככה נראים דפי חידונים.</p>
+<p><strong>מודל instruct</strong>, או <strong>chat</strong>, עבר אחרי זה post-training על שיחות ועל העדפות של בני אדם, ולכן הוא ממלא הוראות. הוא מצפה לפורמט של צ'אט, שבו תורות של system, user ו-assistant עטופים ב-token-ים מיוחדים לפי <em>chat template</em>. את זה אתה רוצה לבוטים.</p>
+<p><strong>מודל reasoning</strong>, שנקרא גם thinking, אומן עוד כדי לכתוב שרשרת ארוכה של token-ים של חשיבה לפני התשובה. הוא טוב יותר במתמטיקה, בקוד ובתכנון של כמה שלבים. הוא גם איטי יותר, ומשלמים על ה-token-ים של החשיבה.</p>
+<p>האם לעשות fine-tuning, להוסיף retrieval או פשוט לכתוב prompt טוב יותר? זו החלטה בפני עצמה: <a href="#/lesson/ai-finetune-vs-rag">fine-tuning מול RAG</a>. ברוב הבוטים העבודה נעשית ב-prompt, ול-prompt יש מגבלת גודל.</p>`
       }
     },
     {
       h: { en: "The context window, and what happens when it fills", he: "ה-context window, ומה קורה כשהוא מתמלא" },
       body: {
-        en: `<p>The <strong>context window</strong> is the maximum number of tokens the model can look at in one pass: system prompt + tool definitions + the whole conversation so far + retrieved documents + the answer it is writing. Sizes range from a few thousand tokens on small local setups to hundreds of thousands or more on hosted models. It is the model's entire working memory; nothing outside it exists for the model.</p>
+        en: `<p>That limit is the <strong>context window</strong>: the maximum number of tokens the model can look at in one pass. It has to hold the system prompt, the tool definitions, the whole conversation so far, the retrieved documents and the answer being written. Sizes range from a few thousand tokens on small local setups to hundreds of thousands or more on hosted models. Nothing outside the window exists for the model.</p>
+<p>Here is how a 128K window can be spent. Notice which line is the largest, and what is left at the end:</p>
 <pre>context window = 128K tokens
   system prompt + tool schemas      3K
   retrieved docs                   20K
   conversation history             90K
   space left for the answer        15K   &lt;- max_tokens must fit here</pre>
-<p>When it fills, something has to give, and which thing depends on the software around the model:</p>
-<ul>
-<li><strong>Hosted APIs</strong> usually reject the request with a 400 error ("prompt is too long"), or stop the answer early with a finish reason like <code>length</code> / <code>max_tokens</code>.</li>
-<li><strong>Local runners</strong> may silently drop or shift out the oldest tokens. Ollama's default context is 4096 tokens unless you raise <code>num_ctx</code>; a long document can be cut without any error, and the model then "forgets" your instructions from the start.</li>
-<li><strong>Chat apps and agents</strong> summarize (compact) or trim old turns, so details from early in a long session fade.</li>
-</ul>
-<p>Even inside the limit, more is not free: cost and latency grow with every token, and models use information in the middle of a very long context less reliably than at the start or end. Context is a budget, not a dump. Memory (KV cache) cost per token is covered in <a href="#/lesson/agents-open-weights-local">running models locally</a>.</p>`,
-        he: `<p>ה-<strong>context window</strong> הוא המספר המקסימלי של token-ים שהמודל יכול להסתכל עליהם במעבר אחד: system prompt, הגדרות ה-tools, כל השיחה עד עכשיו, מסמכים שנשלפו, והתשובה שהוא כותב. הגדלים נעים מכמה אלפי token-ים בהרצות מקומיות קטנות ועד מאות אלפים ויותר במודלים מנוהלים. זה כל זיכרון העבודה של המודל; מה שמחוץ לו לא קיים מבחינתו.</p>
+<p>The history takes most of the space, and it keeps growing. When the window fills, something has to give, and the software around the model decides what.</p>
+<p><strong>Hosted APIs</strong> usually reject an input that is too long with a 400 error ("prompt is too long"), or stop the answer early and say so in the finish reason, for example <code>length</code> or <code>max_tokens</code>. That's annoying but visible.</p>
+<p><strong>Local runners</strong> can be quieter. They may drop or shift out the oldest tokens with no error, and the instructions are usually the oldest. Ollama picks its default by GPU memory: only 4K tokens below 24 GiB of VRAM, unless you raise <code>num_ctx</code>. This is the second complaint from the opening: a long log pushed out the bot's own rules.</p>
+<p><strong>Chat apps and agents</strong> summarize (compact) or trim old turns, so details from early in a long session fade.</p>
+<p>Staying inside the limit doesn't make the rest free. Cost and latency grow with every token, and models use information in the middle of a very long context less reliably than at the start or the end. So treat the context as a budget. What it costs in memory (the KV cache) is covered in <a href="#/lesson/agents-open-weights-local">running models locally</a>.</p>
+<p>One complaint is left, and it's the one that worries people most: the flag that doesn't exist.</p>`,
+        he: `<p>המגבלה הזאת היא ה-<strong>context window</strong>: המספר המקסימלי של token-ים שהמודל יכול לראות במעבר אחד. צריכים להיכנס אליו ה-system prompt, הגדרות ה-tools, כל השיחה עד עכשיו, המסמכים שנשלפו, וגם התשובה שנכתבת. הגדלים נעים מכמה אלפי token-ים בהרצות מקומיות קטנות ועד מאות אלפים ויותר במודלים מנוהלים. מה שמחוץ לחלון לא קיים מבחינת המודל.</p>
+<p>כך אפשר לנצל חלון של 128K. שים לב איזו שורה היא הגדולה ביותר, ומה נשאר בסוף:</p>
 <pre>context window = 128K tokens
   system prompt + tool schemas      3K
   retrieved docs                   20K
   conversation history             90K
   space left for the answer        15K   &lt;- max_tokens must fit here</pre>
-<p>כשהוא מתמלא, משהו צריך לוותר, ומה בדיוק תלוי בתוכנה שמסביב למודל:</p>
-<ul>
-<li><strong>APIs מנוהלים</strong> בדרך כלל דוחים את הבקשה עם שגיאת 400 ("prompt is too long"), או עוצרים את התשובה מוקדם עם finish reason כמו <code>length</code> או <code>max_tokens</code>.</li>
-<li><strong>הרצות מקומיות</strong> עלולות לזרוק או להזיז החוצה בשקט את ה-token-ים הכי ישנים. ב-Ollama ה-context כברירת מחדל הוא 4096 token-ים, אלא אם מעלים את <code>num_ctx</code>; מסמך ארוך יכול להיחתך בלי שום שגיאה, ואז המודל "שוכח" את ההוראות מההתחלה.</li>
-<li><strong>אפליקציות צ'אט ו-agent-ים</strong> מסכמים (compaction) או חותכים תורות ישנים, אז פרטים מתחילת session ארוך נמוגים.</li>
-</ul>
-<p>גם בתוך המגבלה, יותר זה לא בחינם: העלות וה-latency גדלים עם כל token, ומודלים משתמשים במידע שנמצא באמצע context ארוך מאוד בצורה פחות אמינה מאשר במידע שבהתחלה או בסוף. Context הוא תקציב, לא פח. עלות הזיכרון (KV cache) לכל token מוסברת בשיעור <a href="#/lesson/agents-open-weights-local">הרצת מודלים מקומית</a>.</p>`
+<p>ההיסטוריה לוקחת את רוב המקום, והיא ממשיכה לגדול. כשהחלון מתמלא משהו חייב לוותר, ומי שמחליט מה זה התוכנה שמסביב למודל.</p>
+<p><strong>APIs מנוהלים</strong> בדרך כלל דוחים input ארוך מדי עם שגיאת 400 ("prompt is too long"), או עוצרים את התשובה מוקדם ומדווחים על זה ב-finish reason, למשל <code>length</code> או <code>max_tokens</code>. זה מעצבן, אבל גלוי.</p>
+<p><strong>הרצות מקומיות</strong> עלולות להיות שקטות יותר. הן יכולות לזרוק את ה-token-ים הישנים ביותר בלי שום שגיאה, וההוראות הן בדרך כלל הישנות ביותר. Ollama בוחר את ברירת המחדל לפי זיכרון ה-GPU: רק 4K token-ים כשיש פחות מ-24 GiB של VRAM, אלא אם מעלים את <code>num_ctx</code>. זו התלונה השנייה מהפתיחה: לוג ארוך דחף החוצה את החוקים של הבוט עצמו.</p>
+<p><strong>אפליקציות צ'אט ו-agent-ים</strong> מסכמים את התורות הישנים (compaction) או חותכים אותם, ולכן פרטים מתחילת session ארוך נמוגים.</p>
+<p>גם כשנשארים בתוך המגבלה, שום דבר לא בחינם. העלות וה-latency גדלים עם כל token, ומודלים משתמשים במידע שבאמצע context ארוך מאוד בצורה פחות אמינה מאשר במידע שבהתחלה או בסוף. לכן התייחס ל-context כמו לתקציב. כמה זיכרון הוא עולה (ה-KV cache) מוסבר בשיעור <a href="#/lesson/agents-open-weights-local">הרצת מודלים מקומית</a>.</p>
+<p>נשארה תלונה אחת, זו שמטרידה הכי הרבה: ה-flag שלא קיים.</p>`
       }
     },
     {
       h: { en: "Why models hallucinate", he: "למה מודלים ממציאים (hallucinations)" },
       body: {
-        en: `<p>A <strong>hallucination</strong> is a fluent, confident answer that is false: a CLI flag that doesn't exist, a made-up RFC number, a package name nobody published. It is not a bug in one model; it falls out of how all of them work:</p>
+        en: `<p>A <strong>hallucination</strong> is a fluent, confident answer that is false: a CLI flag that doesn't exist, a made-up RFC number, a package name nobody published. It isn't a bug in one model. It follows from everything we've seen so far.</p>
+<p>The model was trained to write what is <strong>likely</strong>, not what is true. <code>kubectl rollout restart --graceful</code> looks exactly like a real flag, so it gets a high probability. Knowledge is also <strong>compressed, not stored</strong>: billions of facts are squeezed into billions of numbers, and rare ones, such as your internal service, are blurry or missing. Anything after the <strong>training cutoff</strong> is unknown unless you put it into the context. And models are <strong>rarely rewarded for saying "I don't know"</strong>, so a guess usually beats silence.</p>
+<p>You can't switch this off, but you can leave less room for guessing. These are the measures that help in production:</p>
 <ul>
-<li><strong>The objective is "likely", not "true".</strong> Training rewards text that looks like the training data. <code>kubectl rollout restart --graceful</code> looks exactly like a real flag.</li>
-<li><strong>Knowledge is compressed, not stored.</strong> Billions of facts squeezed into billions of numbers; rare facts (your internal service, a library released last month) are blurry or absent.</li>
-<li><strong>There is a training cutoff.</strong> Anything after it is unknown unless you put it into the context.</li>
-<li><strong>Models are rarely rewarded for saying "I don't know"</strong>, so a guess usually beats silence.</li>
+<li><strong>Ground it.</strong> Put the real docs, logs or schema in the context (with RAG or tools) and instruct "answer only from the provided text; say if it isn't there". See <a href="#/lesson/ai-rag-deep">RAG in depth</a>.</li>
+<li><strong>Let it check.</strong> Give an agent a tool that runs <code>--help</code>, queries the API or runs the tests, so it doesn't have to trust its memory.</li>
+<li><strong>Verify outputs that matter.</strong> Validate against a schema, compile and test generated code, and check package names before installing. Attackers register names that LLMs tend to invent.</li>
+<li><strong>Lower the temperature.</strong> It helps a little in factual tasks, but a confidently wrong top token is still wrong at temperature 0.</li>
 </ul>
-<p>What actually reduces it in production:</p>
+<blockquote>💡 Real world: treat an LLM answer like the answer of a smart new colleague who speaks from memory with no laptop. Often right, sometimes confidently wrong, and you check anything you're going to run in production.</blockquote>
+<p>Now the three complaints have one explanation. The bill is high because Hebrew takes more tokens. The instructions disappeared because a log filled the window. The flag was invented because it looked likely. Remember it like this: tokens go in, one likely token comes out, and the context is all the model knows. Next, see how that one token is chosen in <a href="#/lesson/agents-sampling-temperature">sampling and temperature</a>, or go straight to <a href="#/lesson/agents-prompting-by-example">prompting by example</a>.</p>`,
+        he: `<p><strong>Hallucination</strong> היא תשובה שוטפת ובטוחה בעצמה שפשוט לא נכונה: flag של CLI שלא קיים, מספר RFC מומצא, שם של package שאף אחד לא פרסם. זה לא באג של מודל אחד. זה נובע מכל מה שראינו עד עכשיו.</p>
+<p>המודל אומן לכתוב מה ש<strong>סביר</strong>, לא מה שנכון. <code>kubectl rollout restart --graceful</code> נראה בדיוק כמו flag אמיתי, ולכן הוא מקבל הסתברות גבוהה. חוץ מזה, הידע <strong>נדחס ולא נשמר</strong>: מיליארדי עובדות נדחסות לתוך מיליארדי מספרים, והנדירות שבהן, כמו שירות פנימי שלכם, מטושטשות או חסרות. מה שקרה אחרי ה-<strong>training cutoff</strong> לא ידוע למודל, אלא אם שמת אותו ב-context. ומודלים <strong>כמעט לא מתוגמלים על "אני לא יודע"</strong>, אז ניחוש בדרך כלל מנצח שתיקה.</p>
+<p>אי אפשר לכבות את זה, אבל אפשר להשאיר פחות מקום לניחושים. אלה הצעדים שעוזרים בפרודקשן:</p>
 <ul>
-<li><strong>Ground it</strong>: put the real docs, logs or schema in the context (RAG, tools) and instruct "answer only from the provided text; say if it isn't there". See <a href="#/lesson/ai-rag-deep">RAG in depth</a>.</li>
-<li><strong>Let it check</strong>: give an agent a tool to run <code>--help</code>, query the API, or run the tests, instead of trusting memory.</li>
-<li><strong>Verify outputs that matter</strong>: schema validation, compile and test generated code, check package names before installing (attackers register names that LLMs tend to invent).</li>
-<li><strong>Lower temperature</strong> helps a little for factual tasks, but a confidently wrong top token is still wrong at temperature 0.</li>
+<li><strong>לעגן במקור (grounding).</strong> שים ב-context את המסמכים, הלוגים או ה-schema האמיתיים (עם RAG או tools), והורה "ענה רק מהטקסט שסופק, ואמור אם התשובה לא שם". ראה <a href="#/lesson/ai-rag-deep">RAG לעומק</a>.</li>
+<li><strong>לתת לו לבדוק.</strong> תן ל-agent כלי שמריץ <code>--help</code>, שואל את ה-API או מריץ את הטסטים, כדי שלא יצטרך לסמוך על הזיכרון.</li>
+<li><strong>לאמת פלט שחשוב.</strong> בדוק מול schema, קמפל והרץ טסטים על קוד שנוצר, ובדוק שמות של packages לפני התקנה. תוקפים רושמים שמות ש-LLMs נוטים להמציא.</li>
+<li><strong>להוריד temperature.</strong> זה עוזר קצת במשימות עובדתיות, אבל token מוביל ששגוי בביטחון מלא נשאר שגוי גם כש-temperature הוא 0.</li>
 </ul>
-<blockquote>💡 Real world: treat an LLM answer like a smart new colleague's answer given from memory with no laptop. Often right, sometimes confidently wrong, and you check anything you're going to run in production.</blockquote>`,
-        he: `<p><strong>Hallucination</strong> היא תשובה שוטפת ובטוחה בעצמה שהיא פשוט לא נכונה: flag של CLI שלא קיים, מספר RFC מומצא, שם של package שאף אחד לא פרסם. זה לא באג של מודל אחד; זה נובע מהאופן שבו כולם עובדים:</p>
-<ul>
-<li><strong>המטרה היא "סביר", לא "נכון".</strong> האימון מתגמל טקסט שנראה כמו דאטת האימון. <code>kubectl rollout restart --graceful</code> נראה בדיוק כמו flag אמיתי.</li>
-<li><strong>ידע נדחס, לא נשמר.</strong> מיליארדי עובדות נדחסות לתוך מיליארדי מספרים; עובדות נדירות (שירות פנימי שלכם, ספרייה שיצאה בחודש שעבר) מטושטשות או חסרות.</li>
-<li><strong>יש training cutoff.</strong> כל מה שקרה אחריו לא ידוע, אלא אם שמת אותו ב-context.</li>
-<li><strong>מודלים כמעט לא מתוגמלים על "אני לא יודע"</strong>, אז ניחוש בדרך כלל מנצח שתיקה.</li>
-</ul>
-<p>מה באמת מוריד את זה בפרודקשן:</p>
-<ul>
-<li><strong>לעגן (grounding)</strong>: לשים ב-context את המסמכים, הלוגים או ה-schema האמיתיים (RAG, tools) ולהורות "תענה רק מהטקסט שסופק; תגיד אם זה לא שם". ראה <a href="#/lesson/ai-rag-deep">RAG לעומק</a>.</li>
-<li><strong>לתת לו לבדוק</strong>: לתת ל-agent כלי שמריץ <code>--help</code>, שואל את ה-API או מריץ את הטסטים, במקום לסמוך על הזיכרון.</li>
-<li><strong>לאמת פלט שחשוב</strong>: ולידציה מול schema, לקמפל ולבדוק קוד שנוצר, לבדוק שמות packages לפני התקנה (תוקפים רושמים שמות ש-LLMs נוטים להמציא).</li>
-<li><strong>Temperature נמוך</strong> עוזר קצת במשימות עובדתיות, אבל token מוביל שגוי ובטוח בעצמו נשאר שגוי גם כש-temperature הוא 0.</li>
-</ul>
-<blockquote>💡 מהשטח: תתייחס לתשובה של LLM כמו לתשובה של קולגה חדש וחכם שעונה מהזיכרון בלי לפטופ. לרוב צודק, לפעמים טועה בביטחון מלא, ואתה בודק כל דבר שאתה עומד להריץ בפרודקשן.</blockquote>`
+<blockquote>💡 מהשטח: התייחס לתשובה של LLM כמו לתשובה של קולגה חדש וחכם שמדבר מהזיכרון, בלי לפטופ. לרוב הוא צודק, לפעמים הוא טועה בביטחון מלא, ואתה בודק כל דבר שאתה עומד להריץ בפרודקשן.</blockquote>
+<p>עכשיו לשלוש התלונות יש הסבר אחד. החשבון גבוה כי עברית לוקחת יותר token-ים. ההוראות נעלמו כי לוג מילא את החלון. ה-flag הומצא כי הוא נראה סביר. כדאי לזכור את זה כך: token-ים נכנסים, token סביר אחד יוצא, וה-context הוא כל מה שהמודל יודע. איך נבחר ה-token האחד הזה? על זה השיעור <a href="#/lesson/agents-sampling-temperature">sampling ו-temperature</a>. ואם אתה רוצה כבר לכתוב, עבור אל <a href="#/lesson/agents-prompting-by-example">prompting בדוגמאות</a>.</p>`
       }
     }
   ],
@@ -324,6 +304,12 @@ INFRA.lessons.push({
     en: "The model gives a probability for every possible next token; the sampler picks one. Temperature sharpens or flattens that distribution, top-k / top-p / min-p cut off the unlikely tail, and seed, max tokens and stop sequences control the rest. Low for code and extraction, higher for ideas, and check your provider: some newest models don't let you change these at all.",
     he: "המודל נותן הסתברות לכל token אפשרי הבא; ה-sampler בוחר אחד. Temperature מחדד או משטיח את ההתפלגות, top-k, top-p ו-min-p חותכים את הזנב הלא סביר, ו-seed, max tokens ו-stop sequences שולטים בשאר. נמוך לקוד ולחילוץ מידע, גבוה יותר לרעיונות, ותבדוק את הספק שלך: בחלק מהמודלים החדשים אי אפשר לשנות את זה בכלל."
   },
+  intro: {
+    en: `<p>You ask a model to name your new monitoring service and get "Sentinel". A colleague sends the same prompt and gets "Watchtower". In a naming session that's nice. The next day your ticket classifier returns two different labels for the same ticket, and it isn't nice anymore. Somebody suggests "just set the temperature to 0", and the labels still change once in a while.</p>
+<p>The model itself didn't change between the calls. What changed is a small step after it, the one that picks a word out of a list of candidates. We'll take that step apart with one example and real numbers. By the end you'll know what each setting does, which values suit which task, and why even temperature 0 isn't a promise.</p>`,
+    he: `<p>אתה מבקש ממודל שם לשירות ה-monitoring החדש ומקבל "Sentinel". קולגה שולח את אותו prompt ומקבל "Watchtower". כשמחפשים שם זה נחמד. למחרת ה-classifier שלך מחזיר שתי תוויות שונות לאותו ticket, וזה כבר לא נחמד. מישהו מציע "פשוט תשים temperature 0", והתוויות עדיין משתנות מדי פעם.</p>
+<p>המודל עצמו לא השתנה בין הקריאות. מה שהשתנה הוא צעד קטן שבא אחריו, זה שבוחר מילה מתוך רשימה של מועמדות. נפרק את הצעד הזה עם דוגמה אחת ומספרים אמיתיים. בסוף תדע מה עושה כל הגדרה, אילו ערכים מתאימים לכל משימה, ולמה גם temperature 0 הוא לא הבטחה.</p>`
+  },
   analogy: {
     en: "The model is a crowd shouting suggestions for the next word, each voice as loud as its probability. Temperature is the volume knob on the quiet voices: at 0 you only hear the loudest one, turn it up and the back rows get heard too. Top-k, top-p and min-p are the bouncer: they decide how many people are even let into the room before you draw a name from the hat.",
     he: "המודל הוא קהל שצועק הצעות למילה הבאה, וכל קול חזק כמו ההסתברות שלו. Temperature הוא כפתור הווליום של הקולות השקטים: ב-0 שומעים רק את הכי חזק, מגבירים והשורות האחוריות נשמעות גם. Top-k, top-p ו-min-p הם המאבטח בכניסה: הם מחליטים כמה אנשים בכלל נכנסים לחדר לפני ששולפים שם מהכובע."
@@ -332,9 +318,9 @@ INFRA.lessons.push({
     {
       h: { en: "From logits to probabilities", he: "מ-logits להסתברויות" },
       body: {
-        en: `<p>At each step the model outputs a <strong>logit</strong> (a raw score, any real number) for every token in its vocabulary. <strong>Softmax</strong> turns scores into probabilities that sum to 1:</p>
+        en: `<p>At every step the model gives a score to every token in its vocabulary. The raw score is called a <strong>logit</strong>, and it can be any real number. To choose between tokens we need probabilities, so a function called <strong>softmax</strong> turns the scores into numbers that sum to 1:</p>
 <pre>p_i = exp(z_i / T) / sum_j exp(z_j / T)        T = temperature (1.0 = unchanged)</pre>
-<p>Example prompt: <em>"A good name for our new monitoring service is"</em>. Six candidate tokens with their logits and the probabilities at T = 1.0:</p>
+<p>Ignore the T for a moment; at 1.0 it does nothing. Take the prompt <em>"A good name for our new monitoring service is"</em>, and look at six candidate tokens. The higher the logit, the larger the share:</p>
 <table>
 <tr><th>Token</th><th>Logit</th><th>Probability</th></tr>
 <tr><td>Sentinel</td><td>3.0</td><td>36.6%</td></tr>
@@ -344,11 +330,11 @@ INFRA.lessons.push({
 <tr><td>Pulse</td><td>1.5</td><td>8.2%</td></tr>
 <tr><td>Banana</td><td>-1.0</td><td>0.7%</td></tr>
 </table>
-<p>A real vocabulary has 100K+ entries, and the long tail of tiny probabilities adds up. "Banana" is 0.7% here; thousands of junk tokens at 0.001% each can together be several percent. That tail is what the sampling settings exist to control.</p>
-<p>The sampler then <strong>draws</strong> one token according to these probabilities (unless it's greedy and just takes the top one). Same prompt, different draw, different answer: that's why you can ask twice and get two names.</p>`,
-        he: `<p>בכל צעד המודל מוציא <strong>logit</strong> (ציון גולמי, כל מספר ממשי) לכל token באוצר המילים. <strong>Softmax</strong> הופך את הציונים להסתברויות שמסתכמות ל-1:</p>
+<p>The sampler now <strong>draws</strong> one token according to these probabilities, like a ticket out of a hat. "Sentinel" wins about a third of the time and "Watchtower" about a quarter. Same prompt, different draw, different answer: that's how you and your colleague got two names.</p>
+<p>Look at the last row too. "Banana" has only 0.7%, but a real vocabulary has more than 100K entries. Thousands of junk tokens at 0.001% each can together reach several percent, and one of them will be drawn sooner or later. The sampling settings exist to control that long tail. The first of them is the T in the formula.</p>`,
+        he: `<p>בכל צעד המודל נותן ציון לכל token באוצר המילים שלו. הציון הגולמי נקרא <strong>logit</strong>, והוא יכול להיות כל מספר ממשי. כדי לבחור בין token-ים צריך הסתברויות, ולכן פונקציה בשם <strong>softmax</strong> הופכת את הציונים למספרים שמסתכמים ל-1:</p>
 <pre>p_i = exp(z_i / T) / sum_j exp(z_j / T)        T = temperature (1.0 = unchanged)</pre>
-<p>דוגמה ל-prompt: <em>"A good name for our new monitoring service is"</em>. שישה token-ים מועמדים עם ה-logits שלהם, וההסתברויות כש-temperature הוא 1.0:</p>
+<p>התעלם רגע מה-T; כשהוא 1.0 הוא לא עושה כלום. קח את ה-prompt <em>"A good name for our new monitoring service is"</em>, והסתכל על שישה token-ים מועמדים. ככל שה-logit גבוה יותר, החלק גדול יותר:</p>
 <table>
 <tr><th>Token</th><th>Logit</th><th>הסתברות</th></tr>
 <tr><td>Sentinel</td><td>3.0</td><td>36.6%</td></tr>
@@ -358,14 +344,15 @@ INFRA.lessons.push({
 <tr><td>Pulse</td><td>1.5</td><td>8.2%</td></tr>
 <tr><td>Banana</td><td>-1.0</td><td>0.7%</td></tr>
 </table>
-<p>לאוצר מילים אמיתי יש יותר מ-100K ערכים, והזנב הארוך של הסתברויות זעירות מצטבר. "Banana" כאן הוא 0.7%; אלפי token-ים של זבל עם 0.001% כל אחד יכולים ביחד להגיע לכמה אחוזים. בשביל לשלוט בזנב הזה קיימות הגדרות ה-sampling.</p>
-<p>אחר כך ה-sampler <strong>מגריל</strong> token אחד לפי ההסתברויות האלה (אלא אם הוא greedy ופשוט לוקח את הראשון). אותו prompt, הגרלה אחרת, תשובה אחרת: לכן אפשר לשאול פעמיים ולקבל שני שמות.</p>`
+<p>עכשיו ה-sampler <strong>מגריל</strong> token אחד לפי ההסתברויות האלה, כמו פתק מתוך כובע. "Sentinel" זוכה בערך בשליש מהפעמים, ו-"Watchtower" בערך ברבע. אותו prompt, הגרלה אחרת, תשובה אחרת: ככה אתה והקולגה קיבלתם שני שמות.</p>
+<p>שים לב גם לשורה האחרונה. ל-"Banana" יש רק 0.7%, אבל באוצר מילים אמיתי יש יותר מ-100K ערכים. אלפי token-ים של זבל עם 0.001% כל אחד יכולים להגיע ביחד לכמה אחוזים, ובמוקדם או במאוחר אחד מהם יעלה בגורל. הגדרות ה-sampling קיימות כדי לשלוט בזנב הארוך הזה. הראשונה שבהן היא ה-T שבנוסחה.</p>`
       }
     },
     {
       h: { en: "Temperature: sharpen or flatten", he: "Temperature: לחדד או להשטיח" },
       body: {
-        en: `<p><strong>Temperature divides the logits before softmax.</strong> Below 1 the gaps between scores grow, so the top token takes more of the mass; above 1 the gaps shrink and the distribution flattens. At 0 the division is undefined, so implementations treat it as <strong>greedy</strong>: always take the top token.</p>
+        en: `<p>T is the <strong>temperature</strong>, and it <strong>divides the logits before softmax</strong>. Dividing by a number below 1 makes the gaps between scores larger, so the leading token takes more of the total. Dividing by a number above 1 makes the gaps smaller, and the distribution flattens. Dividing by 0 isn't defined, so implementations treat 0 as <strong>greedy</strong>: always take the top token.</p>
+<p>Here are the same six tokens at three temperatures. Follow the first row, and then the last:</p>
 <table>
 <tr><th>Token</th><th>T = 0.5</th><th>T = 1.0</th><th>T = 1.5</th></tr>
 <tr><td>Sentinel</td><td>54.4%</td><td>36.6%</td><td>30.3%</td></tr>
@@ -375,10 +362,11 @@ INFRA.lessons.push({
 <tr><td>Pulse</td><td>2.7%</td><td>8.2%</td><td>11.1%</td></tr>
 <tr><td>Banana</td><td>0.0%</td><td>0.7%</td><td>2.1%</td></tr>
 </table>
-<p>Notice "Banana" triples from T = 1.0 to 1.5. On a real 100K vocabulary that's how high temperature produces broken words, wrong languages and gibberish: each step the junk tail gets a bit more likely, and one bad token derails everything after it.</p>
-<p>For a task with one right answer the picture is different: for <em>"The deploy failed, so we rolled"</em> the token " back" has 86% at T = 1.0 and 99% at T = 0.5. Low temperature doesn't make the model smarter; it just stops it from picking the less likely options.</p>
-<p>Typical ranges: most APIs accept 0 to 1 or 0 to 2; local runners default around 0.8 (Ollama and llama.cpp both default to 0.8).</p>`,
-        he: `<p><strong>Temperature מחלק את ה-logits לפני ה-softmax.</strong> מתחת ל-1 הפערים בין הציונים גדלים, אז ה-token המוביל לוקח יותר מהמסה; מעל 1 הפערים מצטמצמים וההתפלגות משתטחת. ב-0 החלוקה לא מוגדרת, אז המימושים מתייחסים לזה כ-<strong>greedy</strong>: תמיד לוקחים את ה-token המוביל.</p>
+<p>At 0.5 "Sentinel" wins more than half of the draws. At 1.5 it's under a third, and "Banana" is three times as likely as it was at 1.0. On a real vocabulary that's how high temperature produces broken words, wrong languages and gibberish. At every step the junk tail gets a bit more likely, and one bad token derails everything after it.</p>
+<p>When there's one right continuation, the picture is different. For <em>"The deploy failed, so we rolled"</em> the token " back" has 86% at T = 1.0 and 99% at T = 0.5. Lowering the temperature didn't make the model smarter. It only stopped it from picking the less likely options.</p>
+<p>In practice, most APIs that expose the setting accept 0 to 1 or 0 to 2, and Ollama and llama.cpp both default to 0.8. But temperature never removes a candidate, it only changes the odds. What if we want "Banana" out completely?</p>`,
+        he: `<p>ה-T הוא ה-<strong>temperature</strong>, והוא <strong>מחלק את ה-logits לפני ה-softmax</strong>. חלוקה במספר קטן מ-1 מגדילה את הפערים בין הציונים, ולכן ה-token המוביל לוקח חלק גדול יותר. חלוקה במספר גדול מ-1 מקטינה את הפערים, וההתפלגות משתטחת. חלוקה ב-0 לא מוגדרת, ולכן המימושים מתייחסים ל-0 בתור <strong>greedy</strong>: תמיד לוקחים את ה-token המוביל.</p>
+<p>הנה אותם שישה token-ים בשלוש טמפרטורות. עקוב אחרי השורה הראשונה, ואז אחרי האחרונה:</p>
 <table>
 <tr><th>Token</th><th>T = 0.5</th><th>T = 1.0</th><th>T = 1.5</th></tr>
 <tr><td>Sentinel</td><td>54.4%</td><td>36.6%</td><td>30.3%</td></tr>
@@ -388,69 +376,64 @@ INFRA.lessons.push({
 <tr><td>Pulse</td><td>2.7%</td><td>8.2%</td><td>11.1%</td></tr>
 <tr><td>Banana</td><td>0.0%</td><td>0.7%</td><td>2.1%</td></tr>
 </table>
-<p>שים לב ש-"Banana" משולש כש-temperature עולה מ-1.0 ל-1.5. על אוצר מילים אמיתי של 100K ככה temperature גבוה מייצר מילים שבורות, שפות לא נכונות וג'יבריש: בכל צעד הזנב של הזבל נעשה קצת יותר סביר, ו-token גרוע אחד מפיל את כל מה שאחריו.</p>
-<p>במשימה עם תשובה נכונה אחת התמונה שונה: עבור <em>"The deploy failed, so we rolled"</em> ל-token " back" יש 86% כש-temperature הוא 1.0, ו-99% כשהוא 0.5. Temperature נמוך לא עושה את המודל חכם יותר; הוא רק מונע ממנו לבחור את האפשרויות הפחות סבירות.</p>
-<p>טווחים טיפוסיים: רוב ה-APIs מקבלים 0 עד 1 או 0 עד 2; הרצות מקומיות עומדות כברירת מחדל סביב 0.8 (גם Ollama וגם llama.cpp).</p>`
+<p>ב-0.5 "Sentinel" זוכה ביותר מחצי מההגרלות. ב-1.5 הוא יורד מתחת לשליש, ו-"Banana" סביר פי שלושה ממה שהיה ב-1.0. על אוצר מילים אמיתי, ככה temperature גבוה מייצר מילים שבורות, שפות לא נכונות וג'יבריש. בכל צעד הזנב של הזבל נעשה קצת יותר סביר, ו-token גרוע אחד מקלקל את כל מה שאחריו.</p>
+<p>כשיש המשך נכון אחד, התמונה שונה. עבור <em>"The deploy failed, so we rolled"</em> ל-token " back" יש 86% כש-temperature הוא 1.0, ו-99% כשהוא 0.5. ההורדה לא עשתה את המודל חכם יותר. היא רק מנעה ממנו לבחור באפשרויות הפחות סבירות.</p>
+<p>בפועל, רוב ה-APIs שחושפים את ההגדרה מקבלים ערכים מ-0 עד 1 או מ-0 עד 2, וברירת המחדל של Ollama ושל llama.cpp היא 0.8. אבל temperature אף פעם לא מוחק מועמד, הוא רק משנה את הסיכויים. ומה אם אנחנו רוצים את "Banana" לגמרי בחוץ?</p>`
       }
     },
     {
       h: { en: "Cutting the tail: top-k, top-p, min-p", he: "לחתוך את הזנב: top-k, top-p, min-p" },
       body: {
-        en: `<p>Temperature reshapes; these <strong>truncate</strong>: drop candidates, renormalize the rest, then draw. Using the T = 1.0 numbers:</p>
+        en: `<p>Then we cut. The next three settings <strong>truncate</strong> the list: they drop candidates, rescale the rest so they sum to 1 again, and only then draw. The table applies each one to our six tokens at T = 1.0. Compare what survives:</p>
 <table>
 <tr><th>Setting</th><th>Rule</th><th>Kept here</th></tr>
 <tr><td><code>top_k = 3</code></td><td>Keep the K most likely tokens</td><td>Sentinel, Watchtower, Argus</td></tr>
 <tr><td><code>top_p = 0.9</code></td><td>Keep the smallest set whose probabilities add up to at least P (nucleus sampling)</td><td>Sentinel, Watchtower, Argus, Beacon (91.2%)</td></tr>
 <tr><td><code>min_p = 0.1</code></td><td>Keep tokens with at least P x the top token's probability</td><td>Everything above 3.66%: all but Banana</td></tr>
 </table>
-<p>Why three knobs:</p>
-<ul>
-<li><strong>top-k</strong> is blunt: K = 40 is too many when the model is sure (one obvious token) and too few when many continuations are fine.</li>
-<li><strong>top-p</strong> adapts: when the model is confident, the nucleus is one or two tokens; when it's unsure, it widens. This is the most widely supported knob in hosted APIs.</li>
-<li><strong>min-p</strong> scales with the top token's confidence, which keeps output coherent even at higher temperatures. Common in local runners (llama.cpp default 0.05) and Hugging Face; typical values are 0.01-0.2.</li>
-</ul>
-<p>Order matters and differs by engine (llama.cpp applies a configurable chain of samplers). The usual advice: <strong>change temperature or top-p, not both at once</strong>, and leave the rest at defaults until an eval tells you otherwise.</p>`,
-        he: `<p>Temperature משנה את הצורה; ההגדרות האלה <strong>חותכות</strong>: זורקות מועמדים, מנרמלות מחדש את מה שנשאר, ואז מגרילות. עם המספרים של temperature 1.0 מהטבלה הקודמת:</p>
+<p>All three cut the tail, but they decide where to cut in different ways. <strong>top-k</strong> keeps a fixed number of tokens, which is blunt. K = 40 is too many when only one token makes sense, and too few when many continuations are fine.</p>
+<p><strong>top-p</strong> adapts. When the model is confident, one or two tokens already reach P; when it's unsure, the set widens. It's the most widely supported of the three in hosted APIs.</p>
+<p><strong>min-p</strong> compares every token to the leader, so the cut moves with the model's confidence. That keeps the output coherent even at higher temperatures. You'll find it in local runners (llama.cpp defaults to 0.05) and in Hugging Face, and typical values are 0.01-0.2.</p>
+<p>The order in which these are applied matters and differs by engine; llama.cpp, for example, runs a configurable chain of samplers. That's one reason for the usual advice: <strong>change temperature or top-p, not both at once</strong>, and leave the rest at the defaults until an eval tells you otherwise.</p>
+<p>Now we control which token is chosen. We still haven't said when the model should stop, or how to get the same choice twice.</p>`,
+        he: `<p>אז חותכים. שלוש ההגדרות הבאות <strong>מקצצות</strong> את הרשימה: הן זורקות מועמדים, מנרמלות את מה שנשאר כך שיסתכם שוב ל-1, ורק אז מגרילות. הטבלה מפעילה כל אחת מהן על ששת ה-token-ים שלנו עם temperature 1.0. השווה מה שורד:</p>
 <table>
 <tr><th>הגדרה</th><th>הכלל</th><th>מה נשאר כאן</th></tr>
 <tr><td><code>top_k = 3</code></td><td>להשאיר את K ה-token-ים הכי סבירים</td><td>Sentinel, Watchtower, Argus</td></tr>
 <tr><td><code>top_p = 0.9</code></td><td>להשאיר את הקבוצה הכי קטנה שההסתברויות שלה מסתכמות לפחות ל-P, וזה nucleus sampling</td><td>Sentinel, Watchtower, Argus, Beacon (91.2%)</td></tr>
 <tr><td><code>min_p = 0.1</code></td><td>להשאיר token-ים עם הסתברות של לפחות P כפול ההסתברות של המוביל</td><td>כל מה שמעל 3.66%, כלומר הכול חוץ מ-Banana</td></tr>
 </table>
-<p>למה שלושה כפתורים:</p>
-<ul>
-<li><strong>top-k</strong> גס: ערך של 40 הוא יותר מדי כשהמודל בטוח (token אחד ברור), ומעט מדי כשהרבה המשכים מתאימים.</li>
-<li><strong>top-p</strong> מסתגל: כשהמודל בטוח, ה-nucleus הוא token אחד או שניים; כשהוא לא בטוח, הוא מתרחב. זה הכפתור הכי נתמך ב-APIs מנוהלים.</li>
-<li><strong>min-p</strong> נמדד ביחס לביטחון של ה-token המוביל, וזה שומר על פלט קוהרנטי גם ב-temperature גבוה יותר. נפוץ בהרצות מקומיות (ב-llama.cpp ברירת המחדל היא 0.05) וב-Hugging Face; ערכים טיפוסיים הם 0.01-0.2.</li>
-</ul>
-<p>הסדר חשוב ושונה בין מנועים (llama.cpp מפעיל שרשרת של samplers שאפשר להגדיר). העצה המקובלת: <strong>לשנות temperature או top-p, לא את שניהם ביחד</strong>, ולהשאיר את השאר בברירת מחדל עד ש-eval אומר אחרת.</p>`
+<p>שלושתן חותכות את הזנב, אבל כל אחת מחליטה אחרת איפה לחתוך. <strong>top-k</strong> משאיר מספר קבוע של token-ים, וזה גס. ערך של 40 הוא יותר מדי כשרק token אחד הגיוני, ומעט מדי כשהרבה המשכים מתאימים.</p>
+<p><strong>top-p</strong> מסתגל. כשהמודל בטוח, token אחד או שניים כבר מגיעים ל-P; כשהוא לא בטוח, הקבוצה מתרחבת. מבין השלוש, זו ההגדרה הנתמכת ביותר ב-APIs מנוהלים.</p>
+<p><strong>min-p</strong> משווה כל token למוביל, כך שנקודת החיתוך זזה עם הביטחון של המודל. זה שומר על פלט קוהרנטי גם ב-temperature גבוה יותר. תמצא אותו בהרצות מקומיות (ב-llama.cpp ברירת המחדל היא 0.05) וב-Hugging Face, וערכים טיפוסיים הם מ-0.01 עד 0.2.</p>
+<p>סדר ההפעלה חשוב ושונה בין מנועים; ב-llama.cpp, למשל, זו שרשרת של samplers שאפשר להגדיר. זאת אחת הסיבות לעצה המקובלת: <strong>שנה temperature או top-p, לא את שניהם ביחד</strong>, והשאר את השאר בברירת המחדל עד ש-eval אומר אחרת.</p>
+<p>עכשיו אנחנו שולטים ב-token שנבחר. עוד לא אמרנו מתי המודל צריך לעצור, ואיך מקבלים את אותה בחירה פעמיים.</p>`
       }
     },
     {
       h: { en: "Length, stops, penalties, seed, and why T=0 still varies", he: "אורך, עצירות, penalties, seed, ולמה גם T=0 משתנה" },
       body: {
-        en: `<ul>
-<li><strong>max tokens</strong> (<code>max_tokens</code>, <code>max_completion_tokens</code>, <code>num_predict</code>): a hard cap on output length. Hit it and the answer is cut mid-sentence with a finish reason like <code>length</code>. Always check it, or truncated JSON reaches your parser. For reasoning models the thinking tokens usually count too.</li>
-<li><strong>stop sequences</strong>: strings that end generation when produced (<code>"\\n\\n"</code>, <code>"&lt;/answer&gt;"</code>, <code>"User:"</code>). Useful for raw completion and for cutting a model off after one item.</li>
-<li><strong>frequency / presence penalty</strong> (OpenAI-style, roughly -2 to 2): lower the logits of tokens that already appeared, by count or just once. <strong>repeat_penalty / repetition_penalty</strong> is the local-runner equivalent (1.0 = off). Small values fight loops; large values break code, where repeating <code>}</code> and variable names is correct.</li>
-<li><strong>seed</strong>: fixes the random draw so the same request on the same setup gives the same sample. Great for tests and demos; not a guarantee across versions or hardware.</li>
-</ul>
-<p><strong>Why temperature 0 is still not fully deterministic.</strong> Greedy decoding is deterministic only if the logits are bit-for-bit identical every time. On GPUs they often aren't: floating-point addition is not associative, and the order of operations depends on batch size and which other requests share the batch, kernel choice, and parallelism. When two top tokens are nearly tied, a difference in the last bits flips the choice, and every token after it diverges. Hosted APIs also change model versions and serving stacks under you.</p>
-<blockquote>⚠️ Production tip: never build a test that expects exact LLM output. Assert on structure (valid JSON, schema, required fields) and on meaning (an eval with a grader), and pin the model version.</blockquote>`,
-        he: `<ul>
-<li><strong>max tokens</strong> (<code>max_tokens</code>, <code>max_completion_tokens</code>, <code>num_predict</code>): תקרה קשיחה לאורך הפלט. מגיעים אליה והתשובה נחתכת באמצע משפט עם finish reason כמו <code>length</code>. תמיד תבדוק את זה, אחרת JSON קטוע מגיע ל-parser שלך. במודלי reasoning בדרך כלל גם token-ים של החשיבה נספרים.</li>
-<li><strong>stop sequences</strong>: מחרוזות שעוצרות את הייצור כשהן נוצרות (<code>"\\n\\n"</code>, <code>"&lt;/answer&gt;"</code>, <code>"User:"</code>). שימושי ב-completion גולמי וכדי לעצור את המודל אחרי פריט אחד.</li>
-<li><strong>frequency / presence penalty</strong> (בסגנון OpenAI, בטווח של בערך מינוס 2 עד 2): מורידים את ה-logits של token-ים שכבר הופיעו, לפי כמה פעמים או רק פעם אחת. <strong>repeat_penalty / repetition_penalty</strong> זה המקביל בהרצות מקומיות (1.0 = כבוי). ערכים קטנים נלחמים בלולאות; ערכים גדולים שוברים קוד, שבו לחזור על <code>}</code> ועל שמות משתנים זה נכון.</li>
-<li><strong>seed</strong>: מקבע את ההגרלה, כך שאותה בקשה על אותה סביבה נותנת אותה דגימה. מצוין לטסטים ולדמו; לא מובטח בין גרסאות או בין חומרות.</li>
-</ul>
-<p><strong>למה temperature 0 עדיין לא דטרמיניסטי לגמרי.</strong> Greedy decoding דטרמיניסטי רק אם ה-logits זהים עד הביט האחרון בכל פעם. ב-GPU-ים לעתים קרובות הם לא: חיבור של floating point הוא לא אסוציאטיבי, וסדר הפעולות תלוי בגודל ה-batch ובבקשות האחרות שחולקות אותו, בבחירת ה-kernel ובמקביליות. כששני token-ים מובילים כמעט שווים, הבדל בביטים האחרונים הופך את הבחירה, וכל token אחריו מתפצל. APIs מנוהלים גם מחליפים גרסאות מודל ו-serving stacks בלי שתרגיש.</p>
-<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תבנה טסט שמצפה לפלט מדויק של LLM. תבדוק מבנה (JSON תקין, schema, שדות חובה) ומשמעות (eval עם grader), ותקבע את גרסת המודל.</blockquote>`
+        en: `<p>Two settings decide where the answer ends. <strong>max tokens</strong> (<code>max_tokens</code>, <code>max_completion_tokens</code> or <code>num_predict</code>, depending on the API) is a hard cap on output length. When it's reached, the answer is cut in the middle of a sentence and the finish reason says something like <code>length</code>. Always check that field, or truncated JSON will reach your parser. For reasoning models the thinking tokens usually count too.</p>
+<p><strong>Stop sequences</strong> are strings that end the generation when the model writes them, for example <code>"\\n\\n"</code>, <code>"&lt;/answer&gt;"</code> or <code>"User:"</code>. They're useful for raw completion, and for stopping a model after one item.</p>
+<p>Another group fights repetition. The <strong>frequency</strong> and <strong>presence penalties</strong> (OpenAI-style, roughly -2 to 2) lower the logits of tokens that already appeared, by how many times or just once. Local runners have a similar <code>repeat_penalty</code> or <code>repetition_penalty</code>, where 1.0 means off. Small values help against loops. Large values break code, where repeating <code>}</code> and variable names is correct.</p>
+<p>Finally, the <strong>seed</strong> fixes the random draw, so the same request on the same setup gives the same sample. It's great for tests and demos. It isn't a guarantee across versions or hardware.</p>
+<p>That brings us back to the classifier. <strong>At temperature 0 there's no draw at all, so why did the label change?</strong> Greedy decoding repeats itself only if the logits are identical to the last bit, and on GPUs they often aren't. Floating-point addition isn't associative, and the order of operations depends on the batch size, on which other requests share the batch, on the kernels used and on parallelism. When two top tokens are nearly tied, a difference in the last bits flips the choice, and every token after it goes another way. Hosted APIs also change model versions and serving stacks under you.</p>
+<blockquote>⚠️ Production tip: never build a test that expects exact LLM output. Assert on structure (valid JSON, schema, required fields) and on meaning (an eval with a grader), and pin the model version.</blockquote>
+<p>With all the knobs explained, what should you actually set?</p>`,
+        he: `<p>שתי הגדרות קובעות איפה התשובה נגמרת. <strong>max tokens</strong> (לפי ה-API: <code>max_tokens</code>, <code>max_completion_tokens</code> או <code>num_predict</code>) היא תקרה קשיחה לאורך הפלט. כשמגיעים אליה התשובה נחתכת באמצע משפט, וה-finish reason אומר משהו כמו <code>length</code>. בדוק את השדה הזה תמיד, אחרת JSON קטוע יגיע ל-parser שלך. במודלי reasoning בדרך כלל גם ה-token-ים של החשיבה נספרים.</p>
+<p><strong>Stop sequences</strong> הן מחרוזות שעוצרות את הייצור כשהמודל כותב אותן, למשל <code>"\\n\\n"</code>, <code>"&lt;/answer&gt;"</code> או <code>"User:"</code>. הן שימושיות ב-completion גולמי, וגם כדי לעצור מודל אחרי פריט אחד.</p>
+<p>קבוצה אחרת נלחמת בחזרות. ה-<strong>frequency penalty</strong> וה-<strong>presence penalty</strong> (בסגנון OpenAI, בטווח שבין מינוס 2 ל-2 בערך) מורידים את ה-logits של token-ים שכבר הופיעו, לפי מספר הפעמים או פעם אחת בלבד. בהרצות מקומיות יש הגדרה דומה, <code>repeat_penalty</code> או <code>repetition_penalty</code>, ושם 1.0 אומר כבוי. ערכים קטנים עוזרים נגד לולאות. ערכים גדולים שוברים קוד, שבו נכון לחזור על <code>}</code> ועל שמות של משתנים.</p>
+<p>ולבסוף, ה-<strong>seed</strong> מקבע את ההגרלה, כך שאותה בקשה על אותה סביבה נותנת אותה דגימה. זה מצוין לטסטים ולדמו. זה לא מובטח בין גרסאות או בין חומרות.</p>
+<p>וכאן חוזרים ל-classifier. <strong>ב-temperature 0 אין הגרלה בכלל, אז למה התווית השתנתה?</strong> Greedy decoding חוזר על עצמו רק אם ה-logits זהים עד הביט האחרון, וב-GPU-ים הם לעיתים קרובות לא זהים. חיבור של floating point הוא לא אסוציאטיבי, וסדר הפעולות תלוי בגודל ה-batch, בבקשות האחרות שחולקות אותו, ב-kernels ובמקביליות. כששני token-ים מובילים כמעט שווים, הבדל בביטים האחרונים הופך את הבחירה, וכל token אחריה הולך לכיוון אחר. בנוסף, APIs מנוהלים מחליפים גרסאות מודל ו-serving stacks בלי שתרגיש.</p>
+<blockquote>⚠️ טיפ לפרודקשן: אף פעם אל תבנה טסט שמצפה לפלט מדויק של LLM. בדוק מבנה (JSON תקין, schema, שדות חובה) ומשמעות (eval עם grader), וקבע את גרסת המודל.</blockquote>
+<p>אחרי שהסברנו את כל הכפתורים, מה בעצם כדאי להגדיר?</p>`
       }
     },
     {
       h: { en: "Settings by task, a real request, and models that won't let you", he: "הגדרות לפי משימה, בקשה אמיתית, ומודלים שלא נותנים לשנות" },
       body: {
-        en: `<table>
+        en: `<p>It depends on how many good answers the task has. Extraction has one, so you want no surprises. A naming session has many, so you want variety. These are reasonable starting points:</p>
+<table>
 <tr><th>Task</th><th>Temperature</th><th>Other</th></tr>
 <tr><td>Extraction, classification, routing, SQL from text</td><td>0-0.2</td><td>Structured output / JSON schema, tight max tokens</td></tr>
 <tr><td>Code generation and fixes</td><td>0-0.3</td><td>No repetition penalty; run the tests</td></tr>
@@ -458,7 +441,7 @@ INFRA.lessons.push({
 <tr><td>Summaries, rewriting</td><td>0.3-0.7</td><td>Defaults</td></tr>
 <tr><td>Brainstorming, names, creative text</td><td>0.8-1.2</td><td>top_p 0.95 or min_p 0.05; ask for several options in one call</td></tr>
 </table>
-<p>An OpenAI-compatible chat request (works against Ollama, llama.cpp, vLLM and LM Studio locally, and many hosted APIs):</p>
+<p>Here's the first row as a real request, for our ticket classifier. The format is OpenAI-compatible, so it works locally against Ollama, llama.cpp, vLLM and LM Studio, and with many hosted APIs. Notice how several settings push toward a single short label:</p>
 <pre>curl http://localhost:11434/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -473,9 +456,12 @@ INFRA.lessons.push({
     "seed": 42,
     "stop": ["\\n"]
   }'</pre>
-<p><strong>Not every model lets you turn the knobs.</strong> Some providers fix sampling on their newest, reasoning-focused models. For example, Anthropic documents that recent Claude models return a 400 error for non-default <code>temperature</code>, <code>top_p</code> or <code>top_k</code>, and other vendors restrict sampling parameters on their reasoning models too. On those models you steer with the prompt, a reasoning-effort setting and structured outputs instead. Check the model's API page before copying settings from an older example.</p>
-<p>Try it in the playground: pick a prompt, move temperature, top-k and top-p, and watch the distribution over the next word change.</p>`,
-        he: `<table>
+<p>Temperature 0 takes the top token, <code>max_tokens</code> of 5 leaves no room for an essay, and the newline in <code>stop</code> ends the answer after the first line.</p>
+<p><strong>Not every model lets you turn these knobs.</strong> Some providers fix the sampling on their newest models, and others restrict it on their reasoning models. Anthropic, for example, documents that Claude 4.7 and later return a 400 error for non-default <code>temperature</code>, <code>top_p</code> or <code>top_k</code>, and API version <code>2026-10-21</code> rejects these fields at any value. On such models you steer with the prompt, a reasoning-effort setting and structured outputs. Check the model's API page before you copy settings from an older example.</p>
+<p>Now try it in the playground: pick a prompt, move temperature, top-k and top-p, and watch the distribution over the next word change.</p>
+<p>So the two names came from a fair draw, and the two labels came from a near tie that flipped. For the names, keep the draw. For the classifier, use temperature 0 where the model allows it, restrict the output to the list of labels, and measure stability instead of assuming it. In one line: temperature shapes the odds, top-k, top-p and min-p cut the tail, and nothing here makes a wrong answer right. For that you need a better prompt and a way to test it, which is what <a href="#/lesson/agents-prompting-by-example">prompting by example</a> is about.</p>`,
+        he: `<p>זה תלוי בכמה תשובות טובות יש למשימה. בחילוץ מידע יש אחת, ולכן לא רוצים הפתעות. כשמחפשים שם יש הרבה, ולכן רוצים גיוון. אלה נקודות התחלה סבירות:</p>
+<table>
 <tr><th>משימה</th><th>Temperature</th><th>עוד</th></tr>
 <tr><td>חילוץ מידע, סיווג, ניתוב, SQL מטקסט</td><td>0-0.2</td><td>Structured output או JSON schema, ו-max tokens הדוק</td></tr>
 <tr><td>כתיבת קוד ותיקונים</td><td>0-0.3</td><td>בלי repetition penalty; להריץ את הטסטים</td></tr>
@@ -483,7 +469,7 @@ INFRA.lessons.push({
 <tr><td>סיכומים, ניסוח מחדש</td><td>0.3-0.7</td><td>ברירות מחדל</td></tr>
 <tr><td>סיעור מוחות, שמות, טקסט יצירתי</td><td>0.8-1.2</td><td>top_p 0.95 או min_p 0.05; לבקש כמה אפשרויות בקריאה אחת</td></tr>
 </table>
-<p>בקשת chat תואמת OpenAI (עובדת מקומית מול Ollama, llama.cpp, vLLM ו-LM Studio, ומול הרבה APIs מנוהלים):</p>
+<p>הנה השורה הראשונה בתור בקשה אמיתית, עבור ה-classifier שלנו. הפורמט תואם OpenAI, ולכן הוא עובד מקומית מול Ollama, llama.cpp, vLLM ו-LM Studio, וגם מול הרבה APIs מנוהלים. שים לב איך כמה הגדרות דוחפות ביחד לתווית אחת קצרה:</p>
 <pre>curl http://localhost:11434/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -498,8 +484,10 @@ INFRA.lessons.push({
     "seed": 42,
     "stop": ["\\n"]
   }'</pre>
-<p><strong>לא כל מודל נותן לך לסובב את הכפתורים.</strong> חלק מהספקים מקבעים את ה-sampling במודלים הכי חדשים שלהם, שמכוונים ל-reasoning. למשל, Anthropic מתעדים שמודלי Claude חדשים מחזירים שגיאת 400 על ערכים שאינם ברירת המחדל ב-<code>temperature</code>, <code>top_p</code> או <code>top_k</code>, וגם ספקים אחרים מגבילים פרמטרי sampling במודלי ה-reasoning שלהם. במודלים כאלה מכוונים דרך ה-prompt, הגדרת reasoning effort ו-structured outputs. תבדוק את דף ה-API של המודל לפני שאתה מעתיק הגדרות מדוגמה ישנה.</p>
-<p>נסה ב-playground: בחר prompt, הזז את temperature, top-k ו-top-p, ותראה איך ההתפלגות על המילה הבאה משתנה.</p>`
+<p>ה-temperature של 0 לוקח את ה-token המוביל, <code>max_tokens</code> של 5 לא משאיר מקום לחיבור שלם, וירידת השורה ב-<code>stop</code> מסיימת את התשובה אחרי השורה הראשונה.</p>
+<p><strong>לא כל מודל נותן לך לסובב את הכפתורים האלה.</strong> חלק מהספקים מקבעים את ה-sampling במודלים החדשים שלהם, ואחרים מגבילים אותו במודלי reasoning. Anthropic, למשל, מתעדים שמודלי Claude מגרסה 4.7 והלאה מחזירים שגיאת 400 על ערכים שאינם ברירת המחדל בשדות <code>temperature</code>, <code>top_p</code> או <code>top_k</code>, ושגרסת ה-API <code>2026-10-21</code> דוחה את השדות האלה בכל ערך. במודלים כאלה מכוונים דרך ה-prompt, דרך הגדרת reasoning effort ודרך structured outputs. בדוק את דף ה-API של המודל לפני שאתה מעתיק הגדרות מדוגמה ישנה.</p>
+<p>עכשיו נסה ב-playground: בחר prompt, הזז את temperature, top-k ו-top-p, וראה איך ההתפלגות של המילה הבאה משתנה.</p>
+<p>אז שני השמות הגיעו מהגרלה הוגנת, ושתי התוויות הגיעו מכמעט-תיקו שהתהפך. כשמחפשים שמות, השאר את ההגרלה. ב-classifier, השתמש ב-temperature 0 אם המודל מאפשר, הגבל את הפלט לרשימת התוויות, ומדוד יציבות במקום להניח אותה. בשורה אחת: temperature מעצב את הסיכויים, top-k, top-p ו-min-p חותכים את הזנב, ושום דבר מכל אלה לא הופך תשובה שגויה לנכונה. בשביל זה צריך prompt טוב יותר ודרך לבדוק אותו, ועל כך השיעור <a href="#/lesson/agents-prompting-by-example">prompting בדוגמאות</a>.</p>`
       }
     }
   ],
@@ -597,6 +585,12 @@ INFRA.lessons.push({
     en: "Download a quantized open-weights model and run it with Ollama or llama.cpp on a laptop, or vLLM on a GPU server, all behind an OpenAI-compatible endpoint. Memory is the constraint: weights (params x bits / 8) plus KV cache for the context. Local wins on privacy, offline use and cost at steady high volume; hosted APIs win on top quality and zero ops. Read the license: open weights is not open source.",
     he: "מורידים מודל open weights אחרי quantization ומריצים אותו עם Ollama או llama.cpp על לפטופ, או עם vLLM על שרת GPU, והכול מאחורי endpoint תואם OpenAI. הזיכרון הוא המגבלה: משקולות (parameters כפול bits חלקי 8) ועוד KV cache בשביל ה-context. מקומי מנצח בפרטיות, בעבודה בלי אינטרנט ובעלות בנפח גבוה וקבוע; APIs מנוהלים מנצחים באיכות העליונה ובאפס תפעול. תקרא את הרישיון: open weights זה לא open source."
   },
+  intro: {
+    en: `<p>The support lead wants an assistant that reads customer tickets and suggests an answer. The legal team has one condition: the tickets can't leave the company's network. So the hosted API is out, and somebody asks you, "Can't we just run one of those open models ourselves?"</p>
+<p>You can, and the first answer on your laptop takes a few minutes to get. The harder questions come right after it: which tool, which file, how much memory, how many users, and are we allowed to do this at all? We'll go through them in that order. By the end you'll be able to run a model locally, calculate whether it fits, and say when a hosted API is still the better choice.</p>`,
+    he: `<p>מנהל התמיכה רוצה עוזר שקורא tickets של לקוחות ומציע תשובה. למחלקה המשפטית יש תנאי אחד: ה-tickets לא יוצאים מהרשת של החברה. אז API מנוהל ירד מהפרק, ומישהו שואל אותך: "אי אפשר פשוט להריץ בעצמנו אחד מהמודלים הפתוחים האלה?"</p>
+<p>אפשר, והתשובה הראשונה על הלפטופ שלך תגיע תוך כמה דקות. השאלות הקשות באות מיד אחריה: איזה כלי, איזה קובץ, כמה זיכרון, כמה משתמשים, והאם בכלל מותר לנו? נעבור עליהן לפי הסדר הזה. בסוף תדע להריץ מודל מקומית, לחשב אם הוא נכנס בזיכרון, ולהגיד מתי API מנוהל הוא עדיין הבחירה הטובה יותר.</p>`
+  },
   analogy: {
     en: "A hosted API is eating at a restaurant: the best chefs, no dishes, but you pay per plate and your order leaves the house. Running locally is cooking at home: you buy the kitchen once (the GPU or a big-memory Mac), the ingredients never leave, and at volume it's cheap, but the food is only as good as the recipe you can fit on your stove, and you do the dishes.",
     he: "API מנוהל זה לאכול במסעדה: השפים הכי טובים, בלי כלים לשטוף, אבל משלמים לפי מנה וההזמנה שלך יוצאת מהבית. הרצה מקומית זה לבשל בבית: קונים את המטבח פעם אחת (GPU או Mac עם הרבה זיכרון), המצרכים לא יוצאים מהבית, ובכמויות זה זול, אבל האוכל טוב רק כמו המתכון שנכנס לך על הכיריים, ואת הכלים אתה שוטף."
@@ -605,84 +599,98 @@ INFRA.lessons.push({
     {
       h: { en: "Ollama: the fastest path from zero to a local model", he: "Ollama: הדרך הכי מהירה מאפס למודל מקומי" },
       body: {
-        en: `<p><strong>Ollama</strong> wraps a local inference engine in a daemon with a model registry, an API on <code>127.0.0.1:11434</code>, and an OpenAI-compatible endpoint at <code>/v1</code>.</p>
+        en: `<p>The shortest path is <strong>Ollama</strong>. It wraps a local inference engine in a daemon that has a model registry, an API on <code>127.0.0.1:11434</code> and an OpenAI-compatible endpoint at <code>/v1</code>. Four commands are enough to download a model, talk to it and see where it runs. Look at the PROCESSOR column at the end:</p>
 <pre>ollama pull llama3.2          # download (GGUF, already quantized)
 ollama run llama3.2           # chat in the terminal
 ollama ls                     # what's on disk
 ollama ps                     # what's loaded, and where (example output)
 NAME          SIZE     PROCESSOR          UNTIL
 llama3.2      3.1 GB   100% GPU           4 minutes from now</pre>
-<p>The PROCESSOR column is your first health check: <code>100% GPU</code> is good; something like <code>48%/52% CPU/GPU</code> means the model didn't fit in VRAM and part of it runs on the CPU, several times slower. Models unload after 5 minutes idle by default (<code>keep_alive</code> / <code>OLLAMA_KEEP_ALIVE</code>).</p>
-<p>A <strong>Modelfile</strong> packages a model with your own defaults, like a Dockerfile for prompts:</p>
+<p>That column is your first health check. <code>100% GPU</code> is good. Something like <code>48%/52% CPU/GPU</code> means the model didn't fit in the GPU's memory (VRAM), so part of it runs on the CPU, several times slower. The last column says when the model will be unloaded: by default after 5 minutes without requests, and you can change it with <code>keep_alive</code> or <code>OLLAMA_KEEP_ALIVE</code>.</p>
+<p>Next you'll want your own defaults. A <strong>Modelfile</strong> packages a model with settings and a system prompt, much like a Dockerfile:</p>
 <pre>FROM llama3.2
 PARAMETER temperature 0.2
 PARAMETER num_ctx 8192
 SYSTEM You are an SRE assistant. Answer in short bullet points. If you are not sure a flag exists, say so.</pre>
 <pre>ollama create sre-helper -f ./Modelfile
 ollama run sre-helper</pre>
-<p>Two defaults that bite: the context window is 4096 tokens unless you set <code>num_ctx</code> or <code>OLLAMA_CONTEXT_LENGTH</code>, and the server binds to localhost only; exposing it with <code>OLLAMA_HOST=0.0.0.0:11434</code> puts an unauthenticated API on your network, so put a reverse proxy with auth in front.</p>`,
-        he: `<p><strong>Ollama</strong> עוטף מנוע inference מקומי ב-daemon עם registry של מודלים, API על <code>127.0.0.1:11434</code>, ו-endpoint תואם OpenAI ב-<code>/v1</code>.</p>
+<p>Now <code>sre-helper</code> is a model name that anyone on this machine can use, with a low temperature and an 8K context already set.</p>
+<p>We set <code>num_ctx</code> for a reason. Ollama's default context depends on VRAM: 4K tokens below 24 GiB, 32K from 24 to 48 GiB, and 256K above that. On a laptop you probably get 4K, and a long ticket is cut without an error. Raise it with <code>num_ctx</code> or <code>OLLAMA_CONTEXT_LENGTH</code>.</p>
+<p>The second default is the address. The server listens on localhost only. <code>OLLAMA_HOST=0.0.0.0:11434</code> opens it to your network, but the API has no authentication, so put a reverse proxy with auth in front.</p>
+<p>This is enough for one developer. Is it the right tool for a whole support team?</p>`,
+        he: `<p>הדרך הקצרה ביותר היא <strong>Ollama</strong>. הוא עוטף מנוע inference מקומי ב-daemon, ונותן registry של מודלים, API על <code>127.0.0.1:11434</code> ו-endpoint תואם OpenAI ב-<code>/v1</code>. ארבע פקודות מספיקות כדי להוריד מודל, לדבר איתו ולראות איפה הוא רץ. הסתכל על העמודה PROCESSOR בסוף:</p>
 <pre>ollama pull llama3.2          # download (GGUF, already quantized)
 ollama run llama3.2           # chat in the terminal
 ollama ls                     # what's on disk
 ollama ps                     # what's loaded, and where (example output)
 NAME          SIZE     PROCESSOR          UNTIL
 llama3.2      3.1 GB   100% GPU           4 minutes from now</pre>
-<p>עמודת PROCESSOR היא בדיקת הבריאות הראשונה שלך: <code>100% GPU</code> זה טוב; משהו כמו <code>48%/52% CPU/GPU</code> אומר שהמודל לא נכנס ל-VRAM וחלק ממנו רץ על ה-CPU, פי כמה יותר לאט. מודלים יורדים מהזיכרון אחרי 5 דקות בלי שימוש כברירת מחדל (<code>keep_alive</code> או <code>OLLAMA_KEEP_ALIVE</code>).</p>
-<p><strong>Modelfile</strong> אורז מודל עם ברירות מחדל משלך, כמו Dockerfile בשביל prompts:</p>
+<p>העמודה הזאת היא בדיקת הבריאות הראשונה שלך. <code>100% GPU</code> זה טוב. משהו כמו <code>48%/52% CPU/GPU</code> אומר שהמודל לא נכנס לזיכרון של ה-GPU (ה-VRAM), וחלק ממנו רץ על ה-CPU, לאט יותר פי כמה. העמודה האחרונה אומרת מתי המודל ירד מהזיכרון: כברירת מחדל אחרי 5 דקות בלי בקשות, ואפשר לשנות את זה עם <code>keep_alive</code> או <code>OLLAMA_KEEP_ALIVE</code>.</p>
+<p>בשלב הבא תרצה ברירות מחדל משלך. <strong>Modelfile</strong> אורז מודל עם הגדרות ועם system prompt, בדומה ל-Dockerfile:</p>
 <pre>FROM llama3.2
 PARAMETER temperature 0.2
 PARAMETER num_ctx 8192
 SYSTEM You are an SRE assistant. Answer in short bullet points. If you are not sure a flag exists, say so.</pre>
 <pre>ollama create sre-helper -f ./Modelfile
 ollama run sre-helper</pre>
-<p>שתי ברירות מחדל שנושכות: ה-context window הוא 4096 token-ים אם לא מגדירים <code>num_ctx</code> או <code>OLLAMA_CONTEXT_LENGTH</code>, והשרת מאזין רק ל-localhost. חשיפה עם <code>OLLAMA_HOST=0.0.0.0:11434</code> שמה API בלי אימות על הרשת שלך, אז תשים לפניו reverse proxy עם auth.</p>`
+<p>עכשיו <code>sre-helper</code> הוא שם של מודל שכל מי שעובד על המכונה הזאת יכול להשתמש בו, עם temperature נמוך ו-context של 8K שכבר מוגדרים.</p>
+<p>לא במקרה הגדרנו <code>num_ctx</code>. ב-Ollama, ה-context כברירת מחדל תלוי ב-VRAM: עד 24 GiB מקבלים 4K token-ים, בין 24 ל-48 GiB מקבלים 32K, ומעל זה 256K. בלפטופ סביר שתקבל 4K, ואז ticket ארוך נחתך בלי שום שגיאה. מעלים את הערך עם <code>num_ctx</code> או <code>OLLAMA_CONTEXT_LENGTH</code>.</p>
+<p>ברירת המחדל השנייה היא הכתובת. השרת מאזין רק ל-localhost. ההגדרה <code>OLLAMA_HOST=0.0.0.0:11434</code> פותחת אותו לרשת שלך, אבל ל-API אין אימות, אז שים לפניו reverse proxy עם auth.</p>
+<p>למפתח אחד זה מספיק. האם זה הכלי הנכון לצוות תמיכה שלם?</p>`
       }
     },
     {
       h: { en: "llama.cpp, LM Studio and vLLM: pick by job", he: "llama.cpp, LM Studio ו-vLLM: בוחרים לפי העבודה" },
       body: {
-        en: `<p><strong>llama.cpp</strong> is the C/C++ engine underneath much of the local ecosystem. <code>llama-server</code> serves a GGUF file with a web UI, an OpenAI-compatible API (<code>/v1/chat/completions</code>), Prometheus metrics and fine-grained sampling control:</p>
-<pre>llama-server -m ./model-Q4_K_M.gguf \\
-  -c 8192 \\            # context size in tokens
-  -ngl 99 \\            # offload all layers to the GPU
-  --port 8080          # set it explicitly; the default port has changed between versions</pre>
-<p>It can also pull straight from Hugging Face with <code>-hf &lt;user&gt;/&lt;repo&gt;:Q4_K_M</code>, and <code>-ngl N</code> lets you put only N layers on a small GPU and the rest on the CPU.</p>
-<p><strong>LM Studio</strong> is a desktop app for the same job: browse and download GGUF models, chat, and start a local server with OpenAI-compatible endpoints (its docs use <code>http://localhost:1234/v1</code>). Good for trying models without a terminal.</p>
-<p><strong>vLLM</strong> is a different class: a high-throughput server for GPUs that loads safetensors weights and serves many users at once with continuous batching and paged KV cache (details in <a href="#/lesson/ai-llm-serving">LLM serving</a> and <a href="#/lesson/k8s-gpu-inference">GPU inference on Kubernetes</a>).</p>
+        en: `<p>Ollama is one of four tools you'll keep meeting, and each was built for a different job. <strong>llama.cpp</strong> is the C/C++ engine underneath much of the local ecosystem. Its <code>llama-server</code> takes a GGUF file and gives you a web UI, an OpenAI-compatible API (<code>/v1/chat/completions</code>), Prometheus metrics and fine control over sampling. In this command you decide things that Ollama decided for you:</p>
+<pre># -c: context size in tokens;  -ngl: layers to put on the GPU (99 = all of them)
+# set --port explicitly; the default port has changed between versions
+llama-server -m ./model-Q4_K_M.gguf \\
+  -c 8192 \\
+  -ngl 99 \\
+  --port 8080</pre>
+<p>On a small GPU, <code>-ngl N</code> puts only N layers there and leaves the rest on the CPU. The server can also pull a model straight from Hugging Face with <code>-hf &lt;user&gt;/&lt;repo&gt;:Q4_K_M</code>.</p>
+<p><strong>LM Studio</strong> does the same job as a desktop app: browse and download models, chat, and start a local server with OpenAI-compatible endpoints (its docs use <code>http://localhost:1234/v1</code>). It's a good way to try models without a terminal.</p>
+<p><strong>vLLM</strong> is in a different class. It's a high-throughput server for GPUs that loads safetensors weights and serves many users at once, with continuous batching and a paged KV cache. <a href="#/lesson/ai-llm-serving">LLM serving</a> and <a href="#/lesson/k8s-gpu-inference">GPU inference on Kubernetes</a> explain how. Starting it looks just as simple:</p>
 <pre>vllm serve &lt;org&gt;/&lt;model&gt; --dtype auto --api-key "$VLLM_KEY"
 # OpenAI-compatible API on http://localhost:8000/v1</pre>
+<p>Side by side, the choice depends mostly on who will use it:</p>
 <table>
 <tr><th>Tool</th><th>Best for</th><th>Weights</th></tr>
 <tr><td>Ollama</td><td>Developers and small internal tools; one command</td><td>GGUF from its library or your own</td></tr>
 <tr><td>llama.cpp</td><td>Full control, odd hardware, CPU and partial GPU offload</td><td>GGUF</td></tr>
-<tr><td>LM Studio</td><td>Trying models with a GUI</td><td>GGUF</td></tr>
+<tr><td>LM Studio</td><td>Trying models with a GUI</td><td>GGUF, or MLX on Apple silicon</td></tr>
 <tr><td>vLLM</td><td>Serving many concurrent users on data-center GPUs</td><td>safetensors, full or quantized</td></tr>
-</table>`,
-        he: `<p><strong>llama.cpp</strong> הוא המנוע ב-C/C++ שנמצא מתחת לחלק גדול מהאקוסיסטם המקומי. <code>llama-server</code> מגיש קובץ GGUF עם web UI, API תואם OpenAI (<code>/v1/chat/completions</code>), מטריקות של Prometheus ושליטה מדויקת ב-sampling:</p>
-<pre>llama-server -m ./model-Q4_K_M.gguf \\
-  -c 8192 \\            # context size in tokens
-  -ngl 99 \\            # offload all layers to the GPU
-  --port 8080          # set it explicitly; the default port has changed between versions</pre>
-<p>הוא גם יודע למשוך ישר מ-Hugging Face עם <code>-hf &lt;user&gt;/&lt;repo&gt;:Q4_K_M</code>, ו-<code>-ngl N</code> מאפשר לשים רק N שכבות על GPU קטן ואת השאר על ה-CPU.</p>
-<p><strong>LM Studio</strong> היא אפליקציית desktop לאותה עבודה: לחפש ולהוריד מודלים ב-GGUF, לדבר איתם, ולהרים שרת מקומי עם endpoints תואמי OpenAI (בתיעוד שלהם: <code>http://localhost:1234/v1</code>). טוב לנסות מודלים בלי טרמינל.</p>
-<p><strong>vLLM</strong> זה סוג אחר: שרת עם throughput גבוה ל-GPU-ים, שטוען משקולות ב-safetensors ומשרת הרבה משתמשים במקביל עם continuous batching ו-KV cache מחולק לדפים (פרטים בשיעורים <a href="#/lesson/ai-llm-serving">LLM serving</a> ו-<a href="#/lesson/k8s-gpu-inference">GPU inference על Kubernetes</a>).</p>
+</table>
+<p>For our support team that means trying models on a laptop with Ollama or LM Studio, and planning for vLLM if many agents will use the assistant at once. Several names here contain a strange suffix, Q4_K_M. It decides how much memory you need.</p>`,
+        he: `<p>Ollama הוא אחד מארבעה כלים שתפגוש שוב ושוב, וכל אחד נבנה לעבודה אחרת. <strong>llama.cpp</strong> הוא מנוע שכתוב ב-C++ ונמצא מתחת לחלק גדול מהאקוסיסטם המקומי. ה-<code>llama-server</code> שלו מקבל קובץ GGUF ונותן web UI, API תואם OpenAI (<code>/v1/chat/completions</code>), מטריקות של Prometheus ושליטה מדויקת ב-sampling. בפקודה הזאת אתה מחליט על דברים ש-Ollama החליט במקומך:</p>
+<pre># -c: context size in tokens;  -ngl: layers to put on the GPU (99 = all of them)
+# set --port explicitly; the default port has changed between versions
+llama-server -m ./model-Q4_K_M.gguf \\
+  -c 8192 \\
+  -ngl 99 \\
+  --port 8080</pre>
+<p>ב-GPU קטן, <code>-ngl N</code> שם עליו רק N שכבות ומשאיר את השאר על ה-CPU. השרת גם יודע למשוך מודל ישר מ-Hugging Face עם <code>-hf &lt;user&gt;/&lt;repo&gt;:Q4_K_M</code>.</p>
+<p><strong>LM Studio</strong> עושה את אותה עבודה בתור אפליקציית desktop: מחפשים ומורידים מודלים, מדברים איתם, ומרימים שרת מקומי עם endpoints תואמי OpenAI (בתיעוד שלהם: <code>http://localhost:1234/v1</code>). זו דרך טובה לנסות מודלים בלי טרמינל.</p>
+<p><strong>vLLM</strong> הוא סיפור אחר. זה שרת ל-GPU-ים עם throughput גבוה, שטוען משקולות ב-safetensors ומשרת הרבה משתמשים בו-זמנית, עם continuous batching ו-KV cache שמחולק לדפים. איך זה עובד מוסבר בשיעורים <a href="#/lesson/ai-llm-serving">LLM serving</a> ו-<a href="#/lesson/k8s-gpu-inference">GPU inference על Kubernetes</a>. להפעיל אותו נראה פשוט באותה מידה:</p>
 <pre>vllm serve &lt;org&gt;/&lt;model&gt; --dtype auto --api-key "$VLLM_KEY"
 # OpenAI-compatible API on http://localhost:8000/v1</pre>
+<p>כשמשווים ביניהם, הבחירה תלויה בעיקר בשאלה מי ישתמש בזה:</p>
 <table>
 <tr><th>כלי</th><th>הכי מתאים ל</th><th>משקולות</th></tr>
 <tr><td>Ollama</td><td>מפתחים וכלים פנימיים קטנים; פקודה אחת</td><td>GGUF מהספרייה שלו או משלך</td></tr>
 <tr><td>llama.cpp</td><td>שליטה מלאה, חומרה לא שגרתית, CPU ו-offload חלקי ל-GPU</td><td>GGUF</td></tr>
-<tr><td>LM Studio</td><td>לנסות מודלים עם ממשק גרפי</td><td>GGUF</td></tr>
+<tr><td>LM Studio</td><td>לנסות מודלים עם ממשק גרפי</td><td>GGUF, וב-Apple silicon גם MLX</td></tr>
 <tr><td>vLLM</td><td>לשרת הרבה משתמשים במקביל על GPU-ים של data center</td><td>safetensors, מלא או אחרי quantization</td></tr>
-</table>`
+</table>
+<p>בשביל צוות התמיכה שלנו זה אומר לנסות מודלים על לפטופ עם Ollama או LM Studio, ולתכנן vLLM אם הרבה נציגים ישתמשו בעוזר בו-זמנית. בכמה מהשמות כאן מופיעה סיומת מוזרה, Q4_K_M. היא קובעת כמה זיכרון תצטרך.</p>`
       }
     },
     {
       h: { en: "Quantization: trading bits for memory", he: "Quantization: להחליף bits בזיכרון" },
       body: {
-        en: `<p><strong>Quantization</strong> stores each weight in fewer bits: groups of weights share a scale, and each weight becomes a small integer. The model gets 2-4x smaller and faster (decode speed is mostly memory-bandwidth bound), at some quality cost.</p>
-<p>Measured by the llama.cpp project on an 8B model:</p>
+        en: `<p>The suffix is the name of a <strong>quantization</strong>. Quantizing means storing every weight in fewer bits: a group of weights shares one scale, and each weight becomes a small integer. The model gets 2-4x smaller. It usually gets faster too, because the speed of writing tokens is mostly limited by how fast memory can be read. The price is some quality.</p>
+<p>The llama.cpp project measured what this does to an 8B model. Follow the size column down, and see where the last column starts to warn you:</p>
 <table>
 <tr><th>Type</th><th>Bits / weight</th><th>Size (GiB)</th><th>Use it when</th></tr>
 <tr><td>F16 / BF16</td><td>16</td><td>15</td><td>Reference quality, or vLLM on big GPUs</td></tr>
@@ -692,10 +700,12 @@ ollama run sre-helper</pre>
 <tr><td>Q4_K_M</td><td>4.9</td><td>4.58</td><td>The common default; good balance</td></tr>
 <tr><td>Q3_K_M / Q2_K</td><td>4.0 / 3.2</td><td>3.74 / 2.95</td><td>Only when nothing else fits; quality drops noticeably</td></tr>
 </table>
-<p>Reading the names: the number is the main bit width, <strong>K</strong> means the "k-quant" block scheme, and <strong>S / M / L</strong> are small/medium/large mixes (some sensitive tensors kept at higher precision). llama.cpp's <code>-hf</code> download picks Q4_K_M when you don't name a quant, and it's the most common default you'll see in model repos.</p>
-<p>Rules of thumb: a bigger model at Q4 usually beats a smaller model at Q8 for the same memory; quality loss shows up first in long reasoning, code and non-English text (test Hebrew specifically); and always compare on <em>your</em> eval set, not on vibes.</p>`,
-        he: `<p><strong>Quantization</strong> שומר כל משקולת בפחות bits: קבוצות של משקולות חולקות scale, וכל משקולת הופכת למספר שלם קטן. המודל נעשה קטן ומהיר פי 2 עד 4 (מהירות ה-decode מוגבלת בעיקר ב-memory bandwidth), במחיר מסוים באיכות.</p>
-<p>מדידות של פרויקט llama.cpp על מודל 8B:</p>
+<p>Down to Q4_K_M you save a lot and lose little. Below it, quality drops noticeably. That's why Q4_K_M is the default you'll see in most model repos, and what llama.cpp's <code>-hf</code> download picks when you don't name one.</p>
+<p>Now the names are readable. The number is the main bit width. <strong>K</strong> means the "k-quant" block scheme. <strong>S</strong>, <strong>M</strong> and <strong>L</strong> are small, medium and large mixes, in which some sensitive tensors are kept at higher precision.</p>
+<p>Two rules of thumb help you choose. For the same memory, a bigger model at Q4 usually beats a smaller model at Q8. And quality loss shows up first in long reasoning, in code and in text that isn't English, so test Hebrew specifically if your tickets are in Hebrew. Compare on <em>your</em> eval set, not on a feeling.</p>
+<p>So the weights take about 5 GB. Does that mean an 8 GB GPU is enough?</p>`,
+        he: `<p>הסיומת היא שם של <strong>quantization</strong>. המשמעות היא לשמור כל משקולת בפחות bits: קבוצה של משקולות חולקת scale אחד, וכל משקולת הופכת למספר שלם קטן. המודל נעשה קטן פי 2 עד 4. בדרך כלל הוא גם מהיר יותר, כי קצב הכתיבה של token-ים מוגבל בעיקר במהירות הקריאה מהזיכרון. המחיר הוא קצת מהאיכות.</p>
+<p>פרויקט llama.cpp מדד מה זה עושה למודל 8B. רד לאורך עמודת הגודל, וראה איפה העמודה האחרונה מתחילה להזהיר:</p>
 <table>
 <tr><th>סוג</th><th>Bits למשקולת</th><th>גודל ב-GiB</th><th>מתי להשתמש</th></tr>
 <tr><td>F16 / BF16</td><td>16</td><td>15</td><td>איכות ייחוס, או vLLM על GPU-ים גדולים</td></tr>
@@ -705,55 +715,59 @@ ollama run sre-helper</pre>
 <tr><td>Q4_K_M</td><td>4.9</td><td>4.58</td><td>ברירת המחדל הנפוצה; איזון טוב</td></tr>
 <tr><td>Q3_K_M / Q2_K</td><td>4.0 ו-3.2</td><td>3.74 ו-2.95</td><td>רק כששום דבר אחר לא נכנס; האיכות יורדת בצורה מורגשת</td></tr>
 </table>
-<p>איך לקרוא את השמות: המספר הוא רוחב ה-bits העיקרי, <strong>K</strong> מסמן את שיטת הבלוקים שנקראת k-quant, ו-<strong>S / M / L</strong> הם תמהילים קטן, בינוני וגדול (חלק מה-tensors הרגישים נשארים בדיוק גבוה יותר). ההורדה עם <code>-hf</code> ב-llama.cpp בוחרת Q4_K_M כשלא מציינים quant, וזו ברירת המחדל הכי נפוצה שתראה ב-repos של מודלים.</p>
-<p>כללי אצבע: מודל גדול יותר ב-Q4 בדרך כלל מנצח מודל קטן יותר ב-Q8 באותו זיכרון; ירידת האיכות מופיעה קודם ב-reasoning ארוך, בקוד ובטקסט שאינו אנגלית (תבדוק עברית במיוחד); ותמיד תשווה על ה-eval set <em>שלך</em>, לא לפי תחושה.</p>`
+<p>עד Q4_K_M חוסכים הרבה ומאבדים מעט. מתחתיו האיכות יורדת בצורה מורגשת. לכן Q4_K_M היא ברירת המחדל שתראה ברוב ה-repos של מודלים, ואותה בוחרת ההורדה עם <code>-hf</code> ב-llama.cpp כשלא מציינים אחרת.</p>
+<p>עכשיו אפשר לקרוא את השמות. המספר הוא רוחב ה-bits העיקרי. האות <strong>K</strong> מסמנת את שיטת הבלוקים שנקראת k-quant. האותיות <strong>S</strong>, <strong>M</strong> ו-<strong>L</strong> הן תמהיל קטן, בינוני וגדול, שבו חלק מה-tensors הרגישים נשארים בדיוק גבוה יותר.</p>
+<p>שני כללי אצבע עוזרים לבחור. באותו זיכרון, מודל גדול יותר ב-Q4 בדרך כלל מנצח מודל קטן יותר ב-Q8. וירידת האיכות מופיעה קודם ב-reasoning ארוך, בקוד ובטקסט שאינו אנגלית, אז אם ה-tickets שלך בעברית, בדוק עברית במיוחד. השווה על ה-eval set <em>שלך</em>, לא לפי תחושה.</p>
+<p>אז המשקולות תופסות בערך 5 GB. האם זה אומר ש-GPU של 8 GB מספיק?</p>`
       }
     },
     {
       h: { en: "Memory math: will it fit, and CPU vs GPU vs Apple silicon", he: "חשבון זיכרון: האם זה ייכנס, ו-CPU מול GPU מול Apple silicon" },
       body: {
-        en: `<p>Total memory is three parts:</p>
+        en: `<p>Only for a while, because the weights are one of three parts. While the model works it also keeps a <strong>KV cache</strong>, two vectors (a key and a value) that every layer stores for every token in the context. Here is the whole formula. See which line has the number of users in it:</p>
 <pre>memory  ~  weights  +  KV cache  +  runtime overhead (~0.5-1 GB+)
 weights  = params x bits_per_weight / 8
 KV cache = 2 (K and V) x layers x kv_heads x head_dim x bytes x context_tokens x concurrent_requests</pre>
-<p>Worked example: an 8B model with grouped-query attention (32 layers, 8 KV heads of 128 dims) at Q4_K_M with an FP16 cache:</p>
+<p>The weights are paid once. The cache is paid for every token, for every request that runs at the same time. Let's put numbers in, for an 8B model at Q4_K_M with an FP16 cache. It uses grouped-query attention, with 32 layers and 8 KV heads of 128 dimensions:</p>
 <pre>weights   = 8B x 4.9 / 8                    ~ 4.9 GB
 KV / token = 2 x 32 x 8 x 128 x 2 bytes     = 128 KiB
 KV @ 8K context  = 8,192 x 128 KiB          = 1 GiB
 KV @ 32K context                            = 4 GiB
 total @ 8K ~ 6.5 GB  -> fits an 8 GB GPU;  @ 32K ~ 9.5 GB -> it doesn't</pre>
-<p>So a long context can cost as much memory as the model itself, and each concurrent user needs their own cache. That's why servers like vLLM are about managing KV cache, not just weights.</p>
-<p>Where it runs:</p>
+<p>With an 8K context the model fits an 8 GB GPU. With 32K it doesn't, although the model file is the same. A long context can cost almost as much memory as the model itself, and every concurrent user needs a cache of their own. This is why servers like vLLM put so much work into managing the KV cache.</p>
+<p>With the total in hand, choose where to run it:</p>
 <ul>
-<li><strong>NVIDIA GPU</strong>: fastest per dollar for local inference; the limit is VRAM (8-24 GB on consumer cards, 48-80 GB+ in data-center cards). Decode speed tracks memory bandwidth.</li>
-<li><strong>Apple silicon</strong>: CPU and GPU share one pool of <em>unified memory</em>, so a 64 GB Mac can hold a ~40 GB model that no consumer GPU can. Slower than a big NVIDIA card, but quiet and simple.</li>
-<li><strong>CPU only</strong>: works for small models (1-8B at Q4) and batch jobs; expect a few tokens per second, bounded by RAM bandwidth.</li>
-<li><strong>Split</strong>: llama.cpp / Ollama can put some layers on the GPU and the rest on the CPU; it runs, but the CPU part sets the pace.</li>
-</ul>`,
-        he: `<p>הזיכרון הכולל בנוי משלושה חלקים:</p>
+<li><strong>NVIDIA GPU</strong>: the fastest per dollar for local inference. The limit is VRAM: 8-24 GB on consumer cards, 48-80 GB and more in the data center. Decode speed follows memory bandwidth.</li>
+<li><strong>Apple silicon</strong>: the CPU and GPU share one pool of <em>unified memory</em>, so a 64 GB Mac can hold a 40 GB model that doesn't fit a 24 GB card. It's slower than a big NVIDIA card, but quiet and simple.</li>
+<li><strong>CPU only</strong>: fine for small models (1-8B at Q4) and batch jobs. Expect a few tokens per second, limited by RAM bandwidth.</li>
+<li><strong>Split</strong>: llama.cpp and Ollama can put some layers on the GPU and the rest on the CPU. It runs, but the CPU part sets the pace.</li>
+</ul>
+<p>We may start on a laptop and end on a GPU server. Do we have to rewrite the application on the way?</p>`,
+        he: `<p>רק עד גבול מסוים, כי המשקולות הן חלק אחד מתוך שלושה. בזמן העבודה המודל מחזיק גם <strong>KV cache</strong>: שני וקטורים (key ו-value) שכל שכבה שומרת לכל token שב-context. הנה הנוסחה המלאה. חפש באיזו שורה מופיע מספר המשתמשים:</p>
 <pre>memory  ~  weights  +  KV cache  +  runtime overhead (~0.5-1 GB+)
 weights  = params x bits_per_weight / 8
 KV cache = 2 (K and V) x layers x kv_heads x head_dim x bytes x context_tokens x concurrent_requests</pre>
-<p>דוגמה מחושבת: מודל 8B עם grouped-query attention (32 שכבות, 8 KV heads של 128 ממדים) ב-Q4_K_M עם cache של FP16:</p>
+<p>על המשקולות משלמים פעם אחת. על ה-cache משלמים לפי כל token, בכל בקשה שרצה באותו זמן. נציב מספרים עבור מודל 8B ב-Q4_K_M עם cache של FP16. הוא משתמש ב-grouped-query attention, עם 32 שכבות ו-8 KV heads של 128 ממדים:</p>
 <pre>weights   = 8B x 4.9 / 8                    ~ 4.9 GB
 KV / token = 2 x 32 x 8 x 128 x 2 bytes     = 128 KiB
 KV @ 8K context  = 8,192 x 128 KiB          = 1 GiB
 KV @ 32K context                            = 4 GiB
 total @ 8K ~ 6.5 GB  -> fits an 8 GB GPU;  @ 32K ~ 9.5 GB -> it doesn't</pre>
-<p>כלומר context ארוך יכול לעלות זיכרון כמו המודל עצמו, ולכל משתמש במקביל צריך cache משלו. לכן שרתים כמו vLLM עוסקים בעיקר בניהול KV cache, לא רק במשקולות.</p>
-<p>איפה זה רץ:</p>
+<p>עם context של 8K המודל נכנס ל-GPU של 8 GB. עם 32K הוא לא נכנס, למרות שקובץ המודל הוא אותו קובץ. context ארוך יכול לעלות זיכרון כמעט כמו המודל עצמו, וכל משתמש במקביל צריך cache משלו. לכן שרתים כמו vLLM משקיעים כל כך הרבה בניהול ה-KV cache.</p>
+<p>כשהסכום ביד, אפשר לבחור איפה להריץ:</p>
 <ul>
-<li><strong>GPU של NVIDIA</strong>: הכי מהיר לכל דולר ל-inference מקומי; המגבלה היא VRAM (בין 8 ל-24 GB בכרטיסים ביתיים, 48-80 GB ומעלה בכרטיסי data center). מהירות ה-decode הולכת לפי ה-memory bandwidth.</li>
-<li><strong>Apple silicon</strong>: ה-CPU וה-GPU חולקים מאגר אחד של <em>unified memory</em>, אז Mac עם 64 GB יכול להחזיק מודל של כ-40 GB שאף GPU ביתי לא מחזיק. איטי יותר מכרטיס NVIDIA גדול, אבל שקט ופשוט.</li>
-<li><strong>CPU בלבד</strong>: עובד למודלים קטנים (1-8B ב-Q4) ולעבודות batch; תצפה לכמה token-ים לשנייה, מוגבל ברוחב הפס של ה-RAM.</li>
-<li><strong>פיצול</strong>: llama.cpp ו-Ollama יכולים לשים חלק מהשכבות על ה-GPU ואת השאר על ה-CPU; זה רץ, אבל החלק של ה-CPU קובע את הקצב.</li>
-</ul>`
+<li><strong>GPU של NVIDIA</strong>: הכי מהיר לכל דולר ל-inference מקומי. המגבלה היא ה-VRAM: בין 8 ל-24 GB בכרטיסים ביתיים, ובין 48 ל-80 GB ומעלה ב-data center. מהירות ה-decode הולכת לפי ה-memory bandwidth.</li>
+<li><strong>Apple silicon</strong>: ה-CPU וה-GPU חולקים מאגר אחד של <em>unified memory</em>, ולכן Mac עם 64 GB יכול להחזיק מודל של 40 GB שלא נכנס לכרטיס של 24 GB. הוא איטי יותר מכרטיס NVIDIA גדול, אבל שקט ופשוט.</li>
+<li><strong>CPU בלבד</strong>: מתאים למודלים קטנים (עד 8B ב-Q4) ולעבודות batch. צפה לכמה token-ים בשנייה, במגבלת רוחב הפס של ה-RAM.</li>
+<li><strong>פיצול</strong>: ב-llama.cpp וב-Ollama אפשר לשים חלק מהשכבות על ה-GPU ואת השאר על ה-CPU. זה רץ, אבל החלק של ה-CPU קובע את הקצב.</li>
+</ul>
+<p>אולי נתחיל על לפטופ ונסיים על שרת GPU. האם נצטרך לשכתב את האפליקציה בדרך?</p>`
       }
     },
     {
       h: { en: "One API for all of them: OpenAI-compatible endpoints", he: "API אחד לכולם: endpoints תואמי OpenAI" },
       body: {
-        en: `<p>Ollama, llama.cpp, LM Studio and vLLM all expose <code>/v1/chat/completions</code> in the OpenAI request format. Your app changes only the base URL and model name:</p>
+        en: `<p>No, and that's the most useful thing these tools have in common. Ollama, llama.cpp, LM Studio and vLLM all expose <code>/v1/chat/completions</code> in the OpenAI request format. Here's a call to the model we packaged earlier:</p>
 <pre>curl http://localhost:11434/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -761,15 +775,17 @@ total @ 8K ~ 6.5 GB  -> fits an 8 GB GPU;  @ 32K ~ 9.5 GB -> it doesn't</pre>
     "messages": [{"role": "user", "content": "Why would a Pod be stuck in ContainerCreating?"}],
     "temperature": 0.2
   }'</pre>
+<p>And the same thing from Python, with the regular OpenAI client. The interesting line is <code>base_url</code>:</p>
 <pre>from openai import OpenAI
 client = OpenAI(base_url="http://localhost:11434/v1", api_key="unused-locally")
 r = client.chat.completions.create(
     model="sre-helper",
     messages=[{"role": "user", "content": "Summarize this alert: ..."}])
 print(r.choices[0].message.content, r.usage)</pre>
-<p>That makes local-vs-hosted a config switch, which is exactly what you want: develop against a local model for free, run evals against both, and route by sensitivity or cost through an AI gateway.</p>
-<blockquote>⚠️ Production tip: "compatible" means the common subset. Tool calling, JSON-schema output, logprobs and newer endpoints differ by server and by model (a small model may support the tool-call format and still call tools badly). Test the exact features you use.</blockquote>`,
-        he: `<p>Ollama, llama.cpp, LM Studio ו-vLLM כולם חושפים <code>/v1/chat/completions</code> בפורמט הבקשה של OpenAI. האפליקציה שלך משנה רק את ה-base URL ואת שם המודל:</p>
+<p>To move from the laptop to vLLM, or to a hosted API, you change the base URL, the model name and the key. The code around them stays. So you can develop against a local model for free, run your evals against both, and later route requests by sensitivity or cost through an AI gateway.</p>
+<blockquote>⚠️ Production tip: "compatible" means the common subset. Tool calling, JSON-schema output, logprobs and newer endpoints differ by server and by model. A small model may support the tool-call format and still call tools badly. Test the exact features you use.</blockquote>
+<p>Technically the plan works. One question remains, and it isn't technical: are we allowed to, and is it worth it?</p>`,
+        he: `<p>לא, וזה הדבר השימושי ביותר שמשותף לכלים האלה. Ollama, llama.cpp, LM Studio ו-vLLM כולם חושפים <code>/v1/chat/completions</code> בפורמט הבקשה של OpenAI. הנה קריאה למודל שארזנו קודם:</p>
 <pre>curl http://localhost:11434/v1/chat/completions \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -777,20 +793,24 @@ print(r.choices[0].message.content, r.usage)</pre>
     "messages": [{"role": "user", "content": "Why would a Pod be stuck in ContainerCreating?"}],
     "temperature": 0.2
   }'</pre>
+<p>ואותו דבר מ-Python, עם הלקוח הרגיל של OpenAI. השורה המעניינת היא <code>base_url</code>:</p>
 <pre>from openai import OpenAI
 client = OpenAI(base_url="http://localhost:11434/v1", api_key="unused-locally")
 r = client.chat.completions.create(
     model="sre-helper",
     messages=[{"role": "user", "content": "Summarize this alert: ..."}])
 print(r.choices[0].message.content, r.usage)</pre>
-<p>ככה ההחלטה בין מקומי למנוהל הופכת לשינוי config, וזה בדיוק מה שאתה רוצה: לפתח מול מודל מקומי בחינם, להריץ evals מול שניהם, ולנתב לפי רגישות או עלות דרך AI gateway.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "תואם" אומר את התת-קבוצה המשותפת. Tool calling, פלט לפי JSON schema, logprobs ו-endpoints חדשים שונים בין שרתים ובין מודלים (מודל קטן יכול לתמוך בפורמט של tool calls ועדיין לקרוא ל-tools גרוע). תבדוק בדיוק את הפיצ'רים שאתה משתמש בהם.</blockquote>`
+<p>כדי לעבור מהלפטופ ל-vLLM, או ל-API מנוהל, משנים את ה-base URL, את שם המודל ואת המפתח. הקוד מסביב נשאר. לכן אפשר לפתח מול מודל מקומי בחינם, להריץ evals מול שניהם, ובהמשך לנתב בקשות לפי רגישות או עלות דרך AI gateway.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "תואם" אומר את התת-קבוצה המשותפת. Tool calling, פלט לפי JSON schema, logprobs ו-endpoints חדשים שונים בין שרתים ובין מודלים. מודל קטן יכול לתמוך בפורמט של tool calls ועדיין לקרוא ל-tools גרוע. בדוק בדיוק את היכולות שאתה משתמש בהן.</blockquote>
+<p>מבחינה טכנית התוכנית עובדת. נשארה שאלה אחת, והיא לא טכנית: האם מותר לנו, והאם זה משתלם?</p>`
       }
     },
     {
       h: { en: "Licenses, and when local actually wins", he: "רישיונות, ומתי מקומי באמת מנצח" },
       body: {
-        en: `<p><strong>Open weights is not open source.</strong> The Open Source Initiative's Open Source AI Definition (v1.0) asks for the weights, the training and inference code, and enough information about the training data, all under OSI-approved terms. Most popular open-weights models publish only the weights under their own license. Before shipping, read the model card's license for: commercial use, user-count or revenue thresholds, an acceptable-use policy you must pass on to your users, attribution and naming rules, and whether outputs may be used to train other models. Apache-2.0 or MIT weights are the easy case; custom licenses need a lawyer's look.</p>
+        en: `<p>Start with permission. <strong>Open weights is not open source.</strong> The Open Source Initiative's Open Source AI Definition (v1.0) asks for the weights, the training and inference code, and enough information about the training data, all under OSI-approved terms. Most popular open-weights models publish only the weights, under a license of their own.</p>
+<p>So before you ship, open the license on the model card and look for five things: commercial use, thresholds on users or revenue, an acceptable-use policy that you must pass on to your users, attribution and naming rules, and whether outputs may be used to train other models. Weights under Apache-2.0 or MIT are the easy case. A custom license needs a lawyer's look.</p>
+<p>Then ask whether it's worth it. Each row here is an argument, and you probably have several on both sides:</p>
 <table>
 <tr><th>Local / self-hosted wins when</th><th>Hosted API wins when</th></tr>
 <tr><td>Data must not leave your network (privacy, regulation, customer contracts)</td><td>You need the strongest available model for hard reasoning, code or long agent runs</td></tr>
@@ -798,8 +818,11 @@ print(r.choices[0].message.content, r.usage)</pre>
 <tr><td>High, steady volume of simple tasks (classification, extraction, embeddings) where a small model is good enough</td><td>You don't want to run GPUs, upgrades, scaling and on-call for inference</td></tr>
 <tr><td>You need a fixed, pinned model that never changes under you</td><td>You need features like huge context, built-in tools or multimodal at top quality</td></tr>
 </table>
-<p>Do the cost math honestly: a GPU server costs money 24/7 plus engineering time, while a small hosted model may cost cents per thousand requests. Many teams end up hybrid: local small models for private, high-volume or offline work, a hosted frontier model for the hard 10%, both behind one gateway (see <a href="#/lesson/ai-llmops">LLMOps</a>).</p>`,
-        he: `<p><strong>Open weights זה לא open source.</strong> ה-Open Source AI Definition (גרסה 1.0) של ה-Open Source Initiative דורשת את המשקולות, את הקוד של האימון וה-inference, ומספיק מידע על דאטת האימון, והכול בתנאים שאושרו על ידי OSI. רוב מודלי ה-open weights הפופולריים מפרסמים רק את המשקולות, ברישיון משלהם. לפני שמוציאים לפרודקשן, תקרא ב-model card את הרישיון ותחפש: שימוש מסחרי, ספי משתמשים או הכנסות, מדיניות שימוש מקובל שאתה חייב להעביר למשתמשים שלך, כללי ייחוס ושמות, והאם מותר להשתמש בפלט כדי לאמן מודלים אחרים. משקולות תחת Apache-2.0 או MIT הן המקרה הקל; רישיונות מותאמים צריכים מבט של עורך דין.</p>
+<p>Do the cost math honestly. A GPU server costs money 24/7, plus engineering time, while a small hosted model may cost cents per thousand requests. Many teams end up with both: small local models for private, high-volume or offline work, a hosted frontier model for the hard 10%, and one gateway in front (see <a href="#/lesson/ai-llmops">LLMOps</a>).</p>
+<p>Our ticket assistant falls in the first row, so local it is. Pick an instruct model with a license that fits, start at Q4_K_M, calculate the weights plus a cache for every concurrent user, and test it on real tickets. The thing to remember is that the file size tells you only half of the memory story. To turn this model into something that support people can talk to, continue with <a href="#/lesson/agents-build-custom-bot">building your own bot</a>.</p>`,
+        he: `<p>נתחיל מהרשות. <strong>Open weights זה לא open source.</strong> ה-Open Source AI Definition (גרסה 1.0) של ה-Open Source Initiative דורשת את המשקולות, את הקוד של האימון ושל ה-inference, ומספיק מידע על דאטת האימון, והכול בתנאים שאושרו על ידי OSI. רוב המודלים הפופולריים עם open weights מפרסמים רק את המשקולות, ברישיון משלהם.</p>
+<p>לכן לפני שיוצאים לפרודקשן, פתח את הרישיון ב-model card וחפש חמישה דברים: שימוש מסחרי, ספים של משתמשים או הכנסות, מדיניות שימוש מקובל שאתה חייב להעביר למשתמשים שלך, כללי ייחוס ושמות, והאם מותר להשתמש בפלט כדי לאמן מודלים אחרים. משקולות תחת Apache-2.0 או MIT הן המקרה הקל. רישיון מותאם צריך מבט של עורך דין.</p>
+<p>אחר כך שאל אם זה משתלם. כל שורה כאן היא טיעון, וסביר שיש לך כמה בכל צד:</p>
 <table>
 <tr><th>מקומי או self-hosted מנצח כש</th><th>API מנוהל מנצח כש</th></tr>
 <tr><td>אסור שהדאטה ייצא מהרשת שלך: פרטיות, רגולציה, חוזים עם לקוחות</td><td>צריך את המודל הכי חזק שיש ל-reasoning קשה, לקוד או לריצות ארוכות של agent-ים</td></tr>
@@ -807,7 +830,8 @@ print(r.choices[0].message.content, r.usage)</pre>
 <tr><td>נפח גבוה וקבוע של משימות פשוטות (סיווג, חילוץ, embeddings) שמודל קטן מספיק להן</td><td>אתה לא רוצה לתפעל GPU-ים, שדרוגים, scaling ו-on-call בשביל inference</td></tr>
 <tr><td>צריך מודל קבוע ונעול שלא משתנה מתחת לרגליים</td><td>צריך פיצ'רים כמו context ענק, tools מובנים או multimodal באיכות הכי גבוהה</td></tr>
 </table>
-<p>תעשה את חשבון העלות ביושר: שרת GPU עולה כסף 24/7 ועוד זמן הנדסה, בזמן שמודל מנוהל קטן יכול לעלות סנטים לאלף בקשות. הרבה צוותים מגיעים להיברידי: מודלים קטנים מקומיים לעבודה פרטית, בנפח גבוה או בלי אינטרנט, ומודל frontier מנוהל ל-10% הקשים, ושניהם מאחורי gateway אחד (ראה <a href="#/lesson/ai-llmops">LLMOps</a>).</p>`
+<p>עשה את חשבון העלות ביושר. שרת GPU עולה כסף 24/7 ועוד זמן הנדסה, ומודל מנוהל קטן יכול לעלות סנטים לאלף בקשות. הרבה צוותים מגיעים לשילוב: מודלים מקומיים קטנים לעבודה פרטית, בנפח גבוה או בלי אינטרנט, מודל frontier מנוהל ל-10% הקשים, ו-gateway אחד לפני שניהם (ראה <a href="#/lesson/ai-llmops">LLMOps</a>).</p>
+<p>העוזר שלנו ל-tickets נמצא בשורה הראשונה, אז הולכים על מקומי. בחר מודל instruct עם רישיון מתאים, התחל ב-Q4_K_M, חשב את המשקולות ועוד cache לכל משתמש במקביל, ובדוק אותו על tickets אמיתיים. מה שחשוב לזכור הוא שגודל הקובץ מספר רק חצי מסיפור הזיכרון. כדי להפוך את המודל הזה למשהו שאנשי התמיכה יכולים לדבר איתו, המשך אל <a href="#/lesson/agents-build-custom-bot">לבנות בוט משלך</a>.</p>`
       }
     }
   ],
