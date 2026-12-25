@@ -17,48 +17,61 @@ window.INFRA.lessons.push({
     en: "Every network error string is a clue about which layer said no: 'refused' means something answered with a RST (L4 reachable, nothing listening or a REJECT rule), 'timed out' means silence (a firewall/SG dropped it or the host is gone), 'no route' and 'unreachable' are L3, 'reset by peer' is a live connection killed mid-way, and NXDOMAIN/SERVFAIL never even got to the network.",
     he: "כל הודעת שגיאה ברשת היא רמז לאיזו שכבה אמרה לא: 'refused' אומר שמישהו ענה עם RST (ה-host נגיש ב-L4, אבל אף אחד לא מאזין או שיש חוק REJECT), 'timed out' אומר שקט (firewall או SG זרק את ה-packet, או שה-host לא קיים), 'no route' ו-'unreachable' הם L3, 'reset by peer' זה חיבור חי שנהרג באמצע, ו-NXDOMAIN או SERVFAIL בכלל לא הגיעו לרשת."
   },
+  intro: {
+    en: `<p>The database server was replaced last night, and this morning two services can't reach it. The payments log says <code>connection refused</code>. The reports log says <code>connection timed out</code>. Somebody in the channel writes "the DB is down", and somebody else starts restarting Pods.</p>
+<p>Look at the two messages again. It's the same database and the same port, but these are two different failures, with two different owners. In the first case a machine answered and said no. In the second nobody answered at all.</p>
+<p>In this lesson we'll go over the errors that networks produce, from DNS down to the cable and back up to a live connection. By the end you'll be able to read an error message, name the layer that failed, and know which command to run first.</p>`,
+    he: `<p>בלילה החליפו את שרת ה-DB, והבוקר שני שירותים לא מצליחים להגיע אליו. בלוג של payments כתוב <code>connection refused</code>. בלוג של reports כתוב <code>connection timed out</code>. מישהו כותב בערוץ "ה-DB למטה", ומישהו אחר כבר מתחיל להפעיל Pod-ים מחדש.</p>
+<p>הסתכל שוב על שתי ההודעות. זה אותו DB ואותו פורט, אבל אלה שתי תקלות שונות, של שני בעלים שונים. במקרה הראשון מכונה כלשהי ענתה ואמרה לא. במקרה השני אף אחד לא ענה.</p>
+<p>בשיעור הזה נעבור על השגיאות שרשת מייצרת, מה-DNS ועד הכבל, ובחזרה למעלה אל חיבור חי. בסוף תוכל לקרוא הודעת שגיאה, להגיד איזו שכבה נכשלה, ולדעת איזו פקודה להריץ ראשונה.</p>`
+  },
   analogy: {
     en: "You knock on a door. If someone shouts 'nobody here by that name!' instantly, that's Connection refused — the building exists and answered. If you knock and hear nothing for two minutes, that's a timeout — maybe a guard at the gate quietly turned you away before you ever reached the door. If the taxi driver says 'there is no road to that street', that's No route to host. And if the address isn't in the phone book at all, that's NXDOMAIN — you never left home.",
     he: "אתה דופק בדלת. אם מישהו צועק מיד 'אין פה אף אחד בשם הזה!' — זה Connection refused: הבניין קיים וענה. אם אתה דופק ולא שומע כלום שתי דקות — זה timeout: אולי שומר בשער סילק אותך בשקט עוד לפני שהגעת לדלת. אם נהג המונית אומר 'אין דרך לרחוב הזה' — זה No route to host. ואם הכתובת בכלל לא מופיעה בספר הטלפונים — זה NXDOMAIN: לא יצאת מהבית."
   },
   sections: [
     {
-      h: { en: "The core four: refused, timed out, unreachable, reset", he: "ארבע הבסיסיות: refused, timed out, unreachable, reset" },
+      h: { en: "Refused or timed out: somebody answered, or nobody did", he: "refused או timed out: מישהו ענה, או שאף אחד לא ענה" },
       body: {
-        en: `<p>The kernel turns what happened on the wire into an <code>errno</code>; every language and tool just prints it differently. Learn the errno, and you can read any stack.</p>
+        en: `<p>When a program asks to open a connection and it fails, the kernel tells it why with a short code called <code>errno</code>. Every language and tool prints that code in its own words, but the code is the same. So it's worth learning the codes once. There are eight that you'll meet all the time. In the table, look at the third column first: it says what really happened on the wire.</p>
 <table>
 <tr><th>errno (Linux #)</th><th>Text</th><th>What happened on the wire</th><th>Usual cause</th></tr>
 <tr><td>ECONNREFUSED (111)</td><td>Connection refused</td><td>SYN → <strong>RST</strong> back (or ICMP port-unreachable)</td><td>Host is up but nothing listens on that port; app bound to 127.0.0.1 only; iptables REJECT</td></tr>
-<tr><td>ETIMEDOUT (110)</td><td>Connection timed out</td><td>SYN → <strong>silence</strong>, retried ~6 times (~127 s on Linux defaults)</td><td>Security Group / NACL / firewall DROP, wrong IP, host down, asymmetric routing</td></tr>
-<tr><td>EHOSTUNREACH (113)</td><td>No route to host</td><td>ICMP host-unreachable, or ARP got no answer on the local subnet</td><td>Host down on the same L2 segment; firewalld REJECT with <code>icmp-host-prohibited</code></td></tr>
+<tr><td>ETIMEDOUT (110)</td><td>Connection timed out</td><td>SYN → <strong>silence</strong>, retried ~6 times (~127 s on Linux defaults, ~131 s since kernel 6.5)</td><td>Security Group / NACL / firewall DROP, wrong IP, host down, asymmetric routing</td></tr>
+<tr><td>EHOSTUNREACH (113)</td><td>No route to host</td><td>ICMP host-unreachable, or ARP got no answer on the local subnet</td><td>Host down on the same L2 segment; firewalld REJECT (<code>icmp-host-prohibited</code> or <code>icmp-admin-prohibited</code>)</td></tr>
 <tr><td>ENETUNREACH (101)</td><td>Network is unreachable</td><td>Nothing left the box: no route in the local table</td><td>No default route, IPv6 address but no IPv6 connectivity, interface down</td></tr>
 <tr><td>ECONNRESET (104)</td><td>Connection reset by peer</td><td>An established connection received a <strong>RST</strong></td><td>Peer crashed/restarted, LB/NAT idle timeout expired, proxy killed it, server closed with unread data</td></tr>
 <tr><td>EPIPE (32)</td><td>Broken pipe</td><td>You <em>wrote</em> to a socket the peer had already closed</td><td>Client gave up (timeout) while you were still sending the response</td></tr>
-<tr><td>EADDRINUSE (98)</td><td>Address already in use</td><td>Local <code>bind()</code> failed — never touched the network</td><td>Another process (or the old instance) still holds the port</td></tr>
+<tr><td>EADDRINUSE (98)</td><td>Address already in use</td><td>Local <code>bind()</code> failed: never touched the network</td><td>Another process (or the old instance) still holds the port</td></tr>
 <tr><td>EADDRNOTAVAIL (99)</td><td>Cannot assign requested address</td><td>No free local (ephemeral) port / IP not on this host</td><td>Ephemeral port exhaustion under heavy outbound traffic (TIME_WAIT pile-up)</td></tr>
 </table>
-<p>The single most useful distinction in production: <strong>refused is fast, timeout is slow</strong>. A refusal comes back in one RTT (milliseconds) and proves the packet reached the host's kernel. A timeout means the packet vanished somewhere — on AWS, Security Groups and NACLs always <em>drop</em>, never reject, so a wrong SG rule is <em>always</em> a timeout, never a refusal.</p>
-<blockquote>💡 Real world: "Connection refused" from a container to <code>localhost:5432</code> almost always means the DB is in <em>another</em> container — inside a container, localhost is the container itself. And a server that binds <code>127.0.0.1:8080</code> instead of <code>0.0.0.0:8080</code> refuses everyone except itself; <code>ss -ltnp</code> shows which.</blockquote>`,
-        he: `<p>ה-kernel מתרגם את מה שקרה על הקו ל-<code>errno</code>; כל שפה וכל כלי פשוט מדפיסים אותו אחרת. תלמד את ה-errno, ותוכל לקרוא כל stack.</p>
+<p>The first two rows are the ones from our morning, and the difference between them is the most useful one in production: <strong>refused is fast, timeout is slow</strong>. A refusal comes back within one round trip, in milliseconds. It proves that the packet reached the kernel of some host, which answered with a RST ("reset") packet. A timeout means the packet vanished on the way, and the kernel kept trying until it gave up.</p>
+<p>This tells you where to look on AWS. Security Groups and NACLs always <em>drop</em> packets and never reject them. A wrong Security Group rule is therefore <em>always</em> a timeout, never a refusal.</p>
+<blockquote>💡 Real world: "Connection refused" from a container to <code>localhost:5432</code> almost always means that the DB is in <em>another</em> container, because inside a container localhost is the container itself. A similar case is a server that binds <code>127.0.0.1:8080</code> instead of <code>0.0.0.0:8080</code>: it refuses everyone except itself. <code>ss -ltnp</code> shows which address it listens on.</blockquote>
+<p>Your application log will rarely say <code>ECONNREFUSED (111)</code> so clearly. What will it say?</p>`,
+        he: `<p>כשתוכנה מבקשת לפתוח חיבור וזה נכשל, ה-kernel אומר לה למה בעזרת קוד קצר שנקרא <code>errno</code>. כל שפה וכל כלי מדפיסים אותו במילים אחרות, אבל הקוד הוא אותו קוד. לכן כדאי ללמוד את הקודים פעם אחת. יש שמונה שתפגוש כל הזמן. בטבלה, הסתכל קודם על העמודה השלישית: היא אומרת מה באמת קרה על הקו.</p>
 <table>
 <tr><th>errno (מספר ב-Linux)</th><th>טקסט</th><th>מה קרה על הקו</th><th>סיבה נפוצה</th></tr>
 <tr><td>ECONNREFUSED (111)</td><td>Connection refused</td><td>SYN ← חזר <strong>RST</strong> (או ICMP port-unreachable)</td><td>ה-host למעלה אבל אף אחד לא מאזין לפורט; האפליקציה מאזינה רק ל-127.0.0.1; חוק REJECT ב-iptables</td></tr>
-<tr><td>ETIMEDOUT (110)</td><td>Connection timed out</td><td>SYN ← <strong>שקט</strong>, ניסיונות חוזרים כ-6 פעמים (כ-127 שניות בברירות המחדל של Linux)</td><td>DROP ב-Security Group, ב-NACL או ב-firewall, IP שגוי, host למטה, ניתוב א-סימטרי</td></tr>
-<tr><td>EHOSTUNREACH (113)</td><td>No route to host</td><td>ICMP host-unreachable, או ש-ARP לא קיבל תשובה ב-subnet המקומי</td><td>host למטה באותו סגמנט L2; REJECT של firewalld עם <code>icmp-host-prohibited</code></td></tr>
+<tr><td>ETIMEDOUT (110)</td><td>Connection timed out</td><td>SYN ← <strong>שקט</strong>, ניסיונות חוזרים כ-6 פעמים (כ-127 שניות בברירות המחדל של Linux, וכ-131 החל מ-kernel 6.5)</td><td>DROP ב-Security Group, ב-NACL או ב-firewall, IP שגוי, host למטה, ניתוב א-סימטרי</td></tr>
+<tr><td>EHOSTUNREACH (113)</td><td>No route to host</td><td>ICMP host-unreachable, או ש-ARP לא קיבל תשובה ב-subnet המקומי</td><td>host למטה באותו סגמנט L2; REJECT של firewalld (<code>icmp-host-prohibited</code> או <code>icmp-admin-prohibited</code>)</td></tr>
 <tr><td>ENETUNREACH (101)</td><td>Network is unreachable</td><td>שום דבר לא יצא מהמכונה: אין route בטבלה המקומית</td><td>אין default route, יש כתובת IPv6 בלי קישוריות IPv6, interface למטה</td></tr>
 <tr><td>ECONNRESET (104)</td><td>Connection reset by peer</td><td>חיבור שכבר קיים קיבל <strong>RST</strong></td><td>הצד השני קרס או עלה מחדש, נגמר ה-idle timeout ב-LB או ב-NAT, proxy הרג את החיבור, השרת סגר כשנשאר מידע שלא נקרא</td></tr>
 <tr><td>EPIPE (32)</td><td>Broken pipe</td><td><em>כתבת</em> ל-socket שהצד השני כבר סגר</td><td>הקליינט ויתר (timeout) בזמן שעוד שלחת את התשובה</td></tr>
-<tr><td>EADDRINUSE (98)</td><td>Address already in use</td><td><code>bind()</code> מקומי נכשל — לא נגע ברשת בכלל</td><td>תהליך אחר (או המופע הקודם) עדיין מחזיק את הפורט</td></tr>
+<tr><td>EADDRINUSE (98)</td><td>Address already in use</td><td><code>bind()</code> מקומי נכשל: לא נגע ברשת בכלל</td><td>תהליך אחר (או המופע הקודם) עדיין מחזיק את הפורט</td></tr>
 <tr><td>EADDRNOTAVAIL (99)</td><td>Cannot assign requested address</td><td>אין פורט מקומי (ephemeral) פנוי, או שה-IP לא שייך למכונה</td><td>מיצוי ephemeral ports תחת הרבה תעבורה יוצאת (הצטברות TIME_WAIT)</td></tr>
 </table>
-<p>ההבחנה הכי שימושית בפרודקשן: <strong>refused מהיר, timeout איטי</strong>. סירוב חוזר תוך RTT אחד (מילישניות) ומוכיח שה-packet הגיע ל-kernel של ה-host. Timeout אומר שה-packet נעלם איפשהו — ב-AWS, Security Groups ו-NACLs תמיד <em>זורקים</em> ואף פעם לא דוחים, אז חוק SG שגוי הוא <em>תמיד</em> timeout ואף פעם לא refused.</p>
-<blockquote>💡 מהשטח: "Connection refused" מקונטיינר ל-<code>localhost:5432</code> כמעט תמיד אומר שה-DB נמצא בקונטיינר <em>אחר</em> — בתוך קונטיינר, localhost זה הקונטיינר עצמו. ושרת שמאזין ל-<code>127.0.0.1:8080</code> במקום ל-<code>0.0.0.0:8080</code> מסרב לכולם חוץ מלעצמו; <code>ss -ltnp</code> יראה לך את זה.</blockquote>`
+<p>שתי השורות הראשונות הן אלה מהבוקר שלנו, וההבדל ביניהן הוא הכי שימושי בפרודקשן: <strong>refused מהיר, timeout איטי</strong>. סירוב חוזר תוך round trip אחד, כלומר מילישניות. הוא מוכיח שה-packet הגיע ל-kernel של host כלשהו, וזה ענה ב-packet מסוג RST ("reset"). ב-timeout ה-packet נעלם בדרך, וה-kernel המשיך לנסות עד שוויתר.</p>
+<p>ב-AWS זה כבר אומר לך איפה לחפש. Security Groups ו-NACLs תמיד <em>זורקים</em> packets ואף פעם לא דוחים אותם. לכן חוק שגוי ב-Security Group הוא <em>תמיד</em> timeout, ואף פעם לא refused.</p>
+<blockquote>💡 מהשטח: "Connection refused" מקונטיינר אל <code>localhost:5432</code> אומר כמעט תמיד שה-DB נמצא בקונטיינר <em>אחר</em>, כי בתוך קונטיינר localhost הוא הקונטיינר עצמו. מקרה דומה הוא שרת שמאזין על <code>127.0.0.1:8080</code> במקום על <code>0.0.0.0:8080</code>: הוא מסרב לכולם חוץ מלעצמו. הפקודה <code>ss -ltnp</code> תראה לך על איזו כתובת הוא מאזין.</blockquote>
+<p>בלוג של האפליקציה שלך כמעט אף פעם לא יהיה כתוב <code>ECONNREFUSED (111)</code> כל כך ברור. אז מה כן יהיה כתוב?</p>`
       }
     },
     {
-      h: { en: "Same error, five dialects: curl, Node, Python, Java, Go", he: "אותה שגיאה, חמישה ניבים: curl, Node, Python, Java, Go" },
+      h: { en: "The same failure in curl, Node, Python, Java and Go", he: "אותה תקלה ב-curl, Node, Python, Java וגם Go" },
       body: {
-        en: `<table>
+        en: `<p>Here are eight common failures, and the words each tool uses for them. Pick the row that matches your log, and read the first column to learn what happened. For curl, the number is the exit code, which is useful in scripts.</p>
+<table>
 <tr><th>Situation</th><th>curl (exit code)</th><th>Node.js</th><th>Python</th><th>Java</th></tr>
 <tr><td>DNS name doesn't exist</td><td>6 <code>Could not resolve host: api.exmaple.com</code></td><td><code>getaddrinfo ENOTFOUND</code></td><td><code>[Errno -2] Name or service not known</code></td><td><code>java.net.UnknownHostException</code></td></tr>
 <tr><td>DNS server unreachable / timed out</td><td>6</td><td><code>getaddrinfo EAI_AGAIN</code></td><td><code>[Errno -3] Temporary failure in name resolution</code></td><td><code>UnknownHostException</code></td></tr>
@@ -69,7 +82,8 @@ window.INFRA.lessons.push({
 <tr><td>Server closed without a byte</td><td>52 <code>Empty reply from server</code></td><td><code>socket hang up</code></td><td><code>RemoteDisconnected</code></td><td><code>NoHttpResponseException</code> (Apache HC)</td></tr>
 <tr><td>RST mid-response</td><td>56 <code>Recv failure: Connection reset by peer</code></td><td><code>read ECONNRESET</code></td><td><code>ConnectionResetError: [Errno 104]</code></td><td><code>SocketException: Connection reset</code></td></tr>
 </table>
-<p>Go prints the whole chain in one line, which is a gift: <code>dial tcp 10.0.3.7:5432: connect: connection refused</code>, <code>dial tcp: lookup api.internal on 10.96.0.10:53: no such host</code>, <code>dial tcp 10.0.3.7:443: i/o timeout</code>. Note how the DNS error even tells you <em>which resolver</em> answered (10.96.0.10 = kube-dns in many clusters).</p>
+<p>Go isn't in the table because it makes life easier: it prints the whole chain in one line. You'll see <code>dial tcp 10.0.3.7:5432: connect: connection refused</code>, <code>dial tcp: lookup api.internal on 10.96.0.10:53: no such host</code> or <code>dial tcp 10.0.3.7:443: i/o timeout</code>. The DNS error even names the <em>resolver</em> that answered (10.96.0.10 is kube-dns in many clusters).</p>
+<p>Now compare two failed curl calls. Don't look only at the text. Look at the exit code, and at the number after "after":</p>
 <pre>$ curl -sS https://api.example.com/health
 curl: (7) Failed to connect to api.example.com port 443 after 3 ms: Couldn't connect to server
 #   older curl (&lt; 8.x) prints the errno text instead:  ... after 3 ms: Connection refused
@@ -77,8 +91,11 @@ $ echo $?
 7
 $ curl -sS --connect-timeout 5 https://10.0.9.9/
 curl: (28) Failed to connect to 10.0.9.9 port 443 after 5002 ms: Timeout was reached</pre>
-<blockquote>⚠️ Production tip: the time printed by curl is the diagnosis. "after 3 ms" + exit 7 = RST (port closed). "after 5002 ms" + exit 28 = silence (firewall). "after 130000 ms" = no client timeout set, the kernel's SYN retries ran out — fix your timeouts before anything else.</blockquote>`,
-        he: `<table>
+<p>The first call failed after 3 ms with exit code 7, so something sent a RST: the port is closed. The second waited for the whole 5 seconds we allowed and ended with exit code 28. That's silence, and usually a firewall.</p>
+<blockquote>⚠️ Production tip: the time that curl prints is half of the diagnosis. If you see "after 130000 ms", nobody set a timeout in the client, and the kernel used up all of its SYN retries. Fix your timeouts before anything else.</blockquote>
+<p>The first two rows of the table are different from the others. In both, no packet was sent to the server, because the client never learned its address.</p>`,
+        he: `<p>אלה שמונה תקלות נפוצות, והמילים שבהן כל כלי מתאר אותן. מצא את השורה שמתאימה ללוג שלך, וקרא בעמודה הראשונה מה קרה. אצל curl המספר הוא ה-exit code, וזה שימושי בסקריפטים.</p>
+<table>
 <tr><th>מצב</th><th>curl (exit code)</th><th>Node.js</th><th>Python</th><th>Java</th></tr>
 <tr><td>שם DNS לא קיים</td><td>6 <code>Could not resolve host: api.exmaple.com</code></td><td><code>getaddrinfo ENOTFOUND</code></td><td><code>[Errno -2] Name or service not known</code></td><td><code>java.net.UnknownHostException</code></td></tr>
 <tr><td>שרת DNS לא נגיש או לא עונה</td><td>6</td><td><code>getaddrinfo EAI_AGAIN</code></td><td><code>[Errno -3] Temporary failure in name resolution</code></td><td><code>UnknownHostException</code></td></tr>
@@ -89,7 +106,8 @@ curl: (28) Failed to connect to 10.0.9.9 port 443 after 5002 ms: Timeout was rea
 <tr><td>השרת סגר בלי לשלוח בייט</td><td>52 <code>Empty reply from server</code></td><td><code>socket hang up</code></td><td><code>RemoteDisconnected</code></td><td><code>NoHttpResponseException</code> (Apache HC)</td></tr>
 <tr><td>RST באמצע התשובה</td><td>56 <code>Recv failure: Connection reset by peer</code></td><td><code>read ECONNRESET</code></td><td><code>ConnectionResetError: [Errno 104]</code></td><td><code>SocketException: Connection reset</code></td></tr>
 </table>
-<p>Go מדפיס את כל השרשרת בשורה אחת, וזו מתנה: <code>dial tcp 10.0.3.7:5432: connect: connection refused</code>, <code>dial tcp: lookup api.internal on 10.96.0.10:53: no such host</code>, <code>dial tcp 10.0.3.7:443: i/o timeout</code>. שים לב ששגיאת ה-DNS אפילו אומרת לך <em>איזה resolver</em> ענה (10.96.0.10 = kube-dns בהרבה clusters).</p>
+<p>Go לא נמצא בטבלה כי הוא מקל עלינו: הוא מדפיס את כל השרשרת בשורה אחת. תראה למשל <code>dial tcp 10.0.3.7:5432: connect: connection refused</code>, או <code>dial tcp: lookup api.internal on 10.96.0.10:53: no such host</code>, או <code>dial tcp 10.0.3.7:443: i/o timeout</code>. שגיאת ה-DNS אפילו מציינת <em>איזה resolver</em> ענה (הכתובת 10.96.0.10 היא kube-dns בהרבה clusters).</p>
+<p>עכשיו השווה בין שתי קריאות curl שנכשלו. אל תסתכל רק על הטקסט, אלא גם על ה-exit code ועל המספר שמופיע אחרי המילה "after":</p>
 <pre>$ curl -sS https://api.example.com/health
 curl: (7) Failed to connect to api.example.com port 443 after 3 ms: Couldn't connect to server
 #   older curl (&lt; 8.x) prints the errno text instead:  ... after 3 ms: Connection refused
@@ -97,21 +115,25 @@ $ echo $?
 7
 $ curl -sS --connect-timeout 5 https://10.0.9.9/
 curl: (28) Failed to connect to 10.0.9.9 port 443 after 5002 ms: Timeout was reached</pre>
-<blockquote>⚠️ טיפ לפרודקשן: הזמן ש-curl מדפיס הוא האבחנה. "after 3 ms" עם exit 7 = RST (פורט סגור). "after 5002 ms" עם exit 28 = שקט (firewall). "after 130000 ms" = לא הוגדר timeout בקליינט, וה-SYN retries של ה-kernel נגמרו — תתקן את ה-timeouts לפני כל דבר אחר.</blockquote>`
+<p>הקריאה הראשונה נכשלה אחרי 3 ms עם exit code 7, כלומר מישהו שלח RST: הפורט סגור. השנייה חיכתה את כל 5 השניות שהקצבנו לה והסתיימה עם exit code 28. זה שקט, ובדרך כלל firewall.</p>
+<blockquote>⚠️ טיפ לפרודקשן: הזמן ש-curl מדפיס הוא חצי מהאבחנה. אם כתוב "after 130000 ms", אף אחד לא הגדיר timeout בקליינט, וה-kernel ניצל את כל ה-SYN retries שלו. תקן את ה-timeouts לפני כל דבר אחר.</blockquote>
+<p>שתי השורות הראשונות בטבלה שונות מהאחרות. בשתיהן אף packet לא נשלח לשרת, כי הקליינט בכלל לא גילה מה הכתובת שלו.</p>`
       }
     },
     {
-      h: { en: "DNS errors: NXDOMAIN vs SERVFAIL vs timeout", he: "שגיאות DNS: NXDOMAIN מול SERVFAIL מול timeout" },
+      h: { en: "When the name doesn't resolve: NXDOMAIN or SERVFAIL", he: "כשהשם לא מתורגם לכתובת: NXDOMAIN או SERVFAIL" },
       body: {
-        en: `<table>
+        en: `<p>A DNS lookup can fail in several ways too, and applications tend to squeeze them all into one or two messages. So ask the DNS server yourself with <code>dig</code>, and look at the <code>status</code> it returns. This table translates each status, and the third column says who has to fix it:</p>
+<table>
 <tr><th><code>dig</code> status</th><th>Meaning</th><th>Who is wrong</th><th>App sees</th></tr>
-<tr><td>NOERROR + answer</td><td>Works</td><td>—</td><td>—</td></tr>
+<tr><td>NOERROR + answer</td><td>Works</td><td>-</td><td>-</td></tr>
 <tr><td>NOERROR, ANSWER: 0 (NODATA)</td><td>Name exists, but not this record type (e.g. AAAA)</td><td>Usually fine; missing record</td><td>"no such host" for that family</td></tr>
-<tr><td>NXDOMAIN</td><td>The name does not exist — an authoritative, cacheable "no"</td><td>Typo, deleted record, wrong search domain</td><td>ENOTFOUND / Name or service not known</td></tr>
+<tr><td>NXDOMAIN</td><td>The name does not exist: an authoritative, cacheable "no"</td><td>Typo, deleted record, wrong search domain</td><td>ENOTFOUND / Name or service not known</td></tr>
 <tr><td>SERVFAIL</td><td>Resolver couldn't get a valid answer</td><td>Authoritative servers down, <strong>DNSSEC validation failed</strong>, lame delegation</td><td>EAI_AGAIN / Temporary failure in name resolution</td></tr>
 <tr><td>REFUSED</td><td>Server won't answer you</td><td>Not authoritative and recursion disabled for your IP</td><td>EAI_AGAIN</td></tr>
 <tr><td><code>;; connection timed out; no servers could be reached</code></td><td>No reply at all</td><td>Resolver down, UDP/53 blocked, conntrack full, CoreDNS overloaded</td><td>EAI_AGAIN after ~5 s × attempts</td></tr>
 </table>
+<p>Here is how two of them look in practice. The first name has a typo in it. The second is a test domain whose DNSSEC signatures are broken on purpose:</p>
 <pre>$ dig +noall +comments api.exmaple.com | grep status
 ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NXDOMAIN, id: 4711
 
@@ -119,17 +141,21 @@ $ dig @1.1.1.1 dnssec-failed.org | grep status
 ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: SERVFAIL, id: 2302
 $ dig @1.1.1.1 dnssec-failed.org +cd | grep status   # +cd = skip DNSSEC check
 ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 5120</pre>
-<p>Rule of thumb: <strong>NXDOMAIN is a content problem, SERVFAIL and timeouts are infrastructure problems</strong>. NXDOMAIN is also cached (negative caching, up to the SOA minimum TTL), so creating the missing record doesn't fix clients instantly.</p>
-<blockquote>💡 Real world: in Kubernetes, <code>ndots:5</code> makes <code>api.stripe.com</code> (2 dots) first try <code>api.stripe.com.default.svc.cluster.local</code>, <code>...svc.cluster.local</code>, <code>...cluster.local</code> — three NXDOMAINs before the real query. Under load that's 4x the DNS traffic and intermittent <code>EAI_AGAIN</code> when CoreDNS or conntrack chokes. Fix with a trailing dot (<code>api.stripe.com.</code>), lower ndots, or NodeLocal DNSCache.</blockquote>`,
-        he: `<table>
+<p>The typo got NXDOMAIN. The broken domain got SERVFAIL, but with <code>+cd</code>, which tells the resolver to skip the DNSSEC check, the same query succeeded. That one flag proves that DNSSEC is the reason.</p>
+<p>A rule of thumb: <strong>NXDOMAIN is a content problem, SERVFAIL and timeouts are infrastructure problems</strong>. In the first case somebody wrote a wrong name or deleted a record. In the others the resolver couldn't do its job. Remember also that NXDOMAIN is cached (negative caching, up to the SOA minimum TTL), so clients don't recover the moment you create the missing record.</p>
+<blockquote>💡 Real world: in Kubernetes, <code>ndots:5</code> makes <code>api.stripe.com</code> (2 dots) first try <code>api.stripe.com.default.svc.cluster.local</code>, <code>...svc.cluster.local</code> and <code>...cluster.local</code>. That's three NXDOMAINs before the real query, so 4x the DNS traffic, and under load you get an occasional <code>EAI_AGAIN</code> when CoreDNS or conntrack chokes. Add a trailing dot (<code>api.stripe.com.</code>), lower ndots, or use NodeLocal DNSCache.</blockquote>
+<p>So far every failure at least gave us a message. The next group often doesn't.</p>`,
+        he: `<p>גם שאילתת DNS יכולה להיכשל בכמה דרכים, ואפליקציות נוטות לדחוס את כולן להודעה אחת או שתיים. לכן שאל את שרת ה-DNS בעצמך עם <code>dig</code>, והסתכל על ה-<code>status</code> שהוא מחזיר. הטבלה מתרגמת כל סטטוס, והעמודה השלישית אומרת מי צריך לתקן:</p>
+<table>
 <tr><th>סטטוס ב-<code>dig</code></th><th>משמעות</th><th>מי טועה</th><th>מה האפליקציה רואה</th></tr>
-<tr><td>NOERROR + answer</td><td>עובד</td><td>—</td><td>—</td></tr>
+<tr><td>NOERROR + answer</td><td>עובד</td><td>-</td><td>-</td></tr>
 <tr><td>NOERROR, ANSWER: 0 (NODATA)</td><td>השם קיים, אבל לא סוג הרשומה הזה (למשל AAAA)</td><td>בדרך כלל בסדר; רשומה חסרה</td><td>"no such host" למשפחת הכתובות הזו</td></tr>
-<tr><td>NXDOMAIN</td><td>השם לא קיים — "לא" סמכותי שנשמר ב-cache</td><td>שגיאת כתיב, רשומה שנמחקה, search domain שגוי</td><td>ENOTFOUND / Name or service not known</td></tr>
+<tr><td>NXDOMAIN</td><td>השם לא קיים: "לא" סמכותי שנשמר ב-cache</td><td>שגיאת כתיב, רשומה שנמחקה, search domain שגוי</td><td>ENOTFOUND / Name or service not known</td></tr>
 <tr><td>SERVFAIL</td><td>ה-resolver לא הצליח להשיג תשובה תקינה</td><td>השרתים הסמכותיים למטה, <strong>אימות DNSSEC נכשל</strong>, lame delegation</td><td>EAI_AGAIN / Temporary failure in name resolution</td></tr>
 <tr><td>REFUSED</td><td>השרת מסרב לענות לך</td><td>לא סמכותי, ו-recursion חסום ל-IP שלך</td><td>EAI_AGAIN</td></tr>
 <tr><td><code>;; connection timed out; no servers could be reached</code></td><td>אין תשובה בכלל</td><td>ה-resolver למטה, UDP/53 חסום, conntrack מלא, CoreDNS בעומס</td><td>EAI_AGAIN אחרי כ-5 שניות כפול מספר הניסיונות</td></tr>
 </table>
+<p>כך נראים שניים מהם במציאות. בשם הראשון יש שגיאת כתיב. השני הוא דומיין לבדיקות, שחתימות ה-DNSSEC שלו שבורות בכוונה:</p>
 <pre>$ dig +noall +comments api.exmaple.com | grep status
 ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NXDOMAIN, id: 4711
 
@@ -137,14 +163,16 @@ $ dig @1.1.1.1 dnssec-failed.org | grep status
 ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: SERVFAIL, id: 2302
 $ dig @1.1.1.1 dnssec-failed.org +cd | grep status   # +cd = skip DNSSEC check
 ;; -&gt;&gt;HEADER&lt;&lt;- opcode: QUERY, status: NOERROR, id: 5120</pre>
-<p>כלל אצבע: <strong>NXDOMAIN זו בעיית תוכן, SERVFAIL ו-timeout הן בעיות תשתית</strong>. NXDOMAIN גם נשמר ב-cache (negative caching, עד ה-TTL המינימלי של ה-SOA), אז יצירת הרשומה החסרה לא מתקנת את הקליינטים מיד.</p>
-<blockquote>💡 מהשטח: ב-Kubernetes, <code>ndots:5</code> גורם ל-<code>api.stripe.com</code> (2 נקודות) לנסות קודם את <code>api.stripe.com.default.svc.cluster.local</code>, <code>...svc.cluster.local</code>, <code>...cluster.local</code> — שלושה NXDOMAIN לפני השאילתה האמיתית. תחת עומס זה פי 4 תעבורת DNS ו-<code>EAI_AGAIN</code> לסירוגין כש-CoreDNS או conntrack נחנקים. מתקנים עם נקודה בסוף (<code>api.stripe.com.</code>), ndots נמוך יותר, או NodeLocal DNSCache.</blockquote>`
+<p>שגיאת הכתיב קיבלה NXDOMAIN. הדומיין השבור קיבל SERVFAIL, אבל עם <code>+cd</code>, שאומר ל-resolver לדלג על בדיקת ה-DNSSEC, אותה שאילתה הצליחה. הדגל הזה לבדו מוכיח שהסיבה היא DNSSEC.</p>
+<p>כלל אצבע: <strong>NXDOMAIN זו בעיית תוכן, SERVFAIL ו-timeout הן בעיות תשתית</strong>. במקרה הראשון מישהו כתב שם שגוי או מחק רשומה. באחרים ה-resolver לא הצליח לעשות את העבודה שלו. זכור גם ש-NXDOMAIN נשמר ב-cache (מה שנקרא negative caching, עד ה-TTL המינימלי של ה-SOA), ולכן הקליינטים לא מתאוששים ברגע שיצרת את הרשומה החסרה.</p>
+<blockquote>💡 מהשטח: ב-Kubernetes, ההגדרה <code>ndots:5</code> גורמת לשם <code>api.stripe.com</code> (שתי נקודות) לנסות קודם את <code>api.stripe.com.default.svc.cluster.local</code>, את <code>...svc.cluster.local</code> ואת <code>...cluster.local</code>. אלה שלושה NXDOMAIN לפני השאילתה האמיתית, כלומר פי 4 תעבורת DNS, ותחת עומס תראה מדי פעם <code>EAI_AGAIN</code> כש-CoreDNS או conntrack נחנקים. הוסף נקודה בסוף (<code>api.stripe.com.</code>), הורד את ndots, או השתמש ב-NodeLocal DNSCache.</blockquote>
+<p>עד עכשיו כל תקלה לפחות נתנה לנו הודעה. הקבוצה הבאה הרבה פעמים לא נותנת.</p>`
       }
     },
     {
-      h: { en: "The sneaky ones: L1/L2, ARP and MTU black holes", he: "השגיאות החמקמקות: L1/L2, ARP ו-MTU black holes" },
+      h: { en: "Failures with no message: cable, ARP and MTU", he: "תקלות בלי הודעה: כבל, ARP וגם MTU" },
       body: {
-        en: `<p><strong>L1/L2</strong> rarely prints an error in your app — you just get timeouts, retransmits and slowness. Look at the interface itself:</p>
+        en: `<p>Problems in the lowest layers, the cable (L1) and the local network segment (L2), rarely print an error in your application. You only see timeouts, retransmits and slowness. So you have to look at the network interface itself. In this output, look for the word <code>NO-CARRIER</code>, for a speed that's lower than you expect, and for <code>FAILED</code> next to a neighbour:</p>
 <pre>$ ip -br link
 eth0   DOWN   0a:1b:2c:3d:4e:5f &lt;NO-CARRIER,BROADCAST,MULTICAST,UP&gt;
 $ ethtool eth0 | grep -E 'Speed|Duplex|Link detected'
@@ -155,16 +183,18 @@ $ ip -s link show eth0     # RX errors / dropped / overrun climbing = NIC, cable
 $ ip neigh
 10.0.1.1 dev eth0 lladdr 0a:00:00:00:00:01 REACHABLE
 10.0.1.57 dev eth0  FAILED          # ARP got no reply -&gt; "No route to host"</pre>
+<p>The last line needs an explanation. Before a machine can send a packet to a neighbour on the same subnet, it asks "who has this IP?" with a protocol called ARP. Two things can go wrong there:</p>
 <ul>
-<li><strong>ARP failure</strong>: a peer on the same subnet that doesn't answer ARP produces <code>No route to host</code> after ~3 s, not a timeout — a strong hint the host is down or on another VLAN.</li>
-<li><strong>Duplicate IP</strong>: two machines claim the same address; connections flap and reset randomly. <code>arping -D -I eth0 10.0.1.57</code> detects it. After a failover, a stale ARP cache keeps traffic going to the old MAC until a gratuitous ARP fixes it — that's why keepalived/VRRP send one.</li>
+<li><strong>ARP failure</strong>: the neighbour doesn't answer. After ~3 s you get <code>No route to host</code>, not a timeout, and that's a strong hint that the host is down or on another VLAN.</li>
+<li><strong>Duplicate IP</strong>: two machines claim the same address, and connections flap and reset randomly. <code>arping -D -I eth0 10.0.1.57</code> detects it. Something similar happens after a failover: an old ARP cache keeps sending traffic to the old MAC until a gratuitous ARP fixes it, which is why keepalived/VRRP send one.</li>
 </ul>
-<p><strong>MTU / PMTU black hole</strong> — the classic "the handshake works, small requests work, big responses hang forever":</p>
+<p>The strangest failure in this group is the <strong>MTU black hole</strong>. The handshake works, small requests work, and big responses hang forever. MTU is the largest packet a link can carry, and this is what happens when one link on the path carries less than the others:</p>
 <ol>
-<li>Small packets (SYN, TLS ClientHello, <code>GET /health</code>) fit; a 1500-byte response segment doesn't fit through a tunnel/VPN with MTU 1400.</li>
-<li>The router should send ICMP "Fragmentation needed" (type 3, code 4) so the sender lowers its size — but a firewall that blocks "all ICMP" eats it.</li>
-<li>The sender retransmits the same oversized segment until the client times out. No error, just a hang.</li>
+<li>Small packets (SYN, TLS ClientHello, <code>GET /health</code>) fit. A 1500-byte response segment doesn't fit through a tunnel or VPN with MTU 1400.</li>
+<li>The router should send back ICMP "Fragmentation needed" (type 3, code 4), so that the sender uses smaller packets. A firewall that blocks "all ICMP" eats this message.</li>
+<li>The sender keeps retransmitting the same oversized segment until the client times out. There is no error, just a hang.</li>
 </ol>
+<p>You can find the real limit with <code>ping</code>. The flag <code>-M do</code> forbids fragmentation, so a packet that is too big fails instead of being split:</p>
 <pre># 1472 payload + 8 ICMP + 20 IP = 1500. Shrink until it passes.
 $ ping -M do -s 1472 -c 2 10.20.0.5
 ping: local error: message too long, mtu=1400
@@ -174,8 +204,10 @@ $ tracepath 10.20.0.5          # prints "pmtu 1400" at the hop that shrinks it
 
 # fix on the tunnel/router: clamp TCP MSS to the path MTU
 iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu</pre>
-<blockquote>⚠️ Production tip: AWS uses jumbo frames (MTU 9001) inside a VPC, but traffic through an Internet Gateway, VPC peering across regions or a Site-to-Site VPN is limited to 1500 or less (VPN ≈ 1399-1436 after IPsec overhead). Never block ICMP type 3 — allow "destination unreachable" in every firewall and NACL.</blockquote>`,
-        he: `<p><strong>L1/L2</strong> כמעט אף פעם לא מדפיס שגיאה באפליקציה — אתה פשוט מקבל timeouts, retransmits ואיטיות. מסתכלים על ה-interface עצמו:</p>
+<p>1472 bytes of payload failed and 1372 passed, so the path carries 1400 bytes and not 1500. The last command is the usual fix on the tunnel: it makes both sides agree on smaller TCP segments from the start.</p>
+<blockquote>⚠️ Production tip: AWS uses jumbo frames (MTU 9001) inside a VPC, but not everywhere. Traffic through an Internet Gateway is limited to 1500, VPC peering across regions to 8500, and a Site-to-Site VPN to about 1406-1446 after the IPsec overhead, depending on the algorithms. Never block ICMP type 3: allow "destination unreachable" in every firewall and NACL.</blockquote>
+<p>Now suppose the name resolves, the port answers and big packets pass. The connection is open. It can still fail later.</p>`,
+        he: `<p>בעיות בשכבות הכי נמוכות, הכבל (L1) וסגמנט הרשת המקומי (L2), כמעט אף פעם לא מדפיסות שגיאה באפליקציה. אתה רואה רק timeouts, retransmits ואיטיות, ולכן צריך להסתכל על ה-interface עצמו. בפלט הזה חפש את המילה <code>NO-CARRIER</code>, מהירות נמוכה ממה שציפית, ואת המילה <code>FAILED</code> ליד שכן:</p>
 <pre>$ ip -br link
 eth0   DOWN   0a:1b:2c:3d:4e:5f &lt;NO-CARRIER,BROADCAST,MULTICAST,UP&gt;
 $ ethtool eth0 | grep -E 'Speed|Duplex|Link detected'
@@ -186,16 +218,18 @@ $ ip -s link show eth0     # RX errors / dropped / overrun climbing = NIC, cable
 $ ip neigh
 10.0.1.1 dev eth0 lladdr 0a:00:00:00:00:01 REACHABLE
 10.0.1.57 dev eth0  FAILED          # ARP got no reply -&gt; "No route to host"</pre>
+<p>השורה האחרונה דורשת הסבר. לפני שמכונה יכולה לשלוח packet לשכן באותו subnet, היא שואלת "למי יש את ה-IP הזה?" בפרוטוקול שנקרא ARP. שני דברים יכולים להשתבש שם:</p>
 <ul>
-<li><strong>כשל ARP</strong>: מכונה באותו subnet שלא עונה ל-ARP גורמת ל-<code>No route to host</code> אחרי כ-3 שניות, ולא ל-timeout — רמז חזק שה-host למטה או ב-VLAN אחר.</li>
-<li><strong>IP כפול</strong>: שתי מכונות טוענות לאותה כתובת; חיבורים מתנדנדים ומתאפסים אקראית. <code>arping -D -I eth0 10.0.1.57</code> מזהה את זה. אחרי failover, ARP cache ישן ממשיך לשלוח תעבורה ל-MAC הישן עד ש-gratuitous ARP מתקן — בגלל זה keepalived ו-VRRP שולחים אחד.</li>
+<li><strong>כשל ARP</strong>: השכן לא עונה. אחרי כ-3 שניות מקבלים <code>No route to host</code> ולא timeout, וזה רמז חזק שה-host למטה או נמצא ב-VLAN אחר.</li>
+<li><strong>IP כפול</strong>: שתי מכונות טוענות לאותה כתובת, וחיבורים קופצים ומתאפסים באקראי. הפקודה <code>arping -D -I eth0 10.0.1.57</code> מזהה את זה. משהו דומה קורה אחרי failover: ARP cache ישן ממשיך לשלוח תעבורה ל-MAC הישן, עד ש-gratuitous ARP מתקן אותו. בגלל זה keepalived ו-VRRP שולחים אחד כזה.</li>
 </ul>
-<p><strong>MTU / PMTU black hole</strong> — הקלאסיקה של "ה-handshake עובד, בקשות קטנות עובדות, תשובות גדולות נתקעות לנצח":</p>
+<p>התקלה המוזרה ביותר בקבוצה הזאת היא <strong>MTU black hole</strong>. ה-handshake עובד, בקשות קטנות עובדות, ותשובות גדולות נתקעות לנצח. MTU הוא גודל ה-packet המקסימלי שקו יכול להעביר, וזה מה שקורה כשקו אחד בדרך מעביר פחות מהאחרים:</p>
 <ol>
-<li>packets קטנים (SYN, ה-ClientHello של TLS, <code>GET /health</code>) עוברים; segment של 1500 בייט בתשובה לא עובר דרך tunnel או VPN עם MTU של 1400.</li>
-<li>הנתב אמור לשלוח ICMP "Fragmentation needed" (type 3, code 4) כדי שהשולח יקטין — אבל firewall שחוסם "את כל ה-ICMP" בולע אותו.</li>
-<li>השולח שולח שוב ושוב את אותו segment גדול מדי עד שהקליינט מגיע ל-timeout. בלי שגיאה, רק תקיעה.</li>
+<li>Packets קטנים (SYN, ה-ClientHello של TLS, או <code>GET /health</code>) עוברים. Segment של 1500 בתים בתשובה לא עובר דרך tunnel או VPN עם MTU של 1400.</li>
+<li>הנתב אמור להחזיר הודעת ICMP בשם "Fragmentation needed" (type 3, code 4), כדי שהשולח יעבור ל-packets קטנים יותר. Firewall שחוסם "את כל ה-ICMP" בולע את ההודעה הזאת.</li>
+<li>השולח שולח שוב ושוב את אותו segment גדול מדי, עד שהקליינט מגיע ל-timeout. אין שגיאה, רק תקיעה.</li>
 </ol>
+<p>את הגבול האמיתי אפשר למצוא עם <code>ping</code>. הדגל <code>-M do</code> אוסר על פיצול, ולכן packet גדול מדי נכשל במקום להתחלק:</p>
 <pre># 1472 payload + 8 ICMP + 20 IP = 1500. Shrink until it passes.
 $ ping -M do -s 1472 -c 2 10.20.0.5
 ping: local error: message too long, mtu=1400
@@ -205,44 +239,55 @@ $ tracepath 10.20.0.5          # prints "pmtu 1400" at the hop that shrinks it
 
 # fix on the tunnel/router: clamp TCP MSS to the path MTU
 iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu</pre>
-<blockquote>⚠️ טיפ לפרודקשן: AWS משתמש ב-jumbo frames (MTU 9001) בתוך VPC, אבל תעבורה דרך Internet Gateway, דרך VPC peering בין regions או דרך Site-to-Site VPN מוגבלת ל-1500 או פחות (ב-VPN בערך 1399-1436 אחרי ה-overhead של IPsec). לעולם אל תחסום ICMP type 3 — תאפשר "destination unreachable" בכל firewall ו-NACL.</blockquote>`
+<p>Payload של 1472 בתים נכשל ו-1372 עבר, כלומר המסלול מעביר 1400 בתים ולא 1500. הפקודה האחרונה היא התיקון הרגיל ב-tunnel: היא גורמת לשני הצדדים להסכים מראש על TCP segments קטנים יותר.</p>
+<blockquote>⚠️ טיפ לפרודקשן: AWS משתמש ב-jumbo frames (MTU של 9001) בתוך VPC, אבל לא בכל מקום. תעבורה דרך Internet Gateway מוגבלת ל-1500, תעבורת VPC peering בין regions מוגבלת ל-8500, ו-Site-to-Site VPN לבערך 1406 עד 1446 אחרי ה-overhead של IPsec, תלוי באלגוריתמים. לעולם אל תחסום ICMP type 3: אפשר "destination unreachable" בכל firewall ו-NACL.</blockquote>
+<p>נניח עכשיו שהשם מתורגם, הפורט עונה ו-packets גדולים עוברים. החיבור פתוח. הוא עדיין יכול להיכשל בהמשך.</p>`
       }
     },
     {
-      h: { en: "Reset, broken pipe, empty reply: errors on a live connection", he: "Reset, broken pipe, empty reply: שגיאות על חיבור חי" },
+      h: { en: "Errors on a connection that already worked", he: "שגיאות על חיבור שכבר עבד" },
       body: {
-        en: `<p>Once the connection is established, a different family of errors shows up. They point at timeouts and lifecycles, not at reachability.</p>
+        en: `<p>Once a connection is established, a different family of errors shows up. They don't tell you that a server is unreachable. They tell you that one side ended the connection while the other still counted on it, so think about timeouts and about processes that start and stop.</p>
+<p>The most common one in production is <strong>ECONNRESET when a pooled connection is reused</strong>. Say your HTTP client keeps idle connections for 90 s, and the server or LB closes them after 60 s. (An AWS NAT Gateway does it after 350 s, and sends a RST on the next packet.) The next request picks a dead socket from the pool and gets <code>read ECONNRESET</code>. The fix is a client idle timeout <em>shorter</em> than the idle timeout of every hop, or TCP keepalive.</p>
+<p>Three more belong to this family:</p>
 <ul>
-<li><strong>ECONNRESET on reuse of a pooled connection</strong> — the #1 cause in production. Your HTTP client keeps idle connections for 90 s; the server/LB closes idle ones after 60 s (or AWS NAT Gateway after 350 s, sending a RST on the next packet). The next request picks a dead socket and gets <code>read ECONNRESET</code>. Fix: client idle timeout <em>shorter</em> than every hop's idle timeout, or TCP keepalive.</li>
-<li><strong>Node.js <code>socket hang up</code> / curl 52 <code>Empty reply from server</code></strong>: the server accepted and then closed without sending a byte — crashed worker, keep-alive race, or a proxy that gave up on the upstream.</li>
-<li><strong>EPIPE / Broken pipe in server logs</strong>: <em>the client</em> left (its timeout fired, the user closed the tab) while you were still writing. Mostly noise — unless it correlates with slow endpoints, then it's your latency showing up.</li>
-<li><strong>RST right after the handshake</strong>: listen backlog overflow (<code>netstat -s | grep -i "listen queue"</code>), or a server talking a different protocol (plain HTTP to a TLS port).</li>
+<li><strong>Node.js <code>socket hang up</code> / curl 52 <code>Empty reply from server</code></strong>: the server accepted the connection and closed it without sending a byte. Look for a crashed worker, a keep-alive race, or a proxy that gave up on the upstream.</li>
+<li><strong>EPIPE / Broken pipe in server logs</strong>: <em>the client</em> left while you were still writing, because its timeout fired or the user closed the tab. It's mostly noise. If it appears together with slow endpoints, it's your latency showing up.</li>
+<li><strong>RST right after the handshake</strong>: the listen backlog overflowed (<code>netstat -s | grep -i "listen queue"</code>), or the server speaks a different protocol, for example when you send plain HTTP to a TLS port.</li>
 </ul>
+<p>When both sides blame each other, capture the packets and see who really sent the RST. The filter below shows only packets with that flag:</p>
 <pre># who sends the RST? capture and look at the flags
 $ sudo tcpdump -ni eth0 'host 10.0.3.7 and tcp[tcpflags] &amp; (tcp-rst) != 0'
 10:42:01.120 IP 10.0.3.7.443 &gt; 10.0.1.20.51514: Flags [R.], seq 1, ack 518, win 0, length 0
 # the source of the [R] line is the side that killed the connection.
 # A middlebox (LB, NAT, IPS) can forge it — compare the TTL with normal packets from that host.</pre>
-<blockquote>💡 Real world: "ECONNRESET every few minutes, only on the first request after a quiet period" is almost never the network. It's a keep-alive mismatch: Node's default <code>keepAliveTimeout</code> is 5 s, while an ALB's idle timeout is 60 s, so Node closes connections the ALB still thinks are open and the ALB returns 502. Set the server's keep-alive timeout <em>longer</em> than the LB's (e.g. 65 s).</blockquote>`,
-        he: `<p>ברגע שהחיבור קיים, מופיעה משפחה אחרת של שגיאות. הן מצביעות על timeouts ומחזור חיים, לא על נגישות.</p>
+<p>In this capture 10.0.3.7 is on the left of the arrow, so it's the side that ended the connection. As the comment says, a box in the middle can forge such a packet, so check the TTL before you accuse anyone.</p>
+<blockquote>💡 Real world: "ECONNRESET every few minutes, only on the first request after a quiet period" is almost never the network. It's a keep-alive mismatch. Node's default <code>keepAliveTimeout</code> has been 5 s for years (it becomes 65 s in Node 27), while an ALB's idle timeout is 60 s. Node closes connections that the ALB still thinks are open, and the ALB returns 502. Set the server's keep-alive timeout <em>longer</em> than the LB's (e.g. 65 s).</blockquote>
+<p>We now have an explanation for each message. What's missing is an order in which to use them.</p>`,
+        he: `<p>אחרי שחיבור נפתח, מופיעה משפחה אחרת של שגיאות. הן לא אומרות שאי אפשר להגיע לשרת. הן אומרות שצד אחד סיים את החיבור בזמן שהצד השני עוד סמך עליו, ולכן כדאי לחשוב על timeouts ועל תהליכים שעולים ויורדים.</p>
+<p>הנפוצה ביותר בפרודקשן היא <strong>ECONNRESET בשימוש חוזר בחיבור מה-pool</strong>. נניח שה-HTTP client שלך שומר חיבורים פנויים 90 שניות, והשרת או ה-LB סוגרים אותם אחרי 60 שניות. (NAT Gateway של AWS עושה את זה אחרי 350 שניות, ושולח RST על ה-packet הבא.) הבקשה הבאה בוחרת מה-pool socket מת ומקבלת <code>read ECONNRESET</code>. התיקון הוא idle timeout בקליינט <em>קצר</em> מה-idle timeout של כל hop, או TCP keepalive.</p>
+<p>עוד שלוש שייכות למשפחה הזאת:</p>
 <ul>
-<li><strong>ECONNRESET בשימוש חוזר בחיבור מה-pool</strong> — הסיבה מספר 1 בפרודקשן. ה-HTTP client שלך שומר חיבורים פנויים 90 שניות; השרת או ה-LB סוגרים חיבורים פנויים אחרי 60 שניות (או NAT Gateway של AWS אחרי 350 שניות, ששולח RST על ה-packet הבא). הבקשה הבאה בוחרת socket מת ומקבלת <code>read ECONNRESET</code>. התיקון: idle timeout בקליינט <em>קצר</em> מה-idle timeout של כל hop, או TCP keepalive.</li>
-<li><strong><code>socket hang up</code> ב-Node.js או curl 52 <code>Empty reply from server</code></strong>: השרת קיבל את החיבור ואז סגר בלי לשלוח בייט — worker שקרס, race של keep-alive, או proxy שוויתר על ה-upstream.</li>
-<li><strong>EPIPE או Broken pipe בלוגים של השרת</strong>: <em>הקליינט</em> הלך (ה-timeout שלו פג, המשתמש סגר את הטאב) בזמן שעוד כתבת. בעיקר רעש — אלא אם זה מתואם עם endpoints איטיים, ואז זה ה-latency שלך שמציץ.</li>
-<li><strong>RST מיד אחרי ה-handshake</strong>: גלישה של ה-listen backlog (<code>netstat -s | grep -i "listen queue"</code>), או שרת שמדבר פרוטוקול אחר (HTTP רגיל לפורט של TLS).</li>
+<li><strong><code>socket hang up</code> ב-Node.js, או curl 52 עם <code>Empty reply from server</code></strong>: השרת קיבל את החיבור וסגר אותו בלי לשלוח אף בייט. חפש worker שקרס, race של keep-alive, או proxy שוויתר על ה-upstream.</li>
+<li><strong>EPIPE או Broken pipe בלוגים של השרת</strong>: <em>הקליינט</em> הלך בזמן שעוד כתבת, כי ה-timeout שלו פג או שהמשתמש סגר את הטאב. לרוב זה רעש. אם זה מופיע יחד עם endpoints איטיים, זה ה-latency שלך שמציץ.</li>
+<li><strong>RST מיד אחרי ה-handshake</strong>: ה-listen backlog גלש (<code>netstat -s | grep -i "listen queue"</code>), או שהשרת מדבר פרוטוקול אחר, למשל כששולחים HTTP רגיל לפורט של TLS.</li>
 </ul>
+<p>כששני הצדדים מאשימים זה את זה, הקלט את ה-packets וראה מי באמת שלח את ה-RST. הפילטר כאן מראה רק packets עם הדגל הזה:</p>
 <pre># who sends the RST? capture and look at the flags
 $ sudo tcpdump -ni eth0 'host 10.0.3.7 and tcp[tcpflags] &amp; (tcp-rst) != 0'
 10:42:01.120 IP 10.0.3.7.443 &gt; 10.0.1.20.51514: Flags [R.], seq 1, ack 518, win 0, length 0
 # the source of the [R] line is the side that killed the connection.
 # A middlebox (LB, NAT, IPS) can forge it — compare the TTL with normal packets from that host.</pre>
-<blockquote>💡 מהשטח: "ECONNRESET כל כמה דקות, רק בבקשה הראשונה אחרי תקופה שקטה" כמעט אף פעם לא הרשת. זה חוסר התאמה ב-keep-alive: ברירת המחדל של <code>keepAliveTimeout</code> ב-Node היא 5 שניות, וה-idle timeout של ALB הוא 60 שניות, אז Node סוגר חיבורים שה-ALB עדיין חושב שפתוחים וה-ALB מחזיר 502. תגדיר את ה-keep-alive timeout של השרת <em>ארוך</em> משל ה-LB (למשל 65 שניות).</blockquote>`
+<p>בהקלטה הזאת 10.0.3.7 נמצא משמאל לחץ, ולכן הוא הצד שסיים את החיבור. כמו שההערה אומרת, רכיב באמצע יכול לזייף packet כזה, אז בדוק את ה-TTL לפני שאתה מאשים מישהו.</p>
+<blockquote>💡 מהשטח: "ECONNRESET כל כמה דקות, רק בבקשה הראשונה אחרי תקופה שקטה" זו כמעט אף פעם לא הרשת. זה חוסר התאמה ב-keep-alive. ברירת המחדל של <code>keepAliveTimeout</code> ב-Node הייתה שנים 5 שניות (ב-Node 27 היא עולה ל-65), וה-idle timeout של ALB הוא 60 שניות. Node סוגר חיבורים שה-ALB עדיין חושב שהם פתוחים, וה-ALB מחזיר 502. הגדר ל-keep-alive timeout של השרת ערך <em>ארוך</em> מזה של ה-LB (למשל 65 שניות).</blockquote>
+<p>עכשיו יש לנו הסבר לכל הודעה. מה שחסר הוא סדר שבו משתמשים בהן.</p>`
       }
     },
     {
-      h: { en: "Which layer failed? The decision flow", he: "איזו שכבה נכשלה? תהליך ההחלטה" },
+      h: { en: "From the message to the layer to the command", he: "מההודעה אל השכבה, ומשם אל הפקודה" },
       body: {
-        en: `<pre>error text?
+        en: `<p>Start from the text of the error. This tree takes you from the message to the layer that failed, and to the first thing to check there:</p>
+<pre>error text?
  ├─ ENOTFOUND / NXDOMAIN / "Name or service not known" ──&gt; DNS content: dig name, check record &amp; search domains
  ├─ EAI_AGAIN / SERVFAIL / "Temporary failure..." ──────&gt; DNS infra: dig @resolver, CoreDNS logs, UDP/53 path
  ├─ "Network is unreachable" ───────────────────────────&gt; L3 local: ip route, ip -6 route, interface up?
@@ -252,6 +297,7 @@ $ sudo tcpdump -ni eth0 'host 10.0.3.7 and tcp[tcpflags] &amp; (tcp-rst) != 0'
  ├─ "Connection reset by peer" / socket hang up ────────&gt; L4 lifecycle: idle timeouts, crashes, keep-alive mismatch
  ├─ SSL / certificate / handshake errors ───────────────&gt; TLS (see net-https-errors)
  └─ got an HTTP status ─────────────────────────────────&gt; L7: who produced it? (see http-status-errors)</pre>
+<p>If the message is vague, or you don't trust it, walk up the layers one at a time. Each row here is one question and the command that answers it. Stop at the first "no":</p>
 <table>
 <tr><th>Layer</th><th>Question</th><th>Command</th></tr>
 <tr><td>L1/L2</td><td>Link up? ARP resolves?</td><td><code>ip -br link</code>, <code>ethtool eth0</code>, <code>ip neigh</code>, <code>arping</code></td></tr>
@@ -261,8 +307,11 @@ $ sudo tcpdump -ni eth0 'host 10.0.3.7 and tcp[tcpflags] &amp; (tcp-rst) != 0'
 <tr><td>TLS</td><td>Handshake and cert OK?</td><td><code>openssl s_client -connect host:443 -servername host</code></td></tr>
 <tr><td>L7</td><td>What status, from which hop?</td><td><code>curl -sv</code>, <code>curl -w '%{http_code} %{time_connect} %{time_total}\\n'</code></td></tr>
 </table>
-<blockquote>⚠️ Production tip: always test <em>from the same place as the failing client</em> (<code>kubectl debug</code>, an ephemeral pod in the same namespace, SSM into the same subnet). "It works from my laptop" tests a different DNS resolver, a different route and different Security Groups.</blockquote>`,
-        he: `<pre>error text?
+<p>Let's go back to our morning. The payments service got "refused", so its packets do arrive somewhere. Run <code>ss -ltnp</code> on the new DB host: perhaps the database listens only on 127.0.0.1, or on another port. The reports service got a timeout, so its packets are dropped on the way. Check the Security Group of the new host and the route from the subnet of reports. Restarting Pods wouldn't have fixed either of them.</p>
+<blockquote>⚠️ Production tip: always test <em>from the same place as the failing client</em> (<code>kubectl debug</code>, a temporary Pod in the same namespace, SSM into the same subnet). "It works from my laptop" tests a different DNS resolver, a different route and different Security Groups.</blockquote>
+<p>What to remember: fast means that something answered, slow means that something dropped the packet, and a reset in the middle means that somebody hung up. If your message is about certificates or a handshake, continue with <a href="#/lesson/net-https-errors">HTTPS and TLS errors</a>. If you did get an HTTP status, continue with <a href="#/lesson/http-status-errors">HTTP status codes in production</a>.</p>`,
+        he: `<p>התחל מהטקסט של השגיאה. העץ הזה לוקח אותך מההודעה אל השכבה שנכשלה, ואל הדבר הראשון שכדאי לבדוק שם:</p>
+<pre>error text?
  ├─ ENOTFOUND / NXDOMAIN / "Name or service not known" ──&gt; DNS content: dig name, check record &amp; search domains
  ├─ EAI_AGAIN / SERVFAIL / "Temporary failure..." ──────&gt; DNS infra: dig @resolver, CoreDNS logs, UDP/53 path
  ├─ "Network is unreachable" ───────────────────────────&gt; L3 local: ip route, ip -6 route, interface up?
@@ -272,6 +321,7 @@ $ sudo tcpdump -ni eth0 'host 10.0.3.7 and tcp[tcpflags] &amp; (tcp-rst) != 0'
  ├─ "Connection reset by peer" / socket hang up ────────&gt; L4 lifecycle: idle timeouts, crashes, keep-alive mismatch
  ├─ SSL / certificate / handshake errors ───────────────&gt; TLS (see net-https-errors)
  └─ got an HTTP status ─────────────────────────────────&gt; L7: who produced it? (see http-status-errors)</pre>
+<p>אם ההודעה מעורפלת, או שאתה לא סומך עליה, עלה בשכבות אחת אחת. כל שורה כאן היא שאלה אחת והפקודה שעונה עליה. עצור ב"לא" הראשון:</p>
 <table>
 <tr><th>שכבה</th><th>שאלה</th><th>פקודה</th></tr>
 <tr><td>L1/L2</td><td>ה-link למעלה? ARP נפתר?</td><td><code>ip -br link</code>, <code>ethtool eth0</code>, <code>ip neigh</code>, <code>arping</code></td></tr>
@@ -281,7 +331,9 @@ $ sudo tcpdump -ni eth0 'host 10.0.3.7 and tcp[tcpflags] &amp; (tcp-rst) != 0'
 <tr><td>TLS</td><td>ה-handshake והתעודה תקינים?</td><td><code>openssl s_client -connect host:443 -servername host</code></td></tr>
 <tr><td>L7</td><td>איזה status, מאיזה hop?</td><td><code>curl -sv</code>, <code>curl -w '%{http_code} %{time_connect} %{time_total}\\n'</code></td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: תמיד תבדוק <em>מאותו מקום שבו הקליינט נכשל</em> (<code>kubectl debug</code>, pod זמני באותו namespace, SSM לאותו subnet). "מהלפטופ שלי זה עובד" בודק resolver אחר, route אחר ו-Security Groups אחרים.</blockquote>`
+<p>נחזור לבוקר שלנו. השירות payments קיבל refused, כלומר ה-packets שלו כן מגיעים לאנשהו. הרץ <code>ss -ltnp</code> על ה-host החדש של ה-DB: אולי הוא מאזין רק על 127.0.0.1, או על פורט אחר. השירות reports קיבל timeout, כלומר ה-packets שלו נזרקים בדרך. בדוק את ה-Security Group של ה-host החדש ואת ה-route מה-subnet של reports. הפעלה מחדש של Pod-ים לא הייתה מתקנת אף אחד מהם.</p>
+<blockquote>⚠️ טיפ לפרודקשן: בדוק תמיד <em>מאותו מקום שבו הקליינט נכשל</em> (<code>kubectl debug</code>, Pod זמני באותו namespace, או SSM לאותו subnet). כש"מהלפטופ שלי זה עובד", בדקת resolver אחר, route אחר ו-Security Groups אחרים.</blockquote>
+<p>מה לזכור: מהיר אומר שמישהו ענה, איטי אומר שמישהו זרק את ה-packet, ו-reset באמצע אומר שמישהו ניתק. אם ההודעה שלך מדברת על תעודות או על handshake, המשך אל <a href="#/lesson/net-https-errors">שגיאות HTTPS ו-TLS</a>. אם דווקא קיבלת HTTP status, המשך אל <a href="#/lesson/http-status-errors">HTTP status codes בפרודקשן</a>.</p>`
       }
     }
   ],
@@ -307,7 +359,7 @@ DNS: NXDOMAIN (name wrong) | SERVFAIL/timeout (resolver/infra wrong)`,
     { en: "Opening a port in the app's config when the error is a timeout — a timeout means the packet never reached the host; look at SGs, NACLs and routes first.", he: "לפתוח פורט בקונפיג של האפליקציה כשהשגיאה היא timeout — timeout אומר שה-packet בכלל לא הגיע ל-host; קודם בודקים SGs, NACLs ו-routes." },
     { en: "Blocking all ICMP 'for security' — it breaks PMTU discovery and creates hangs on large responses that nobody can explain.", he: "לחסום את כל ה-ICMP 'בשביל אבטחה' — זה שובר PMTU discovery ויוצר תקיעות בתשובות גדולות שאף אחד לא מצליח להסביר." },
     { en: "Retrying NXDOMAIN in a tight loop — it's a definitive answer, and it's negatively cached; fix the name instead.", he: "לעשות retry ל-NXDOMAIN בלולאה צפופה — זו תשובה סופית, והיא נשמרת ב-negative cache; מתקנים את השם." },
-    { en: "No connect timeout in the client: the default is the kernel's SYN retry budget (~2 minutes), so a dropped SYN freezes threads for 127 s each.", he: "אין connect timeout בקליינט: ברירת המחדל היא תקציב ה-SYN retries של ה-kernel (כ-2 דקות), אז SYN שנזרק מקפיא כל thread ל-127 שניות." }
+    { en: "No connect timeout in the client: the default is the kernel's SYN retry budget (~2 minutes), so a dropped SYN freezes each thread for more than two minutes.", he: "אין connect timeout בקליינט: ברירת המחדל היא תקציב ה-SYN retries של ה-kernel (כ-2 דקות), אז SYN שנזרק מקפיא כל thread ליותר משתי דקות." }
   ],
   interview: [
     {
@@ -386,15 +438,25 @@ window.INFRA.lessons.push({
     en: "TLS errors fall into two buckets: the client doesn't trust the certificate (expired, wrong name, unknown issuer, missing intermediate, clock skew) or the two sides can't agree on how to talk (protocol version, ciphers, SNI, client cert). openssl s_client with -servername tells you which bucket in one command.",
     he: "שגיאות TLS נופלות לשני סלים: הקליינט לא סומך על התעודה (פגה, שם שגוי, issuer לא מוכר, intermediate חסר, שעון לא מסונכרן) או ששני הצדדים לא מסכימים איך לדבר (גרסת פרוטוקול, ciphers, SNI, תעודת קליינט). openssl s_client עם -servername אומר לך באיזה סל אתה בפקודה אחת."
   },
+  intro: {
+    en: `<p>Your Java service has to call a new partner API. The first call fails with <code>PKIX path building failed</code>. You open the same address in Chrome, and the padlock is there and everything looks fine. The partner says "it works for everybody else". Then a colleague suggests a setting that turns certificate checking off, "just until the release".</p>
+<p>That setting would hide the problem and also remove the protection that TLS gives you. The real cause can be found with one command, usually within minutes. You only need to know what the client was checking when it said no.</p>
+<p>In this lesson we'll sort TLS errors into two groups, translate the messages of curl, Java, Python, Node.js and Chrome, and match each error with the right fix. By the end you'll know what to answer both the partner and the colleague.</p>`,
+    he: `<p>שירות ה-Java שלך צריך לקרוא ל-API של שותף חדש. הקריאה הראשונה נכשלת עם <code>PKIX path building failed</code>. אתה פותח את אותה כתובת ב-Chrome, המנעול מופיע והכול נראה תקין. השותף אומר "אצל כל האחרים זה עובד". ואז עמית מציע הגדרה שמכבה את בדיקת התעודות, "רק עד הגרסה".</p>
+<p>ההגדרה הזאת הייתה מסתירה את הבעיה, וגם מסירה את ההגנה ש-TLS נותן לך. את הסיבה האמיתית אפשר למצוא בפקודה אחת, בדרך כלל תוך דקות. צריך רק להבין מה הקליינט בדק כשהוא אמר לא.</p>
+<p>בשיעור הזה נחלק את שגיאות ה-TLS לשתי קבוצות, נתרגם את ההודעות של curl, Java, Python, Node.js וגם Chrome, ונתאים לכל שגיאה את התיקון הנכון. בסוף תדע מה לענות גם לשותף וגם לעמית.</p>`
+  },
   analogy: {
     en: "A border crossing. The officer can reject your passport (expired, the photo isn't you, issued by a country he doesn't recognize, missing the stamp page that links it to a recognized country, or his own calendar is wrong), or you can't even start the conversation (you only speak Latin and he stopped accepting Latin in 2020, or you forgot to say which country you're entering). In mTLS, he also hands you his badge and you must show yours back.",
     he: "מעבר גבול. הפקיד יכול לדחות את הדרכון שלך (פג תוקף, התמונה לא שלך, הונפק ע\"י מדינה שהוא לא מכיר, חסר דף החותמת שמקשר אותו למדינה מוכרת, או שהלוח שנה שלו עצמו שגוי), או שאתם בכלל לא מצליחים להתחיל לדבר (אתה מדבר רק לטינית והוא הפסיק לקבל לטינית ב-2020, או ששכחת להגיד לאיזו מדינה אתה נכנס). ב-mTLS, גם הוא מראה לך תג ואתה חייב להראות לו את שלך."
   },
   sections: [
     {
-      h: { en: "Trust errors: the certificate catalog", he: "שגיאות אמון: הקטלוג של התעודות" },
+      h: { en: "\"I don't trust this certificate\"", he: "\"אני לא סומך על התעודה הזאת\"" },
       body: {
-        en: `<table>
+        en: `<p>The first group is about trust. The server presented a certificate, and the client examined it and refused it. A client asks three questions: is the certificate valid today, does it carry the name I asked for, and was it signed by somebody I trust? The third question has a complication. Certificates are usually signed by an <strong>intermediate</strong> certificate, which was signed by a root that the client already has. That sequence is called the chain, and if one link is missing the client can't reach the root.</p>
+<p>Each question can fail in its own way, and each tool has its own words for it. Find your message in the table, and then read the first column:</p>
+<table>
 <tr><th>Problem</th><th>curl / OpenSSL</th><th>Java</th><th>Python</th><th>Node.js code</th><th>Chrome</th></tr>
 <tr><td>Expired</td><td><code>certificate has expired</code> (verify 10)</td><td><code>CertificateExpiredException: NotAfter: ...</code></td><td><code>certificate verify failed: certificate has expired</code></td><td><code>CERT_HAS_EXPIRED</code></td><td><code>NET::ERR_CERT_DATE_INVALID</code></td></tr>
 <tr><td>Not yet valid (clock skew)</td><td><code>certificate is not yet valid</code> (verify 9)</td><td><code>CertificateNotYetValidException</code></td><td><code>certificate is not yet valid</code></td><td><code>CERT_NOT_YET_VALID</code></td><td><code>NET::ERR_CERT_DATE_INVALID</code></td></tr>
@@ -402,9 +464,9 @@ window.INFRA.lessons.push({
 <tr><td>Missing intermediate / private CA</td><td><code>unable to get local issuer certificate</code> (20), s_client: <code>unable to verify the first certificate</code> (21)</td><td><code>PKIX path building failed ... unable to find valid certification path to requested target</code></td><td><code>unable to get local issuer certificate</code></td><td><code>UNABLE_TO_VERIFY_LEAF_SIGNATURE</code> / <code>UNABLE_TO_GET_ISSUER_CERT_LOCALLY</code></td><td><code>NET::ERR_CERT_AUTHORITY_INVALID</code></td></tr>
 <tr><td>Self-signed leaf</td><td><code>self-signed certificate</code> (18)</td><td>PKIX path building failed</td><td><code>self-signed certificate</code></td><td><code>DEPTH_ZERO_SELF_SIGNED_CERT</code></td><td><code>NET::ERR_CERT_AUTHORITY_INVALID</code></td></tr>
 <tr><td>Private root in chain (corp proxy)</td><td><code>self-signed certificate in certificate chain</code> (19)</td><td>PKIX path building failed</td><td>same text</td><td><code>SELF_SIGNED_CERT_IN_CHAIN</code></td><td><code>NET::ERR_CERT_AUTHORITY_INVALID</code></td></tr>
-<tr><td>Revoked</td><td><code>certificate revoked</code> (23)</td><td><code>CertPathValidatorException: Certificate has been revoked</code></td><td>—</td><td><code>CERT_REVOKED</code></td><td><code>NET::ERR_CERT_REVOKED</code></td></tr>
+<tr><td>Revoked</td><td><code>certificate revoked</code> (23)</td><td><code>CertPathValidatorException: Certificate has been revoked</code></td><td>-</td><td><code>CERT_REVOKED</code></td><td><code>NET::ERR_CERT_REVOKED</code></td></tr>
 </table>
-<p>Full strings you'll paste into tickets:</p>
+<p>In a ticket or a log the messages are longer. These are the full strings, so that you can recognize them:</p>
 <pre>curl: (60) SSL certificate problem: unable to get local issuer certificate
 curl: (60) SSL: no alternative certificate subject name matches target host name 'api.example.com'
 
@@ -417,8 +479,12 @@ ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verif
 
 Error: Hostname/IP does not match certificate's altnames: Host: api.example.com.
   is not in the cert's altnames: DNS:*.example.org, DNS:example.org</pre>
-<p>Notes that save hours: a wildcard <code>*.example.com</code> matches <code>api.example.com</code> but <strong>not</strong> <code>example.com</code> or <code>a.b.example.com</code>. Clients ignore the CN when a SAN exists — a cert with only a CN fails in Chrome and Go. "PKIX path building failed" is Java's way of saying "the issuer isn't in my truststore" — the same bug as curl's error 60, with a scarier name.</p>`,
-        he: `<table>
+<p>Our PKIX error is in the middle. "PKIX path building failed" is Java's way of saying "the issuer isn't in my truststore", which is the list of authorities it trusts. It's the same problem as curl's error 60, with a scarier name.</p>
+<p>Two details about names can save you hours. A wildcard <code>*.example.com</code> matches <code>api.example.com</code>, but <strong>not</strong> <code>example.com</code> or <code>a.b.example.com</code>. And the name is checked against the certificate's SAN list. Clients ignore the older CN field when a SAN exists, and a certificate with only a CN fails in Chrome and Go.</p>
+<p>All of this assumes that the client got to see a certificate. Sometimes the conversation ends earlier.</p>`,
+        he: `<p>הקבוצה הראשונה עוסקת באמון. השרת הציג תעודה, והקליינט בדק אותה וסירב לקבל אותה. קליינט שואל שלוש שאלות: האם התעודה בתוקף היום, האם מופיע בה השם שביקשתי, והאם חתם עליה מישהו שאני סומך עליו? בשאלה השלישית יש סיבוך. על תעודה חותמת בדרך כלל תעודת <strong>intermediate</strong>, ועליה חתם root שכבר נמצא אצל הקליינט. הרצף הזה נקרא שרשרת, ואם חסרה בה חוליה אחת הקליינט לא מגיע ל-root.</p>
+<p>כל שאלה יכולה להיכשל בדרך משלה, ולכל כלי יש מילים משלו לתאר את זה. מצא את ההודעה שלך בטבלה, ואז קרא את העמודה הראשונה:</p>
+<table>
 <tr><th>בעיה</th><th>curl / OpenSSL</th><th>Java</th><th>Python</th><th>קוד ב-Node.js</th><th>Chrome</th></tr>
 <tr><td>פגה</td><td><code>certificate has expired</code> (verify 10)</td><td><code>CertificateExpiredException: NotAfter: ...</code></td><td><code>certificate verify failed: certificate has expired</code></td><td><code>CERT_HAS_EXPIRED</code></td><td><code>NET::ERR_CERT_DATE_INVALID</code></td></tr>
 <tr><td>עוד לא בתוקף (שעון לא מסונכרן)</td><td><code>certificate is not yet valid</code> (verify 9)</td><td><code>CertificateNotYetValidException</code></td><td><code>certificate is not yet valid</code></td><td><code>CERT_NOT_YET_VALID</code></td><td><code>NET::ERR_CERT_DATE_INVALID</code></td></tr>
@@ -426,9 +492,9 @@ Error: Hostname/IP does not match certificate's altnames: Host: api.example.com.
 <tr><td>Intermediate חסר / CA פרטי</td><td><code>unable to get local issuer certificate</code> (20), ב-s_client: <code>unable to verify the first certificate</code> (21)</td><td><code>PKIX path building failed ... unable to find valid certification path to requested target</code></td><td><code>unable to get local issuer certificate</code></td><td><code>UNABLE_TO_VERIFY_LEAF_SIGNATURE</code> / <code>UNABLE_TO_GET_ISSUER_CERT_LOCALLY</code></td><td><code>NET::ERR_CERT_AUTHORITY_INVALID</code></td></tr>
 <tr><td>Leaf בחתימה עצמית</td><td><code>self-signed certificate</code> (18)</td><td>PKIX path building failed</td><td><code>self-signed certificate</code></td><td><code>DEPTH_ZERO_SELF_SIGNED_CERT</code></td><td><code>NET::ERR_CERT_AUTHORITY_INVALID</code></td></tr>
 <tr><td>Root פרטי בשרשרת (proxy ארגוני)</td><td><code>self-signed certificate in certificate chain</code> (19)</td><td>PKIX path building failed</td><td>אותו טקסט</td><td><code>SELF_SIGNED_CERT_IN_CHAIN</code></td><td><code>NET::ERR_CERT_AUTHORITY_INVALID</code></td></tr>
-<tr><td>בוטלה (revoked)</td><td><code>certificate revoked</code> (23)</td><td><code>CertPathValidatorException: Certificate has been revoked</code></td><td>—</td><td><code>CERT_REVOKED</code></td><td><code>NET::ERR_CERT_REVOKED</code></td></tr>
+<tr><td>בוטלה (revoked)</td><td><code>certificate revoked</code> (23)</td><td><code>CertPathValidatorException: Certificate has been revoked</code></td><td>-</td><td><code>CERT_REVOKED</code></td><td><code>NET::ERR_CERT_REVOKED</code></td></tr>
 </table>
-<p>המחרוזות המלאות שתדביק בטיקטים:</p>
+<p>בטיקט או בלוג ההודעות ארוכות יותר. אלה המחרוזות המלאות, כדי שתזהה אותן:</p>
 <pre>curl: (60) SSL certificate problem: unable to get local issuer certificate
 curl: (60) SSL: no alternative certificate subject name matches target host name 'api.example.com'
 
@@ -441,13 +507,15 @@ ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verif
 
 Error: Hostname/IP does not match certificate's altnames: Host: api.example.com.
   is not in the cert's altnames: DNS:*.example.org, DNS:example.org</pre>
-<p>הערות שחוסכות שעות: wildcard כמו <code>*.example.com</code> תואם ל-<code>api.example.com</code> אבל <strong>לא</strong> ל-<code>example.com</code> ולא ל-<code>a.b.example.com</code>. קליינטים מתעלמים מה-CN כשיש SAN — תעודה עם CN בלבד נכשלת ב-Chrome וב-Go. "PKIX path building failed" זו הדרך של Java להגיד "ה-issuer לא נמצא ב-truststore שלי" — אותו באג כמו error 60 של curl, עם שם מפחיד יותר.</p>`
+<p>שגיאת ה-PKIX שלנו נמצאת באמצע. "PKIX path building failed" היא הדרך של Java להגיד "ה-issuer לא נמצא ב-truststore שלי", כלומר ברשימת הגופים שהיא סומכת עליהם. זו אותה בעיה כמו error 60 של curl, עם שם מפחיד יותר.</p>
+<p>שני פרטים על שמות יכולים לחסוך לך שעות. ה-wildcard <code>*.example.com</code> מתאים ל-<code>api.example.com</code>, אבל <strong>לא</strong> ל-<code>example.com</code> ולא ל-<code>a.b.example.com</code>. והשם נבדק מול רשימת ה-SAN של התעודה. קליינטים מתעלמים מהשדה הישן יותר, CN, כשיש SAN, ותעודה עם CN בלבד נכשלת ב-Chrome וב-Go.</p>
+<p>כל זה מניח שהקליינט בכלל הספיק לראות תעודה. לפעמים השיחה נגמרת קודם.</p>`
       }
     },
     {
-      h: { en: "Negotiation errors: protocol, cipher, SNI, wrong port", he: "שגיאות משא ומתן: פרוטוקול, cipher, SNI, פורט שגוי" },
+      h: { en: "\"We can't agree how to talk\"", he: "\"אנחנו לא מסכימים איך לדבר\"" },
       body: {
-        en: `<p>These happen <em>before</em> any certificate is checked — the two sides can't agree. The TLS alert name is the clue:</p>
+        en: `<p>Before any certificate is checked, the two sides have to agree on a TLS version and on a <strong>cipher suite</strong>, the set of algorithms they'll use. If they can't, one of them sends an <em>alert</em> and closes the connection. This is the second group, and the name of the alert is your clue:</p>
 <table>
 <tr><th>Message</th><th>Meaning</th><th>Typical cause</th></tr>
 <tr><td><code>error:0A000410:SSL routines::sslv3 alert handshake failure</code></td><td>Server sent alert 40: "I can't work with your offer"</td><td>No common cipher suite / curve; server requires SNI or a client cert; FIPS-only server</td></tr>
@@ -458,6 +526,8 @@ Error: Hostname/IP does not match certificate's altnames: Host: api.example.com.
 <tr><td>nginx log: <code>SSL_do_handshake() failed (SSL: error:0A0000C1:SSL routines::no shared cipher)</code></td><td>Server-side view of alert 40</td><td>Client offers only ciphers you've disabled (or RSA cert vs ECDSA-only client)</td></tr>
 <tr><td><code>OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to host:443</code></td><td>TCP closed mid-handshake</td><td>Firewall/IPS/LB reset, server crashed, SNI-based filtering</td></tr>
 </table>
+<p>The exact text depends on the OpenSSL version. Since 3.2 it prints <code>ssl/tls alert handshake failure</code> instead of <code>sslv3 alert handshake failure</code>. In both cases SSLv3 itself has nothing to do with the problem.</p>
+<p>Java describes the same situations in other words, and it adds one of its own. Modern JDKs switch old versions off by themselves, so the refusal may come from <em>your</em> side. The last command shows the list:</p>
 <pre># Java 8u291+ / 11.0.11+ / 17 / 21 disable TLS 1.0 and 1.1 by default
 javax.net.ssl.SSLHandshakeException: No appropriate protocol
   (protocol is disabled or cipher suites are inappropriate)
@@ -467,9 +537,11 @@ javax.net.ssl.SSLHandshakeException: Received fatal alert: protocol_version
 $ grep -A2 '^jdk.tls.disabledAlgorithms' $JAVA_HOME/conf/security/java.security
 jdk.tls.disabledAlgorithms=SSLv3, TLSv1, TLSv1.1, DTLSv1.0, RC4, DES, \\
     MD5withRSA, DH keySize &lt; 1024, EC keySize &lt; 224, 3DES_EDE_CBC, anon, NULL, ...</pre>
-<p><strong>SNI missing</strong> doesn't produce its own error: the server/LB/CDN just hands out its <em>default</em> certificate, and you get a hostname mismatch — or, on Cloudflare and many SaaS endpoints, a handshake failure. Causes: <code>openssl s_client</code> without <code>-servername</code>, connecting by IP, ancient Java/Python 2 clients, or a proxy that strips it.</p>
-<blockquote>⚠️ Production tip: never "fix" a partner who still speaks TLS 1.0 by re-enabling it fleet-wide in <code>java.security</code>. If a business deadline forces it, scope it to one isolated egress proxy, time-box it with a ticket, and push the partner to upgrade — TLS 1.0/1.1 were formally deprecated by RFC 8996 in 2021.</blockquote>`,
-        he: `<p>אלה קורות <em>לפני</em> שבודקים תעודה בכלל — שני הצדדים לא מסכימים. שם ה-alert של TLS הוא הרמז:</p>
+<p>If <code>TLSv1</code> and <code>TLSv1.1</code> appear in that list and the partner speaks nothing newer, no common version is left to agree on. That's what "No appropriate protocol" means.</p>
+<p>One failure in this group hides behind an error from the first group. The client is supposed to say at the start which hostname it wants, in a field called <strong>SNI</strong>. When SNI is missing there is no special error. The server, LB or CDN just hands out its <em>default</em> certificate, and you see a hostname mismatch. On Cloudflare and many SaaS endpoints you get a handshake failure instead. The usual reasons are <code>openssl s_client</code> without <code>-servername</code>, connecting by IP, ancient Java or Python 2 clients, or a proxy that strips the field.</p>
+<blockquote>⚠️ Production tip: never "fix" a partner who still speaks TLS 1.0 by enabling it again across the fleet in <code>java.security</code>. If a business deadline forces you, limit it to one isolated egress proxy, put an end date on it in a ticket, and push the partner to upgrade. TLS 1.0/1.1 were formally deprecated by RFC 8996 in 2021.</blockquote>
+<p>So there are two groups and many messages. Which one do you have? You can ask the server directly.</p>`,
+        he: `<p>לפני שבודקים תעודה כלשהי, שני הצדדים צריכים להסכים על גרסת TLS ועל <strong>cipher suite</strong>, כלומר על סט האלגוריתמים שבו ישתמשו. אם הם לא מצליחים, אחד מהם שולח <em>alert</em> וסוגר את החיבור. זו הקבוצה השנייה, ושם ה-alert הוא הרמז שלך:</p>
 <table>
 <tr><th>הודעה</th><th>משמעות</th><th>סיבה טיפוסית</th></tr>
 <tr><td><code>error:0A000410:SSL routines::sslv3 alert handshake failure</code></td><td>השרת שלח alert 40: "אני לא יכול לעבוד עם ההצעה שלך"</td><td>אין cipher suite או curve משותפים; השרת דורש SNI או תעודת קליינט; שרת FIPS בלבד</td></tr>
@@ -480,6 +552,8 @@ jdk.tls.disabledAlgorithms=SSLv3, TLSv1, TLSv1.1, DTLSv1.0, RC4, DES, \\
 <tr><td>לוג של nginx: <code>SSL_do_handshake() failed (SSL: error:0A0000C1:SSL routines::no shared cipher)</code></td><td>הצד של השרת של alert 40</td><td>הקליינט מציע רק ciphers שביטלת (או תעודת RSA מול קליינט שתומך רק ב-ECDSA)</td></tr>
 <tr><td><code>OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to host:443</code></td><td>ה-TCP נסגר באמצע ה-handshake</td><td>reset מ-firewall, IPS או LB, שרת שקרס, סינון לפי SNI</td></tr>
 </table>
+<p>הטקסט המדויק תלוי בגרסת OpenSSL. החל מ-3.2 היא מדפיסה <code>ssl/tls alert handshake failure</code> במקום <code>sslv3 alert handshake failure</code>. בשני המקרים SSLv3 עצמו לא קשור לבעיה.</p>
+<p>Java מתארת את אותם מצבים במילים אחרות, ומוסיפה אחד משלה. גרסאות JDK מודרניות מכבות גרסאות ישנות בעצמן, ולכן ייתכן שהסירוב מגיע מהצד <em>שלך</em>. הפקודה האחרונה מראה את הרשימה:</p>
 <pre># Java 8u291+ / 11.0.11+ / 17 / 21 disable TLS 1.0 and 1.1 by default
 javax.net.ssl.SSLHandshakeException: No appropriate protocol
   (protocol is disabled or cipher suites are inappropriate)
@@ -489,14 +563,17 @@ javax.net.ssl.SSLHandshakeException: Received fatal alert: protocol_version
 $ grep -A2 '^jdk.tls.disabledAlgorithms' $JAVA_HOME/conf/security/java.security
 jdk.tls.disabledAlgorithms=SSLv3, TLSv1, TLSv1.1, DTLSv1.0, RC4, DES, \\
     MD5withRSA, DH keySize &lt; 1024, EC keySize &lt; 224, 3DES_EDE_CBC, anon, NULL, ...</pre>
-<p><strong>SNI חסר</strong> לא מייצר שגיאה משלו: השרת, ה-LB או ה-CDN פשוט מגישים את תעודת <em>ברירת המחדל</em>, ואתה מקבל hostname mismatch — או, ב-Cloudflare ובהרבה endpoints של SaaS, handshake failure. סיבות: <code>openssl s_client</code> בלי <code>-servername</code>, התחברות לפי IP, קליינטים עתיקים של Java או Python 2, או proxy שמוריד אותו.</p>
-<blockquote>⚠️ טיפ לפרודקשן: לעולם אל "תתקן" שותף שעדיין מדבר TLS 1.0 ע\"י הפעלה מחדש שלו בכל הצי דרך <code>java.security</code>. אם דדליין עסקי מכריח, תגביל את זה ל-egress proxy מבודד אחד, תגביל בזמן עם טיקט, ותלחץ על השותף לשדרג — TLS 1.0/1.1 הוכרזו deprecated רשמית ב-RFC 8996 ב-2021.</blockquote>`
+<p>אם <code>TLSv1</code> ו-<code>TLSv1.1</code> מופיעים ברשימה והשותף לא מדבר שום דבר חדש יותר, לא נשארה גרסה משותפת להסכים עליה. זו המשמעות של "No appropriate protocol".</p>
+<p>תקלה אחת בקבוצה הזאת מתחבאת מאחורי שגיאה מהקבוצה הראשונה. הקליינט אמור להגיד כבר בהתחלה איזה hostname הוא רוצה, בשדה שנקרא <strong>SNI</strong>. כש-SNI חסר אין שגיאה מיוחדת. השרת, ה-LB או ה-CDN פשוט מגישים את תעודת <em>ברירת המחדל</em>, ואתה רואה hostname mismatch. ב-Cloudflare ובהרבה endpoints של SaaS תקבל במקום זה handshake failure. הסיבות הרגילות הן <code>openssl s_client</code> בלי <code>-servername</code>, התחברות לפי IP, קליינטים עתיקים של Java או Python 2, או proxy שמוריד את השדה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: לעולם אל "תתקן" שותף שעדיין מדבר TLS 1.0 על ידי הפעלה מחדש של הגרסה בכל הצי דרך <code>java.security</code>. אם דדליין עסקי מכריח אותך, הגבל את זה ל-egress proxy מבודד אחד, רשום תאריך סיום בטיקט, ולחץ על השותף לשדרג. הגרסאות TLS 1.0 ו-1.1 הוכרזו רשמית deprecated ב-RFC 8996 בשנת 2021.</blockquote>
+<p>יש אם כן שתי קבוצות והרבה הודעות. איזו מהן אצלך? אפשר לשאול את השרת ישירות.</p>`
       }
     },
     {
-      h: { en: "Diagnose in three commands", he: "אבחון בשלוש פקודות" },
+      h: { en: "Ask the server what it really sends", he: "לשאול את השרת מה הוא באמת שולח" },
       body: {
-        en: `<pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com \\
+        en: `<p>The tool for this is <code>openssl s_client</code>. It connects like a client and prints everything it received. Always pass <code>-servername</code>, so that you send SNI as a real client does. In this output, count the certificates under "Certificate chain":</p>
+<pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com \\
     -showcerts -verify_hostname api.example.com &lt;/dev/null
 CONNECTED(00000003)
 depth=0 CN = api.example.com
@@ -505,30 +582,36 @@ verify error:num=21:unable to verify the first certificate
 ---
 Certificate chain
  0 s:CN = api.example.com
-   i:C = US, O = Let's Encrypt, CN = R11
+   i:C = US, O = Let's Encrypt, CN = YR1
    a:PKEY: rsaEncryption, 2048 (bit); sigalg: RSA-SHA256
    v:NotBefore: Sep  2 08:11:40 2026 GMT; NotAfter: Dec  1 08:11:39 2026 GMT
----                                  &lt;- only ONE cert: the intermediate (R11) is missing
+---                                  &lt;- only ONE cert: the intermediate (YR1) is missing
 New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
     Verify return code: 21 (unable to verify the first certificate)</pre>
+<p>There is only one, numbered 0. That's the leaf, the certificate of the site itself. It says that it was issued by YR1, but the server never sent YR1, so the client can't connect it to a root it knows.</p>
+<p>These are the things to read in such an output:</p>
 <ul>
-<li>Count the certs under "Certificate chain": a public cert should show the leaf (0) <strong>and</strong> at least one intermediate (1). One cert + error 21 = fix the server's <code>ssl_certificate</code> to use <code>fullchain.pem</code>, not <code>cert.pem</code>.</li>
-<li><code>Verify return code: 0 (ok)</code> + <code>-verify_hostname</code> = trust is fine; your problem is elsewhere (client truststore, proxy, SNI).</li>
-<li>Force versions to find what the server accepts: <code>-tls1_2</code>, <code>-tls1_3</code>; OCSP stapling: <code>-status</code> (look for <code>OCSP Response Status: successful</code> vs <code>OCSP response: no response sent</code>).</li>
+<li><strong>The number of certificates.</strong> A public site should show the leaf (0) <strong>and</strong> at least one intermediate (1). One certificate together with error 21 means that the server's <code>ssl_certificate</code> should point to <code>fullchain.pem</code> and not to <code>cert.pem</code>.</li>
+<li><strong>The return code.</strong> <code>Verify return code: 0 (ok)</code> with <code>-verify_hostname</code> means that trust is fine. Your problem is elsewhere: the client's truststore, a proxy or SNI.</li>
+<li><strong>What the server accepts.</strong> Force a version with <code>-tls1_2</code> or <code>-tls1_3</code>. To check OCSP stapling add <code>-status</code>, and look for <code>OCSP Response Status: successful</code> or for <code>OCSP response: no response sent</code>.</li>
 </ul>
+<p>Two more tools give you a different view. <code>curl -v</code> shows a short summary of a connection that works, and <code>testssl.sh</code> scans everything the server offers:</p>
 <pre>$ curl -sv https://api.example.com -o /dev/null 2&gt;&amp;1 | grep -E '^\\* (SSL|TLS|ALPN|  subject|  expire|  issuer|  SSL certificate verify)'
 * TLSv1.3 (OUT), TLS handshake, Client hello (1):
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / RSASSA-PSS
 * ALPN: server accepted h2
 *  subject: CN=api.example.com
 *  expire date: Dec  1 08:11:39 2026 GMT
-*  issuer: C=US; O=Let's Encrypt; CN=R11
+*  issuer: C=US; O=Let's Encrypt; CN=YR1
 *  SSL certificate verify ok.
 
 $ testssl.sh --protocols --server-defaults --vulnerable api.example.com:443
 # full report: offered protocols/ciphers, chain, OCSP, HSTS, known vulns (Heartbleed, ROBOT...)</pre>
-<blockquote>💡 Real world: to test a cert on a new server <em>before</em> moving DNS, pin the name to the new IP: <code>curl -v --resolve api.example.com:443:203.0.113.10 https://api.example.com/</code>. SNI and hostname verification still use the real name, so the test is honest.</blockquote>`,
-        he: `<pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com \\
+<p>From the curl summary you learn the version and cipher that were chosen, the name on the certificate, when it expires and who issued it. Save the output of a healthy day, so you have something to compare with.</p>
+<blockquote>💡 Real world: you can test a certificate on a new server <em>before</em> you move DNS. Pin the name to the new IP: <code>curl -v --resolve api.example.com:443:203.0.113.10 https://api.example.com/</code>. SNI and hostname verification still use the real name, so the test is an honest one.</blockquote>
+<p>Now we know what's broken. Who should fix it, and on which side?</p>`,
+        he: `<p>הכלי לזה הוא <code>openssl s_client</code>. הוא מתחבר כמו קליינט ומדפיס את כל מה שקיבל. העבר תמיד <code>-servername</code>, כדי לשלוח SNI כמו קליינט אמיתי. בפלט הזה, ספור את התעודות מתחת ל-"Certificate chain":</p>
+<pre>$ openssl s_client -connect api.example.com:443 -servername api.example.com \\
     -showcerts -verify_hostname api.example.com &lt;/dev/null
 CONNECTED(00000003)
 depth=0 CN = api.example.com
@@ -537,35 +620,41 @@ verify error:num=21:unable to verify the first certificate
 ---
 Certificate chain
  0 s:CN = api.example.com
-   i:C = US, O = Let's Encrypt, CN = R11
+   i:C = US, O = Let's Encrypt, CN = YR1
    a:PKEY: rsaEncryption, 2048 (bit); sigalg: RSA-SHA256
    v:NotBefore: Sep  2 08:11:40 2026 GMT; NotAfter: Dec  1 08:11:39 2026 GMT
----                                  &lt;- only ONE cert: the intermediate (R11) is missing
+---                                  &lt;- only ONE cert: the intermediate (YR1) is missing
 New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
     Verify return code: 21 (unable to verify the first certificate)</pre>
+<p>יש רק אחת, ומספרה 0. זה ה-leaf, התעודה של האתר עצמו. כתוב בה שהנפיק אותה YR1, אבל השרת לא שלח את YR1, ולכן הקליינט לא יכול לחבר אותה ל-root שהוא מכיר.</p>
+<p>אלה הדברים שכדאי לקרוא בפלט כזה:</p>
 <ul>
-<li>סופרים את התעודות תחת "Certificate chain": תעודה ציבורית צריכה להראות את ה-leaf (0) <strong>וגם</strong> לפחות intermediate אחד (1). תעודה אחת + error 21 = מתקנים את ה-<code>ssl_certificate</code> של השרת כך שיצביע על <code>fullchain.pem</code> ולא על <code>cert.pem</code>.</li>
-<li><code>Verify return code: 0 (ok)</code> יחד עם <code>-verify_hostname</code> = האמון תקין; הבעיה שלך במקום אחר (truststore של הקליינט, proxy, SNI).</li>
-<li>מכריחים גרסאות כדי לגלות מה השרת מקבל: <code>-tls1_2</code>, <code>-tls1_3</code>; OCSP stapling: <code>-status</code> (מחפשים <code>OCSP Response Status: successful</code> מול <code>OCSP response: no response sent</code>).</li>
+<li><strong>מספר התעודות.</strong> אתר ציבורי צריך להראות את ה-leaf (0) <strong>וגם</strong> לפחות intermediate אחד (1). תעודה אחת יחד עם error 21 אומרת שה-<code>ssl_certificate</code> של השרת צריך להצביע על <code>fullchain.pem</code> ולא על <code>cert.pem</code>.</li>
+<li><strong>קוד החזרה.</strong> <code>Verify return code: 0 (ok)</code> יחד עם <code>-verify_hostname</code> אומר שהאמון תקין. הבעיה שלך במקום אחר: ב-truststore של הקליינט, ב-proxy או ב-SNI.</li>
+<li><strong>מה השרת מקבל.</strong> הכרח גרסה עם <code>-tls1_2</code> או <code>-tls1_3</code>. כדי לבדוק OCSP stapling הוסף <code>-status</code>, וחפש <code>OCSP Response Status: successful</code> או <code>OCSP response: no response sent</code>.</li>
 </ul>
+<p>שני כלים נוספים נותנים זווית אחרת. <code>curl -v</code> מראה סיכום קצר של חיבור שעובד, ו-<code>testssl.sh</code> סורק את כל מה שהשרת מציע:</p>
 <pre>$ curl -sv https://api.example.com -o /dev/null 2&gt;&amp;1 | grep -E '^\\* (SSL|TLS|ALPN|  subject|  expire|  issuer|  SSL certificate verify)'
 * TLSv1.3 (OUT), TLS handshake, Client hello (1):
 * SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / RSASSA-PSS
 * ALPN: server accepted h2
 *  subject: CN=api.example.com
 *  expire date: Dec  1 08:11:39 2026 GMT
-*  issuer: C=US; O=Let's Encrypt; CN=R11
+*  issuer: C=US; O=Let's Encrypt; CN=YR1
 *  SSL certificate verify ok.
 
 $ testssl.sh --protocols --server-defaults --vulnerable api.example.com:443
 # full report: offered protocols/ciphers, chain, OCSP, HSTS, known vulns (Heartbleed, ROBOT...)</pre>
-<blockquote>💡 מהשטח: כדי לבדוק תעודה על שרת חדש <em>לפני</em> שמזיזים DNS, מצמידים את השם ל-IP החדש: <code>curl -v --resolve api.example.com:443:203.0.113.10 https://api.example.com/</code>. ה-SNI ואימות ה-hostname עדיין משתמשים בשם האמיתי, אז הבדיקה כנה.</blockquote>`
+<p>מהסיכום של curl אתה לומד איזו גרסה ואיזה cipher נבחרו, איזה שם מופיע בתעודה, מתי היא פגה ומי הנפיק אותה. שמור פלט מיום תקין, כדי שיהיה לך למה להשוות.</p>
+<blockquote>💡 מהשטח: אפשר לבדוק תעודה על שרת חדש <em>לפני</em> שמזיזים את ה-DNS. הצמד את השם ל-IP החדש: <code>curl -v --resolve api.example.com:443:203.0.113.10 https://api.example.com/</code>. ה-SNI ואימות ה-hostname עדיין משתמשים בשם האמיתי, ולכן הבדיקה אמינה.</blockquote>
+<p>עכשיו אנחנו יודעים מה שבור. מי צריך לתקן, ובאיזה צד?</p>`
       }
     },
     {
-      h: { en: "Fixes per error — and the client truststore zoo", he: "תיקון לכל שגיאה — וגן החיות של ה-truststores" },
+      h: { en: "The right fix, and the truststore your app really uses", he: "התיקון הנכון, וה-truststore שהאפליקציה באמת משתמשת בו" },
       body: {
-        en: `<table>
+        en: `<p>Most of these errors have a fix that solves the problem and a shortcut that only hides it. The right column is worth reading too, because those are the suggestions you'll hear under pressure:</p>
+<table>
 <tr><th>Error</th><th>Right fix</th><th>Wrong fix</th></tr>
 <tr><td>Expired</td><td>Renew + automate (cert-manager, ACM, certbot) + alert at 21/7 days. Public TLS cert lifetime is capped at 200 days since March 2026, dropping to 100 (2027) and 47 days (2029).</td><td>Bumping the server clock</td></tr>
 <tr><td>Hostname mismatch</td><td>Reissue with every name in the SAN; check SNI is sent</td><td><code>verify=False</code>, <code>-k</code></td></tr>
@@ -574,7 +663,8 @@ $ testssl.sh --protocols --server-defaults --vulnerable api.example.com:443
 <tr><td>Not yet valid</td><td>Fix NTP/chrony on the client (<code>timedatectl</code>, <code>chronyc tracking</code>)</td><td>Backdating certs</td></tr>
 <tr><td>Protocol version</td><td>Upgrade the old side to TLS 1.2+</td><td>Re-enabling TLS 1.0 everywhere</td></tr>
 </table>
-<p><strong>Every runtime has its own truststore</strong> — the #1 reason "curl works but my app doesn't":</p>
+<p>Look at the third and fourth rows. If the server forgot its intermediate, fix the server once and every client recovers. If the certificate comes from a private CA, the server is fine, and each client needs to learn about that root.</p>
+<p>This is where people meet the number one reason for "curl works but my app doesn't": <strong>every runtime has its own truststore</strong>. Adding a root to the operating system doesn't add it to Java. These are the commands for each one:</p>
 <pre># OS (Debian/Ubuntu): curl, wget, Go, most C programs
 cp corp-root.crt /usr/local/share/ca-certificates/ &amp;&amp; update-ca-certificates
 # RHEL/Fedora
@@ -588,8 +678,11 @@ keytool -importcert -cacerts -noprompt -storepass changeit -alias corp-root -fil
 export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 # Node.js: bundled Mozilla roots
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/corp-root.pem</pre>
-<blockquote>⚠️ Production tip: grep your codebase for <code>verify=False</code>, <code>rejectUnauthorized: false</code>, <code>InsecureSkipVerify: true</code>, <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code> and trust-all TrustManagers. Each one turns TLS into encryption-to-anyone — a man-in-the-middle gets a free pass, and these "temporary" flags live for years.</blockquote>`,
-        he: `<table>
+<p>So before you decide that "we already installed the corporate root", ask where it was installed, and which of these files your process reads.</p>
+<blockquote>⚠️ Production tip: search your code for <code>verify=False</code>, <code>rejectUnauthorized: false</code>, <code>InsecureSkipVerify: true</code>, <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code> and trust-all TrustManagers. With any of them the traffic is still encrypted, but to whoever answered, so a man-in-the-middle gets a free pass. These "temporary" flags live for years.</blockquote>
+<p>Until now only the server had to prove who it is. What changes when the client has to do it too?</p>`,
+        he: `<p>לרוב השגיאות האלה יש תיקון שפותר את הבעיה וקיצור דרך שרק מסתיר אותה. כדאי לקרוא גם את העמודה האחרונה, כי אלה ההצעות שתשמע תחת לחץ:</p>
+<table>
 <tr><th>שגיאה</th><th>התיקון הנכון</th><th>התיקון השגוי</th></tr>
 <tr><td>פגה</td><td>לחדש + אוטומציה (cert-manager, ACM, certbot) + התראה ב-21 וב-7 ימים. משך החיים של תעודת TLS ציבורית מוגבל ל-200 יום ממרץ 2026, ויורד ל-100 (2027) ול-47 יום (2029).</td><td>להזיז את השעון של השרת</td></tr>
 <tr><td>Hostname mismatch</td><td>להנפיק מחדש עם כל השמות ב-SAN; לוודא ש-SNI נשלח</td><td><code>verify=False</code>, <code>-k</code></td></tr>
@@ -598,7 +691,8 @@ export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/corp-root.pem</pre>
 <tr><td>עוד לא בתוקף</td><td>לתקן NTP או chrony בקליינט (<code>timedatectl</code>, <code>chronyc tracking</code>)</td><td>להנפיק תעודות עם תאריך מוקדם</td></tr>
 <tr><td>גרסת פרוטוקול</td><td>לשדרג את הצד הישן ל-TLS 1.2 ומעלה</td><td>להפעיל מחדש TLS 1.0 בכל מקום</td></tr>
 </table>
-<p><strong>לכל runtime יש truststore משלו</strong> — הסיבה מספר 1 ל-"curl עובד אבל האפליקציה שלי לא":</p>
+<p>הסתכל על השורות השלישית והרביעית. אם השרת שכח את ה-intermediate, מתקנים את השרת פעם אחת וכל הקליינטים מתאוששים. אם התעודה הגיעה מ-CA פרטי, השרת תקין, וכל קליינט צריך להכיר את ה-root הזה.</p>
+<p>כאן פוגשים את הסיבה מספר אחת ל"curl עובד אבל האפליקציה שלי לא": <strong>לכל runtime יש truststore משלו</strong>. הוספת root למערכת ההפעלה לא מוסיפה אותו ל-Java. אלה הפקודות לכל אחד:</p>
 <pre># OS (Debian/Ubuntu): curl, wget, Go, most C programs
 cp corp-root.crt /usr/local/share/ca-certificates/ &amp;&amp; update-ca-certificates
 # RHEL/Fedora
@@ -612,13 +706,15 @@ keytool -importcert -cacerts -noprompt -storepass changeit -alias corp-root -fil
 export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 # Node.js: bundled Mozilla roots
 export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/corp-root.pem</pre>
-<blockquote>⚠️ טיפ לפרודקשן: תעשה grep בקוד על <code>verify=False</code>, <code>rejectUnauthorized: false</code>, <code>InsecureSkipVerify: true</code>, <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code> ועל TrustManagers שסומכים על הכל. כל אחד מהם הופך את TLS להצפנה-לכל-מי-שמבקש — man-in-the-middle מקבל כרטיס חופשי, והדגלים ה"זמניים" האלה חיים שנים.</blockquote>`
+<p>לכן, לפני שאתה קובע ש"כבר התקנו את ה-root הארגוני", שאל איפה התקינו אותו, ואיזה מהקבצים האלה התהליך שלך קורא.</p>
+<blockquote>⚠️ טיפ לפרודקשן: חפש בקוד שלך <code>verify=False</code>, <code>rejectUnauthorized: false</code>, <code>InsecureSkipVerify: true</code>, <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code> ו-TrustManagers שסומכים על כולם. עם כל אחד מהם התעבורה עדיין מוצפנת, אבל מול כל מי שענה, וכך man-in-the-middle מקבל כרטיס חופשי. הדגלים ה"זמניים" האלה חיים שנים.</blockquote>
+<p>עד עכשיו רק השרת היה צריך להוכיח מי הוא. מה משתנה כשגם הקליינט חייב לעשות את זה?</p>`
       }
     },
     {
-      h: { en: "mTLS, HSTS, HPKP and revocation", he: "mTLS, HSTS, HPKP ו-revocation" },
+      h: { en: "Client certificates, HSTS and revocation", he: "תעודות קליינט, HSTS וביטול תעודות" },
       body: {
-        en: `<p><strong>mTLS errors</strong> — the server asks for a client certificate:</p>
+        en: `<p>When both sides present a certificate it's called <strong>mTLS</strong>. The errors are the same trust errors, only now the server is the one who complains. The first two messages below are what the client sees, and the next ones come from nginx:</p>
 <pre># client sent no cert to a server that requires one (TLS 1.3)
 curl: (56) OpenSSL SSL_read: OpenSSL/3.0.13: error:0A00045C:SSL routines::tlsv13 alert certificate required, errno 0
 # client sent a cert the server rejects (wrong CA, expired, wrong EKU)
@@ -628,14 +724,17 @@ curl: (56) ... error:0A000412:SSL routines::sslv3 alert bad certificate
 client SSL certificate verify error: (20:unable to get local issuer certificate)
 
 $ curl --cert client.crt --key client.key --cacert server-ca.crt https://mtls.internal/</pre>
-<p>Note the exit code: in TLS 1.3 the client "finishes" its side before the server checks the cert, so the failure shows up on the first <em>read</em> (56), not the connect (35). Browsers show <code>ERR_BAD_SSL_CLIENT_AUTH_CERT</code>. Client certs need the <code>clientAuth</code> Extended Key Usage.</p>
+<p>Notice the exit code. In TLS 1.3 the client "finishes" its side before the server has checked its certificate, so the failure appears on the first <em>read</em> (56) and not on the connect (35). Browsers show <code>ERR_BAD_SSL_CLIENT_AUTH_CERT</code>. If the CA is right and the server still refuses, check that the certificate has the <code>clientAuth</code> Extended Key Usage. (Here too, OpenSSL 3.2 and later print <code>ssl/tls alert bad certificate</code>.)</p>
+<p>Three other mechanisms change how a certificate error behaves:</p>
 <ul>
-<li><strong>HSTS</strong> (<code>Strict-Transport-Security: max-age=31536000; includeSubDomains; preload</code>): the browser refuses plain HTTP for that domain and <strong>removes the "Proceed anyway" button</strong> on cert errors. Great security, but <code>includeSubDomains</code> + an internal <code>http://legacy.example.com</code> = broken tool, and leaving the preload list takes months.</li>
-<li><strong>HPKP</strong> (key pinning headers) is dead — removed from Chrome in 2018 and Firefox in 2020 because one mistake bricked sites for months. If you pin in mobile apps, pin the intermediate's or your own <em>public key</em>, always ship a backup pin, and have a kill switch.</li>
-<li><strong>Revocation</strong>: OCSP stapling lets the server attach a fresh signed "still valid" proof to the handshake. The industry is moving to CRLs (Chrome CRLSets, Firefox CRLite) and short-lived certs; Let's Encrypt shut down its OCSP service in 2025. In practice short lifetimes are the real revocation.</li>
+<li><strong>HSTS</strong> (<code>Strict-Transport-Security: max-age=31536000; includeSubDomains; preload</code>) tells the browser to refuse plain HTTP for this domain. It also <strong>removes the "Proceed anyway" button</strong> on certificate errors, so an expired certificate becomes a full outage. Be careful with <code>includeSubDomains</code>: an internal <code>http://legacy.example.com</code> will stop working, and leaving the preload list takes months.</li>
+<li><strong>HPKP</strong>, key pinning through headers, is dead. Chrome removed it in 2019 and Firefox in 2020, because one mistake could lock users out of a site for months. If you pin in a mobile app, pin the intermediate's or your own <em>public key</em>, always ship a backup pin, and have a kill switch.</li>
+<li><strong>Revocation</strong> means cancelling a certificate before it expires. With OCSP stapling the server attaches a fresh signed "still valid" proof to the handshake. The industry is moving to CRLs (Chrome CRLSets, Firefox CRLite) and to short-lived certificates, and Let's Encrypt shut down its OCSP service in 2025. In practice, short lifetimes are the real revocation.</li>
 </ul>
-<blockquote>💡 Real world: Chrome's interstitial codes tell you the bucket at a glance — <code>ERR_CERT_DATE_INVALID</code> (expired or the user's clock is wrong — common on kiosks and old laptops), <code>ERR_CERT_COMMON_NAME_INVALID</code> (SAN), <code>ERR_CERT_AUTHORITY_INVALID</code> (chain/CA), <code>ERR_SSL_VERSION_OR_CIPHER_MISMATCH</code> (negotiation), <code>ERR_SSL_PROTOCOL_ERROR</code> (garbage on the wire, often a misconfigured proxy).</blockquote>`,
-        he: `<p><strong>שגיאות mTLS</strong> — השרת מבקש תעודת קליינט:</p>
+<blockquote>💡 Real world: when a user sends you a screenshot, Chrome's code already names the group. <code>ERR_CERT_DATE_INVALID</code>: expired, or the user's clock is wrong (common on kiosks and old laptops). <code>ERR_CERT_COMMON_NAME_INVALID</code>: the SAN. <code>ERR_CERT_AUTHORITY_INVALID</code>: chain or CA. <code>ERR_SSL_VERSION_OR_CIPHER_MISMATCH</code>: negotiation. <code>ERR_SSL_PROTOCOL_ERROR</code>: garbage on the wire, often from a misconfigured proxy.</blockquote>
+<p>Back to the partner. Your Java error belongs to the trust group, so run <code>openssl s_client</code> with <code>-showcerts</code>. If you see one certificate and error 21, ask the partner to send the full chain. Chrome worked because it can fetch a missing intermediate by itself, and Java doesn't. If the chain is complete and ends at a private root, add that root to the JVM's truststore. In neither case is there a reason to switch the check off, and now you can explain that to your colleague.</p>
+<p>What to remember: first ask whether it's trust or negotiation, then count the chain, check the clock and send the name. The lesson <a href="#/lesson/pr-applied-crypto-pki">Applied Cryptography &amp; PKI</a> explains where the chain comes from, and <a href="#/lesson/http-status-errors">HTTP status codes in production</a> continues from the moment the handshake succeeds.</p>`,
+        he: `<p>כששני הצדדים מציגים תעודה, זה נקרא <strong>mTLS</strong>. אלה אותן שגיאות אמון, רק שעכשיו השרת הוא זה שמתלונן. שתי ההודעות הראשונות כאן הן מה שהקליינט רואה, והבאות מגיעות מ-nginx:</p>
 <pre># client sent no cert to a server that requires one (TLS 1.3)
 curl: (56) OpenSSL SSL_read: OpenSSL/3.0.13: error:0A00045C:SSL routines::tlsv13 alert certificate required, errno 0
 # client sent a cert the server rejects (wrong CA, expired, wrong EKU)
@@ -645,13 +744,16 @@ curl: (56) ... error:0A000412:SSL routines::sslv3 alert bad certificate
 client SSL certificate verify error: (20:unable to get local issuer certificate)
 
 $ curl --cert client.crt --key client.key --cacert server-ca.crt https://mtls.internal/</pre>
-<p>שים לב ל-exit code: ב-TLS 1.3 הקליינט "מסיים" את הצד שלו לפני שהשרת בודק את התעודה, אז הכשל מופיע ב-<em>קריאה</em> הראשונה (56) ולא ב-connect (35). דפדפנים מראים <code>ERR_BAD_SSL_CLIENT_AUTH_CERT</code>. תעודות קליינט צריכות את ה-Extended Key Usage של <code>clientAuth</code>.</p>
+<p>שים לב ל-exit code. ב-TLS 1.3 הקליינט "מסיים" את הצד שלו לפני שהשרת בדק את התעודה, ולכן הכשל מופיע ב<em>קריאה</em> הראשונה (56) ולא ב-connect (35). דפדפנים מראים <code>ERR_BAD_SSL_CLIENT_AUTH_CERT</code>. אם ה-CA נכון והשרת עדיין מסרב, בדוק שיש לתעודה Extended Key Usage של <code>clientAuth</code>. (גם כאן, מגרסה 3.2 של OpenSSL מודפס <code>ssl/tls alert bad certificate</code>.)</p>
+<p>שלושה מנגנונים נוספים משנים את ההתנהגות של שגיאת תעודה:</p>
 <ul>
-<li><strong>HSTS</strong> (<code>Strict-Transport-Security: max-age=31536000; includeSubDomains; preload</code>): הדפדפן מסרב ל-HTTP רגיל לדומיין הזה <strong>ומעלים את כפתור ה-"Proceed anyway"</strong> בשגיאות תעודה. אבטחה מצוינת, אבל <code>includeSubDomains</code> יחד עם <code>http://legacy.example.com</code> פנימי = כלי שבור, ויציאה מרשימת ה-preload לוקחת חודשים.</li>
-<li><strong>HPKP</strong> (headers של key pinning) מת — הוסר מ-Chrome ב-2018 ומ-Firefox ב-2020, כי טעות אחת השביתה אתרים לחודשים. אם אתה עושה pinning באפליקציות מובייל, תצמיד את ה-<em>public key</em> של ה-intermediate או שלך, תמיד תשלח backup pin, ותחזיק kill switch.</li>
-<li><strong>Revocation</strong>: OCSP stapling מאפשר לשרת לצרף ל-handshake הוכחה טרייה וחתומה ש"התעודה עדיין בתוקף". התעשייה עוברת ל-CRLs (CRLSets של Chrome, CRLite של Firefox) ולתעודות קצרות-חיים; Let's Encrypt סגרו את שירות ה-OCSP שלהם ב-2025. בפועל, משך חיים קצר הוא ה-revocation האמיתי.</li>
+<li><strong>HSTS</strong> (<code>Strict-Transport-Security: max-age=31536000; includeSubDomains; preload</code>) אומר לדפדפן לסרב ל-HTTP רגיל בדומיין הזה. הוא גם <strong>מעלים את כפתור ה-"Proceed anyway"</strong> בשגיאות תעודה, ולכן תעודה שפגה הופכת להשבתה מלאה. היזהר עם <code>includeSubDomains</code>: כתובת פנימית כמו <code>http://legacy.example.com</code> תפסיק לעבוד, ויציאה מרשימת ה-preload לוקחת חודשים.</li>
+<li><strong>HPKP</strong>, כלומר key pinning דרך headers, מת. Chrome הסיר אותו ב-2019 ו-Firefox ב-2020, כי טעות אחת יכלה לנעול משתמשים מחוץ לאתר לחודשים. אם אתה עושה pinning באפליקציית מובייל, הצמד את <em>ה-public key</em> של ה-intermediate או את שלך, שלח תמיד backup pin, והחזק kill switch.</li>
+<li><strong>Revocation</strong> הוא ביטול של תעודה לפני שפג תוקפה. עם OCSP stapling השרת מצרף ל-handshake הוכחה טרייה וחתומה ש"התעודה עדיין בתוקף". התעשייה עוברת ל-CRLs (CRLSets של Chrome, CRLite של Firefox) ולתעודות קצרות חיים, ו-Let's Encrypt סגרו את שירות ה-OCSP שלהם ב-2025. בפועל, משך חיים קצר הוא ה-revocation האמיתי.</li>
 </ul>
-<blockquote>💡 מהשטח: קודי ה-interstitial של Chrome אומרים לך את הסל במבט — <code>ERR_CERT_DATE_INVALID</code> (פגה, או שהשעון של המשתמש שגוי — נפוץ בקיוסקים ובלפטופים ישנים), <code>ERR_CERT_COMMON_NAME_INVALID</code> (SAN), <code>ERR_CERT_AUTHORITY_INVALID</code> (שרשרת או CA), <code>ERR_SSL_VERSION_OR_CIPHER_MISMATCH</code> (משא ומתן), <code>ERR_SSL_PROTOCOL_ERROR</code> (זבל על הקו, הרבה פעמים proxy עם קונפיג שגוי).</blockquote>`
+<blockquote>💡 מהשטח: כשמשתמש שולח לך צילום מסך, הקוד של Chrome כבר אומר מה הקבוצה. <code>ERR_CERT_DATE_INVALID</code>: התעודה פגה, או שהשעון של המשתמש שגוי (נפוץ בקיוסקים ובלפטופים ישנים). <code>ERR_CERT_COMMON_NAME_INVALID</code>: ה-SAN. <code>ERR_CERT_AUTHORITY_INVALID</code>: שרשרת או CA. <code>ERR_SSL_VERSION_OR_CIPHER_MISMATCH</code>: משא ומתן. <code>ERR_SSL_PROTOCOL_ERROR</code>: זבל על הקו, הרבה פעמים מ-proxy שהוגדר לא נכון.</blockquote>
+<p>נחזור לשותף. שגיאת ה-Java שלך שייכת לקבוצת האמון, אז הרץ <code>openssl s_client</code> עם <code>-showcerts</code>. אם אתה רואה תעודה אחת ו-error 21, בקש מהשותף לשלוח את השרשרת המלאה. Chrome עבד כי הוא יודע להביא בעצמו intermediate חסר, ו-Java לא עושה את זה. אם השרשרת מלאה ומסתיימת ב-root פרטי, הוסף את ה-root הזה ל-truststore של ה-JVM. בשני המקרים אין סיבה לכבות את הבדיקה, ועכשיו אתה יכול להסביר את זה לעמית.</p>
+<p>מה לזכור: קודם שאל אם זה אמון או משא ומתן, ואז ספור את השרשרת, בדוק את השעון ושלח את השם. השיעור <a href="#/lesson/pr-applied-crypto-pki">Applied Cryptography &amp; PKI</a> מסביר מאיפה מגיעה השרשרת, והשיעור <a href="#/lesson/http-status-errors">HTTP status codes בפרודקשן</a> ממשיך מהרגע שבו ה-handshake הצליח.</p>`
       }
     }
   ],
@@ -755,59 +857,77 @@ window.INFRA.lessons.push({
     en: "A status code is only half the story — the other half is which hop produced it. A 502 from the ALB, a 502 from nginx and a 502 from your app are three different incidents. Read the Server header and the LB log (elb_status_code vs target_status_code) before you touch code, and retry only what's safe: 408/429/502/503/504 on idempotent requests, with backoff.",
     he: "Status code הוא רק חצי מהסיפור — החצי השני הוא איזה hop ייצר אותו. 502 מה-ALB, 502 מ-nginx ו-502 מהאפליקציה הם שלושה אירועים שונים. קורא את ה-Server header ואת הלוג של ה-LB (elb_status_code מול target_status_code) לפני שנוגע בקוד, ועושה retry רק למה שבטוח: 408/429/502/503/504 על בקשות idempotent, עם backoff."
   },
+  intro: {
+    en: `<p>Checkout is failing, and the dashboard shows a jump in 502 errors. The backend developer opens the application log and finds nothing: no exceptions, no 502, not even the requests. "It isn't us", they say. The infrastructure team looks at the load balancer and answers that it only passes on what it gets.</p>
+<p>Both could be honest, because a status code is only half of the story. Between the customer and your code there are a CDN, a load balancer and a proxy, and each of them can produce a 502 of its own. The other half is <em>which of them said it</em>.</p>
+<p>In this lesson we'll go through the codes that you meet in production, learn to find the component that produced one, and decide which failures may be retried. By the end you'll be able to settle that argument with one line from a log.</p>`,
+    he: `<p>תהליך התשלום נכשל, והדשבורד מראה קפיצה בשגיאות 502. מפתח ה-backend פותח את הלוג של האפליקציה ולא מוצא כלום: אין exceptions, אין 502, ואפילו הבקשות עצמן לא שם. "זה לא אנחנו", הוא אומר. צוות התשתיות מסתכל על ה-load balancer ועונה שהוא רק מעביר הלאה את מה שקיבל.</p>
+<p>ייתכן ששניהם דוברי אמת, כי status code הוא רק חצי מהסיפור. בין הלקוח לקוד שלך יש CDN, load balancer ו-proxy, וכל אחד מהם יכול לייצר 502 משלו. החצי השני הוא <em>מי מהם אמר את זה</em>.</p>
+<p>בשיעור הזה נעבור על הקודים שפוגשים בפרודקשן, נלמד למצוא את הרכיב שייצר אותם, ונחליט על אילו כשלים מותר לעשות retry. בסוף תוכל לסיים את הוויכוח הזה עם שורה אחת מלוג.</p>`
+  },
   analogy: {
     en: "You order food through a call center that forwards to a restaurant. 'We don't deliver to your address' (4xx) is about your order. 'The kitchen is on fire' (500) is the restaurant. But 'the restaurant hung up on us' (502), 'the restaurant is closed' (503) and 'the restaurant put us on hold until we gave up' (504) are the call center telling you about the restaurant — and the fix depends on whether the call center or the kitchen is the one that's broken.",
     he: "אתה מזמין אוכל דרך מוקד שמעביר למסעדה. 'אנחנו לא מגיעים לכתובת שלך' (4xx) — זה על ההזמנה שלך. 'יש שריפה במטבח' (500) — זו המסעדה. אבל 'המסעדה ניתקה לנו' (502), 'המסעדה סגורה' (503) ו-'המסעדה השאירה אותנו בהמתנה עד שוויתרנו' (504) — זה המוקד שמספר לך על המסעדה, והתיקון תלוי אם המוקד או המטבח הם השבורים."
   },
   sections: [
     {
-      h: { en: "The 4xx that matter (and what people get wrong)", he: "ה-4xx שחשובים (ומה שאנשים מפספסים)" },
+      h: { en: "4xx: the request is the problem, usually", he: "4xx: הבעיה בבקשה, בדרך כלל" },
       body: {
-        en: `<table>
+        en: `<p>The first digit already divides the work. A code that starts with 4 says "something is wrong with your request", and one that starts with 5 says "something is wrong on our side". Let's begin with the 4xx codes. The third column is the important one, because many of these answers never came from your application:</p>
+<table>
 <tr><th>Code</th><th>Meaning</th><th>Often produced by</th><th>Production notes</th></tr>
 <tr><td>400</td><td>Malformed request</td><td>App, nginx, ALB</td><td>nginx returns <code>400 Bad Request — Request Header Or Cookie Too Large</code> when headers exceed <code>large_client_header_buffers</code> (4 × 8k)</td></tr>
-<tr><td>401</td><td><strong>Not authenticated</strong> — who are you?</td><td>App, API gateway, auth proxy</td><td>Must include <code>WWW-Authenticate</code>; expired JWT, missing token, clock skew on <code>exp</code>/<code>nbf</code></td></tr>
-<tr><td>403</td><td><strong>Not authorized</strong> — I know you, the answer is no</td><td>App, WAF, S3, CDN</td><td>S3 returns 403 <code>AccessDenied</code> for a missing key if you lack <code>s3:ListBucket</code>; WAF/Cloudflare blocks are 403 too</td></tr>
+<tr><td>401</td><td><strong>Not authenticated</strong>: who are you?</td><td>App, API gateway, auth proxy</td><td>Must include <code>WWW-Authenticate</code>; expired JWT, missing token, clock skew on <code>exp</code>/<code>nbf</code></td></tr>
+<tr><td>403</td><td><strong>Not authorized</strong>: I know you, the answer is no</td><td>App, WAF, S3, CDN</td><td>S3 returns 403 <code>AccessDenied</code> for a missing key if you lack <code>s3:ListBucket</code>; WAF/Cloudflare blocks are 403 too</td></tr>
 <tr><td>404</td><td>Not found</td><td>App, ingress, Envoy (<code>NR</code> flag)</td><td>404 from the ingress with its default page = no rule matched host/path, the app never saw it</td></tr>
 <tr><td>405</td><td>Method not allowed</td><td>App, static hosting</td><td>Must include <code>Allow:</code>; POST to an S3/CloudFront static origin</td></tr>
 <tr><td>408</td><td>Request timeout (client too slow to send)</td><td>nginx, ALB</td><td>nginx <code>client_header_timeout</code>/<code>client_body_timeout</code> 60 s; retryable</td></tr>
 <tr><td>409</td><td>Conflict with current state</td><td>App, Kubernetes API</td><td>Optimistic locking: K8s says <code>the object has been modified; please apply your changes to the latest version and try again</code></td></tr>
 <tr><td>413</td><td>Payload too large</td><td>nginx, ALB, API Gateway</td><td>nginx default <code>client_max_body_size 1m</code>; error log: <code>client intended to send too large body: 2097152 bytes</code></td></tr>
-<tr><td>414</td><td>URI too long</td><td>nginx, LB</td><td>Giant query strings (filters, tracking params) — move to POST body</td></tr>
+<tr><td>414</td><td>URI too long</td><td>nginx, LB</td><td>Giant query strings (filters, tracking params): move to POST body</td></tr>
 <tr><td>429</td><td>Too many requests</td><td>App, gateway, CDN, SaaS APIs</td><td>Honor <code>Retry-After: 30</code> (seconds or HTTP date); retryable</td></tr>
-<tr><td>431</td><td>Request header fields too large</td><td>Node.js, Envoy</td><td>Node's default max header size is 16 KB — bloated cookies hit it first</td></tr>
-<tr><td>499</td><td>Client closed request (nginx-only, never sent on the wire)</td><td>nginx logs</td><td>The client gave up before nginx answered — a symptom of <em>your</em> latency; ALB's equivalent is 460</td></tr>
+<tr><td>431</td><td>Request header fields too large</td><td>Node.js, Envoy</td><td>Node's default max header size is 16 KB: bloated cookies hit it first</td></tr>
+<tr><td>499</td><td>Client closed request (nginx-only, never sent on the wire)</td><td>nginx logs</td><td>The client gave up before nginx answered: a symptom of <em>your</em> latency; ALB's equivalent is 460</td></tr>
 </table>
-<blockquote>💡 Real world: a spike of 499 in nginx logs right when p99 latency rises is not "bad clients" — it's mobile apps and upstream services with a 10 s timeout giving up on you. Count 499s as errors in your SLO, or you'll hide the outage from yourself.</blockquote>`,
-        he: `<table>
+<p>The 404 row shows why. The default page of the ingress and a 404 from your API look alike to a customer, but in the first case your app never saw the request.</p>
+<p>The last row is an exception to the "it's the client's fault" rule. nginx writes 499 when the client closed the connection before it got an answer, and usually it left because you were slow.</p>
+<blockquote>💡 Real world: a spike of 499 in the nginx logs just as p99 latency rises doesn't mean "bad clients". Mobile apps and calling services with a 10 s timeout are giving up on you. Count 499s as errors in your SLO, or you'll hide the outage from yourself.</blockquote>
+<p>Our incident was about 502, though, so let's move to the codes that wake people up.</p>`,
+        he: `<p>הספרה הראשונה כבר מחלקת את העבודה. קוד שמתחיל ב-4 אומר "משהו לא בסדר בבקשה שלך", וקוד שמתחיל ב-5 אומר "משהו לא בסדר אצלנו". נתחיל עם קודי ה-4xx. העמודה השלישית היא החשובה, כי הרבה מהתשובות האלה בכלל לא הגיעו מהאפליקציה שלך:</p>
+<table>
 <tr><th>קוד</th><th>משמעות</th><th>מי מייצר בדרך כלל</th><th>הערות מהפרודקשן</th></tr>
 <tr><td>400</td><td>בקשה פגומה</td><td>אפליקציה, nginx, ALB</td><td>nginx מחזיר <code>400 Bad Request — Request Header Or Cookie Too Large</code> כשה-headers חורגים מ-<code>large_client_header_buffers</code> (4 × 8k)</td></tr>
-<tr><td>401</td><td><strong>לא מזוהה</strong> — מי אתה?</td><td>אפליקציה, API gateway, auth proxy</td><td>חייב לכלול <code>WWW-Authenticate</code>; JWT שפג, token חסר, סטיית שעון על <code>exp</code>/<code>nbf</code></td></tr>
-<tr><td>403</td><td><strong>לא מורשה</strong> — אני יודע מי אתה, והתשובה לא</td><td>אפליקציה, WAF, S3, CDN</td><td>S3 מחזיר 403 <code>AccessDenied</code> על key שלא קיים אם אין לך <code>s3:ListBucket</code>; חסימות של WAF או Cloudflare הן גם 403</td></tr>
+<tr><td>401</td><td><strong>לא מזוהה</strong>: מי אתה?</td><td>אפליקציה, API gateway, auth proxy</td><td>חייב לכלול <code>WWW-Authenticate</code>; JWT שפג, token חסר, סטיית שעון על <code>exp</code>/<code>nbf</code></td></tr>
+<tr><td>403</td><td><strong>לא מורשה</strong>: אני יודע מי אתה, והתשובה לא</td><td>אפליקציה, WAF, S3, CDN</td><td>S3 מחזיר 403 <code>AccessDenied</code> על key שלא קיים אם אין לך <code>s3:ListBucket</code>; חסימות של WAF או Cloudflare הן גם 403</td></tr>
 <tr><td>404</td><td>לא נמצא</td><td>אפליקציה, ingress, Envoy (דגל <code>NR</code>)</td><td>404 מה-ingress עם דף ברירת המחדל שלו = אף חוק לא תאם ל-host או ל-path, האפליקציה לא ראתה את הבקשה</td></tr>
 <tr><td>405</td><td>Method לא מותר</td><td>אפליקציה, hosting סטטי</td><td>חייב לכלול <code>Allow:</code>; POST ל-origin סטטי של S3 או CloudFront</td></tr>
 <tr><td>408</td><td>Request timeout (הקליינט איטי מדי בשליחה)</td><td>nginx, ALB</td><td><code>client_header_timeout</code>/<code>client_body_timeout</code> של nginx הם 60 שניות; אפשר retry</td></tr>
 <tr><td>409</td><td>התנגשות עם המצב הנוכחי</td><td>אפליקציה, Kubernetes API</td><td>Optimistic locking: K8s אומר <code>the object has been modified; please apply your changes to the latest version and try again</code></td></tr>
 <tr><td>413</td><td>Payload גדול מדי</td><td>nginx, ALB, API Gateway</td><td>ברירת המחדל של nginx היא <code>client_max_body_size 1m</code>; בלוג: <code>client intended to send too large body: 2097152 bytes</code></td></tr>
-<tr><td>414</td><td>URI ארוך מדי</td><td>nginx, LB</td><td>query strings ענקיים (פילטרים, פרמטרים של tracking) — להעביר ל-body של POST</td></tr>
+<tr><td>414</td><td>URI ארוך מדי</td><td>nginx, LB</td><td>query strings ענקיים (פילטרים, פרמטרים של tracking): להעביר ל-body של POST</td></tr>
 <tr><td>429</td><td>יותר מדי בקשות</td><td>אפליקציה, gateway, CDN, APIs של SaaS</td><td>מכבדים <code>Retry-After: 30</code> (שניות או תאריך HTTP); אפשר retry</td></tr>
-<tr><td>431</td><td>Header fields גדולים מדי</td><td>Node.js, Envoy</td><td>ברירת המחדל של Node לגודל headers היא 16 KB — cookies מנופחים פוגעים בזה ראשונים</td></tr>
-<tr><td>499</td><td>הקליינט סגר את הבקשה (רק של nginx, לא נשלח על הקו)</td><td>לוגים של nginx</td><td>הקליינט ויתר לפני ש-nginx ענה — סימפטום של ה-latency <em>שלך</em>; המקבילה ב-ALB היא 460</td></tr>
+<tr><td>431</td><td>Header fields גדולים מדי</td><td>Node.js, Envoy</td><td>ברירת המחדל של Node לגודל headers היא 16 KB: cookies מנופחים פוגעים בזה ראשונים</td></tr>
+<tr><td>499</td><td>הקליינט סגר את הבקשה (רק של nginx, לא נשלח על הקו)</td><td>לוגים של nginx</td><td>הקליינט ויתר לפני ש-nginx ענה: סימפטום של ה-latency <em>שלך</em>; המקבילה ב-ALB היא 460</td></tr>
 </table>
-<blockquote>💡 מהשטח: קפיצה של 499 בלוגים של nginx בדיוק כשה-p99 latency עולה זה לא "קליינטים גרועים" — אלה אפליקציות מובייל ושירותי upstream עם timeout של 10 שניות שמוותרים עליך. תספור 499 כשגיאות ב-SLO, אחרת תסתיר את התקלה מעצמך.</blockquote>`
+<p>השורה של 404 מראה למה. דף ברירת המחדל של ה-ingress ו-404 שמגיע מה-API שלך נראים ללקוח אותו דבר, אבל במקרה הראשון האפליקציה בכלל לא ראתה את הבקשה.</p>
+<p>השורה האחרונה חורגת מהכלל "הקליינט אשם". nginx רושם 499 כשהקליינט סגר את החיבור לפני שקיבל תשובה, ובדרך כלל הוא הלך כי היית איטי.</p>
+<blockquote>💡 מהשטח: קפיצה של 499 בלוגים של nginx בדיוק כשה-p99 latency עולה לא אומרת שיש "קליינטים גרועים". אלה אפליקציות מובייל ושירותים שקוראים לך עם timeout של 10 שניות, והם מוותרים עליך. ספור 499 כשגיאות ב-SLO, אחרת תסתיר את התקלה מעצמך.</blockquote>
+<p>אבל התקלה שלנו הייתה 502, אז נעבור לקודים שמעירים אנשים בלילה.</p>`
       }
     },
     {
-      h: { en: "500, 502, 503, 504: four very different fires", he: "500, 502, 503, 504: ארבע שריפות שונות מאוד" },
+      h: { en: "500, 502, 503, 504: four different fires", he: "500, 502, 503, 504: ארבע שריפות שונות" },
       body: {
-        en: `<table>
+        en: `<p>These four look like neighbours, but they describe different events. Look at the second column: only 500 comes, almost always, from the application itself.</p>
+<table>
 <tr><th>Code</th><th>Who says it</th><th>Meaning</th><th>Look at</th></tr>
 <tr><td>500</td><td>Almost always the <strong>app</strong></td><td>Unhandled exception</td><td>App logs / traces by request id</td></tr>
 <tr><td>502</td><td>A <strong>proxy/LB</strong></td><td>"I reached the upstream but got garbage, a RST, or a closed connection"</td><td>Upstream crashing, keep-alive mismatch, wrong port/protocol, response headers too big</td></tr>
-<tr><td>503</td><td>Proxy/LB <em>or</em> app</td><td>"Nobody available to serve" — no healthy targets, overload, rate limit, maintenance</td><td>Endpoints, health checks, circuit breakers, <code>limit_req</code></td></tr>
+<tr><td>503</td><td>Proxy/LB <em>or</em> app</td><td>"Nobody available to serve": no healthy targets, overload, rate limit, maintenance</td><td>Endpoints, health checks, circuit breakers, <code>limit_req</code></td></tr>
 <tr><td>504</td><td>A <strong>proxy/LB</strong></td><td>"Upstream didn't answer within my timeout"</td><td>Slow queries, thread pool exhaustion, timeout mismatch</td></tr>
 </table>
-<p><strong>Exact causes per proxy:</strong></p>
+<p>"Upstream" is the next component in the direction of the application, the one the proxy forwards to. A 502 therefore says "I did reach it, and it answered badly", and a 504 says "I waited, and it didn't answer".</p>
+<p>The proxy usually writes down the exact reason. Here are the lines you'll find in nginx, and the short response flags that Envoy and Istio add to the access log. Search your own log for one of these:</p>
 <pre># nginx error.log
 502  connect() failed (111: Connection refused) while connecting to upstream
 502  upstream prematurely closed connection while reading response header from upstream
@@ -825,16 +945,27 @@ window.INFRA.lessons.push({
 503 UC  upstream connection termination (often idle-timeout race with the app)
 504 UT  upstream request timeout                     # route timeout default = 15s
 404 NR  no route configured</pre>
-<p><strong>AWS ALB</strong> (response has <code>Server: awselb/2.0</code>): <strong>502</strong> = target closed the connection / sent RST / malformed response / Lambda error; <strong>503</strong> = no registered targets in the target group; <strong>504</strong> = target didn't respond within the idle timeout (default 60 s) or the TCP connect to the target failed (10 s); <strong>460</strong> = client closed before the response; <strong>463</strong> = X-Forwarded-For with more than 30 IPs.</p>
-<blockquote>⚠️ Production tip: an ALB whose targets are <em>all</em> unhealthy fails open and sends traffic to all of them anyway — so a broken health check shows as 502/504 from sick targets, not as a clean 503. And a timeout chain must shrink inward: client 30 s &gt; LB 25 s &gt; app 20 s &gt; DB 15 s. If the app's timeout is longer than the LB's, the LB returns 504 while the app keeps burning work nobody will read.</blockquote>`,
-        he: `<table>
+<p>Two lines surprise people. In nginx, rate limiting returns 503 by default, so a 503 can mean "too many requests" and not "nobody is available". And a 503 from an ingress controller often means that the Service has no ready endpoints, which is a readiness problem and not a proxy problem.</p>
+<p>An <strong>AWS ALB</strong> identifies itself with the header <code>Server: awselb/2.0</code>, and gives these codes its own precise meanings:</p>
+<ul>
+<li><strong>502</strong>: the target closed the connection, sent a RST or a malformed response, or a Lambda target failed.</li>
+<li><strong>503</strong>: the target group has no registered targets.</li>
+<li><strong>504</strong>: the target didn't respond within the idle timeout (default 60 s), or the TCP connect to it failed (10 s).</li>
+<li><strong>460</strong>: the client closed the connection before the response.</li>
+<li><strong>463</strong>: the <code>X-Forwarded-For</code> header has more than 30 IPs.</li>
+</ul>
+<blockquote>⚠️ Production tip: when <em>all</em> the targets of an ALB are unhealthy it fails open, and sends traffic to all of them anyway. So a broken health check shows up as 502/504 from sick targets and not as a clean 503. Also, timeouts must get shorter on the way in: client 30 s &gt; LB 25 s &gt; app 20 s &gt; DB 15 s. If the app waits longer than the LB, the LB returns 504 while the app keeps working on an answer that nobody will read.</blockquote>
+<p>If there is a CDN in front of the load balancer, it has codes of its own.</p>`,
+        he: `<p>ארבעת הקודים האלה נראים כמו שכנים, אבל הם מתארים אירועים שונים. הסתכל על העמודה השנייה: רק 500 מגיע, כמעט תמיד, מהאפליקציה עצמה.</p>
+<table>
 <tr><th>קוד</th><th>מי אומר אותו</th><th>משמעות</th><th>במה מסתכלים</th></tr>
 <tr><td>500</td><td>כמעט תמיד <strong>האפליקציה</strong></td><td>Exception שלא טופל</td><td>לוגים ו-traces של האפליקציה לפי request id</td></tr>
 <tr><td>502</td><td><strong>Proxy או LB</strong></td><td>"הגעתי ל-upstream אבל קיבלתי זבל, RST, או חיבור סגור"</td><td>upstream שקורס, חוסר התאמה ב-keep-alive, פורט או פרוטוקול שגוי, response headers גדולים מדי</td></tr>
-<tr><td>503</td><td>Proxy או LB, <em>או</em> האפליקציה</td><td>"אין מי שישרת" — אין targets בריאים, עומס, rate limit, תחזוקה</td><td>Endpoints, health checks, circuit breakers, <code>limit_req</code></td></tr>
+<tr><td>503</td><td>Proxy או LB, <em>או</em> האפליקציה</td><td>"אין מי שישרת": אין targets בריאים, עומס, rate limit, תחזוקה</td><td>Endpoints, health checks, circuit breakers, <code>limit_req</code></td></tr>
 <tr><td>504</td><td><strong>Proxy או LB</strong></td><td>"ה-upstream לא ענה בתוך ה-timeout שלי"</td><td>שאילתות איטיות, מיצוי thread pool, חוסר התאמה ב-timeouts</td></tr>
 </table>
-<p><strong>הסיבות המדויקות לכל proxy:</strong></p>
+<p>המילה upstream מתארת את הרכיב הבא בכיוון האפליקציה, זה שה-proxy מעביר אליו. לכן 502 אומר "הגעתי אליו, והוא ענה לא טוב", ו-504 אומר "חיכיתי, והוא לא ענה".</p>
+<p>ה-proxy בדרך כלל רושם את הסיבה המדויקת. אלה השורות שתמצא ב-nginx, וגם ה-response flags הקצרים ש-Envoy ו-Istio מוסיפים ל-access log. חפש אחת מהן בלוג שלך:</p>
 <pre># nginx error.log
 502  connect() failed (111: Connection refused) while connecting to upstream
 502  upstream prematurely closed connection while reading response header from upstream
@@ -852,45 +983,56 @@ window.INFRA.lessons.push({
 503 UC  upstream connection termination (often idle-timeout race with the app)
 504 UT  upstream request timeout                     # route timeout default = 15s
 404 NR  no route configured</pre>
-<p><strong>AWS ALB</strong> (בתשובה יש <code>Server: awselb/2.0</code>): <strong>502</strong> = ה-target סגר את החיבור, שלח RST, החזיר תשובה פגומה, או שגיאת Lambda; <strong>503</strong> = אין targets רשומים ב-target group; <strong>504</strong> = ה-target לא ענה בתוך ה-idle timeout (ברירת מחדל 60 שניות) או שה-TCP connect ל-target נכשל (10 שניות); <strong>460</strong> = הקליינט סגר לפני התשובה; <strong>463</strong> = X-Forwarded-For עם יותר מ-30 כתובות IP.</p>
-<blockquote>⚠️ טיפ לפרודקשן: ALB שכל ה-targets שלו לא בריאים עושה fail open ושולח תעבורה לכולם בכל זאת — אז health check שבור מופיע כ-502/504 מ-targets חולים, ולא כ-503 נקי. ושרשרת timeouts חייבת להתכווץ פנימה: קליינט 30 שניות &gt; LB 25 &gt; אפליקציה 20 &gt; DB 15. אם ה-timeout של האפליקציה ארוך משל ה-LB, ה-LB מחזיר 504 בזמן שהאפליקציה ממשיכה לשרוף עבודה שאף אחד לא יקרא.</blockquote>`
+<p>שתי שורות מפתיעות אנשים. ב-nginx, rate limiting מחזיר 503 כברירת מחדל, ולכן 503 יכול להגיד "יותר מדי בקשות" ולא "אין מי שישרת". ו-503 מ-ingress controller אומר הרבה פעמים של-Service אין endpoints מוכנים, וזו בעיית readiness ולא בעיה ב-proxy.</p>
+<p><strong>ה-ALB של AWS</strong> מזדהה עם ה-header <code>Server: awselb/2.0</code>, ונותן לקודים האלה משמעויות מדויקות משלו:</p>
+<ul>
+<li><strong>502</strong>: ה-target סגר את החיבור, שלח RST או תשובה פגומה, או ש-target מסוג Lambda נכשל.</li>
+<li><strong>503</strong>: אין targets רשומים ב-target group.</li>
+<li><strong>504</strong>: ה-target לא ענה בתוך ה-idle timeout (ברירת מחדל 60 שניות), או שה-TCP connect אליו נכשל (10 שניות).</li>
+<li><strong>460</strong>: הקליינט סגר את החיבור לפני התשובה.</li>
+<li><strong>463</strong>: ב-header בשם <code>X-Forwarded-For</code> יש יותר מ-30 כתובות IP.</li>
+</ul>
+<blockquote>⚠️ טיפ לפרודקשן: כש<em>כל</em> ה-targets של ALB לא בריאים הוא עושה fail open, ושולח תעבורה לכולם בכל זאת. לכן health check שבור נראה כמו 502 או 504 מ-targets חולים, ולא כמו 503 נקי. בנוסף, timeouts חייבים להתקצר בדרך פנימה: 30 שניות בקליינט, 25 ב-LB, ואז 20 באפליקציה ו-15 ב-DB. אם האפליקציה מחכה יותר מה-LB, ה-LB מחזיר 504 בזמן שהאפליקציה ממשיכה לעבוד על תשובה שאף אחד לא יקרא.</blockquote>
+<p>אם יש CDN לפני ה-load balancer, יש לו קודים משלו.</p>`
       }
     },
     {
-      h: { en: "CDN codes: Cloudflare 520-526 and CloudFront", he: "קודים של CDN: Cloudflare 520-526 ו-CloudFront" },
+      h: { en: "Codes that only a CDN can produce", he: "קודים שרק CDN מייצר" },
       body: {
-        en: `<p>Cloudflare invents its own 52x codes to tell you exactly where between the edge and <em>your origin</em> it failed. They are never your app's fault in the "code" sense — they're about origin reachability, timing or TLS.</p>
+        en: `<p>Cloudflare invented codes from 520 to 526 to tell you where the request failed between its edge and <em>your origin</em>, the server that it pulls content from. You won't find them in your code, because your code didn't send them. They talk about reaching the origin, about time and about TLS.</p>
 <table>
 <tr><th>Code</th><th>Cloudflare's name</th><th>What happened</th><th>Typical fix</th></tr>
-<tr><td>520</td><td>Web server returned an unknown error</td><td>Origin sent an empty/invalid response or reset the connection</td><td>Origin crashed mid-response, headers over 32 KB, keep-alive issues</td></tr>
+<tr><td>520</td><td>Web server returned an unknown error</td><td>Origin sent an empty/invalid response or reset the connection</td><td>Origin crashed mid-response, headers over 128 KB, keep-alive issues</td></tr>
 <tr><td>521</td><td>Web server is down</td><td>Origin <strong>refused</strong> the TCP connection</td><td>Web server down, or the origin firewall blocks Cloudflare IP ranges</td></tr>
 <tr><td>522</td><td>Connection timed out</td><td>TCP handshake to origin never completed (~19 s)</td><td>Security Group / firewall drops Cloudflare IPs, origin overloaded</td></tr>
 <tr><td>523</td><td>Origin is unreachable</td><td>No route to the origin</td><td>Wrong origin DNS record / IP</td></tr>
-<tr><td>524</td><td>A timeout occurred</td><td>TCP connected, but no HTTP response within <strong>100 s</strong></td><td>Long-running request: make it async (202 + polling) or use a non-proxied hostname</td></tr>
+<tr><td>524</td><td>A timeout occurred</td><td>TCP connected, but no HTTP response within <strong>125 s</strong> (the default Proxy Read Timeout)</td><td>Long-running request: make it async (202 + polling) or use a non-proxied hostname</td></tr>
 <tr><td>525</td><td>SSL handshake failed</td><td>Edge-to-origin TLS handshake failed</td><td>Origin has no cert for the hostname / no SNI support / cipher mismatch</td></tr>
 <tr><td>526</td><td>Invalid SSL certificate</td><td>"Full (strict)" mode and the origin cert is expired, self-signed or wrong name</td><td>Install a valid or Cloudflare Origin CA cert on the origin</td></tr>
 </table>
-<p><strong>CloudFront</strong> shows its own error page — <code>502 ERROR: The request could not be satisfied</code> — with <code>X-Cache: Error from cloudfront</code> and an <code>X-Amz-Cf-Id</code> for support. A 502 there is usually an origin TLS problem (cert name doesn't match the origin domain) or an origin that refused the connection; 504 = the origin didn't respond within the origin response timeout (default 30 s).</p>
-<blockquote>💡 Real world: a 522 storm right after "tightening" an origin Security Group is the classic: someone allowed only the office IPs and forgot Cloudflare's published ranges (or CloudFront's managed prefix list <code>com.amazonaws.global.cloudfront.origin-facing</code>).</blockquote>`,
-        he: `<p>Cloudflare ממציאים קודי 52x משלהם כדי להגיד לך בדיוק איפה בין ה-edge ל-<em>origin שלך</em> זה נכשל. הם אף פעם לא אשמת האפליקציה במובן של "באג בקוד" — הם על נגישות ה-origin, תזמון או TLS.</p>
+<p><strong>CloudFront</strong> uses the standard codes but has its own error page, <code>502 ERROR: The request could not be satisfied</code>. It comes with the header <code>X-Cache: Error from cloudfront</code> and with an <code>X-Amz-Cf-Id</code> that AWS support will ask you for. A 502 there is usually a TLS problem with the origin (the name on the certificate doesn't match the origin domain), or an origin that refused the connection. A 504 means that the origin didn't answer within the origin response timeout, 30 s by default.</p>
+<blockquote>💡 Real world: a storm of 522 right after somebody "tightened" the Security Group of the origin is a classic. They allowed only the office IPs and forgot the ranges that Cloudflare publishes (or, with CloudFront, the managed prefix list <code>com.amazonaws.global.cloudfront.origin-facing</code>).</blockquote>
+<p>We now have at least four components that can answer instead of the app. How do you find out which one did?</p>`,
+        he: `<p>Cloudflare המציאו קודים מ-520 עד 526 כדי להגיד לך איפה הבקשה נכשלה בין ה-edge שלהם <em>ל-origin שלך</em>, כלומר השרת שממנו הם מושכים את התוכן. לא תמצא אותם בקוד שלך, כי הקוד שלך לא שלח אותם. הם מדברים על גישה ל-origin, על זמן ועל TLS.</p>
 <table>
 <tr><th>קוד</th><th>השם אצל Cloudflare</th><th>מה קרה</th><th>תיקון טיפוסי</th></tr>
-<tr><td>520</td><td>Web server returned an unknown error</td><td>ה-origin שלח תשובה ריקה או לא תקינה, או איפס את החיבור</td><td>ה-origin קרס באמצע תשובה, headers מעל 32 KB, בעיות keep-alive</td></tr>
+<tr><td>520</td><td>Web server returned an unknown error</td><td>ה-origin שלח תשובה ריקה או לא תקינה, או איפס את החיבור</td><td>ה-origin קרס באמצע תשובה, headers מעל 128 KB, בעיות keep-alive</td></tr>
 <tr><td>521</td><td>Web server is down</td><td>ה-origin <strong>סירב</strong> לחיבור ה-TCP</td><td>שרת ה-web למטה, או שה-firewall של ה-origin חוסם את טווחי ה-IP של Cloudflare</td></tr>
 <tr><td>522</td><td>Connection timed out</td><td>ה-TCP handshake ל-origin לא הושלם (כ-19 שניות)</td><td>Security Group או firewall זורקים את כתובות Cloudflare, origin בעומס</td></tr>
 <tr><td>523</td><td>Origin is unreachable</td><td>אין route ל-origin</td><td>רשומת DNS או IP שגויים ל-origin</td></tr>
-<tr><td>524</td><td>A timeout occurred</td><td>ה-TCP התחבר, אבל אין תשובת HTTP בתוך <strong>100 שניות</strong></td><td>בקשה ארוכה: להפוך אותה ל-async (202 + polling) או להשתמש ב-hostname שלא עובר דרך ה-proxy</td></tr>
+<tr><td>524</td><td>A timeout occurred</td><td>ה-TCP התחבר, אבל אין תשובת HTTP בתוך <strong>125 שניות</strong> (ברירת המחדל של Proxy Read Timeout)</td><td>בקשה ארוכה: להפוך אותה ל-async (202 + polling) או להשתמש ב-hostname שלא עובר דרך ה-proxy</td></tr>
 <tr><td>525</td><td>SSL handshake failed</td><td>ה-TLS handshake בין ה-edge ל-origin נכשל</td><td>אין ל-origin תעודה ל-hostname, אין תמיכה ב-SNI, חוסר התאמה ב-ciphers</td></tr>
 <tr><td>526</td><td>Invalid SSL certificate</td><td>מצב "Full (strict)" ותעודת ה-origin פגה, בחתימה עצמית או עם שם שגוי</td><td>להתקין על ה-origin תעודה תקינה או תעודת Cloudflare Origin CA</td></tr>
 </table>
-<p><strong>CloudFront</strong> מציג דף שגיאה משלו — <code>502 ERROR: The request could not be satisfied</code> — עם <code>X-Cache: Error from cloudfront</code> ו-<code>X-Amz-Cf-Id</code> בשביל ה-support. 502 שם הוא בדרך כלל בעיית TLS מול ה-origin (שם התעודה לא תואם לדומיין של ה-origin) או origin שסירב לחיבור; 504 = ה-origin לא ענה בתוך ה-origin response timeout (ברירת מחדל 30 שניות).</p>
-<blockquote>💡 מהשטח: סערת 522 מיד אחרי ש"הידקו" את ה-Security Group של ה-origin זו הקלאסיקה: מישהו אישר רק את כתובות המשרד ושכח את הטווחים שמפרסמים ב-Cloudflare (או את ה-managed prefix list של CloudFront, <code>com.amazonaws.global.cloudfront.origin-facing</code>).</blockquote>`
+<p><strong>CloudFront</strong> משתמש בקודים התקניים, אבל יש לו דף שגיאה משלו: <code>502 ERROR: The request could not be satisfied</code>. הדף מגיע עם ה-header בשם <code>X-Cache: Error from cloudfront</code> ועם <code>X-Amz-Cf-Id</code>, מזהה שה-support של AWS יבקש ממך. 502 שם הוא בדרך כלל בעיית TLS מול ה-origin (השם בתעודה לא תואם לדומיין של ה-origin), או origin שסירב לחיבור. 504 אומר שה-origin לא ענה בתוך ה-origin response timeout, שהוא 30 שניות כברירת מחדל.</p>
+<blockquote>💡 מהשטח: סערה של 522 מיד אחרי שמישהו "הידק" את ה-Security Group של ה-origin היא קלאסיקה. אישרו רק את כתובות המשרד ושכחו את הטווחים ש-Cloudflare מפרסמים (או, עם CloudFront, את ה-managed prefix list בשם <code>com.amazonaws.global.cloudfront.origin-facing</code>).</blockquote>
+<p>יש לנו כבר לפחות ארבעה רכיבים שיכולים לענות במקום האפליקציה. איך מגלים מי מהם ענה?</p>`
       }
     },
     {
-      h: { en: "Find the hop that produced it", he: "למצוא את ה-hop שייצר את זה" },
+      h: { en: "Who said 502? Read the fingerprints", he: "מי אמר 502? קוראים טביעות אצבע" },
       body: {
-        en: `<p>Every hop leaves fingerprints. Read the response headers and body <em>first</em>:</p>
+        en: `<p>Every component leaves fingerprints in the response. So before you open any code, ask for the headers and look at <code>server</code>:</p>
 <pre>$ curl -s -o /dev/null -D - https://api.example.com/orders
 HTTP/2 502
 server: awselb/2.0                &lt;- the ALB generated this, not your app
@@ -904,7 +1046,8 @@ x-envoy-upstream-service-time: -   &lt;- absent/empty: upstream never answered
                                      # present with a number = the app answered (with 503 itself)
 # other tells: cf-ray (Cloudflare), x-amz-cf-id + x-cache (CloudFront),
 # via: 1.1 varnish, x-served-by (Fastly), your own x-request-id echoed = it reached your app</pre>
-<p>Then the LB access log separates "who said it":</p>
+<p>The first response was written by the ALB, and the second by Envoy. In the second, look also at <code>x-envoy-upstream-service-time</code>. If it holds a number, the application did answer, and the 503 is its own. The comment at the end lists the signs of other components.</p>
+<p>Headers help when you can reproduce the failure. For something that happened an hour ago, use the access log of the load balancer. It records two codes for each request: <code>elb_status_code</code> is what the LB sent to the client, and <code>target_status_code</code> is what the target sent to the LB. Compare them:</p>
 <pre># ALB access log (space-separated; key fields)
 type time elb client:port target:port request_processing_time target_processing_time
      response_processing_time elb_status_code target_status_code ...
@@ -915,13 +1058,17 @@ elb=502 target=-   + target_processing_time -1  -&gt; target closed/reset, never
 elb=504 target=-   + ~60s elapsed               -&gt; target too slow (idle timeout)
 elb=500 target=500                              -&gt; the APP returned 500; the LB just relayed it
 elb=503 target=-                                -&gt; no registered targets</pre>
+<p>In the sample request the LB sent 502 and the target field is <code>-</code>, so the target never gave a valid answer. When both fields say 500, the application said it and the LB only passed it on.</p>
+<p>One line tells you about one request. This query counts the combinations over a whole day, so you can see which story is the common one:</p>
 <pre># Athena: what share of 5xx did the ALB generate itself?
 SELECT elb_status_code, target_status_code, count(*) AS n
 FROM alb_logs
 WHERE day = '2026/11/14' AND elb_status_code &gt;= 500
 GROUP BY 1, 2 ORDER BY n DESC;</pre>
-<blockquote>⚠️ Production tip: CloudWatch splits these for you — <code>HTTPCode_ELB_5XX_Count</code> (LB-generated) vs <code>HTTPCode_Target_5XX_Count</code> (app-generated). Alert on both separately: the first points at infra/connectivity, the second at code.</blockquote>`,
-        he: `<p>כל hop משאיר טביעות אצבע. קורא את ה-headers וה-body של התשובה <em>קודם</em>:</p>
+<p>Rows with an empty target code were produced by the ALB. If most of your 5xx are there, start with connections, ports and crashes, and leave the application code for later.</p>
+<blockquote>⚠️ Production tip: CloudWatch already splits these for you, into <code>HTTPCode_ELB_5XX_Count</code> (produced by the LB) and <code>HTTPCode_Target_5XX_Count</code> (produced by the app). Alert on each one separately. The first points to infrastructure and connectivity, the second to code.</blockquote>
+<p>While you investigate, clients keep getting errors, and their natural reaction is to try again. Should they?</p>`,
+        he: `<p>כל רכיב משאיר טביעות אצבע בתשובה. לכן, לפני שאתה פותח קוד כלשהו, בקש את ה-headers והסתכל על <code>server</code>:</p>
 <pre>$ curl -s -o /dev/null -D - https://api.example.com/orders
 HTTP/2 502
 server: awselb/2.0                &lt;- the ALB generated this, not your app
@@ -935,7 +1082,8 @@ x-envoy-upstream-service-time: -   &lt;- absent/empty: upstream never answered
                                      # present with a number = the app answered (with 503 itself)
 # other tells: cf-ray (Cloudflare), x-amz-cf-id + x-cache (CloudFront),
 # via: 1.1 varnish, x-served-by (Fastly), your own x-request-id echoed = it reached your app</pre>
-<p>ואז הלוג של ה-LB מפריד "מי אמר את זה":</p>
+<p>את התשובה הראשונה כתב ה-ALB, ואת השנייה כתב Envoy. בשנייה הסתכל גם על <code>x-envoy-upstream-service-time</code>. אם יש בו מספר, האפליקציה כן ענתה, וה-503 הוא שלה. ההערה בסוף מפרטת את הסימנים של רכיבים אחרים.</p>
+<p>ה-headers עוזרים כשאפשר לשחזר את התקלה. בשביל משהו שקרה לפני שעה, השתמש ב-access log של ה-load balancer. הוא רושם שני קודים לכל בקשה: <code>elb_status_code</code> הוא מה שה-LB שלח לקליינט, ו-<code>target_status_code</code> הוא מה שה-target שלח ל-LB. השווה ביניהם:</p>
 <pre># ALB access log (space-separated; key fields)
 type time elb client:port target:port request_processing_time target_processing_time
      response_processing_time elb_status_code target_status_code ...
@@ -946,49 +1094,65 @@ elb=502 target=-   + target_processing_time -1  -&gt; target closed/reset, never
 elb=504 target=-   + ~60s elapsed               -&gt; target too slow (idle timeout)
 elb=500 target=500                              -&gt; the APP returned 500; the LB just relayed it
 elb=503 target=-                                -&gt; no registered targets</pre>
+<p>בבקשה שבדוגמה ה-LB שלח 502 ובשדה של ה-target כתוב <code>-</code>, כלומר ה-target אף פעם לא נתן תשובה תקינה. כשבשני השדות כתוב 500, האפליקציה אמרה את זה וה-LB רק העביר הלאה.</p>
+<p>שורה אחת מספרת על בקשה אחת. השאילתה הזאת סופרת את השילובים לאורך יום שלם, וכך רואים איזה סיפור הוא הנפוץ:</p>
 <pre># Athena: what share of 5xx did the ALB generate itself?
 SELECT elb_status_code, target_status_code, count(*) AS n
 FROM alb_logs
 WHERE day = '2026/11/14' AND elb_status_code &gt;= 500
 GROUP BY 1, 2 ORDER BY n DESC;</pre>
-<blockquote>⚠️ טיפ לפרודקשן: CloudWatch מפצל את זה בשבילך — <code>HTTPCode_ELB_5XX_Count</code> (נוצר ב-LB) מול <code>HTTPCode_Target_5XX_Count</code> (נוצר באפליקציה). תתריע על כל אחד בנפרד: הראשון מצביע על תשתית או קישוריות, השני על קוד.</blockquote>`
+<p>שורות בלי קוד של target נוצרו ב-ALB. אם רוב ה-5xx שלך שם, התחל מחיבורים, פורטים וקריסות, והשאר את קוד האפליקציה לאחר כך.</p>
+<blockquote>⚠️ טיפ לפרודקשן: CloudWatch כבר מפצל את זה בשבילך, ל-<code>HTTPCode_ELB_5XX_Count</code> (נוצר ב-LB) ול-<code>HTTPCode_Target_5XX_Count</code> (נוצר באפליקציה). הגדר התראה נפרדת לכל אחד. הראשון מצביע על תשתית וקישוריות, השני על קוד.</blockquote>
+<p>בזמן שאתה חוקר, הקליינטים ממשיכים לקבל שגיאות, והתגובה הטבעית שלהם היא לנסות שוב. האם כדאי?</p>`
       }
     },
     {
-      h: { en: "What to retry: status × method × idempotency", he: "על מה עושים retry: status × method × idempotency" },
+      h: { en: "Which failures may be retried?", he: "על אילו כשלים מותר לעשות retry?" },
       body: {
-        en: `<table>
+        en: `<p>It depends on two questions: can the same request succeed next time, and is it safe if it runs twice? The table answers the first one:</p>
+<table>
 <tr><th>Status</th><th>Retry?</th><th>How</th></tr>
 <tr><td>400, 401, 403, 404, 405, 409, 413, 414, 422</td><td>No</td><td>Same request = same answer. Fix the request (401: refresh the token once, then retry once)</td></tr>
-<tr><td>408</td><td>Yes</td><td>Resend promptly — the connection was idle/slow</td></tr>
+<tr><td>408</td><td>Yes</td><td>Resend promptly: the connection was idle/slow</td></tr>
 <tr><td>429</td><td>Yes, later</td><td>Wait <code>Retry-After</code>; otherwise exponential backoff with jitter</td></tr>
 <tr><td>500</td><td>Maybe, once</td><td>Often a deterministic bug; retrying a poison request just triples load</td></tr>
 <tr><td>502, 503, 504</td><td>Yes, if idempotent</td><td>Backoff + jitter, cap attempts (2-3), use a retry budget</td></tr>
 </table>
-<p><strong>The 504 trap:</strong> a 504 means the proxy stopped waiting — the upstream may well have <em>completed</em> the work. Retrying a <code>POST /payments</code> after a 504 can charge twice. GET/PUT/DELETE are idempotent by definition; POST and PATCH need an <code>Idempotency-Key</code> header that the server dedupes on.</p>
+<p>For the second question we need the word <strong>idempotent</strong>: an operation that has the same effect whether it runs once or several times. GET, PUT and DELETE are idempotent by definition. POST and PATCH aren't, unless the client sends an <code>Idempotency-Key</code> header and the server uses it to ignore duplicates.</p>
+<p><strong>504 is where this hurts.</strong> It means that the proxy stopped waiting, but the upstream may well have <em>completed</em> the work. If you retry a <code>POST /payments</code> after a 504, you can charge the customer twice.</p>
+<p>Put together, a sane client policy looks like this. Notice the last line, which limits retries as a share of all the requests:</p>
 <pre># a sane client policy
 retry_on   = {408, 429, 502, 503, 504} + connect errors (ECONNREFUSED, ETIMEDOUT on connect)
 methods    = GET, HEAD, PUT, DELETE, OPTIONS   (+ POST only with Idempotency-Key)
 attempts   = 3, backoff = min(cap, base * 2^n) * random(0..1)   # full jitter
 respect    = Retry-After (seconds | HTTP-date)
 budget     = retries &lt;= 10% of requests, else fail fast</pre>
-<blockquote>💡 Real world: retries multiply through layers. If the browser, the BFF, the service and the DB driver each retry 3 times, one failing DB call becomes 3⁴ = 81 attempts — that's how a small brownout becomes a full outage. Retry at one layer (usually closest to the user), and make the others fail fast.</blockquote>`,
-        he: `<table>
+<p>Backoff makes each wait longer than the previous one, and jitter adds randomness, so that thousands of clients don't all return in the same second. The budget stops retries completely when too many requests fail, because at that point they only add load.</p>
+<blockquote>💡 Real world: retries multiply through layers. If the browser, the BFF, the service and the DB driver each try 3 times, one failing DB call becomes 3⁴ = 81 attempts. That's how a small brownout becomes a full outage. Retry in one layer, usually the one closest to the user, and let the others fail fast.</blockquote>
+<p>Now we can finish the argument from the beginning. Open the ALB log for one failed checkout. If it says 502 with a <code>-</code> for the target, both teams were right: the app never logged an error, and the LB did send the 502 by itself. The cause is between them, for example an app that closes idle connections sooner than the ALB does.</p>
+<p>What to remember: 500 is the app, 502 is a bad answer, 503 is nobody there, 504 is too slow, and before all of them comes the question "who said it?". For the codes we skipped, see <a href="#/lesson/http-status-codes-complete">every HTTP status code</a>. To make retries safe, continue with <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`,
+        he: `<p>זה תלוי בשתי שאלות: האם אותה בקשה יכולה להצליח בפעם הבאה, והאם זה בטוח שהיא תרוץ פעמיים? הטבלה עונה על הראשונה:</p>
+<table>
 <tr><th>Status</th><th>Retry?</th><th>איך</th></tr>
 <tr><td>400, 401, 403, 404, 405, 409, 413, 414, 422</td><td>לא</td><td>אותה בקשה = אותה תשובה. מתקנים את הבקשה (401: מרעננים token פעם אחת ואז retry אחד)</td></tr>
-<tr><td>408</td><td>כן</td><td>שולחים שוב מיד — החיבור היה פנוי או איטי</td></tr>
+<tr><td>408</td><td>כן</td><td>שולחים שוב מיד: החיבור היה פנוי או איטי</td></tr>
 <tr><td>429</td><td>כן, אחר כך</td><td>מחכים <code>Retry-After</code>; אחרת exponential backoff עם jitter</td></tr>
 <tr><td>500</td><td>אולי, פעם אחת</td><td>הרבה פעמים באג דטרמיניסטי; retry לבקשה רעילה רק משלש את העומס</td></tr>
 <tr><td>502, 503, 504</td><td>כן, אם idempotent</td><td>Backoff + jitter, תקרת ניסיונות (2-3), retry budget</td></tr>
 </table>
-<p><strong>המלכודת של 504:</strong> 504 אומר שה-proxy הפסיק לחכות — ה-upstream אולי דווקא <em>סיים</em> את העבודה. Retry ל-<code>POST /payments</code> אחרי 504 יכול לחייב פעמיים. GET/PUT/DELETE הם idempotent בהגדרה; POST ו-PATCH צריכים header של <code>Idempotency-Key</code> שהשרת עושה עליו dedupe.</p>
+<p>בשביל השאלה השנייה צריך את המילה <strong>idempotent</strong>: פעולה שהתוצאה שלה זהה אם היא רצה פעם אחת או כמה פעמים. GET, PUT ו-DELETE הן idempotent בהגדרה. POST ו-PATCH לא, אלא אם הקליינט שולח header בשם <code>Idempotency-Key</code> והשרת משתמש בו כדי להתעלם מכפילויות.</p>
+<p><strong>ב-504 זה כואב במיוחד.</strong> הוא אומר שה-proxy הפסיק לחכות, אבל ייתכן מאוד שה-upstream <em>סיים</em> את העבודה. אם תעשה retry ל-<code>POST /payments</code> אחרי 504, אתה עלול לחייב את הלקוח פעמיים.</p>
+<p>כשמחברים הכול, מדיניות שפויה בקליינט נראית ככה. שים לב לשורה האחרונה, שמגבילה את ה-retries כחלק מכלל הבקשות:</p>
 <pre># a sane client policy
 retry_on   = {408, 429, 502, 503, 504} + connect errors (ECONNREFUSED, ETIMEDOUT on connect)
 methods    = GET, HEAD, PUT, DELETE, OPTIONS   (+ POST only with Idempotency-Key)
 attempts   = 3, backoff = min(cap, base * 2^n) * random(0..1)   # full jitter
 respect    = Retry-After (seconds | HTTP-date)
 budget     = retries &lt;= 10% of requests, else fail fast</pre>
-<blockquote>💡 מהשטח: retries מוכפלים דרך השכבות. אם הדפדפן, ה-BFF, השירות וה-driver של ה-DB עושים כל אחד 3 ניסיונות, קריאת DB אחת שנכשלת הופכת ל-3⁴ = 81 ניסיונות — ככה brownout קטן הופך להשבתה מלאה. עושים retry בשכבה אחת (בדרך כלל הקרובה למשתמש), והשאר עושים fail fast.</blockquote>`
+<p>ה-backoff מאריך כל המתנה לעומת הקודמת, וה-jitter מוסיף אקראיות, כדי שאלפי קליינטים לא יחזרו כולם באותה שנייה. ה-budget עוצר את ה-retries לגמרי כשיותר מדי בקשות נכשלות, כי בשלב הזה הם רק מוסיפים עומס.</p>
+<blockquote>💡 מהשטח: retries מוכפלים בין השכבות. אם הדפדפן, ה-BFF, השירות וה-driver של ה-DB מנסים כל אחד 3 פעמים, קריאת DB אחת שנכשלת הופכת ל-3⁴ = 81 ניסיונות. ככה brownout קטן הופך להשבתה מלאה. עשה retry בשכבה אחת, בדרך כלל הקרובה למשתמש, ותן לשאר להיכשל מהר.</blockquote>
+<p>עכשיו אפשר לסיים את הוויכוח מההתחלה. פתח את הלוג של ה-ALB עבור תשלום אחד שנכשל. אם כתוב שם 502 עם <code>-</code> בשדה של ה-target, שני הצוותים צדקו: האפליקציה באמת לא רשמה שגיאה, וה-LB באמת שלח את ה-502 בעצמו. הסיבה נמצאת ביניהם, למשל אפליקציה שסוגרת חיבורים פנויים מוקדם יותר מה-ALB.</p>
+<p>מה לזכור: 500 זו האפליקציה, 502 זו תשובה גרועה, 503 זה אין אף אחד, 504 זה איטי מדי, ולפני כולם באה השאלה "מי אמר את זה?". את הקודים שדילגנו עליהם תמצא בשיעור <a href="#/lesson/http-status-codes-complete">כל קודי ה-HTTP</a>. כדי להפוך retries לבטוחים, המשך אל <a href="#/lesson/pr-idempotency">idempotency</a>.</p>`
       }
     }
   ],
@@ -1016,7 +1180,7 @@ who? -> Server header, x-envoy-upstream-service-time, cf-ray, elb vs target stat
   interview: [
     {
       q: { en: "Users see intermittent 502s from the ALB after a deploy of a Node.js service, no errors in app logs. What's your hypothesis?", he: "משתמשים רואים 502 לסירוגין מה-ALB אחרי deploy של שירות Node.js, ואין שגיאות בלוגים של האפליקציה. מה ההשערה שלך?" },
-      a: { en: "A keep-alive race: Node's server keepAliveTimeout (5 s default) is shorter than the ALB idle timeout (60 s), so Node closes idle connections the ALB reuses, and the ALB gets a RST → 502 with target_status_code '-'. Confirm in ALB logs (elb 502, target -, target_processing_time -1). Fix by setting keepAliveTimeout (and headersTimeout) above 60 s, e.g. 65 s. Also check graceful shutdown: pods terminating without draining produce the same signature during deploys.", he: "Race של keep-alive: ה-keepAliveTimeout של שרת Node (5 שניות כברירת מחדל) קצר מה-idle timeout של ה-ALB (60 שניות), אז Node סוגר חיבורים פנויים שה-ALB ממחזר, וה-ALB מקבל RST ← 502 עם target_status_code '-'. מאשרים בלוגים של ה-ALB (elb 502, target -, target_processing_time -1). מתקנים ע\"י keepAliveTimeout (ו-headersTimeout) מעל 60 שניות, למשל 65. בודקים גם graceful shutdown: פודים שנסגרים בלי draining מייצרים את אותה חתימה בזמן deploys." }
+      a: { en: "A keep-alive race: Node's server keepAliveTimeout (5 s by default up to Node 26) is shorter than the ALB idle timeout (60 s), so Node closes idle connections the ALB reuses, and the ALB gets a RST → 502 with target_status_code '-'. Confirm in ALB logs (elb 502, target -, target_processing_time -1). Fix by setting keepAliveTimeout (and headersTimeout) above 60 s, e.g. 65 s. Also check graceful shutdown: pods terminating without draining produce the same signature during deploys.", he: "Race של keep-alive: ה-keepAliveTimeout של שרת Node (5 שניות כברירת מחדל עד Node 26) קצר מה-idle timeout של ה-ALB (60 שניות), אז Node סוגר חיבורים פנויים שה-ALB ממחזר, וה-ALB מקבל RST ← 502 עם target_status_code '-'. מאשרים בלוגים של ה-ALB (elb 502, target -, target_processing_time -1). מתקנים ע\"י keepAliveTimeout (ו-headersTimeout) מעל 60 שניות, למשל 65. בודקים גם graceful shutdown: פודים שנסגרים בלי draining מייצרים את אותה חתימה בזמן deploys." }
     },
     {
       q: { en: "When would you return 503 vs 429 from your own service?", he: "מתי תחזיר 503 ומתי 429 מהשירות שלך?" },
@@ -1085,15 +1249,24 @@ window.INFRA.lessons.push({
     en: "Pick the hash by the job: xxHash/CRC for speed and accidents, SHA-256/BLAKE3 for tamper-evident fingerprints, HMAC-SHA256 for 'who sent this', and a deliberately slow, salted, memory-hard KDF (Argon2id, scrypt, bcrypt) for passwords — never a fast hash, never MD5/SHA-1 against an attacker.",
     he: "בוחרים hash לפי המשימה: xxHash או CRC למהירות ולתקלות, SHA-256 או BLAKE3 לטביעת אצבע שמזהה שינוי, HMAC-SHA256 ל-'מי שלח את זה', ו-KDF איטי בכוונה, עם salt ו-memory-hard (Argon2id, scrypt, bcrypt) לסיסמאות — אף פעם לא hash מהיר, ואף פעם לא MD5 או SHA-1 מול תוקף."
   },
+  intro: {
+    en: `<p>You're reviewing a pull request. The new signup code stores each password as <code>sha256(salt + password)</code>, and the author is pleased: "SHA-256, and even with a salt". Another colleague asks whether SHA-256 is too slow for the cache keys, and somebody else signs webhooks with <code>sha256(secret + body)</code>.</p>
+<p>All three use the same function, and it isn't the best choice for any of them. A password needs something slow, a cache key needs something fast, and a signature needs a key in the right place.</p>
+<p>In this lesson we'll look at what separates one hash from another, store passwords properly, verify a webhook in code, and see which old hashes are broken and how. By the end you'll be able to write a helpful comment on that pull request.</p>`,
+    he: `<p>אתה עושה review ל-pull request. קוד ההרשמה החדש שומר כל סיסמה בתור <code>sha256(salt + password)</code>, והכותב מרוצה: "SHA-256, ואפילו עם salt". באותו שבוע עמית אחר שואל אם SHA-256 איטי מדי בשביל מפתחות של cache, ומישהו נוסף חותם על webhooks עם <code>sha256(secret + body)</code>.</p>
+<p>שלושתם משתמשים באותה פונקציה, והיא לא הבחירה הכי טובה לאף אחד מהם. סיסמה צריכה משהו איטי, מפתח של cache צריך משהו מהיר, וחתימה צריכה מפתח סודי במקום הנכון.</p>
+<p>בשיעור הזה נראה מה מבדיל בין hash אחד לאחר, נשמור סיסמאות כמו שצריך, נאמת webhook בקוד, ונראה אילו hashes ישנים שבורים ואיך. בסוף תוכל לכתוב הערה מועילה על ה-pull request הזה.</p>`
+  },
   analogy: {
     en: "A fast hash is a supermarket barcode scanner: beep, beep, beep, millions per second. Great for checkout, terrible for a vault — a thief can try every barcode in an afternoon. A password hash is a bank vault with a time lock: opening it takes a deliberate second and a room full of equipment (memory), which is nothing for the owner logging in once, and ruinous for a thief trying a billion combinations. The salt makes every vault's combination lock unique, so cracking one teaches nothing about the next.",
     he: "Hash מהיר זה סורק ברקודים בסופר: ביפ, ביפ, ביפ, מיליונים בשנייה. מעולה לקופה, נוראי לכספת — גנב יכול לנסות כל ברקוד בצהריים אחד. Password hash זה כספת בנק עם נעילת זמן: פתיחה לוקחת שנייה מכוונת וחדר מלא ציוד (זיכרון), וזה כלום לבעלים שמתחבר פעם אחת, והרס כלכלי לגנב שמנסה מיליארד צירופים. ה-salt הופך את המנעול של כל כספת לייחודי, כך שפיצוח אחת לא מלמד כלום על הבאה."
   },
   sections: [
     {
-      h: { en: "Two worlds: cryptographic vs non-cryptographic", he: "שני עולמות: קריפטוגרפי מול לא קריפטוגרפי" },
+      h: { en: "Is somebody trying to fool you?", he: "האם מישהו מנסה לרמות אותך?" },
       body: {
-        en: `<p>This builds on <a href="#/lesson/pr-checksums-hashing">Checksums, Hashes, HMACs and Signatures</a> — here we go into choosing, parameters and code.</p>
+        en: `<p>A hash function turns any input into a short value of fixed size. The lesson <a href="#/lesson/pr-checksums-hashing">Checksums, Hashes, HMACs and Signatures</a> covers the basics.</p>
+<p>The first question is whether an attacker can choose the input. Against accidents, such as a flipped bit on a disk, a fast non-cryptographic hash is enough. If somebody may be trying to fool you, you need a <strong>cryptographic</strong> one. The fourth column separates the two:</p>
 <table>
 <tr><th>Hash</th><th>Output</th><th>Speed (1 modern x86 core, order of magnitude)</th><th>Adversary-safe?</th><th>Use it for</th></tr>
 <tr><td>CRC32C</td><td>32 bit</td><td>~10+ GB/s (SSE4.2 instruction)</td><td>No</td><td>Storage/network integrity: ext4, iSCSI, S3 checksums, Kafka</td></tr>
@@ -1103,11 +1276,13 @@ window.INFRA.lessons.push({
 <tr><td>SHA-256</td><td>256 bit</td><td>~1.5-2 GB/s with SHA-NI</td><td>Yes</td><td>Digests, signatures, TLS, Docker, Bitcoin, compliance (FIPS)</td></tr>
 <tr><td>SHA-3 (Keccak)</td><td>224-512 bit</td><td>~0.5 GB/s in software</td><td>Yes</td><td>Diversity from SHA-2; no length extension</td></tr>
 <tr><td>BLAKE3</td><td>256 bit (extendable)</td><td>~3-7 GB/s per core, scales with threads</td><td>Yes</td><td>Fast integrity of big files, content-addressed stores</td></tr>
-<tr><td>MD5 / SHA-1</td><td>128 / 160 bit</td><td>fast</td><td><strong>No — broken</strong></td><td>Legacy checksums only</td></tr>
+<tr><td>MD5 / SHA-1</td><td>128 / 160 bit</td><td>fast</td><td><strong>No: broken</strong></td><td>Legacy checksums only</td></tr>
 </table>
-<p>Properties that make a hash "cryptographic": <strong>preimage resistance</strong> (given H, can't find any m), <strong>second-preimage resistance</strong> (given m1, can't find m2 with the same hash), <strong>collision resistance</strong> (can't find <em>any</em> pair), avalanche. Non-crypto hashes only promise good distribution and speed — an attacker can craft collisions at will.</p>
-<blockquote>💡 Real world: HashDoS (2011) — attackers posted form fields whose names all collided in PHP/Java/Python hash tables, turning O(1) lookups into O(n²) and pinning a CPU with one request. That's why Python, Ruby and Rust now use a <em>keyed</em> SipHash with a random per-process key for strings — a fast hash isn't "safe" just because nobody's looking.</blockquote>`,
-        he: `<p>השיעור הזה בונה על <a href="#/lesson/pr-checksums-hashing">Checksums, Hashes, HMACs and Signatures</a> — כאן נכנסים לבחירה, לפרמטרים ולקוד.</p>
+<p>What does "cryptographic" promise? Three things. Given a hash, nobody can find an input that produces it (<strong>preimage resistance</strong>). Given one input, nobody can find a second with the same hash (<strong>second-preimage resistance</strong>). And nobody can find <em>any</em> two inputs that share a hash (<strong>collision resistance</strong>). A small change in the input also changes the whole output, which is called the avalanche effect. The other hashes promise only speed and good distribution, and an attacker can craft collisions for them at will.</p>
+<blockquote>💡 Real world: in HashDoS (2011), attackers posted form fields whose names all collided in the hash tables of PHP, Java and Python. Lookups went from O(1) to O(n), a whole request to O(n²), and one request could pin a CPU. That's why Python, Ruby and Rust now hash strings with a <em>keyed</em> SipHash and a random key per process.</blockquote>
+<p>SHA-256 is on the safe side of this table. So why is it wrong for passwords?</p>`,
+        he: `<p>פונקציית hash הופכת כל קלט לערך קצר בגודל קבוע. השיעור <a href="#/lesson/pr-checksums-hashing">Checksums, Hashes, HMACs and Signatures</a> מכסה את הבסיס. כאן נבחר אחת ונשתמש בה.</p>
+<p>השאלה הראשונה היא אם תוקף יכול לבחור את הקלט. אם הסכנה היחידה היא תאונה, למשל ביט שהתהפך בדיסק, מספיק hash מהיר ולא קריפטוגרפי. אם מישהו אולי מנסה לרמות אותך, צריך hash <strong>קריפטוגרפי</strong>. העמודה הרביעית מפרידה בין השניים:</p>
 <table>
 <tr><th>Hash</th><th>פלט</th><th>מהירות (core אחד של x86 מודרני, סדר גודל)</th><th>בטוח מול תוקף?</th><th>משתמשים בו ל-</th></tr>
 <tr><td>CRC32C</td><td>32 ביט</td><td>~10+ GB/s (הוראת SSE4.2)</td><td>לא</td><td>שלמות באחסון וברשת: ext4, iSCSI, checksums של S3, Kafka</td></tr>
@@ -1117,51 +1292,59 @@ window.INFRA.lessons.push({
 <tr><td>SHA-256</td><td>256 ביט</td><td>~1.5-2 GB/s עם SHA-NI</td><td>כן</td><td>Digests, חתימות, TLS, Docker, Bitcoin, תאימות (FIPS)</td></tr>
 <tr><td>SHA-3 (Keccak)</td><td>224-512 ביט</td><td>~0.5 GB/s בתוכנה</td><td>כן</td><td>גיוון מול SHA-2; בלי length extension</td></tr>
 <tr><td>BLAKE3</td><td>256 ביט (ניתן להארכה)</td><td>~3-7 GB/s ל-core, וגדל עם threads</td><td>כן</td><td>שלמות מהירה של קבצים גדולים, stores לפי תוכן</td></tr>
-<tr><td>MD5 / SHA-1</td><td>128 / 160 ביט</td><td>מהיר</td><td><strong>לא — שבורים</strong></td><td>רק checksums של legacy</td></tr>
+<tr><td>MD5 / SHA-1</td><td>128 / 160 ביט</td><td>מהיר</td><td><strong>לא: שבורים</strong></td><td>רק checksums של legacy</td></tr>
 </table>
-<p>התכונות שהופכות hash ל"קריפטוגרפי": <strong>preimage resistance</strong> (בהינתן H, אי אפשר למצוא m כלשהו), <strong>second-preimage resistance</strong> (בהינתן m1, אי אפשר למצוא m2 עם אותו hash), <strong>collision resistance</strong> (אי אפשר למצוא <em>שום</em> זוג), ואפקט מפולת. Hashes לא קריפטוגרפיים מבטיחים רק פיזור טוב ומהירות — תוקף יכול לייצר התנגשויות כרצונו.</p>
-<blockquote>💡 מהשטח: HashDoS (2011) — תוקפים שלחו שדות טופס שכל השמות שלהם התנגשו ב-hash tables של PHP, Java ו-Python, הפכו lookups של O(1) ל-O(n²) והצמידו CPU לתקרה עם בקשה אחת. בגלל זה Python, Ruby ו-Rust משתמשים היום ב-SipHash <em>עם מפתח</em> אקראי לכל תהליך עבור מחרוזות — hash מהיר לא "בטוח" רק כי אף אחד לא מסתכל.</blockquote>`
+<p>מה המילה "קריפטוגרפי" מבטיחה? שלושה דברים. בהינתן hash, אף אחד לא יכול למצוא קלט שמייצר אותו (<strong>preimage resistance</strong>). בהינתן קלט אחד, אף אחד לא יכול למצוא קלט שני עם אותו hash (<strong>second-preimage resistance</strong>). ואף אחד לא יכול למצוא <em>שום</em> זוג קלטים עם hash משותף (<strong>collision resistance</strong>). בנוסף, שינוי קטן בקלט משנה את כל הפלט, וזה נקרא אפקט המפולת. ה-hashes האחרים מבטיחים רק מהירות ופיזור טוב, ותוקף יכול לייצר בהם התנגשויות כרצונו.</p>
+<blockquote>💡 מהשטח: בהתקפת HashDoS (2011) תוקפים שלחו שדות טופס שכל השמות שלהם התנגשו ב-hash tables של PHP, Java ו-Python. חיפוש אחד עבר מ-O(1) ל-O(n), בקשה שלמה ל-O(n²), ובקשה אחת יכלה להצמיד CPU לתקרה. בגלל זה Python, Ruby ו-Rust עושים היום hash למחרוזות עם SipHash <em>עם מפתח</em>, שנבחר באקראי לכל תהליך.</blockquote>
+<p>SHA-256 נמצא בצד הבטוח של הטבלה. אז למה הוא לא מתאים לסיסמאות?</p>`
       }
     },
     {
-      h: { en: "Passwords: slow, salted, memory-hard", he: "סיסמאות: איטי, עם salt, memory-hard" },
+      h: { en: "Passwords need a slow hash", he: "סיסמאות צריכות hash איטי" },
       body: {
-        en: `<p>Password hashing defends one scenario: <strong>the DB leaked</strong> and the attacker guesses offline at GPU speed. Rough numbers on one RTX 4090 (hashcat): MD5 ≈ 160 billion guesses/s, SHA-256 ≈ 20 billion/s, bcrypt at cost 5 ≈ 180 thousand/s — and every +1 in bcrypt cost halves that. A fast hash turns an 8-character password into minutes; a KDF turns it into centuries.</p>
+        en: `<p>Because it's fast. Password hashing protects you in one scenario: <strong>the DB leaked</strong>, and the attacker guesses passwords on their own machine, as fast as the hardware allows. Rough numbers for one RTX 4090 with hashcat: about 160 billion MD5 guesses a second, about 20 billion for SHA-256, and only about 180 thousand for bcrypt at cost 5. Every +1 in the bcrypt cost halves that again.</p>
+<p>At such speeds, a fast hash protects an 8-character password for minutes. A <strong>KDF</strong> (key derivation function) that is slow on purpose can stretch that to centuries. The best ones are also <strong>memory-hard</strong>: each guess needs so much memory that a GPU can't run thousands at once. These are the choices, from the first to the last resort:</p>
 <table>
 <tr><th>Algorithm</th><th>Recommended parameters (OWASP)</th><th>Notes</th></tr>
-<tr><td><strong>Argon2id</strong> (first choice)</td><td>m=19 MiB, t=2, p=1 minimum — or m=46 MiB, t=1, p=1; RFC 9106 suggests m=64 MiB, t=3, p=4</td><td>Memory-hard: GPUs/ASICs lose their advantage. Winner of the Password Hashing Competition (2015)</td></tr>
+<tr><td><strong>Argon2id</strong> (first choice)</td><td>m=19 MiB, t=2, p=1 minimum, or m=46 MiB, t=1, p=1; RFC 9106 suggests m=64 MiB, t=3, p=4</td><td>Memory-hard: GPUs/ASICs lose their advantage. Winner of the Password Hashing Competition (2015)</td></tr>
 <tr><td>scrypt</td><td>N=2^17, r=8, p=1 (≈128 MiB)</td><td>Memory-hard; good when Argon2 isn't available</td></tr>
 <tr><td>bcrypt</td><td>cost ≥ 10 (12 is common)</td><td>Only the first <strong>72 bytes</strong> count; not memory-hard; still fine for legacy</td></tr>
-<tr><td>PBKDF2-HMAC-SHA256</td><td>600,000 iterations (SHA-512: 210,000)</td><td>Use only when FIPS-140 compliance requires it — GPU-friendly</td></tr>
+<tr><td>PBKDF2-HMAC-SHA256</td><td>600,000 iterations (SHA-512: 220,000)</td><td>Use only when FIPS-140 compliance requires it: GPU-friendly</td></tr>
 </table>
+<p>Four more details complete the choice:</p>
 <ul>
-<li><strong>Salt</strong>: 16 random bytes per password, stored next to the hash (it's not secret). Kills rainbow tables and makes identical passwords hash differently. All modern libraries generate it for you.</li>
-<li><strong>Pepper</strong>: an extra <em>secret</em> key kept outside the DB (KMS/HSM/secret manager) — e.g. <code>argon2id(HMAC(pepper, password))</code>. A SQL-injection dump of the users table alone becomes useless. Plan its rotation (you can't re-hash without the plaintext, so version it).</li>
-<li><strong>Tune to your hardware</strong>: target ~50-250 ms per hash on your login servers, and rate-limit logins, because the slowness is also a DoS vector.</li>
-<li><strong>Upgrade on login</strong>: store the algorithm and parameters in the hash string; when a user logs in with an old-format hash, verify it and re-hash with the new parameters.</li>
+<li><strong>Salt</strong>: 16 random bytes per password, stored next to the hash. It isn't secret. It makes identical passwords hash differently and kills rainbow tables (ready-made lists of hashes). Modern libraries generate it for you.</li>
+<li><strong>Pepper</strong>: an extra key that <em>is</em> secret and is kept outside the DB, in a KMS, an HSM or a secret manager, e.g. <code>argon2id(HMAC(pepper, password))</code>. A dump of the users table through SQL injection becomes useless on its own. Give it a version, because you can't re-hash without the plaintext when you rotate it.</li>
+<li><strong>Tuning</strong>: aim for ~50-250 ms per hash on your login servers. Rate-limit logins too, because a slow function is also a way to overload you.</li>
+<li><strong>Upgrade on login</strong>: keep the algorithm and parameters inside the hash string. When a user with an old-format hash logs in, verify it and re-hash with the new parameters.</li>
 </ul>
-<blockquote>⚠️ Production tip: bcrypt's 72-byte limit is a real-world bug, not trivia. In 2024 Okta disclosed that a cache key computed as <code>bcrypt(userId + username + password)</code> let users with usernames of 52+ characters log in <em>without the right password</em> — the password fell past byte 72 and was silently ignored. Never feed bcrypt concatenated fields, and pre-hash long inputs only with a well-known construction.</blockquote>`,
-        he: `<p>Password hashing מגן על תרחיש אחד: <strong>ה-DB דלף</strong> והתוקף מנחש offline במהירות GPU. מספרים בערך על RTX 4090 אחד (hashcat): MD5 ≈ 160 מיליארד ניחושים בשנייה, SHA-256 ≈ 20 מיליארד, bcrypt עם cost 5 ≈ 180 אלף — וכל +1 ב-cost של bcrypt חוצה את זה. Hash מהיר הופך סיסמה של 8 תווים לעניין של דקות; KDF הופך את זה למאות שנים.</p>
+<blockquote>⚠️ Production tip: bcrypt reads only the first 72 bytes, and this has caused a real vulnerability. In 2024 Okta disclosed that a cache key computed as <code>bcrypt(userId + username + password)</code> let users with usernames of 52+ characters log in <em>without the right password</em>. The password fell past byte 72 and was silently ignored. Never feed bcrypt concatenated fields, and pre-hash long inputs only with a well-known construction.</blockquote>
+<p>Most of this is done for you in code.</p>`,
+        he: `<p>כי הוא מהיר. Password hashing מגן עליך בתרחיש אחד: <strong>ה-DB דלף</strong>, והתוקף מנחש סיסמאות על המכונה שלו, במהירות שהחומרה מאפשרת. מספרים בערך עבור RTX 4090 אחד עם hashcat: כ-160 מיליארד ניחושי MD5 בשנייה, כ-20 מיליארד ב-SHA-256, ורק כ-180 אלף ב-bcrypt עם cost 5. כל +1 ב-cost של bcrypt חוצה את זה שוב.</p>
+<p>במהירויות כאלה, hash מהיר מגן על סיסמה של 8 תווים לכמה דקות. <strong>KDF</strong> (key derivation function), שאיטית בכוונה, יכולה למתוח את זה למאות שנים. הטובות שבהן הן גם <strong>memory-hard</strong>: כל ניחוש דורש הרבה זיכרון, ולכן GPU לא יכול להריץ אלפים כאלה במקביל. אלה האפשרויות, מהבחירה הראשונה ועד המוצא האחרון:</p>
 <table>
 <tr><th>אלגוריתם</th><th>פרמטרים מומלצים (OWASP)</th><th>הערות</th></tr>
-<tr><td><strong>Argon2id</strong> (בחירה ראשונה)</td><td>מינימום m=19 MiB, t=2, p=1 — או m=46 MiB, t=1, p=1; RFC 9106 מציע m=64 MiB, t=3, p=4</td><td>Memory-hard: ל-GPUs ול-ASICs נעלם היתרון. הזוכה ב-Password Hashing Competition (2015)</td></tr>
+<tr><td><strong>Argon2id</strong> (בחירה ראשונה)</td><td>מינימום m=19 MiB, t=2, p=1, או m=46 MiB, t=1, p=1; RFC 9106 מציע m=64 MiB, t=3, p=4</td><td>Memory-hard: ל-GPUs ול-ASICs נעלם היתרון. הזוכה ב-Password Hashing Competition (2015)</td></tr>
 <tr><td>scrypt</td><td>N=2^17, r=8, p=1 (≈128 MiB)</td><td>Memory-hard; טוב כש-Argon2 לא זמין</td></tr>
 <tr><td>bcrypt</td><td>cost ≥ 10 (12 נפוץ)</td><td>רק <strong>72 הבתים</strong> הראשונים נחשבים; לא memory-hard; עדיין בסדר ל-legacy</td></tr>
-<tr><td>PBKDF2-HMAC-SHA256</td><td>600,000 איטרציות (SHA-512: 210,000)</td><td>רק כשתאימות FIPS-140 מחייבת — ידידותי ל-GPU</td></tr>
+<tr><td>PBKDF2-HMAC-SHA256</td><td>600,000 איטרציות (SHA-512: 220,000)</td><td>רק כשתאימות FIPS-140 מחייבת: ידידותי ל-GPU</td></tr>
 </table>
+<p>עוד ארבעה פרטים משלימים את הבחירה:</p>
 <ul>
-<li><strong>Salt</strong>: 16 בתים אקראיים לכל סיסמה, נשמרים ליד ה-hash (הם לא סודיים). הורג rainbow tables וגורם לסיסמאות זהות לקבל hash שונה. כל ספרייה מודרנית מייצרת אותו בשבילך.</li>
-<li><strong>Pepper</strong>: מפתח <em>סודי</em> נוסף שנשמר מחוץ ל-DB (KMS, HSM, secret manager) — למשל <code>argon2id(HMAC(pepper, password))</code>. dump של טבלת המשתמשים דרך SQL injection לבד הופך לחסר ערך. תתכנן rotation (אי אפשר לעשות re-hash בלי ה-plaintext, אז מנהלים גרסאות).</li>
-<li><strong>מכוונים לחומרה שלך</strong>: יעד של כ-50-250 ms ל-hash על שרתי ה-login, ועושים rate limit ל-logins, כי האיטיות היא גם וקטור DoS.</li>
-<li><strong>שדרוג ב-login</strong>: שומרים את האלגוריתם והפרמטרים בתוך מחרוזת ה-hash; כשמשתמש מתחבר עם hash בפורמט ישן, מאמתים אותו ועושים re-hash עם הפרמטרים החדשים.</li>
+<li><strong>Salt</strong>: 16 בתים אקראיים לכל סיסמה, שנשמרים ליד ה-hash. הם לא סודיים. בזכותם סיסמאות זהות מקבלות hash שונה, ו-rainbow tables (רשימות מוכנות של hashes) מאבדות את הערך שלהן. ספריות מודרניות מייצרות את ה-salt בשבילך.</li>
+<li><strong>Pepper</strong>: מפתח נוסף, שהוא <em>כן</em> סודי ונשמר מחוץ ל-DB, ב-KMS, ב-HSM או ב-secret manager, למשל <code>argon2id(HMAC(pepper, password))</code>. כך dump של טבלת המשתמשים דרך SQL injection הופך לחסר ערך בפני עצמו. נהל לו גרסאות, כי אי אפשר לעשות re-hash בלי ה-plaintext כשמחליפים אותו.</li>
+<li><strong>כוונון</strong>: כוון לכ-50 עד 250 ms לכל hash על שרתי ה-login שלך. הגבל גם את קצב ה-logins, כי פונקציה איטית היא גם דרך להעמיס עליך.</li>
+<li><strong>שדרוג ב-login</strong>: שמור את האלגוריתם והפרמטרים בתוך מחרוזת ה-hash. כשמשתמש עם hash בפורמט ישן מתחבר, אמת אותו ועשה re-hash עם הפרמטרים החדשים.</li>
 </ul>
-<blockquote>⚠️ טיפ לפרודקשן: מגבלת 72 הבתים של bcrypt היא באג אמיתי, לא טריוויה. ב-2024 Okta חשפו ש-cache key שחושב כ-<code>bcrypt(userId + username + password)</code> אפשר למשתמשים עם username של 52 תווים ומעלה להתחבר <em>בלי הסיסמה הנכונה</em> — הסיסמה נפלה אחרי בייט 72 ונזרקה בשקט. לעולם אל תאכיל את bcrypt בשדות משורשרים, ותעשה pre-hash לקלטים ארוכים רק עם קונסטרוקציה מוכרת.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: bcrypt קורא רק את 72 הבתים הראשונים, וזה כבר גרם לפרצה אמיתית. ב-2024 Okta חשפו ש-cache key שחושב בתור <code>bcrypt(userId + username + password)</code> אפשר למשתמשים עם username של 52 תווים ומעלה להתחבר <em>בלי הסיסמה הנכונה</em>. הסיסמה נפלה אחרי בייט 72 ונזרקה בשקט. לעולם אל תעביר ל-bcrypt שדות משורשרים, ועשה pre-hash לקלטים ארוכים רק עם מבנה מוכר.</blockquote>
+<p>בקוד, רוב העבודה הזאת כבר נעשית בשבילך.</p>`
       }
     },
     {
-      h: { en: "Code: passwords and webhooks in Python and Node", he: "קוד: סיסמאות ו-webhooks ב-Python וב-Node" },
+      h: { en: "Passwords and webhooks in code", he: "סיסמאות ו-webhooks בקוד" },
       body: {
-        en: `<pre># Python — pip install argon2-cffi
+        en: `<p>In Python the <code>argon2-cffi</code> library needs only a few lines. Look at the string in the comment: algorithm, version, parameters, salt and hash are all stored together.</p>
+<pre># Python — pip install argon2-cffi
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -1177,6 +1360,8 @@ def login(stored: str, attempt: str) -&gt; bool:
     if ph.check_needs_rehash(stored):   # params were raised since this hash was made
         save(ph.hash(attempt))
     return True</pre>
+<p>The library creates the salt and reads it back from the string. <code>check_needs_rehash</code> is the "upgrade on login" from the previous section: raise the parameters one day, and each user moves to them the next time they log in.</p>
+<p>Node.js has scrypt built in, so you can do the same without a dependency. Here we have to handle the salt and the format ourselves:</p>
 <pre>// Node.js — built-in scrypt (no native deps)
 const crypto = require('node:crypto');
 const P = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }; // 128*N*r = 128 MiB &gt; default 32 MiB maxmem
@@ -1192,6 +1377,8 @@ function verify(stored, pw) {
                                { N: +N, r: +r, p: +p, maxmem: P.maxmem });
   return crypto.timingSafeEqual(dk, Buffer.from(h, 'base64'));
 }</pre>
+<p>Notice <code>maxmem</code>: these parameters need 128 MiB, more than Node allows by default. The comparison uses <code>timingSafeEqual</code> and not <code>===</code>. We'll see why in a moment.</p>
+<p>The webhook is a different task. The body isn't a secret. We want to know <em>who sent it</em>, and whether it was changed on the way. For this there is <strong>HMAC</strong>, a hash that mixes in a shared secret in a safe way. The receiver computes the same HMAC and compares:</p>
 <pre>// Verify a GitHub webhook: header  X-Hub-Signature-256: sha256=&lt;hex&gt;
 app.post('/hooks/github', express.raw({ type: '*/*' }), (req, res) =&gt; {   // RAW body, not parsed JSON
   const expected = 'sha256=' + crypto.createHmac('sha256', process.env.GH_SECRET)
@@ -1202,8 +1389,11 @@ app.post('/hooks/github', express.raw({ type: '*/*' }), (req, res) =&gt; {   // 
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
   res.sendStatus(204);
 });</pre>
-<blockquote>💡 Real world: Stripe's <code>Stripe-Signature: t=1731571200,v1=5257a8...</code> signs <code>timestamp + "." + raw_body</code> and its SDKs reject events older than 5 minutes by default — the timestamp is inside the MAC, so an attacker can't replay an old event with a fresh time.</blockquote>`,
-        he: `<pre># Python — pip install argon2-cffi
+<p>Two lines here are the usual sources of bugs. The HMAC must be computed over the <em>raw</em> body, because parsing the JSON and writing it again changes the bytes. And the lengths are compared first, because <code>timingSafeEqual</code> throws an error when they differ.</p>
+<blockquote>💡 Real world: Stripe's <code>Stripe-Signature: t=1731571200,v1=5257a8...</code> signs <code>timestamp + "." + raw_body</code>, and its SDKs reject events older than 5 minutes by default. The timestamp is inside the MAC, so an attacker can't replay an old event with a fresh time.</blockquote>
+<p>Hashes also do a quieter job: they give things names and places.</p>`,
+        he: `<p>ב-Python הספרייה <code>argon2-cffi</code> צריכה רק כמה שורות. הסתכל על המחרוזת שבהערה: האלגוריתם, הגרסה, הפרמטרים, ה-salt וה-hash נשמרים כולם יחד.</p>
+<pre># Python — pip install argon2-cffi
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -1219,6 +1409,8 @@ def login(stored: str, attempt: str) -&gt; bool:
     if ph.check_needs_rehash(stored):   # params were raised since this hash was made
         save(ph.hash(attempt))
     return True</pre>
+<p>הספרייה יוצרת את ה-salt וקוראת אותו בחזרה מהמחרוזת. <code>check_needs_rehash</code> הוא ה"שדרוג ב-login" מהחלק הקודם: העלה יום אחד את הפרמטרים, וכל משתמש יעבור אליהם בפעם הבאה שיתחבר.</p>
+<p>ב-Node.js יש scrypt מובנה, ולכן אפשר לעשות את אותו דבר בלי dependency. כאן צריך לטפל לבד ב-salt ובפורמט:</p>
 <pre>// Node.js — built-in scrypt (no native deps)
 const crypto = require('node:crypto');
 const P = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }; // 128*N*r = 128 MiB &gt; default 32 MiB maxmem
@@ -1234,6 +1426,8 @@ function verify(stored, pw) {
                                { N: +N, r: +r, p: +p, maxmem: P.maxmem });
   return crypto.timingSafeEqual(dk, Buffer.from(h, 'base64'));
 }</pre>
+<p>שים לב ל-<code>maxmem</code>: הפרמטרים האלה צריכים 128 MiB, יותר ממה ש-Node מתיר כברירת מחדל. ההשוואה משתמשת ב-<code>timingSafeEqual</code> ולא ב-<code>===</code>. עוד מעט נראה למה.</p>
+<p>ה-webhook הוא משימה אחרת. ה-body לא סודי. אנחנו רוצים לדעת <em>מי שלח אותו</em>, והאם שינו אותו בדרך. בשביל זה יש <strong>HMAC</strong>, שהוא hash שמערבב פנימה סוד משותף בצורה בטוחה. המקבל מחשב את אותו HMAC ומשווה:</p>
 <pre>// Verify a GitHub webhook: header  X-Hub-Signature-256: sha256=&lt;hex&gt;
 app.post('/hooks/github', express.raw({ type: '*/*' }), (req, res) =&gt; {   // RAW body, not parsed JSON
   const expected = 'sha256=' + crypto.createHmac('sha256', process.env.GH_SECRET)
@@ -1244,13 +1438,15 @@ app.post('/hooks/github', express.raw({ type: '*/*' }), (req, res) =&gt; {   // 
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
   res.sendStatus(204);
 });</pre>
-<blockquote>💡 מהשטח: ה-<code>Stripe-Signature: t=1731571200,v1=5257a8...</code> של Stripe חותם על <code>timestamp + "." + raw_body</code>, וה-SDKs שלהם דוחים כברירת מחדל אירועים ישנים מ-5 דקות — ה-timestamp נמצא בתוך ה-MAC, אז תוקף לא יכול לשלוח שוב אירוע ישן עם זמן טרי.</blockquote>`
+<p>שתי שורות כאן הן מקור רגיל לבאגים. את ה-HMAC חייבים לחשב על ה-body <em>הגולמי</em>, כי פרסור של ה-JSON וכתיבה שלו מחדש משנים את הבתים. ואת האורכים משווים קודם, כי <code>timingSafeEqual</code> זורקת שגיאה כשהם שונים.</p>
+<blockquote>💡 מהשטח: ה-header של Stripe, <code>Stripe-Signature: t=1731571200,v1=5257a8...</code>, חותם על <code>timestamp + "." + raw_body</code>, וה-SDKs שלהם דוחים כברירת מחדל אירועים ישנים מ-5 דקות. ה-timestamp נמצא בתוך ה-MAC, ולכן תוקף לא יכול לשלוח שוב אירוע ישן עם זמן טרי.</blockquote>
+<p>ל-hashes יש גם עבודה שקטה יותר: הם נותנים לדברים שמות ומקומות.</p>`
       }
     },
     {
-      h: { en: "Content addressing and hash-based placement", he: "Content addressing ומיקום לפי hash" },
+      h: { en: "Hashes as names and as addresses", he: "hash בתור שם, ו-hash בתור כתובת" },
       body: {
-        en: `<p>When the name <em>is</em> the hash, integrity and dedupe come for free:</p>
+        en: `<p>If the name of an object <em>is</em> the hash of its content, two useful things happen by themselves. Identical objects get the same name, so they're stored once, and any change is noticed, because the name no longer fits. This is called <strong>content addressing</strong>, and you use it every day. In the first commands, look at how the same id comes out of Git and out of a plain <code>sha1sum</code>:</p>
 <pre># Git: blob id = SHA-1("blob " + length + "\\0" + content)
 $ echo hello | git hash-object --stdin
 ce013625030ba8dba906f756967f9e9ca394464a
@@ -1264,14 +1460,16 @@ image: nginx@sha256:&lt;digest&gt;     # pin this in prod manifests
 
 $ echo -n hello | sha256sum
 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  -</pre>
-<p><strong>Hash-based placement</strong> uses fast, non-crypto hashes because collisions are expected and harmless:</p>
+<p>So a Git blob id is just SHA-1 over a small header plus the content. A Docker digest is the same idea with SHA-256. A tag can point to a different image tomorrow, and a digest can't, which is why you pin digests in production manifests.</p>
+<p>The second job is <strong>placement</strong>: deciding which server or partition holds a key. Here collisions are expected and harmless, so fast non-crypto hashes are the right choice. There are three common ways, and they differ in what happens when you add a machine:</p>
 <ul>
-<li><strong>Modulo</strong>: <code>partition = murmur2(key) % 12</code> (Kafka). Same key → same partition → ordering per key. But change N and almost everything moves: 10 → 11 nodes remaps ~91% of keys. That's why Kafka makes adding partitions break key ordering.</li>
-<li><strong>Fixed slots</strong>: Redis Cluster maps <code>CRC16(key) mod 16384</code> to slots, and moves <em>slots</em> between nodes. <code>{user:42}:cart</code> hash tags force related keys into one slot.</li>
-<li><strong>Consistent hashing</strong>: nodes and keys on one ring (Cassandra, DynamoDB, Envoy ring-hash LB); adding a node moves only ~1/N of keys. Virtual nodes (e.g. 256 per node) smooth the distribution. Alternatives: rendezvous (HRW) hashing, Jump Consistent Hash, Maglev (Google's LB).</li>
+<li><strong>Modulo</strong>: <code>partition = murmur2(key) % 12</code>, as in Kafka. The same key always lands in the same partition, so its messages stay in order. But change N and almost everything moves: going from 10 to 11 nodes remaps ~91% of the keys. That's why adding partitions in Kafka breaks the ordering per key.</li>
+<li><strong>Fixed slots</strong>: Redis Cluster maps each key to a slot with <code>CRC16(key) mod 16384</code>, and moves whole <em>slots</em> between nodes. Hash tags such as <code>{user:42}:cart</code> force related keys into one slot.</li>
+<li><strong>Consistent hashing</strong>: nodes and keys sit on one ring (Cassandra, DynamoDB, Envoy's ring-hash LB), and a new node takes only ~1/N of the keys. Giving each node several positions, called virtual nodes, smooths the distribution (Cassandra's default configuration uses 16 per node; older versions used 256). Alternatives are rendezvous (HRW) hashing, Jump Consistent Hash and Maglev, Google's LB.</li>
 </ul>
-<blockquote>💡 Real world: the "hot partition" problem is a hash working perfectly on a skewed key — <code>tenant_id</code> where one tenant is 40% of traffic lands 40% of load on one partition. A better hash won't help; a better key (tenant + random suffix bucket, or a composite key) will.</blockquote>`,
-        he: `<p>כשהשם <em>הוא</em> ה-hash, שלמות ו-dedupe מגיעים בחינם:</p>
+<blockquote>💡 Real world: a "hot partition" is a hash that works perfectly on a skewed key. If the key is <code>tenant_id</code> and one tenant makes 40% of the traffic, one partition gets 40% of the load. A better hash won't help. A better key will: tenant plus a random bucket suffix, or a composite key.</blockquote>
+<p>We've used SHA-1 here for Git, although the first table called it broken. What does "broken" mean in practice?</p>`,
+        he: `<p>אם השם של אובייקט <em>הוא</em> ה-hash של התוכן שלו, שני דברים שימושיים קורים מעצמם. אובייקטים זהים מקבלים אותו שם ולכן נשמרים פעם אחת, וכל שינוי מתגלה, כי השם כבר לא מתאים. זה נקרא <strong>content addressing</strong>, ואתה משתמש בזה כל יום. בפקודות הראשונות, ראה איך אותו מזהה יוצא גם מ-Git וגם מ-<code>sha1sum</code> רגיל:</p>
 <pre># Git: blob id = SHA-1("blob " + length + "\\0" + content)
 $ echo hello | git hash-object --stdin
 ce013625030ba8dba906f756967f9e9ca394464a
@@ -1285,38 +1483,48 @@ image: nginx@sha256:&lt;digest&gt;     # pin this in prod manifests
 
 $ echo -n hello | sha256sum
 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  -</pre>
-<p><strong>מיקום לפי hash</strong> משתמש ב-hashes מהירים ולא קריפטוגרפיים, כי התנגשויות צפויות ולא מזיקות:</p>
+<p>כלומר, blob id של Git הוא פשוט SHA-1 על header קטן ועל התוכן. ה-digest של Docker הוא אותו רעיון עם SHA-256. tag יכול להצביע מחר על image אחר, ו-digest לא יכול, ולכן מצמידים digests ב-manifests של פרודקשן.</p>
+<p>העבודה השנייה היא <strong>מיקום</strong>: להחליט איזה שרת או partition מחזיק כל key. כאן התנגשויות צפויות ולא מזיקות, ולכן hash מהיר ולא קריפטוגרפי הוא הבחירה הנכונה. יש שלוש דרכים נפוצות, וההבדל ביניהן הוא מה קורה כשמוסיפים מכונה:</p>
 <ul>
-<li><strong>Modulo</strong>: <code>partition = murmur2(key) % 12</code> (Kafka). אותו key ← אותו partition ← סדר לכל key. אבל משנים את N וכמעט הכל זז: מעבר מ-10 ל-11 nodes ממפה מחדש כ-91% מהמפתחות. בגלל זה ב-Kafka הוספת partitions שוברת את הסדר לפי key.</li>
-<li><strong>Slots קבועים</strong>: Redis Cluster ממפה <code>CRC16(key) mod 16384</code> ל-slots, ומזיז <em>slots</em> בין nodes. hash tags כמו <code>{user:42}:cart</code> מכריחים מפתחות קשורים להיכנס ל-slot אחד.</li>
-<li><strong>Consistent hashing</strong>: nodes ומפתחות על טבעת אחת (Cassandra, DynamoDB, ring-hash LB של Envoy); הוספת node מזיזה רק כ-1/N מהמפתחות. Virtual nodes (למשל 256 ל-node) מחליקים את הפיזור. חלופות: rendezvous (HRW) hashing, Jump Consistent Hash, Maglev (ה-LB של Google).</li>
+<li><strong>Modulo</strong>: <code>partition = murmur2(key) % 12</code>, כמו ב-Kafka. אותו key מגיע תמיד לאותו partition, ולכן ההודעות שלו נשארות בסדר. אבל אם משנים את N, כמעט הכול זז: מעבר מ-10 ל-11 nodes ממפה מחדש כ-91% מהמפתחות. בגלל זה הוספת partitions ב-Kafka שוברת את הסדר לפי key.</li>
+<li><strong>Slots קבועים</strong>: Redis Cluster ממפה כל key ל-slot עם <code>CRC16(key) mod 16384</code>, ומעביר <em>slots</em> שלמים בין nodes. עם hash tags כמו <code>{user:42}:cart</code> מכריחים מפתחות קשורים להיכנס ל-slot אחד.</li>
+<li><strong>Consistent hashing</strong>: ה-nodes והמפתחות יושבים על טבעת אחת (Cassandra, DynamoDB, וגם ring-hash LB של Envoy), ו-node חדש לוקח רק כ-1/N מהמפתחות. אם נותנים לכל node כמה מקומות על הטבעת, מה שנקרא virtual nodes, הפיזור נעשה חלק יותר (הקונפיגורציה של Cassandra מגיעה עם 16 לכל node; בגרסאות ישנות היו 256). חלופות הן rendezvous (HRW) hashing, Jump Consistent Hash ו-Maglev, ה-LB של Google.</li>
 </ul>
-<blockquote>💡 מהשטח: בעיית ה-"hot partition" היא hash שעובד מושלם על key מוטה — <code>tenant_id</code> שבו tenant אחד הוא 40% מהתעבורה שם 40% מהעומס על partition אחד. Hash טוב יותר לא יעזור; key טוב יותר (tenant + סיומת אקראית של bucket, או key מורכב) כן.</blockquote>`
+<blockquote>💡 מהשטח: "hot partition" הוא hash שעובד מושלם על key מוטה. אם ה-key הוא <code>tenant_id</code> ו-tenant אחד מייצר 40% מהתעבורה, partition אחד מקבל 40% מהעומס. hash טוב יותר לא יעזור. key טוב יותר כן: tenant עם סיומת אקראית של bucket, או key מורכב.</blockquote>
+<p>השתמשנו כאן ב-SHA-1 בשביל Git, למרות שהטבלה הראשונה אמרה שהוא שבור. מה זה "שבור" בפועל?</p>`
       }
     },
     {
-      h: { en: "Broken hashes and the attacks that still bite", he: "Hashes שבורים וההתקפות שעדיין נושכות" },
+      h: { en: "What \"broken\" means, and four other attacks", he: "מה זה \"שבור\", ועוד ארבע התקפות" },
       body: {
-        en: `<table>
+        en: `<p>A hash is broken when somebody can produce collisions for it in a reasonable time. For MD5 that takes seconds on a laptop. But some of the attacks below work on healthy hashes too, when they're used in the wrong way. The second row is the webhook from our opening:</p>
+<table>
 <tr><th>Attack</th><th>Affects</th><th>Real example</th><th>Defense</th></tr>
 <tr><td>Collision</td><td>MD5 (seconds on a laptop), SHA-1</td><td>Flame malware forged a Microsoft code-signing cert via an MD5 chosen-prefix collision (2012); SHAttered (2017): two different PDFs, same SHA-1, ~2^63 SHA-1 computations; Shambles (2020): chosen-prefix SHA-1 for ~$45k of GPU time</td><td>SHA-256+ for anything signed; NIST retires SHA-1 entirely by 2030</td></tr>
-<tr><td>Length extension</td><td>MD5, SHA-1, SHA-256, SHA-512 used as <code>H(secret ‖ msg)</code></td><td>Flickr API signatures (2009) — attackers appended parameters and computed valid signatures without the secret</td><td>HMAC; or SHA-3 / BLAKE2/3 / SHA-512/256, which aren't vulnerable</td></tr>
+<tr><td>Length extension</td><td>MD5, SHA-1, SHA-256, SHA-512 used as <code>H(secret ‖ msg)</code></td><td>Flickr API signatures (2009): attackers appended parameters and computed valid signatures without the secret</td><td>HMAC; or SHA-3 / BLAKE2/3 / SHA-512/256, which aren't vulnerable</td></tr>
 <tr><td>Timing leak</td><td>Any <code>==</code> on MACs/tokens</td><td>Byte-by-byte guessing of HMACs over the network (measurable with enough samples)</td><td><code>hmac.compare_digest</code>, <code>crypto.timingSafeEqual</code>, <code>MessageDigest.isEqual</code></td></tr>
 <tr><td>Rainbow / dictionary</td><td>Unsalted or fast password hashes</td><td>LinkedIn 2012: 6.5M unsalted SHA-1 hashes, most cracked within days</td><td>Argon2id/scrypt/bcrypt with per-user salt</td></tr>
 <tr><td>Hash flooding</td><td>Unkeyed hash tables on user input</td><td>HashDoS 2011 across PHP, Java, Python, Ruby</td><td>Keyed SipHash, limits on parameter counts</td></tr>
 </table>
-<p>Git still uses SHA-1 object ids, but since Git 2.13 it ships <strong>SHA-1DC</strong>, which detects the SHAttered-style collision pattern and refuses it; <code>git init --object-format=sha256</code> creates SHA-256 repositories (interop with hosting is still limited). MD5 remains fine for non-adversarial checks like <code>Content-MD5</code> against transfer corruption — the question is always "can an attacker choose the input?"</p>
-<blockquote>⚠️ Production tip: for "is this the same file?" across a trust boundary (downloads, artifacts, SBOM), publish SHA-256 <em>and sign it</em> (cosign, minisign, GPG). A checksum on the same compromised server as the binary proves nothing.</blockquote>`,
-        he: `<table>
+<p>With <code>sha256(secret + body)</code>, an attacker who saw one valid signature can append data and compute a new valid signature, without knowing the secret. HMAC was designed to prevent exactly this. The third row explains <code>timingSafeEqual</code>: a normal comparison stops at the first wrong byte, so its duration reveals how much of a guess was right.</p>
+<p>And Git? It still uses SHA-1 object ids, but since Git 2.13 it ships <strong>SHA-1DC</strong>, which detects the SHAttered-style collision pattern and refuses it. <code>git init --object-format=sha256</code> creates SHA-256 repositories, although interop with hosting is still limited. MD5 too remains fine against accidents, for example <code>Content-MD5</code> against corruption in transfer. The question is always the one we started with: can an attacker choose the input?</p>
+<blockquote>⚠️ Production tip: when "is this the same file?" crosses a trust boundary (downloads, artifacts, SBOM), publish a SHA-256 <em>and sign it</em> (cosign, minisign, GPG). A checksum on the same compromised server as the binary proves nothing.</blockquote>
+<p>Back to the pull request. The salt is good, but the hash is too fast: suggest Argon2id through a library, with the parameters stored in the string. For the webhook, suggest HMAC and a constant-time comparison. For cache keys built from your own data, xxHash is enough.</p>
+<p>What to remember: fast for files, slow for passwords, and with a key whenever a stranger controls the input. A hash can't be reversed, so when you need the data back, continue with <a href="#/lesson/crypto-encryption-practice">encryption in practice</a>.</p>`,
+        he: `<p>hash נחשב שבור כשמישהו יכול לייצר בו התנגשויות בזמן סביר. ב-MD5 זה לוקח שניות על לפטופ. אבל חלק מההתקפות כאן עובדות גם על hashes תקינים, כשמשתמשים בהם לא נכון. הסתכל על השורה השנייה, כי זה ה-webhook מהפתיחה שלנו:</p>
+<table>
 <tr><th>התקפה</th><th>פוגעת ב-</th><th>דוגמה אמיתית</th><th>הגנה</th></tr>
 <tr><td>Collision</td><td>MD5 (שניות על לפטופ), SHA-1</td><td>הנוזקה Flame זייפה תעודת code-signing של Microsoft דרך התנגשות chosen-prefix ב-MD5 (2012); SHAttered (2017): שני קבצי PDF שונים, אותו SHA-1, בערך 2^63 חישובי SHA-1; Shambles (2020): chosen-prefix ל-SHA-1 בכ-45 אלף דולר של זמן GPU</td><td>SHA-256 ומעלה לכל דבר חתום; NIST מוציאים את SHA-1 לגמרי משימוש עד 2030</td></tr>
-<tr><td>Length extension</td><td>MD5, SHA-1, SHA-256, SHA-512 בשימוש כ-<code>H(secret ‖ msg)</code></td><td>חתימות ה-API של Flickr (2009) — תוקפים הוסיפו פרמטרים וחישבו חתימות תקינות בלי הסוד</td><td>HMAC; או SHA-3 / BLAKE2/3 / SHA-512/256, שלא פגיעים</td></tr>
+<tr><td>Length extension</td><td>MD5, SHA-1, SHA-256, SHA-512 בשימוש כ-<code>H(secret ‖ msg)</code></td><td>חתימות ה-API של Flickr (2009): תוקפים הוסיפו פרמטרים וחישבו חתימות תקינות בלי הסוד</td><td>HMAC; או SHA-3 / BLAKE2/3 / SHA-512/256, שלא פגיעים</td></tr>
 <tr><td>Timing leak</td><td>כל <code>==</code> על MACs או tokens</td><td>ניחוש HMAC בייט אחרי בייט דרך הרשת (מדיד עם מספיק דגימות)</td><td><code>hmac.compare_digest</code>, <code>crypto.timingSafeEqual</code>, <code>MessageDigest.isEqual</code></td></tr>
 <tr><td>Rainbow / dictionary</td><td>Password hashes בלי salt או מהירים</td><td>LinkedIn 2012: 6.5 מיליון hashes של SHA-1 בלי salt, רובם פוצחו תוך ימים</td><td>Argon2id, scrypt או bcrypt עם salt לכל משתמש</td></tr>
 <tr><td>Hash flooding</td><td>Hash tables בלי מפתח על קלט משתמש</td><td>HashDoS 2011 ב-PHP, Java, Python, Ruby</td><td>SipHash עם מפתח, הגבלה על מספר פרמטרים</td></tr>
 </table>
-<p>Git עדיין משתמש ב-object ids של SHA-1, אבל מאז Git 2.13 הוא מגיע עם <strong>SHA-1DC</strong>, שמזהה את דפוס ההתנגשות של SHAttered ומסרב לו; <code>git init --object-format=sha256</code> יוצר repositories של SHA-256 (התאימות מול שירותי hosting עדיין מוגבלת). MD5 נשאר בסדר לבדיקות לא עוינות כמו <code>Content-MD5</code> מול השחתה בהעברה — השאלה תמיד "האם תוקף יכול לבחור את הקלט?"</p>
-<blockquote>⚠️ טיפ לפרודקשן: בשביל "האם זה אותו קובץ?" מעבר לגבול אמון (הורדות, artifacts, SBOM), מפרסמים SHA-256 <em>וחותמים עליו</em> (cosign, minisign, GPG). Checksum על אותו שרת פרוץ שמחזיק את ה-binary לא מוכיח כלום.</blockquote>`
+<p>עם <code>sha256(secret + body)</code>, תוקף שראה חתימה תקינה אחת יכול להוסיף נתונים בסוף ולחשב חתימה תקינה חדשה, בלי לדעת את הסוד. HMAC תוכנן כדי למנוע בדיוק את זה. השורה השלישית מסבירה את <code>timingSafeEqual</code>: השוואה רגילה עוצרת בבייט השגוי הראשון, ולכן משך הזמן שלה מגלה כמה מהניחוש היה נכון.</p>
+<p>ומה עם Git? הוא עדיין משתמש ב-object ids של SHA-1, אבל מאז Git 2.13 הוא מגיע עם <strong>SHA-1DC</strong>, שמזהה את דפוס ההתנגשות של SHAttered ומסרב לו. הפקודה <code>git init --object-format=sha256</code> יוצרת repositories של SHA-256, אם כי התאימות מול שירותי hosting עדיין מוגבלת. גם MD5 נשאר בסדר מול תאונות, למשל <code>Content-MD5</code> נגד השחתה בהעברה. השאלה היא תמיד זו שהתחלנו איתה: האם תוקף יכול לבחור את הקלט?</p>
+<blockquote>⚠️ טיפ לפרודקשן: כשהשאלה "האם זה אותו קובץ?" חוצה גבול אמון (הורדות, artifacts, SBOM), פרסם SHA-256 <em>וחתום עליו</em> (cosign, minisign, GPG). checksum שיושב על אותו שרת פרוץ יחד עם ה-binary לא מוכיח כלום.</blockquote>
+<p>נחזור ל-pull request. ה-salt טוב, אבל ה-hash מהיר מדי: הצע Argon2id דרך ספרייה, עם הפרמטרים בתוך המחרוזת. ל-webhook הצע HMAC והשוואה בזמן קבוע. למפתחות של cache שנבנים מהנתונים שלך, xxHash מספיק.</p>
+<p>מה לזכור: מהיר לקבצים, איטי לסיסמאות, ועם מפתח בכל פעם שזר שולט בקלט. אי אפשר להפוך hash בחזרה, ולכן כשאתה צריך את הנתונים עצמם, המשך אל <a href="#/lesson/crypto-encryption-practice">הצפנה בפרקטיקה</a>.</p>`
       }
     }
   ],
@@ -1415,55 +1623,72 @@ window.INFRA.lessons.push({
     en: "Encrypt data with an AEAD (AES-256-GCM or ChaCha20-Poly1305) and a nonce that never repeats, move keys with asymmetric crypto (X25519/ML-KEM, RSA-OAEP) in a hybrid scheme, keep keys in a KMS/HSM via envelope encryption, and decide the layer by asking who must NOT be able to read it: the disk thief (at rest), the network (in transit), the DBA (field-level) or even you (end-to-end).",
     he: "מצפינים נתונים עם AEAD (AES-256-GCM או ChaCha20-Poly1305) ו-nonce שאף פעם לא חוזר, מעבירים מפתחות עם קריפטוגרפיה א-סימטרית (X25519/ML-KEM, RSA-OAEP) בסכמה היברידית, מחזיקים מפתחות ב-KMS או HSM דרך envelope encryption, ובוחרים את השכבה לפי השאלה מי אסור שיוכל לקרוא: גנב הדיסק (at rest), הרשת (in transit), ה-DBA (field-level) או אפילו אתה (end-to-end)."
   },
+  intro: {
+    en: `<p>A big customer sends a security questionnaire, and one of the questions is "Is personal data encrypted?". The answer looks easy: the disks are encrypted, the site uses HTTPS, so yes. Then somebody from support opens a user's record in an internal tool, and the ID number is right there on the screen.</p>
+<p>Nobody lied. The data is encrypted against some people and open to others, and the question didn't say against whom. That's the first thing to decide. After it come the technical choices: which algorithm, where the key lives, and what happens when it has to be replaced.</p>
+<p>In this lesson we'll build it from the bottom up, from encrypting one message to managing keys with KMS. By the end you'll be able to choose the right layer, recognize the mistakes that audits find, and give that customer an accurate answer.</p>`,
+    he: `<p>לקוח גדול שולח שאלון אבטחה, ואחת השאלות היא "האם מידע אישי מוצפן?". התשובה נראית קלה: הדיסקים מוצפנים, האתר עובד ב-HTTPS, אז כן. ואז מישהו מהתמיכה פותח רשומה של משתמש בכלי פנימי, ומספר הזהות מופיע שם על המסך.</p>
+<p>אף אחד לא שיקר. המידע מוצפן מפני אנשים מסוימים ופתוח לאחרים, והשאלה לא אמרה מפני מי. זה הדבר הראשון שצריך להחליט. אחריו באות הבחירות הטכניות: איזה אלגוריתם, איפה המפתח גר, ומה קורה כשצריך להחליף אותו.</p>
+<p>בשיעור הזה נבנה את זה מלמטה למעלה, מהצפנה של הודעה אחת ועד ניהול מפתחות עם KMS. בסוף תוכל לבחור את השכבה הנכונה, לזהות את הטעויות שעולות בכל audit, ולתת ללקוח הזה תשובה מדויקת.</p>`
+  },
   analogy: {
     en: "Symmetric encryption is a shared padlock: fast, but both sides need the same key. Asymmetric is an open padlock you mail to anyone — they snap it shut on a box, only your key opens it. Hybrid encryption is the real postal system: you send a cheap, fast padlocked box (AES) and tape to it a tiny envelope holding the box key, locked with the recipient's mail-padlock (RSA/X25519). Envelope encryption with KMS is the same trick, except the master key never leaves the bank's vault — you only ask the bank to unlock the tiny envelope.",
     he: "הצפנה סימטרית זה מנעול משותף: מהיר, אבל לשני הצדדים צריך אותו מפתח. א-סימטרית זה מנעול פתוח שאתה שולח בדואר לכל אחד — הוא סוגר איתו קופסה, ורק המפתח שלך פותח. הצפנה היברידית זה הדואר האמיתי: שולחים קופסה זולה ומהירה עם מנעול (AES), ומדביקים עליה מעטפה קטנה עם מפתח הקופסה, נעולה במנעול-הדואר של הנמען (RSA/X25519). Envelope encryption עם KMS זה אותו טריק, רק שמפתח האב לא יוצא מהכספת של הבנק — אתה רק מבקש מהבנק לפתוח את המעטפה הקטנה."
   },
   sections: [
     {
-      h: { en: "Symmetric: modes, AEAD and the nonce rule", he: "סימטרי: modes, AEAD וחוק ה-nonce" },
+      h: { en: "One key: AES, its modes and the nonce rule", he: "מפתח אחד: AES, ה-modes שלו וחוק ה-nonce" },
       body: {
-        en: `<p>This goes deeper than <a href="#/lesson/pr-applied-crypto-pki">Applied Cryptography &amp; PKI</a>: what to pick, what breaks, and the commands. AES itself is a 128-bit block cipher; the <strong>mode</strong> decides whether it's safe.</p>
+        en: `<p>In symmetric encryption the same key locks and unlocks. The standard algorithm is AES, but saying "we use AES" isn't enough. AES encrypts one block of 128 bits. The <strong>mode</strong> decides how to handle a longer message, and that's where designs succeed or fail. (For the theory, see <a href="#/lesson/pr-applied-crypto-pki">Applied Cryptography &amp; PKI</a>.)</p>
+<p>Look at the second column of the table. Encryption alone hides the content, but it doesn't notice when somebody changes it:</p>
 <table>
 <tr><th>Mode</th><th>Integrity?</th><th>Nonce/IV</th><th>Verdict</th></tr>
 <tr><td>ECB</td><td>No</td><td>none</td><td><strong>Never.</strong> Equal blocks → equal ciphertext; the famous "ECB penguin" image stays recognizable</td></tr>
 <tr><td>CBC</td><td>No</td><td>16-byte random, unpredictable</td><td>Legacy. Without a MAC → padding-oracle attacks (POODLE, Lucky13)</td></tr>
 <tr><td>CTR</td><td>No</td><td>unique counter</td><td>Bit-flipping: attacker flips ciphertext bit = flips plaintext bit</td></tr>
 <tr><td><strong>AES-GCM</strong></td><td>Yes (16-byte tag)</td><td>12-byte, <strong>unique per key</strong></td><td>Default. Hardware-accelerated (AES-NI): several GB/s per core</td></tr>
-<tr><td><strong>ChaCha20-Poly1305</strong></td><td>Yes</td><td>12-byte unique (XChaCha20: 24-byte, random is safe)</td><td>Fast in software — phones and CPUs without AES-NI; TLS and WireGuard use it</td></tr>
+<tr><td><strong>ChaCha20-Poly1305</strong></td><td>Yes</td><td>12-byte unique (XChaCha20: 24-byte, random is safe)</td><td>Fast in software: phones and CPUs without AES-NI; TLS and WireGuard use it</td></tr>
 <tr><td>AES-GCM-SIV</td><td>Yes</td><td>12-byte; reuse only leaks equality</td><td>"Misuse-resistant" choice when you can't guarantee unique nonces</td></tr>
 </table>
-<p><strong>The nonce rule:</strong> with GCM or ChaCha20-Poly1305, encrypting two messages with the same key <em>and</em> nonce leaks the XOR of the plaintexts and the authentication key — the attacker can then forge messages. Random 96-bit nonces are safe for about 2^32 messages per key (NIST's limit); beyond that use a counter, rotate keys, or use XChaCha20 / GCM-SIV.</p>
-<p><strong>Key sizes:</strong> AES-128 is still unbroken; AES-256 is the usual choice today because it keeps a 128-bit margin even against Grover's quantum search. Keys come from a CSPRNG (<code>os.urandom</code>, <code>crypto.randomBytes</code>, <code>/dev/urandom</code>) or a KDF — never from <code>Math.random()</code>, timestamps or a password used directly.</p>
-<blockquote>⚠️ Production tip: Java's <code>Cipher.getInstance("AES")</code> silently means <code>AES/ECB/PKCS5Padding</code>. Always spell out the full transformation: <code>Cipher.getInstance("AES/GCM/NoPadding")</code> with a <code>GCMParameterSpec(128, nonce)</code>. Static analyzers (SpotBugs, Semgrep, CodeQL) flag the short form — turn that rule on.</blockquote>`,
-        he: `<p>השיעור הזה הולך יותר לעומק מ-<a href="#/lesson/pr-applied-crypto-pki">Applied Cryptography &amp; PKI</a>: מה לבחור, מה נשבר, והפקודות. AES עצמו הוא block cipher של 128 ביט; ה-<strong>mode</strong> קובע אם זה בטוח.</p>
+<p>The modes that say "Yes" are called <strong>AEAD</strong>: besides the ciphertext they produce a short tag, and decryption fails if a single bit was changed. Use one of them always, and AES-GCM by default.</p>
+<p>They ask for one thing in return: a <strong>nonce</strong>, a number that is used once. It isn't secret, but it must not repeat under the same key. If two messages share a key <em>and</em> a nonce in GCM or ChaCha20-Poly1305, the XOR of the two plaintexts leaks, and so does the authentication key, so the attacker can forge messages. Random 96-bit nonces are safe for about 2^32 messages per key (NIST's limit). Beyond that use a counter, rotate keys, or move to XChaCha20 / GCM-SIV.</p>
+<p>As for size, AES-128 is still unbroken. AES-256 is the usual choice today because it keeps a 128-bit margin even against Grover's quantum search. The key itself must come from a cryptographic random generator (<code>os.urandom</code>, <code>crypto.randomBytes</code>, <code>/dev/urandom</code>) or from a KDF. Never take it from <code>Math.random()</code>, from a timestamp, or directly from a password.</p>
+<blockquote>⚠️ Production tip: in Java, <code>Cipher.getInstance("AES")</code> silently means <code>AES/ECB/PKCS5Padding</code>, the worst row in the table. Always write the full form: <code>Cipher.getInstance("AES/GCM/NoPadding")</code> with a <code>GCMParameterSpec(128, nonce)</code>. Static analyzers (SpotBugs, Semgrep, CodeQL) flag the short form, so turn that rule on.</blockquote>
+<p>This works well if both sides already have the key. How do you give a key to somebody you've never met?</p>`,
+        he: `<p>בהצפנה סימטרית אותו מפתח נועל ופותח. האלגוריתם המקובל הוא AES, אבל להגיד "אנחנו משתמשים ב-AES" לא מספיק. AES מצפין בלוק אחד של 128 ביט. <strong>ה-mode</strong> קובע איך מטפלים בהודעה ארוכה יותר, ושם המימוש מצליח או נכשל. (לתאוריה, ראה <a href="#/lesson/pr-applied-crypto-pki">Applied Cryptography &amp; PKI</a>.)</p>
+<p>הסתכל על העמודה השנייה בטבלה. הצפנה לבדה מסתירה את התוכן, אבל היא לא שמה לב כשמישהו משנה אותו:</p>
 <table>
 <tr><th>Mode</th><th>שלמות?</th><th>Nonce/IV</th><th>שורה תחתונה</th></tr>
 <tr><td>ECB</td><td>לא</td><td>אין</td><td><strong>אף פעם.</strong> בלוקים שווים ← ciphertext שווה; תמונת "הפינגווין של ECB" המפורסמת נשארת מזוהה</td></tr>
 <tr><td>CBC</td><td>לא</td><td>16 בתים אקראיים ובלתי צפויים</td><td>Legacy. בלי MAC ← התקפות padding oracle (POODLE, Lucky13)</td></tr>
 <tr><td>CTR</td><td>לא</td><td>מונה ייחודי</td><td>Bit-flipping: תוקף הופך ביט ב-ciphertext = הופך ביט ב-plaintext</td></tr>
 <tr><td><strong>AES-GCM</strong></td><td>כן (tag של 16 בתים)</td><td>12 בתים, <strong>ייחודי לכל מפתח</strong></td><td>ברירת המחדל. מואץ בחומרה (AES-NI): כמה GB/s ל-core</td></tr>
-<tr><td><strong>ChaCha20-Poly1305</strong></td><td>כן</td><td>12 בתים ייחודי (XChaCha20: 24 בתים, אקראי זה בטוח)</td><td>מהיר בתוכנה — טלפונים ו-CPUs בלי AES-NI; TLS ו-WireGuard משתמשים בו</td></tr>
+<tr><td><strong>ChaCha20-Poly1305</strong></td><td>כן</td><td>12 בתים ייחודי (XChaCha20: 24 בתים, אקראי זה בטוח)</td><td>מהיר בתוכנה: טלפונים ו-CPUs בלי AES-NI; TLS ו-WireGuard משתמשים בו</td></tr>
 <tr><td>AES-GCM-SIV</td><td>כן</td><td>12 בתים; שימוש חוזר מדליף רק שוויון</td><td>הבחירה ה-"misuse-resistant" כשאי אפשר להבטיח nonces ייחודיים</td></tr>
 </table>
-<p><strong>חוק ה-nonce:</strong> עם GCM או ChaCha20-Poly1305, הצפנה של שתי הודעות עם אותו מפתח <em>ואותו</em> nonce מדליפה את ה-XOR של ה-plaintexts ואת מפתח האימות — ואז התוקף יכול לזייף הודעות. Nonces אקראיים של 96 ביט בטוחים לבערך 2^32 הודעות לכל מפתח (הגבול של NIST); מעבר לזה משתמשים במונה, מחליפים מפתחות, או עוברים ל-XChaCha20 / GCM-SIV.</p>
-<p><strong>גדלי מפתח:</strong> AES-128 עדיין לא שבור; AES-256 הוא הבחירה הרגילה היום כי הוא שומר מרווח של 128 ביט גם מול החיפוש הקוונטי של Grover. מפתחות מגיעים מ-CSPRNG (<code>os.urandom</code>, <code>crypto.randomBytes</code>, <code>/dev/urandom</code>) או מ-KDF — אף פעם לא מ-<code>Math.random()</code>, מ-timestamps או מסיסמה שמשמשת ישירות.</p>
-<blockquote>⚠️ טיפ לפרודקשן: <code>Cipher.getInstance("AES")</code> ב-Java אומר בשקט <code>AES/ECB/PKCS5Padding</code>. תמיד תכתוב את ה-transformation המלא: <code>Cipher.getInstance("AES/GCM/NoPadding")</code> עם <code>GCMParameterSpec(128, nonce)</code>. כלי ניתוח סטטי (SpotBugs, Semgrep, CodeQL) מסמנים את הצורה הקצרה — תדליק את החוק הזה.</blockquote>`
+<p>ה-modes שכתוב לידם "כן" נקראים <strong>AEAD</strong>: מלבד ה-ciphertext הם מייצרים tag קצר, והפענוח נכשל אם השתנה אפילו ביט אחד. השתמש תמיד באחד מהם, וכברירת מחדל ב-AES-GCM.</p>
+<p>הם מבקשים דבר אחד בתמורה: <strong>nonce</strong>, מספר שמשתמשים בו פעם אחת. הוא לא סודי, אבל אסור שיחזור על עצמו עם אותו מפתח. אם לשתי הודעות יש אותו מפתח <em>וגם</em> אותו nonce, ב-GCM או ב-ChaCha20-Poly1305, דולף ה-XOR של שני ה-plaintexts, ויחד איתו גם מפתח האימות, ואז התוקף יכול לזייף הודעות. nonces אקראיים של 96 ביט בטוחים לבערך 2^32 הודעות לכל מפתח (הגבול של NIST). מעבר לזה השתמש במונה, החלף מפתחות, או עבור ל-XChaCha20 או ל-GCM-SIV.</p>
+<p>לגבי הגודל, AES-128 עדיין לא נשבר. AES-256 הוא הבחירה הרגילה היום, כי הוא שומר מרווח של 128 ביט גם מול החיפוש הקוונטי של Grover. המפתח עצמו חייב להגיע ממחולל אקראי קריפטוגרפי (<code>os.urandom</code>, <code>crypto.randomBytes</code>, <code>/dev/urandom</code>) או מ-KDF. לעולם אל תיקח אותו מ-<code>Math.random()</code>, מ-timestamp או ישירות מסיסמה.</p>
+<blockquote>⚠️ טיפ לפרודקשן: ב-Java, הקריאה <code>Cipher.getInstance("AES")</code> אומרת בשקט <code>AES/ECB/PKCS5Padding</code>, השורה הכי גרועה בטבלה. כתוב תמיד את הצורה המלאה: <code>Cipher.getInstance("AES/GCM/NoPadding")</code> עם <code>GCMParameterSpec(128, nonce)</code>. כלי ניתוח סטטי (SpotBugs, Semgrep, CodeQL) מסמנים את הצורה הקצרה, אז הפעל את החוק הזה.</blockquote>
+<p>זה עובד מצוין אם לשני הצדדים כבר יש את המפתח. איך נותנים מפתח למישהו שמעולם לא פגשת?</p>`
       }
     },
     {
-      h: { en: "Asymmetric and hybrid: RSA vs ECC, and why nobody RSA-encrypts files", he: "א-סימטרי והיברידי: RSA מול ECC, ולמה אף אחד לא מצפין קבצים ב-RSA" },
+      h: { en: "Two keys, and why every real system is hybrid", he: "שני מפתחות, ולמה כל מערכת אמיתית היא היברידית" },
       body: {
-        en: `<table>
+        en: `<p>In asymmetric cryptography there's a pair: a public key that you can give to anyone, and a private one that you keep. Different algorithms do different jobs with such a pair. Some encrypt, some sign, and some let two sides agree on a shared key:</p>
+<table>
 <tr><th>Algorithm</th><th>Job</th><th>Security level</th><th>Sizes</th></tr>
 <tr><td>RSA-2048</td><td>Encrypt (OAEP) / sign (PSS)</td><td>~112-bit</td><td>256-byte signatures; minimum acceptable today</td></tr>
 <tr><td>RSA-3072</td><td>same</td><td>~128-bit</td><td>Slow keygen, 384-byte signatures</td></tr>
 <tr><td>ECDSA P-256</td><td>Sign</td><td>~128-bit</td><td>64-byte signatures; needs a good random per signature (Sony PS3 reused it → key leaked)</td></tr>
-<tr><td><strong>Ed25519</strong></td><td>Sign</td><td>~128-bit</td><td>32-byte keys, 64-byte signatures, deterministic — SSH, cosign, git</td></tr>
+<tr><td><strong>Ed25519</strong></td><td>Sign</td><td>~128-bit</td><td>32-byte keys, 64-byte signatures, deterministic: SSH, cosign, git</td></tr>
 <tr><td><strong>X25519</strong></td><td>Key agreement (ECDH)</td><td>~128-bit</td><td>32-byte keys; TLS 1.3, WireGuard, Signal, age</td></tr>
-<tr><td><strong>ML-KEM-768</strong></td><td>Key encapsulation (post-quantum)</td><td>NIST level 3</td><td>1,184-byte public key, 1,088-byte ciphertext — FIPS 203 (2024)</td></tr>
+<tr><td><strong>ML-KEM-768</strong></td><td>Key encapsulation (post-quantum)</td><td>NIST level 3</td><td>1,184-byte public key, 1,088-byte ciphertext: FIPS 203 (2024)</td></tr>
 </table>
-<p>Asymmetric crypto is ~1000x slower than AES and can only handle tiny inputs — RSA-2048 with OAEP-SHA256 encrypts at most <strong>190 bytes</strong>. So every real system is <strong>hybrid</strong>: generate a random symmetric key, encrypt the data with AES-GCM, and encrypt (or agree on) just that key asymmetrically. TLS, PGP, JWE, S/MIME and <strong>HPKE</strong> (RFC 9180, the modern standard used by Encrypted Client Hello and MLS) all work this way.</p>
+<p>If a public key can encrypt, why not use it for the file itself? Because it's ~1000x slower than AES and can handle only tiny inputs. RSA-2048 with OAEP-SHA256 encrypts at most <strong>190 bytes</strong>.</p>
+<p>So every real system is <strong>hybrid</strong>. It generates a random symmetric key, encrypts the data with AES-GCM, and uses the asymmetric part only to encrypt that small key, or to agree on it. TLS, PGP, JWE and S/MIME all work this way. So does <strong>HPKE</strong> (RFC 9180), the modern standard behind Encrypted Client Hello and MLS.</p>
+<p>You can try it with <code>age</code>, a small file encryption tool. Notice that encrypting needs only the public key (<code>-r</code>), and decrypting needs the file with the private one (<code>-i</code>):</p>
 <pre># age: modern hybrid file encryption (X25519 + ChaCha20-Poly1305), used by sops
 $ age-keygen -o key.txt
 Public key: age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
@@ -1472,17 +1697,22 @@ $ age -d -i key.txt -o db.dump db.dump.age
 
 # sops: encrypt only the values in a YAML secret, keys stay readable in git diffs
 $ sops --encrypt --age age1ql3z... secrets.yaml &gt; secrets.enc.yaml</pre>
-<blockquote>💡 Real world: never use RSA PKCS#1 v1.5 <em>encryption</em> padding in new code — Bleichenbacher's 1998 padding oracle came back as ROBOT in 2017 and broke TLS on F5, Citrix and Cisco devices. Use OAEP, or better, skip RSA encryption entirely and use X25519/HPKE.</blockquote>`,
-        he: `<table>
+<p>The last command uses <code>sops</code>, which can work with the same age keys. It encrypts only the values in a YAML file, so a reviewer still sees in the diff which setting was changed.</p>
+<blockquote>💡 Real world: never use RSA PKCS#1 v1.5 <em>encryption</em> padding in new code. Bleichenbacher's padding oracle from 1998 came back as ROBOT in 2017 and broke TLS on F5, Citrix and Cisco devices. Use OAEP, or better, skip RSA encryption and use X25519/HPKE.</blockquote>
+<p>We know how to encrypt. It's time for the question from the beginning: against whom?</p>`,
+        he: `<p>בקריפטוגרפיה א-סימטרית יש זוג: מפתח ציבורי שאפשר לתת לכל אחד, ומפתח פרטי שנשאר אצלך. אלגוריתמים שונים עושים עם זוג כזה עבודות שונות. חלקם מצפינים, חלקם חותמים, וחלקם מאפשרים לשני צדדים להסכים על מפתח משותף:</p>
+<table>
 <tr><th>אלגוריתם</th><th>תפקיד</th><th>רמת אבטחה</th><th>גדלים</th></tr>
 <tr><td>RSA-2048</td><td>הצפנה (OAEP) / חתימה (PSS)</td><td>~112 ביט</td><td>חתימות של 256 בתים; המינימום הסביר היום</td></tr>
 <tr><td>RSA-3072</td><td>אותו דבר</td><td>~128 ביט</td><td>יצירת מפתח איטית, חתימות של 384 בתים</td></tr>
 <tr><td>ECDSA P-256</td><td>חתימה</td><td>~128 ביט</td><td>חתימות של 64 בתים; צריך ערך אקראי טוב לכל חתימה (ב-Sony PS3 השתמשו שוב באותו ערך ← המפתח דלף)</td></tr>
-<tr><td><strong>Ed25519</strong></td><td>חתימה</td><td>~128 ביט</td><td>מפתחות של 32 בתים, חתימות של 64, דטרמיניסטי — SSH, cosign, git</td></tr>
+<tr><td><strong>Ed25519</strong></td><td>חתימה</td><td>~128 ביט</td><td>מפתחות של 32 בתים, חתימות של 64, דטרמיניסטי: SSH, cosign, git</td></tr>
 <tr><td><strong>X25519</strong></td><td>Key agreement (ECDH)</td><td>~128 ביט</td><td>מפתחות של 32 בתים; TLS 1.3, WireGuard, Signal, age</td></tr>
-<tr><td><strong>ML-KEM-768</strong></td><td>Key encapsulation (פוסט-קוונטי)</td><td>NIST level 3</td><td>public key של 1,184 בתים, ciphertext של 1,088 — FIPS 203 (2024)</td></tr>
+<tr><td><strong>ML-KEM-768</strong></td><td>Key encapsulation (פוסט-קוונטי)</td><td>NIST level 3</td><td>public key של 1,184 בתים, ciphertext של 1,088: FIPS 203 (2024)</td></tr>
 </table>
-<p>קריפטוגרפיה א-סימטרית איטית פי 1000 בערך מ-AES ויכולה לטפל רק בקלטים זעירים — RSA-2048 עם OAEP-SHA256 מצפין לכל היותר <strong>190 בתים</strong>. אז כל מערכת אמיתית היא <strong>היברידית</strong>: מייצרים מפתח סימטרי אקראי, מצפינים את הנתונים עם AES-GCM, ומצפינים (או מסכימים על) רק את המפתח הזה בצורה א-סימטרית. TLS, PGP, JWE, S/MIME ו-<strong>HPKE</strong> (RFC 9180, הסטנדרט המודרני שמשמש את Encrypted Client Hello ואת MLS) כולם עובדים ככה.</p>
+<p>אם מפתח ציבורי יודע להצפין, למה לא להצפין איתו את הקובץ עצמו? כי זה איטי בערך פי 1000 מ-AES, ומתאים רק לקלטים זעירים. RSA-2048 עם OAEP-SHA256 מצפין לכל היותר <strong>190 בתים</strong>.</p>
+<p>לכן כל מערכת אמיתית היא <strong>היברידית</strong>. היא מייצרת מפתח סימטרי אקראי, מצפינה את הנתונים עם AES-GCM, ומשתמשת בחלק הא-סימטרי רק כדי להצפין את המפתח הקטן הזה, או כדי להסכים עליו. TLS, PGP, JWE ו-S/MIME כולם עובדים ככה. כך גם <strong>HPKE</strong> (RFC 9180), הסטנדרט המודרני שמאחורי Encrypted Client Hello ו-MLS.</p>
+<p>אפשר לנסות את זה עם <code>age</code>, כלי קטן להצפנת קבצים. שים לב שכדי להצפין צריך רק את המפתח הציבורי (<code>-r</code>), וכדי לפענח צריך את הקובץ עם המפתח הפרטי (<code>-i</code>):</p>
 <pre># age: modern hybrid file encryption (X25519 + ChaCha20-Poly1305), used by sops
 $ age-keygen -o key.txt
 Public key: age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
@@ -1491,36 +1721,46 @@ $ age -d -i key.txt -o db.dump db.dump.age
 
 # sops: encrypt only the values in a YAML secret, keys stay readable in git diffs
 $ sops --encrypt --age age1ql3z... secrets.yaml &gt; secrets.enc.yaml</pre>
-<blockquote>💡 מהשטח: לעולם אל תשתמש ב-padding של RSA PKCS#1 v1.5 ל-<em>הצפנה</em> בקוד חדש — ה-padding oracle של Bleichenbacher מ-1998 חזר כ-ROBOT ב-2017 ושבר TLS במכשירים של F5, Citrix ו-Cisco. משתמשים ב-OAEP, או עדיף, מוותרים לגמרי על הצפנת RSA ועוברים ל-X25519/HPKE.</blockquote>`
+<p>הפקודה האחרונה משתמשת ב-<code>sops</code>, שיודע לעבוד עם אותם מפתחות של age. הוא מצפין רק את הערכים בקובץ YAML, ולכן מי שעושה review עדיין רואה ב-diff איזו הגדרה השתנתה.</p>
+<blockquote>💡 מהשטח: לעולם אל תשתמש ב-padding של RSA PKCS#1 v1.5 ל<em>הצפנה</em> בקוד חדש. ה-padding oracle של Bleichenbacher משנת 1998 חזר בתור ROBOT ב-2017, ושבר TLS במכשירים של F5, Citrix ו-Cisco. השתמש ב-OAEP, או עדיף, ותר על הצפנת RSA ועבור ל-X25519 או ל-HPKE.</blockquote>
+<p>אנחנו יודעים איך להצפין. הגיע הזמן לשאלה מההתחלה: מפני מי?</p>`
       }
     },
     {
-      h: { en: "Which layer? Decide by who must not read it", he: "איזו שכבה? מחליטים לפי מי אסור שיקרא" },
+      h: { en: "Who must not be able to read it?", he: "מי אסור שיוכל לקרוא את זה?" },
       body: {
-        en: `<table>
+        en: `<p>Encryption protects data only up to the point where it's decrypted. If the disk is encrypted, the database still sees everything, and so does whoever can query it. So choose the layer by the person who must be kept out. The last column shows who still gets in:</p>
+<table>
 <tr><th>Layer</th><th>Example</th><th>Protects against</th><th>Does NOT protect against</th></tr>
-<tr><td>At rest (disk/storage)</td><td>EBS/S3 SSE-KMS, LUKS, RDS storage encryption, TDE</td><td>Stolen disks, decommissioned drives, snapshot copied to another account (with KMS key policy)</td><td>Anyone with app or DB access — the DB decrypts transparently for every query</td></tr>
+<tr><td>At rest (disk/storage)</td><td>EBS/S3 SSE-KMS, LUKS, RDS storage encryption, TDE</td><td>Stolen disks, decommissioned drives, snapshot copied to another account (with KMS key policy)</td><td>Anyone with app or DB access: the DB decrypts transparently for every query</td></tr>
 <tr><td>In transit</td><td>TLS 1.3, mTLS in a mesh, WireGuard, IPsec</td><td>Sniffing, MITM on the network, a compromised router</td><td>The endpoints themselves; logs that print the payload</td></tr>
 <tr><td>Field-level / application-level</td><td>Encrypt <code>ssn</code>, <code>card</code> columns in the app with KMS data keys; MongoDB CSFLE / Queryable Encryption</td><td>DBAs, SQL injection dumps, backups, analytics replicas, support tools</td><td>The app servers that hold decrypt rights</td></tr>
 <tr><td>End-to-end</td><td>Signal protocol, WhatsApp, iCloud Advanced Data Protection</td><td>The service provider itself, subpoenas to the provider, a breached backend</td><td>Compromised endpoints (phone malware)</td></tr>
 </table>
-<p>Field-level encryption has a cost: you can't <code>WHERE ssn = ?</code> or index ciphertext. The standard workaround is a <strong>blind index</strong> — store <code>HMAC(index_key, normalized_ssn)</code> next to the ciphertext and search on that (equality only; it leaks which rows share a value). Range queries need tokenization or a specialized scheme.</p>
-<blockquote>⚠️ Production tip: "we're encrypted at rest" answers the auditor, not the attacker. In nearly every breach the attacker came in through the app or stolen credentials, where at-rest encryption is invisible. For the 3-4 truly sensitive fields, add field-level encryption with a separate KMS key whose decrypt permission only one service has (see <a href="#/lesson/pr-data-security">Data Security</a>).</blockquote>`,
-        he: `<table>
+<p>Our ID number was encrypted at rest and in transit. The support tool goes through the application, so neither of these layers was in its way. That takes <strong>field-level</strong> encryption: the application encrypts that column by itself, before it reaches the database.</p>
+<p>This has a cost. You can't run <code>WHERE ssn = ?</code> on ciphertext, or index it. The standard workaround is a <strong>blind index</strong>: store <code>HMAC(index_key, normalized_ssn)</code> next to the ciphertext, and search on that. It supports only equality, and it reveals which rows share a value. Range queries need tokenization or a specialized scheme.</p>
+<blockquote>⚠️ Production tip: "we're encrypted at rest" satisfies the auditor, not the attacker. In nearly every breach the attacker came in through the app or with stolen credentials, and there at-rest encryption is invisible. For the 3-4 truly sensitive fields, add field-level encryption with a separate KMS key that only one service may decrypt with (see <a href="#/lesson/pr-data-security">Data Security</a>).</blockquote>
+<p>That "separate KMS key" is the next step. Where do keys live, and how does an application use a key that it isn't allowed to hold?</p>`,
+        he: `<p>הצפנה מגנה על נתונים רק עד הנקודה שבה מפענחים אותם. אם הדיסק מוצפן, ה-DB עדיין רואה הכול, וגם כל מי שיכול להריץ עליו שאילתה. לכן בחר את השכבה לפי מי שצריך להישאר בחוץ. העמודה האחרונה מראה מי עדיין נכנס:</p>
+<table>
 <tr><th>שכבה</th><th>דוגמה</th><th>מגינה מפני</th><th>לא מגינה מפני</th></tr>
-<tr><td>At rest (דיסק/אחסון)</td><td>EBS/S3 SSE-KMS, LUKS, הצפנת אחסון של RDS, TDE</td><td>דיסקים גנובים, כוננים שיצאו משימוש, snapshot שהועתק לחשבון אחר (עם key policy של KMS)</td><td>כל מי שיש לו גישה לאפליקציה או ל-DB — ה-DB מפענח שקוף לכל שאילתה</td></tr>
+<tr><td>At rest (דיסק/אחסון)</td><td>EBS/S3 SSE-KMS, LUKS, הצפנת אחסון של RDS, TDE</td><td>דיסקים גנובים, כוננים שיצאו משימוש, snapshot שהועתק לחשבון אחר (עם key policy של KMS)</td><td>כל מי שיש לו גישה לאפליקציה או ל-DB: ה-DB מפענח שקוף לכל שאילתה</td></tr>
 <tr><td>In transit</td><td>TLS 1.3, mTLS ב-mesh, WireGuard, IPsec</td><td>האזנה, MITM ברשת, נתב פרוץ</td><td>ה-endpoints עצמם; לוגים שמדפיסים את ה-payload</td></tr>
 <tr><td>Field-level / application-level</td><td>מצפינים עמודות <code>ssn</code>, <code>card</code> באפליקציה עם data keys של KMS; CSFLE / Queryable Encryption של MongoDB</td><td>DBAs, dumps של SQL injection, גיבויים, replicas של אנליטיקה, כלי support</td><td>שרתי האפליקציה שמחזיקים הרשאת decrypt</td></tr>
 <tr><td>End-to-end</td><td>פרוטוקול Signal, WhatsApp, Advanced Data Protection של iCloud</td><td>ספק השירות עצמו, צווים לספק, backend פרוץ</td><td>Endpoints פרוצים (נוזקה בטלפון)</td></tr>
 </table>
-<p>להצפנה ברמת שדה יש מחיר: אי אפשר לעשות <code>WHERE ssn = ?</code> או אינדקס על ciphertext. הפתרון המקובל הוא <strong>blind index</strong> — שומרים <code>HMAC(index_key, normalized_ssn)</code> ליד ה-ciphertext ומחפשים לפיו (רק שוויון; זה מדליף אילו שורות חולקות ערך). שאילתות טווח דורשות טוקניזציה או סכמה מיוחדת.</p>
-<blockquote>⚠️ טיפ לפרודקשן: "אנחנו מוצפנים at rest" עונה למבקר, לא לתוקף. כמעט בכל פריצה התוקף נכנס דרך האפליקציה או דרך credentials גנובים, ושם הצפנת at rest שקופה. ל-3-4 השדות הרגישים באמת, מוסיפים הצפנה ברמת שדה עם מפתח KMS נפרד שרק לשירות אחד יש הרשאת decrypt עליו (ראה <a href="#/lesson/pr-data-security">Data Security</a>).</blockquote>`
+<p>מספר הזהות שלנו היה מוצפן at rest וגם in transit. כלי התמיכה עובר דרך האפליקציה, ולכן אף אחת מהשכבות האלה לא עמדה בדרכו. בשביל זה צריך הצפנה <strong>ברמת שדה</strong>: האפליקציה מצפינה את העמודה הזאת בעצמה, לפני שהיא מגיעה ל-DB.</p>
+<p>יש לזה מחיר. אי אפשר להריץ <code>WHERE ssn = ?</code> על ciphertext, וגם לא לבנות עליו אינדקס. הפתרון המקובל הוא <strong>blind index</strong>: שומרים את <code>HMAC(index_key, normalized_ssn)</code> ליד ה-ciphertext, ומחפשים לפיו. זה תומך רק בשוויון, וזה מגלה לאילו שורות יש אותו ערך. שאילתות טווח דורשות טוקניזציה או סכמה מיוחדת.</p>
+<blockquote>⚠️ טיפ לפרודקשן: "אנחנו מוצפנים at rest" מספק את המבקר, לא את התוקף. כמעט בכל פריצה התוקף נכנס דרך האפליקציה או עם credentials גנובים, ושם הצפנת at rest שקופה. ל-3 או 4 השדות הרגישים באמת, הוסף הצפנה ברמת שדה עם מפתח KMS נפרד, שרק לשירות אחד מותר לפענח איתו (ראה <a href="#/lesson/pr-data-security">Data Security</a>).</blockquote>
+<p>"מפתח KMS נפרד" הוא הצעד הבא. איפה מפתחות גרים, ואיך אפליקציה משתמשת במפתח שאסור לה להחזיק?</p>`
       }
     },
     {
-      h: { en: "Envelope encryption from the CLI, rotation and HSMs", he: "Envelope encryption מה-CLI, rotation ו-HSMs" },
+      h: { en: "Envelope encryption: a key that locks other keys", he: "Envelope encryption: מפתח שנועל מפתחות אחרים" },
       body: {
-        en: `<pre># 1) ask KMS for a fresh 256-bit data key (DEK)
+        en: `<p>A KMS (key management service) keeps a master key that never leaves it. You could send your data there to be encrypted, but <code>aws kms encrypt</code> accepts at most 4 KB of plaintext. Every call also costs a network round trip (~5-10 ms) and counts against the KMS quotas.</p>
+<p>So we use the hybrid idea again. KMS gives you a fresh <strong>data key</strong> (DEK) in two forms: in clear, to use now, and encrypted by the master key, to store. This is <strong>envelope encryption</strong>. In the first response, look at the two fields:</p>
+<pre># 1) ask KMS for a fresh 256-bit data key (DEK)
 $ aws kms generate-data-key --key-id alias/app-data --key-spec AES_256 \\
       --encryption-context tenant=t-42
 {
@@ -1536,14 +1776,18 @@ $ aws kms decrypt --ciphertext-blob fileb://dek.enc --encryption-context tenant=
       --query Plaintext --output text | base64 -d &gt; /dev/shm/dek.bin
 $ aws kms decrypt --ciphertext-blob fileb://dek.enc --encryption-context tenant=t-99 ...
 An error occurred (InvalidCiphertextException) when calling the Decrypt operation:</pre>
+<p>You encrypt gigabytes locally with <code>Plaintext</code>, forget it, and keep <code>CiphertextBlob</code> next to the data. To read the data back you ask KMS to open that small blob. The last command failed because it used a different <strong>encryption context</strong>, <code>t-99</code> instead of <code>t-42</code>.</p>
+<p>The context is worth using. It's authenticated together with the key (this is called AAD) and it's written to CloudTrail, so you get a log of "which service decrypted tenant t-42's key, and when". A key policy can also require it, with <code>kms:EncryptionContext:tenant</code>.</p>
+<p>Two topics always come up next:</p>
 <ul>
-<li><strong>Why not just <code>aws kms encrypt</code>?</strong> It accepts at most 4 KB of plaintext, costs a network round trip (~5-10 ms) and counts against KMS request quotas per call. Envelope encryption calls KMS once per data key and encrypts gigabytes locally.</li>
-<li><strong>Encryption context</strong> is authenticated (AAD) and lands in CloudTrail — you get a log of "which service decrypted tenant t-42's key, when". Key policies can require it (<code>kms:EncryptionContext:tenant</code>).</li>
-<li><strong>Rotation</strong>: <code>aws kms enable-key-rotation --key-id &lt;id&gt; --rotation-period-in-days 180</code> (90-2560 days) or <code>aws kms rotate-key-on-demand</code>. KMS keeps old key material to unwrap old DEKs; nothing is re-encrypted. To retire a compromised key you must <em>re-wrap</em> every DEK (cheap) — and if a DEK itself leaked, re-encrypt that data (expensive).</li>
-<li><strong>HSM</strong>: a tamper-resistant device (FIPS 140-3 Level 3) where keys are generated and used but can't be exported. Cloud KMSs run on HSM fleets; dedicated CloudHSM / Azure Managed HSM / Cloud HSM when regulation demands single-tenant hardware or you need PKCS#11 for e.g. a private CA or payment keys.</li>
+<li><strong>Rotation</strong>: turn it on with <code>aws kms enable-key-rotation --key-id &lt;id&gt; --rotation-period-in-days 180</code> (90-2560 days), or rotate now with <code>aws kms rotate-key-on-demand</code>. KMS keeps the old key material to open old DEKs, and nothing is encrypted again. To retire a compromised master key you must <em>re-wrap</em> every DEK, which is cheap. If a DEK itself leaked, you must encrypt its data again, which is expensive.</li>
+<li><strong>HSM</strong>: a tamper-resistant device (FIPS 140-3 Level 3) that creates and uses keys but doesn't let them out. Cloud KMSs run on fleets of HSMs. You need a dedicated one (CloudHSM, Azure Managed HSM, Cloud HSM) when regulation demands single-tenant hardware, or when you need PKCS#11, e.g. for a private CA or payment keys.</li>
 </ul>
-<blockquote>💡 Real world: S3 Bucket Keys exist because SSE-KMS used to call KMS for every object — a bucket with billions of small objects ran up huge KMS bills and throttling. A bucket-level key derived from KMS cuts those calls by up to 99%. Same lesson for your own code: cache DEKs with tight limits.</blockquote>`,
-        he: `<pre># 1) ask KMS for a fresh 256-bit data key (DEK)
+<blockquote>💡 Real world: SSE-KMS used to call KMS for every S3 object, and buckets with billions of small objects ran into huge KMS bills and throttling. S3 Bucket Keys, one key per bucket derived from KMS, cut those calls by up to 99%. The same applies to your own code: cache DEKs, with tight limits.</blockquote>
+<p>Data on disk is covered now. For data on the network, TLS does all of this for you, and it's going through a change of its own.</p>`,
+        he: `<p>KMS (key management service) מחזיק מפתח ראשי שאף פעם לא יוצא ממנו. אפשר היה לשלוח אליו את הנתונים להצפנה, אבל <code>aws kms encrypt</code> מקבל לכל היותר 4 KB של plaintext. כל קריאה גם עולה round trip ברשת (בערך 5 עד 10 ms) ונספרת מול ה-quotas של KMS.</p>
+<p>לכן משתמשים שוב ברעיון ההיברידי. KMS נותן לך <strong>data key</strong> (DEK) טרי בשתי צורות: גלוי, לשימוש עכשיו, ומוצפן במפתח הראשי, לשמירה. זה <strong>envelope encryption</strong>. בתשובה הראשונה, הסתכל על שני השדות:</p>
+<pre># 1) ask KMS for a fresh 256-bit data key (DEK)
 $ aws kms generate-data-key --key-id alias/app-data --key-spec AES_256 \\
       --encryption-context tenant=t-42
 {
@@ -1559,50 +1803,57 @@ $ aws kms decrypt --ciphertext-blob fileb://dek.enc --encryption-context tenant=
       --query Plaintext --output text | base64 -d &gt; /dev/shm/dek.bin
 $ aws kms decrypt --ciphertext-blob fileb://dek.enc --encryption-context tenant=t-99 ...
 An error occurred (InvalidCiphertextException) when calling the Decrypt operation:</pre>
+<p>אתה מצפין gigabytes אצלך עם <code>Plaintext</code>, שוכח אותו, ושומר את <code>CiphertextBlob</code> ליד הנתונים. כדי לקרוא את הנתונים בחזרה אתה מבקש מ-KMS לפתוח את ה-blob הקטן הזה. הפקודה האחרונה נכשלה כי היא השתמשה <strong>ב-encryption context</strong> אחר, <code>t-99</code> במקום <code>t-42</code>.</p>
+<p>כדאי להשתמש ב-context. הוא מאומת יחד עם המפתח (זה נקרא AAD) ונרשם ב-CloudTrail, וכך מקבלים לוג של "איזה שירות פענח את המפתח של tenant t-42, ומתי". גם key policy יכולה לדרוש אותו, עם <code>kms:EncryptionContext:tenant</code>.</p>
+<p>שני נושאים תמיד עולים אחר כך:</p>
 <ul>
-<li><strong>למה לא פשוט <code>aws kms encrypt</code>?</strong> הוא מקבל לכל היותר 4 KB של plaintext, עולה round trip ברשת (כ-5-10 ms) ונספר מול ה-quotas של KMS בכל קריאה. Envelope encryption פונה ל-KMS פעם אחת לכל data key ומצפין gigabytes מקומית.</li>
-<li><strong>Encryption context</strong> מאומת (AAD) ונכנס ל-CloudTrail — מקבלים לוג של "איזה שירות פענח את המפתח של tenant t-42, ומתי". Key policies יכולות לדרוש אותו (<code>kms:EncryptionContext:tenant</code>).</li>
-<li><strong>Rotation</strong>: <code>aws kms enable-key-rotation --key-id &lt;id&gt; --rotation-period-in-days 180</code> (בין 90 ל-2560 יום) או <code>aws kms rotate-key-on-demand</code>. KMS שומר את חומר המפתח הישן כדי לפתוח DEKs ישנים; שום דבר לא מוצפן מחדש. כדי להוציא משימוש מפתח שנפרץ צריך לעשות <em>re-wrap</em> לכל DEK (זול) — ואם DEK עצמו דלף, מצפינים מחדש את הנתונים האלה (יקר).</li>
-<li><strong>HSM</strong>: מכשיר עמיד לחבלה (FIPS 140-3 Level 3) שבו מפתחות נוצרים ומשמשים אבל אי אפשר לייצא אותם. שירותי KMS בענן רצים על ציי HSM; CloudHSM / Azure Managed HSM / Cloud HSM ייעודיים כשרגולציה דורשת חומרה single-tenant או כשצריך PKCS#11, למשל ל-CA פרטי או למפתחות תשלומים.</li>
+<li><strong>Rotation</strong>: מפעילים עם <code>aws kms enable-key-rotation --key-id &lt;id&gt; --rotation-period-in-days 180</code> (בין 90 ל-2560 יום), או מחליפים מיד עם <code>aws kms rotate-key-on-demand</code>. KMS שומר את חומר המפתח הישן כדי לפתוח DEKs ישנים, ושום דבר לא מוצפן מחדש. כדי להוציא משימוש מפתח ראשי שנפרץ צריך לעשות <em>re-wrap</em> לכל DEK, וזה זול. אם DEK עצמו דלף, צריך להצפין מחדש את הנתונים שלו, וזה יקר.</li>
+<li><strong>HSM</strong>: מכשיר עמיד לחבלה (FIPS 140-3 Level 3) שיוצר מפתחות ומשתמש בהם, אבל לא נותן להם לצאת. שירותי KMS בענן רצים על ציי HSM. צריך אחד ייעודי (CloudHSM, Azure Managed HSM, Cloud HSM) כשרגולציה דורשת חומרה של single-tenant, או כשצריך PKCS#11, למשל ל-CA פרטי או למפתחות תשלומים.</li>
 </ul>
-<blockquote>💡 מהשטח: S3 Bucket Keys קיימים כי SSE-KMS פנה פעם ל-KMS על כל אובייקט — bucket עם מיליארדי אובייקטים קטנים צבר חשבונות KMS ענקיים ו-throttling. מפתח ברמת bucket שנגזר מ-KMS חותך את הקריאות האלה בעד 99%. אותו לקח לקוד שלך: עושים cache ל-DEKs עם מגבלות הדוקות.</blockquote>`
+<blockquote>💡 מהשטח: SSE-KMS היה פונה ל-KMS על כל אובייקט ב-S3, ו-buckets עם מיליארדי אובייקטים קטנים צברו חשבונות KMS ענקיים ו-throttling. S3 Bucket Keys, מפתח אחד לכל bucket שנגזר מ-KMS, חתכו את הקריאות האלה בעד 99%. אותו דבר נכון לקוד שלך: עשה cache ל-DEKs, עם מגבלות הדוקות.</blockquote>
+<p>הנתונים על הדיסק מכוסים עכשיו. לנתונים ברשת, TLS עושה את כל זה בשבילך, והוא עובר עכשיו שינוי משלו.</p>`
       }
     },
     {
-      h: { en: "TLS 1.3 and post-quantum, briefly and carefully", he: "TLS 1.3 ופוסט-קוונטי, בקצרה ובזהירות" },
+      h: { en: "TLS 1.3, and getting ready for quantum computers", he: "TLS 1.3, וההכנה למחשבים קוונטיים" },
       body: {
-        en: `<p>TLS 1.3 removed everything that kept breaking: RSA key transport (no forward secrecy), CBC, RC4, SHA-1, renegotiation, compression. Only three AEAD suites are common — <code>TLS_AES_128_GCM_SHA256</code>, <code>TLS_AES_256_GCM_SHA384</code>, <code>TLS_CHACHA20_POLY1305_SHA256</code> — and the handshake takes 1 RTT (0-RTT resumption exists, but 0-RTT data can be replayed, so only allow it for idempotent requests).</p>
-<p><strong>Post-quantum status (what's actually deployed):</strong></p>
+        en: `<p>TLS 1.3 is mostly a story of removing things. RSA key transport (which had no forward secrecy), CBC, RC4, SHA-1, renegotiation and compression kept breaking, so they're gone. Three AEAD suites are common: <code>TLS_AES_128_GCM_SHA256</code>, <code>TLS_AES_256_GCM_SHA384</code> and <code>TLS_CHACHA20_POLY1305_SHA256</code>. The handshake takes 1 RTT. Resumption with 0-RTT also exists, but an attacker can replay 0-RTT data, so allow it only for idempotent requests.</p>
+<p>The change that's happening now is about quantum computers. A large enough one could break the key exchange that we use today. It doesn't exist yet, but traffic can be recorded now and decrypted later ("harvest now, decrypt later"). So where do things stand?</p>
 <ul>
-<li><strong>Key exchange is already hybrid in production.</strong> Chrome (since 131), Edge and Firefox offer <code>X25519MLKEM768</code> by default — X25519 combined with ML-KEM-768 (FIPS 203), so the session is safe if <em>either</em> holds. Cloudflare and other large CDNs accept it, Go 1.24+ <code>crypto/tls</code> enables it by default, and OpenSSL 3.5 ships it in its default groups. The motivation is "harvest now, decrypt later": recorded traffic could be decrypted by a future quantum computer.</li>
-<li><strong>Certificates/signatures are not yet post-quantum</strong> in the public WebPKI. ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) are standardized, but PQ certificates are large and still being worked out. A forged signature requires a quantum computer <em>at the time of the handshake</em>, so this is less urgent.</li>
-<li><strong>Symmetric crypto is fine.</strong> AES-256 and SHA-256/384 stay; that's why at-rest data encrypted with AES-256 doesn't need a PQ migration.</li>
-<li>Practical side effect: the ClientHello grows to ~1.2 KB+ and may span two packets; a few buggy middleboxes that assume one packet drop it — an "only Chrome users fail through our old firewall" symptom.</li>
+<li><strong>Key exchange is already hybrid in production.</strong> Chrome (since 131), Edge and Firefox offer <code>X25519MLKEM768</code> by default. It combines X25519 with ML-KEM-768 (FIPS 203), so the session is safe if <em>either</em> of them holds. Cloudflare and other large CDNs accept it, <code>crypto/tls</code> in Go 1.24+ enables it by default, and OpenSSL 3.5 has it in its default groups.</li>
+<li><strong>Certificates and signatures are not post-quantum yet</strong> in the public WebPKI. ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) are standardized, but such certificates are large and still being worked out. It's also less urgent, because forging a signature needs a quantum computer <em>at the time of the handshake</em>.</li>
+<li><strong>Symmetric crypto is fine.</strong> AES-256 and SHA-256/384 stay, so data at rest under AES-256 doesn't need a migration.</li>
 </ul>
+<p>One side effect may reach your on-call shift. The ClientHello grows to ~1.2 KB or more and may span two packets, and a few buggy middleboxes drop it. The symptom is "only Chrome users fail through our old firewall". To see what your own connection negotiated:</p>
 <pre># what did we negotiate? (OpenSSL 3.5+ shows the group in the handshake summary)
 $ openssl s_client -connect cloudflare.com:443 -groups X25519MLKEM768 &lt;/dev/null 2&gt;/dev/null \\
     | grep -iE 'group|Protocol|Cipher'
 # Chrome: DevTools → Security tab → "Key exchange: X25519MLKEM768"</pre>
-<blockquote>💡 Real world: the first PQ step for most teams is an inventory, not new code: which TLS libraries, versions and long-lived key-exchange paths (VPNs, internal mTLS, SSH) you run, and whether data you send today must stay secret for 10+ years. Upgrading the TLS library (OpenSSL 3.5+, Go 1.24+, recent BoringSSL) gets you hybrid key exchange for free.</blockquote>`,
-        he: `<p>TLS 1.3 הסיר את כל מה שהמשיך להישבר: RSA key transport (בלי forward secrecy), CBC, RC4, SHA-1, renegotiation, דחיסה. נפוצות רק שלוש סוויטות AEAD — <code>TLS_AES_128_GCM_SHA256</code>, <code>TLS_AES_256_GCM_SHA384</code>, <code>TLS_CHACHA20_POLY1305_SHA256</code> — וה-handshake לוקח RTT אחד (קיים resumption של 0-RTT, אבל אפשר לשלוח שוב נתוני 0-RTT, אז מאפשרים אותו רק לבקשות idempotent).</p>
-<p><strong>מצב הפוסט-קוונטי (מה שבאמת בפרודקשן):</strong></p>
+<p>If the group is <code>X25519MLKEM768</code>, the key exchange was hybrid.</p>
+<blockquote>💡 Real world: for most teams the first step is an inventory and not new code. Which TLS libraries and versions do you run, which long-lived key-exchange paths do you have (VPNs, internal mTLS, SSH), and must the data you send today stay secret for 10+ years? Upgrading the TLS library (OpenSSL 3.5+, Go 1.24+, recent BoringSSL) gives you hybrid key exchange for free.</blockquote>
+<p>TLS is written by specialists. What about the encryption code in your own repository?</p>`,
+        he: `<p>הסיפור של TLS 1.3 הוא בעיקר הסרה של דברים. RSA key transport (שלא נתן forward secrecy), CBC, RC4, SHA-1, renegotiation ודחיסה נשברו שוב ושוב, ולכן הם אינם. שלוש סוויטות AEAD נפוצות: <code>TLS_AES_128_GCM_SHA256</code>, <code>TLS_AES_256_GCM_SHA384</code> ו-<code>TLS_CHACHA20_POLY1305_SHA256</code>. ה-handshake לוקח RTT אחד. קיים גם resumption של 0-RTT, אבל תוקף יכול לשלוח שוב נתוני 0-RTT, ולכן אפשר אותו רק לבקשות idempotent.</p>
+<p>השינוי שקורה עכשיו קשור למחשבים קוונטיים. מחשב כזה, גדול מספיק, יוכל לשבור את ה-key exchange שאנחנו משתמשים בו היום. הוא עוד לא קיים, אבל אפשר להקליט תעבורה עכשיו ולפענח אותה בעתיד ("harvest now, decrypt later"). אז איפה הדברים עומדים?</p>
 <ul>
-<li><strong>ה-key exchange כבר היברידי בפרודקשן.</strong> Chrome (מגרסה 131), Edge ו-Firefox מציעים <code>X25519MLKEM768</code> כברירת מחדל — X25519 בשילוב ML-KEM-768 (FIPS 203), כך שהסשן בטוח אם <em>אחד מהם</em> מחזיק. Cloudflare ו-CDNs גדולים אחרים מקבלים אותו, <code>crypto/tls</code> של Go 1.24 ומעלה מפעיל אותו כברירת מחדל, ו-OpenSSL 3.5 כולל אותו ב-groups הדיפולטיים. המוטיבציה היא "harvest now, decrypt later": תעבורה מוקלטת עלולה להיפתח ע\"י מחשב קוונטי עתידי.</li>
-<li><strong>תעודות וחתימות עוד לא פוסט-קוונטיות</strong> ב-WebPKI הציבורי. ML-DSA (FIPS 204) ו-SLH-DSA (FIPS 205) עברו סטנדרטיזציה, אבל תעודות PQ גדולות ועדיין בעבודה. זיוף חתימה דורש מחשב קוונטי <em>בזמן ה-handshake</em>, אז זה פחות דחוף.</li>
-<li><strong>קריפטוגרפיה סימטרית בסדר.</strong> AES-256 ו-SHA-256/384 נשארים; לכן נתוני at rest שהוצפנו ב-AES-256 לא צריכים מיגרציית PQ.</li>
-<li>תופעת לוואי מעשית: ה-ClientHello גדל לכ-1.2 KB ומעלה ועלול להתפרס על שני packets; כמה middleboxes באגיים שמניחים packet אחד זורקים אותו — סימפטום של "רק משתמשי Chrome נכשלים דרך ה-firewall הישן שלנו".</li>
+<li><strong>ה-key exchange כבר היברידי בפרודקשן.</strong> Chrome (מגרסה 131), Edge ו-Firefox מציעים <code>X25519MLKEM768</code> כברירת מחדל. הוא משלב X25519 עם ML-KEM-768 (FIPS 203), ולכן ה-session בטוח אם <em>אחד מהם</em> מחזיק. Cloudflare ו-CDN-ים גדולים אחרים מקבלים אותו, <code>crypto/tls</code> של Go 1.24 ומעלה מפעיל אותו כברירת מחדל, וב-OpenSSL 3.5 הוא נמצא ב-groups של ברירת המחדל.</li>
+<li><strong>תעודות וחתימות עוד לא פוסט-קוונטיות</strong> ב-WebPKI הציבורי. ML-DSA (FIPS 204) ו-SLH-DSA (FIPS 205) כבר תקניים, אבל תעודות כאלה גדולות ועדיין בעבודה. זה גם פחות דחוף, כי כדי לזייף חתימה צריך מחשב קוונטי <em>בזמן ה-handshake</em>.</li>
+<li><strong>הקריפטוגרפיה הסימטרית בסדר.</strong> AES-256 ו-SHA-256/384 נשארים, ולכן נתונים at rest שמוצפנים ב-AES-256 לא צריכים מיגרציה.</li>
 </ul>
+<p>תופעת לוואי אחת עלולה להגיע ל-on-call שלך. ה-ClientHello גדל לכ-1.2 KB ומעלה ועלול להתפרס על שני packets, וכמה middleboxes עם באגים זורקים אותו. הסימפטום הוא "רק משתמשי Chrome נכשלים דרך ה-firewall הישן שלנו". כך רואים מה החיבור שלך סיכם:</p>
 <pre># what did we negotiate? (OpenSSL 3.5+ shows the group in the handshake summary)
 $ openssl s_client -connect cloudflare.com:443 -groups X25519MLKEM768 &lt;/dev/null 2&gt;/dev/null \\
     | grep -iE 'group|Protocol|Cipher'
 # Chrome: DevTools → Security tab → "Key exchange: X25519MLKEM768"</pre>
-<blockquote>💡 מהשטח: הצעד הפוסט-קוונטי הראשון לרוב הצוותים הוא מיפוי, לא קוד חדש: אילו ספריות TLS וגרסאות רצות אצלך, אילו מסלולי key exchange ארוכי טווח (VPNs, mTLS פנימי, SSH), והאם נתונים שאתה שולח היום צריכים להישאר סודיים 10 שנים ומעלה. שדרוג ספריית ה-TLS (OpenSSL 3.5+, Go 1.24+, BoringSSL עדכני) נותן לך key exchange היברידי בחינם.</blockquote>`
+<p>אם ה-group הוא <code>X25519MLKEM768</code>, ה-key exchange היה היברידי.</p>
+<blockquote>💡 מהשטח: לרוב הצוותים הצעד הראשון הוא מיפוי ולא קוד חדש. אילו ספריות TLS וגרסאות רצות אצלך, אילו מסלולי key exchange ארוכי טווח יש לך (VPNs, mTLS פנימי, SSH), והאם הנתונים שאתה שולח היום חייבים להישאר סודיים 10 שנים ומעלה? שדרוג של ספריית ה-TLS (OpenSSL 3.5+, Go 1.24+, BoringSSL עדכני) נותן לך key exchange היברידי בחינם.</blockquote>
+<p>את TLS כותבים מומחים. מה עם קוד ההצפנה ב-repository שלך?</p>`
       }
     },
     {
-      h: { en: "Code it right, and the mistakes that show up in audits", he: "לכתוב את זה נכון, והטעויות שעולות בכל audit" },
+      h: { en: "Encryption in your own code, and what audits find", he: "הצפנה בקוד שלך, ומה עולה בכל audit" },
       body: {
-        en: `<pre>// Node.js — AES-256-GCM with AAD
+        en: `<p>Here is AES-256-GCM in Node.js with everything we've seen: a random nonce for each message, a tag, and AAD, extra data that isn't secret but must match. Before you read the last line, guess what happens when a value that was sealed for user 42 is opened as user 43:</p>
+<pre>// Node.js — AES-256-GCM with AAD
 const crypto = require('node:crypto');
 const key = crypto.randomBytes(32);                  // from KMS in real life (DEK)
 
@@ -1621,12 +1872,15 @@ function open(blob, aad) {
 }
 open(seal('4111-1111', 'user=42;col=card'), 'user=43;col=card');
 // Error: Unsupported state or unable to authenticate data     &lt;- tag check failed: tampered or wrong AAD</pre>
+<p>It fails. The ciphertext wasn't touched, but the AAD ties it to one user and one column. If somebody copies the encrypted card number into another user's row, it won't open there.</p>
+<p>If you don't need that control, use something harder to get wrong. In Python, Fernet takes care of the nonce, the authentication and even the expiry:</p>
 <pre># Python — high-level first: Fernet = AES-128-CBC + HMAC-SHA256 + timestamp, hard to misuse
 from cryptography.fernet import Fernet, InvalidToken
 f = Fernet(Fernet.generate_key())
 token = f.encrypt(b"api-secret")       # gAAAAAB...
 f.decrypt(token, ttl=3600)             # raises InvalidToken if tampered or older than 1h
 # low-level AESGCM raises cryptography.exceptions.InvalidTag on tampering</pre>
+<p>The table lists the mistakes that keep coming back in audits. Search your own code for each of them:</p>
 <table>
 <tr><th>Mistake</th><th>What goes wrong</th><th>Do instead</th></tr>
 <tr><td>ECB (incl. Java's <code>"AES"</code> default)</td><td>Patterns leak</td><td>AES-GCM / ChaCha20-Poly1305</td></tr>
@@ -1634,11 +1888,14 @@ f.decrypt(token, ttl=3600)             # raises InvalidToken if tampered or olde
 <tr><td>Encrypt without authenticate (CBC/CTR alone)</td><td>Padding oracles, bit-flipping</td><td>AEAD always</td></tr>
 <tr><td>Hardcoded keys / keys in git or env files in images</td><td>One leak = all data; GitHub secret scanning finds millions per year</td><td>KMS / secret manager, envelope encryption, gitleaks in CI</td></tr>
 <tr><td>Homemade crypto ("XOR with a secret", custom protocols)</td><td>Broken by the first competent reviewer</td><td>libsodium, Tink, <code>cryptography</code>, Node <code>crypto</code>, age</td></tr>
-<tr><td><code>openssl enc -aes-256-cbc</code> with a password</td><td><code>*** WARNING : deprecated key derivation used.</code> — weak MD5-based KDF, no integrity</td><td><code>age</code>, or at least <code>-pbkdf2 -iter 600000</code></td></tr>
+<tr><td><code>openssl enc -aes-256-cbc</code> with a password</td><td><code>*** WARNING : deprecated key derivation used.</code>: weak MD5-based KDF, no integrity</td><td><code>age</code>, or at least <code>-pbkdf2 -iter 600000</code></td></tr>
 <tr><td>Key stored next to the data</td><td>Encryption is decorative</td><td>Separate KMS key, separate permissions, audit</td></tr>
 </table>
-<blockquote>⚠️ Production tip: decide the <strong>ciphertext format</strong> up front and version it: <code>v1 | key_id | nonce | tag | ciphertext</code>. Without a version byte and a key id, rotating algorithms or keys later means guessing how each row was encrypted.</blockquote>`,
-        he: `<pre>// Node.js — AES-256-GCM with AAD
+<blockquote>⚠️ Production tip: decide on a <strong>ciphertext format</strong> from the start, and give it a version: <code>v1 | key_id | nonce | tag | ciphertext</code>. Without a version byte and a key id, changing algorithms or keys later means guessing how each row was encrypted.</blockquote>
+<p>Now the questionnaire can get a precise answer: "Disks and traffic are encrypted. ID numbers are also encrypted by the application, with a key that only one service may use, and every decryption is logged." If the second sentence isn't true yet, you know what to build.</p>
+<p>What to remember: AEAD for the data, hybrid for the key, KMS for the master key, and never repeat a nonce. To store the other secrets of your system, continue with <a href="#/lesson/cloud-secrets-management">secrets management</a>. For values that you only need to verify, such as passwords, use <a href="#/lesson/crypto-hashing-practice">hashing</a> and not encryption.</p>`,
+        he: `<p>הנה AES-256-GCM ב-Node.js עם כל מה שראינו: nonce אקראי לכל הודעה, tag, ו-AAD, כלומר נתונים נוספים שאינם סודיים אבל חייבים להתאים. לפני שאתה קורא את השורה האחרונה, נחש מה קורה כשערך שננעל עבור משתמש 42 נפתח בתור משתמש 43:</p>
+<pre>// Node.js — AES-256-GCM with AAD
 const crypto = require('node:crypto');
 const key = crypto.randomBytes(32);                  // from KMS in real life (DEK)
 
@@ -1657,12 +1914,15 @@ function open(blob, aad) {
 }
 open(seal('4111-1111', 'user=42;col=card'), 'user=43;col=card');
 // Error: Unsupported state or unable to authenticate data     &lt;- tag check failed: tampered or wrong AAD</pre>
+<p>זה נכשל. אף אחד לא נגע ב-ciphertext, אבל ה-AAD קושר אותו למשתמש אחד ולעמודה אחת. אם מישהו יעתיק את מספר הכרטיס המוצפן לשורה של משתמש אחר, הוא לא ייפתח שם.</p>
+<p>אם אתה לא צריך את השליטה הזאת, השתמש במשהו שקשה יותר לטעות בו. ב-Python, הספרייה Fernet מטפלת ב-nonce, באימות ואפילו בתפוגה:</p>
 <pre># Python — high-level first: Fernet = AES-128-CBC + HMAC-SHA256 + timestamp, hard to misuse
 from cryptography.fernet import Fernet, InvalidToken
 f = Fernet(Fernet.generate_key())
 token = f.encrypt(b"api-secret")       # gAAAAAB...
 f.decrypt(token, ttl=3600)             # raises InvalidToken if tampered or older than 1h
 # low-level AESGCM raises cryptography.exceptions.InvalidTag on tampering</pre>
+<p>הטבלה מפרטת את הטעויות שחוזרות שוב ושוב ב-audits. חפש כל אחת מהן בקוד שלך:</p>
 <table>
 <tr><th>טעות</th><th>מה משתבש</th><th>מה עושים במקום</th></tr>
 <tr><td>ECB (כולל ברירת המחדל <code>"AES"</code> של Java)</td><td>דפוסים דולפים</td><td>AES-GCM / ChaCha20-Poly1305</td></tr>
@@ -1670,10 +1930,12 @@ f.decrypt(token, ttl=3600)             # raises InvalidToken if tampered or olde
 <tr><td>הצפנה בלי אימות (CBC או CTR לבד)</td><td>Padding oracles, bit-flipping</td><td>תמיד AEAD</td></tr>
 <tr><td>מפתחות hardcoded / מפתחות ב-git או בקבצי env בתוך images</td><td>דליפה אחת = כל הנתונים; ה-secret scanning של GitHub מוצא מיליונים בשנה</td><td>KMS או secret manager, envelope encryption, gitleaks ב-CI</td></tr>
 <tr><td>קריפטו תוצרת בית ("XOR עם סוד", פרוטוקולים מומצאים)</td><td>נשבר אצל ה-reviewer המוכשר הראשון</td><td>libsodium, Tink, <code>cryptography</code>, <code>crypto</code> של Node, age</td></tr>
-<tr><td><code>openssl enc -aes-256-cbc</code> עם סיסמה</td><td><code>*** WARNING : deprecated key derivation used.</code> — KDF חלש מבוסס MD5, בלי שלמות</td><td><code>age</code>, או לפחות <code>-pbkdf2 -iter 600000</code></td></tr>
+<tr><td><code>openssl enc -aes-256-cbc</code> עם סיסמה</td><td><code>*** WARNING : deprecated key derivation used.</code>: KDF חלש מבוסס MD5, בלי שלמות</td><td><code>age</code>, או לפחות <code>-pbkdf2 -iter 600000</code></td></tr>
 <tr><td>מפתח שנשמר ליד הנתונים</td><td>ההצפנה קישוטית</td><td>מפתח KMS נפרד, הרשאות נפרדות, audit</td></tr>
 </table>
-<blockquote>⚠️ טיפ לפרודקשן: תחליט מראש על <strong>פורמט ה-ciphertext</strong> ותנהל לו גרסה: <code>v1 | key_id | nonce | tag | ciphertext</code>. בלי בייט גרסה ו-key id, החלפת אלגוריתמים או מפתחות בעתיד אומרת לנחש איך כל שורה הוצפנה.</blockquote>`
+<blockquote>⚠️ טיפ לפרודקשן: החלט כבר בהתחלה על <strong>פורמט ל-ciphertext</strong>, ותן לו גרסה: <code>v1 | key_id | nonce | tag | ciphertext</code>. בלי בייט של גרסה ובלי key id, החלפת אלגוריתם או מפתח בעתיד אומרת לנחש איך כל שורה הוצפנה.</blockquote>
+<p>עכשיו אפשר לתת לשאלון תשובה מדויקת: "הדיסקים והתעבורה מוצפנים. מספרי זהות מוצפנים גם על ידי האפליקציה, עם מפתח שרק שירות אחד רשאי להשתמש בו, וכל פענוח נרשם בלוג". אם המשפט השני עוד לא נכון אצלך, אתה יודע מה לבנות.</p>
+<p>מה לזכור: AEAD לנתונים, היברידי למפתח, KMS למפתח הראשי, ולעולם לא לחזור על nonce. כדי לשמור את שאר הסודות של המערכת, המשך אל <a href="#/lesson/cloud-secrets-management">ניהול סודות</a>. לערכים שצריך רק לאמת, כמו סיסמאות, השתמש ב-<a href="#/lesson/crypto-hashing-practice">hashing</a> ולא בהצפנה.</p>`
       }
     }
   ],
