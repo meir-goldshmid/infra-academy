@@ -13,28 +13,68 @@ INFRA.lessons.push({
   title: b("Hadoop in Production: HDFS, YARN and NameNode HA", "Hadoop בפרודקשן: HDFS, YARN ו-NameNode HA"),
   tldr: b("HDFS keeps three copies of every block, and one NameNode knows where they all are. So disks and DataNodes may die freely, and the NameNode needs real high availability: an active, a standby, a quorum of JournalNodes and automatic failover. YARN shares the same machines between jobs. New platforms usually choose object storage instead.",
           "HDFS שומר שלושה עותקים של כל block, ו-NameNode אחד יודע איפה כולם נמצאים. לכן דיסקים ו-DataNodes יכולים ליפול בלי דרמה, וה-NameNode צריך זמינות גבוהה אמיתית: active, standby, קבוצה של JournalNodes ומעבר אוטומטי. YARN מחלק את אותן מכונות בין jobs. פלטפורמות חדשות בוחרות בדרך כלל ב-object storage."),
+  intro: b(`<p>On Monday one machine in the company's Hadoop cluster dies, and nobody even opens a ticket. On Thursday another one starts to act up, and three people jump out of their chairs.</p>
+<p>The second machine was the NameNode. We'll follow one block through HDFS to see why most failures there are boring, how to make that one boring too, and whether to stay on Hadoop at all.</p>`,
+           `<p>ביום שני מכונה אחת ב-cluster של Hadoop מתה, ואף אחד לא פותח אפילו ticket. ביום חמישי מכונה אחרת מגמגמת, ושלושה אנשים קופצים.</p>
+<p>המכונה השנייה הייתה ה-NameNode. נעקוב אחרי block אחד בתוך HDFS כדי להבין למה רוב התקלות שם משעממות, איך הופכים גם אותה למשעממת, ואם בכלל כדאי להישאר עם Hadoop.</p>`),
   analogy: b("A warehouse with a thousand shelves and one catalogue. Every box exists on three shelves, so a broken shelf is routine. But if the catalogue burns, you still own every box and can find none of them.",
              "מחסן עם אלף מדפים וקטלוג אחד. כל ארגז נמצא על שלושה מדפים, ולכן מדף שבור הוא שגרה. אבל אם הקטלוג נשרף, כל הארגזים עדיין אצלך ואי אפשר למצוא אף אחד."),
   sections: [
-    sec("What a write and a read do", "מה קורה בכתיבה ובקריאה",
-      `<ol><li>The client asks the <strong>NameNode</strong> where to put a 128 MB block.</li><li>It gets three DataNodes. By default: one near the writer, and two in a different rack.</li><li>The client sends data to the first, which passes it to the second, which passes it to the third.</li><li>On a read, the NameNode returns locations and the client reads straight from the nearest DataNode.</li></ol><p>File data never goes through the NameNode. It holds only metadata, all of it in RAM.</p><table><tr><th>Failure</th><th>What happens</th></tr><tr><td>One disk</td><td>Its blocks are copied again from the other replicas</td></tr><tr><td>One DataNode</td><td>Declared dead after about 10.5 minutes without a heartbeat, and then its blocks are re-replicated</td></tr><tr><td>One rack</td><td>At least one copy lives elsewhere, if rack awareness is configured</td></tr><tr><td>The only NameNode</td><td>Everything stops</td></tr></table>`,
-      `<ol><li>הלקוח שואל את ה-<strong>NameNode</strong> איפה לשים block של 128 MB.</li><li>הוא מקבל שלושה DataNodes. כברירת מחדל: אחד קרוב לכותב, ושניים ב-rack אחר.</li><li>הלקוח שולח את הנתונים לראשון, הראשון מעביר לשני, והשני לשלישי.</li><li>בקריאה ה-NameNode מחזיר מיקומים, והלקוח קורא ישירות מה-DataNode הקרוב.</li></ol><p>תוכן הקבצים אף פעם לא עובר דרך ה-NameNode. הוא מחזיק רק metadata, וכולו ב-RAM.</p><table><tr><th>תקלה</th><th>מה קורה</th></tr><tr><td>דיסק אחד</td><td>ה-blocks שלו מועתקים שוב מהעותקים האחרים</td></tr><tr><td>DataNode אחד</td><td>מוכרז כמת אחרי בערך 10.5 דקות בלי heartbeat, ואז ה-blocks שלו משוכפלים מחדש</td></tr><tr><td>rack שלם</td><td>לפחות עותק אחד נמצא במקום אחר, אם הוגדר rack awareness</td></tr><tr><td>ה-NameNode היחיד</td><td>הכול נעצר</td></tr></table>`),
-    sec("NameNode HA: four moving parts", "NameNode HA: ארבעה חלקים",
-      `<ul><li><strong>Active and standby NameNodes.</strong> DataNodes report to both, so the standby already knows every block location.</li><li><strong>JournalNodes</strong> (three or five). The active writes each change to a majority of them, and the standby reads it from there.</li><li><strong>ZKFC</strong>, a small process beside each NameNode. It checks health and holds a lock in ZooKeeper. When the lock is lost, the other side takes over.</li><li><strong>Fencing.</strong> Before the standby becomes active, it makes sure that the old one can't act. JournalNodes accept only one writer. A fencing method, such as SSH and kill, also stops the old one from serving stale reads.</li></ul><p>The standby also does <strong>checkpointing</strong>: it merges the edit log into a new image. If that stops, a restart has to replay weeks of edits and can take hours. Alert on the checkpoint's age.</p>`,
-      `<ul><li><strong>שני NameNodes: אחד active ואחד standby.</strong> ה-DataNodes מדווחים לשניהם, ולכן ה-standby כבר מכיר את המיקום של כל block.</li><li><strong>JournalNodes</strong> (שלושה או חמישה). ה-active כותב כל שינוי לרוב מהם, וה-standby קורא משם.</li><li><strong>ZKFC</strong>, תהליך קטן ליד כל NameNode. הוא בודק תקינות ומחזיק lock ב-ZooKeeper. כשה-lock אובד, הצד השני לוקח פיקוד.</li><li><strong>Fencing.</strong> לפני שה-standby הופך ל-active, הוא מוודא שהישן לא יכול לפעול. ה-JournalNodes מקבלים רק כותב אחד. שיטת fencing כמו SSH ו-kill גם מונעת מהישן להגיש קריאות לא עדכניות.</li></ul><p>ה-standby גם עושה <strong>checkpoint</strong>: הוא ממזג את יומן השינויים ל-image חדש. אם זה מפסיק, restart צריך להריץ שבועות של שינויים ויכול לקחת שעות. מגדירים התראה על גיל ה-checkpoint.</p>`),
+    sec("What happens when you write a file", "מה קורה כשכותבים קובץ",
+      `<p>HDFS cuts files into blocks of 128 MB and spreads them over machines called DataNodes. One more machine, the <strong>NameNode</strong>, remembers which block is where. Here is a write, then a read:</p>
+<ol><li>The client asks the NameNode where to put a block.</li><li>It gets three DataNodes. By default: one near the writer, and two in a different rack.</li><li>The client sends data to the first, which passes it to the second, which passes it to the third.</li><li>On a read, the NameNode returns locations and the client reads straight from the nearest DataNode.</li></ol>
+<p>File data never goes through the NameNode. It holds only metadata, all in RAM. Compare the last row with the others:</p>
+<table><tr><th>Failure</th><th>What happens</th></tr><tr><td>One disk</td><td>Its blocks are copied again from the other replicas</td></tr><tr><td>One DataNode</td><td>Declared dead after about 10.5 minutes without a heartbeat, and then its blocks are re-replicated</td></tr><tr><td>One rack</td><td>At least one copy lives elsewhere, if rack awareness is configured</td></tr><tr><td>The only NameNode</td><td>Everything stops</td></tr></table>
+<p>Three copies make the first three routine. The catalogue has no copy, unless we build one.</p>`,
+      `<p>HDFS חותך קבצים ל-blocks של 128 MB ומפזר אותם על מכונות שנקראות DataNodes. מכונה אחת נוספת, ה-<strong>NameNode</strong>, זוכרת איזה block נמצא איפה. ככה נראית כתיבה, ואחריה קריאה:</p>
+<ol><li>הלקוח שואל את ה-NameNode איפה לשים block.</li><li>הוא מקבל שלושה DataNodes. כברירת מחדל: אחד קרוב לכותב, ושניים ב-rack אחר.</li><li>הלקוח שולח את הנתונים לראשון, הראשון מעביר לשני, והשני לשלישי.</li><li>בקריאה ה-NameNode מחזיר מיקומים, והלקוח קורא ישירות מה-DataNode הקרוב.</li></ol>
+<p>תוכן הקבצים אף פעם לא עובר דרך ה-NameNode. הוא מחזיק רק metadata, וכולו ב-RAM. עכשיו השווה בין השורה האחרונה לאחרות:</p>
+<table><tr><th>תקלה</th><th>מה קורה</th></tr><tr><td>דיסק אחד</td><td>ה-blocks שלו מועתקים שוב מהעותקים האחרים</td></tr><tr><td>DataNode אחד</td><td>מוכרז כמת אחרי בערך 10.5 דקות בלי heartbeat, ואז ה-blocks שלו משוכפלים מחדש</td></tr><tr><td>rack שלם</td><td>לפחות עותק אחד נמצא במקום אחר, אם הוגדר rack awareness</td></tr><tr><td>ה-NameNode היחיד</td><td>הכול נעצר</td></tr></table>
+<p>שלושה עותקים הופכים את שלוש התקלות הראשונות לשגרה. לקטלוג אין עותק, אלא אם בונים אותו.</p>`),
+    sec("Giving the NameNode a stand-in", "מחליף ל-NameNode",
+      `<p>So we keep a second NameNode, a <strong>standby</strong>, beside the active one. DataNodes report to both, so the standby already knows every block location. Changes such as new files reach it through <strong>JournalNodes</strong>, three or five of them: the active writes each change to a majority, and the standby reads it from there.</p>
+<p><strong>ZKFC</strong> notices that the active died. This small process beside each NameNode checks health and holds a lock in ZooKeeper. If the lock is lost, the other side takes over.</p>
+<p><strong>Fencing</strong> covers an active that is only slow, not dead: it must not act any more. JournalNodes accept only one writer, and a method such as SSH and kill also stops the old one from serving stale reads.</p>
+<p>The standby also does <strong>checkpointing</strong>: it merges the edit log into a new image. If that stops, a restart has to replay weeks of edits and can take hours, so alert on the checkpoint's age.</p>
+<p>The NameNode now survives a crash. It can still run out of memory.</p>`,
+      `<p>לכן מחזיקים NameNode שני, ה-<strong>standby</strong>, לצד ה-active. ה-DataNodes מדווחים לשניהם, ולכן ה-standby כבר מכיר את המיקום של כל block. שינויים, כמו קבצים חדשים, מגיעים אליו דרך <strong>JournalNodes</strong>, שלושה או חמישה: ה-active כותב כל שינוי לרוב מהם, וה-standby קורא משם.</p>
+<p><strong>ZKFC</strong> מגלה שה-active מת. התהליך הקטן הזה רץ ליד כל NameNode, בודק תקינות ומחזיק lock ב-ZooKeeper. כשה-lock אובד, הצד השני לוקח פיקוד.</p>
+<p><strong>Fencing</strong> מטפל ב-active שרק איטי, ולא מת: אסור לו להמשיך לפעול. ה-JournalNodes מקבלים רק כותב אחד, ושיטה כמו SSH ו-kill גם מונעת מהישן להגיש קריאות לא עדכניות.</p>
+<p>ה-standby גם עושה <strong>checkpoint</strong>: הוא ממזג את יומן השינויים ל-image חדש. אם זה מפסיק, restart צריך להריץ שבועות של שינויים ויכול לקחת שעות, ולכן מגדירים התראה על גיל ה-checkpoint.</p>
+<p>עכשיו ה-NameNode שורד קריסה, אבל הזיכרון שלו יכול להיגמר.</p>`),
     sec("Small files and erasure coding, with numbers", "קבצים קטנים ו-erasure coding, במספרים",
-      `<p>Each file and each block costs about 150 bytes of NameNode memory. This is a rule of thumb.</p>${pre(`
+      `<p>Each file and each block costs about 150 bytes of NameNode memory. This is a rule of thumb. Here is one petabyte stored in two ways:</p>
+${pre(`
 1 PB in 128 MB files:   8 M files  -> 16 M objects  x 150 B =  2.4 GB of heap
-1 PB in 1 MB files:     1 B files  ->  2 B objects  x 150 B =  300 GB of heap`)}<p>Same data, 125 times more memory, and each small file is also one more task to start. Merge small files on the way in.</p><table><tr><th>Protection</th><th>Disk per 1 TB</th><th>Survives</th><th>Price</th></tr><tr><td>3 replicas</td><td>3 TB</td><td>2 losses</td><td>Simple, local reads</td></tr><tr><td>Erasure coding RS-6-3</td><td>1.5 TB</td><td>3 losses</td><td>Needs 9 nodes or more, and repair reads 6 blocks to rebuild 1</td></tr></table><p>Use replicas for hot data and erasure coding for cold, large files.</p>`,
-      `<p>כל קובץ וכל block עולים בערך 150 בייט בזיכרון של ה-NameNode. זה כלל אצבע.</p>${pre(`
+1 PB in 1 MB files:     1 B files  ->  2 B objects  x 150 B =  300 GB of heap`)}
+<p>Same data, 125 times more memory, and each small file is also one more task to start. Merge small files on the way in.</p>
+<p>Three copies also fill disks. <strong>Erasure coding</strong> stores 6 data parts and 3 parity parts, and computes a lost part from the others:</p>
+<table><tr><th>Protection</th><th>Disk per 1 TB</th><th>Survives</th><th>Price</th></tr><tr><td>3 replicas</td><td>3 TB</td><td>2 losses</td><td>Simple, local reads</td></tr><tr><td>Erasure coding RS-6-3</td><td>1.5 TB</td><td>3 losses</td><td>Needs 9 nodes or more, and repair reads 6 blocks to rebuild 1</td></tr></table>
+<p>So use replicas for hot data and erasure coding for cold, large files. The same machines also have CPU and memory to share.</p>`,
+      `<p>כל קובץ וכל block עולים בערך 150 בייט בזיכרון של ה-NameNode. זה כלל אצבע. הנה petabyte אחד, שמור בשתי דרכים:</p>
+${pre(`
 1 PB in 128 MB files:   8 M files  -> 16 M objects  x 150 B =  2.4 GB of heap
-1 PB in 1 MB files:     1 B files  ->  2 B objects  x 150 B =  300 GB of heap`)}<p>אותם נתונים, פי 125 זיכרון, וכל קובץ קטן הוא גם עוד task שצריך להפעיל. ממזגים קבצים קטנים כבר בכניסה.</p><table><tr><th>הגנה</th><th>דיסק לכל 1 TB</th><th>שורד</th><th>מחיר</th></tr><tr><td>3 עותקים</td><td>3 TB</td><td>2 אובדנים</td><td>פשוט, קריאה מקומית</td></tr><tr><td>Erasure coding RS-6-3</td><td>1.5 TB</td><td>3 אובדנים</td><td>צריך לפחות 9 nodes, ותיקון קורא 6 blocks כדי לשחזר אחד</td></tr></table><p>עותקים לנתונים חמים, ו-erasure coding לקבצים גדולים וקרים.</p>`),
+1 PB in 1 MB files:     1 B files  ->  2 B objects  x 150 B =  300 GB of heap`)}
+<p>אותם נתונים, פי 125 זיכרון, וכל קובץ קטן הוא גם עוד task שצריך להפעיל. ממזגים קבצים קטנים כבר בכניסה.</p>
+<p>שלושה עותקים גם ממלאים דיסקים. <strong>Erasure coding</strong> שומר 6 חלקי נתונים ו-3 חלקי parity, ומחשב חלק שאבד מתוך האחרים:</p>
+<table><tr><th>הגנה</th><th>דיסק לכל 1 TB</th><th>שורד</th><th>מחיר</th></tr><tr><td>3 עותקים</td><td>3 TB</td><td>2 אובדנים</td><td>פשוט, קריאה מקומית</td></tr><tr><td>Erasure coding RS-6-3</td><td>1.5 TB</td><td>3 אובדנים</td><td>צריך לפחות 9 nodes, ותיקון קורא 6 blocks כדי לשחזר אחד</td></tr></table>
+<p>לכן: עותקים לנתונים חמים, ו-erasure coding לקבצים גדולים וקרים. לאותן מכונות יש גם CPU וזיכרון שצריך לחלק.</p>`),
     sec("YARN: sharing the cluster", "YARN: לחלק את ה-cluster",
-      `<p>The <strong>ResourceManager</strong> gives out containers (memory and vcores), and a <strong>NodeManager</strong> runs them on each machine. Each job has its own <strong>ApplicationMaster</strong> that asks for containers and replaces failed ones.</p><p>Queues divide capacity: for example 60% for production, 30% for analytics and 10% for ad-hoc work. A queue may borrow idle capacity, and preemption returns it. Without a maximum, one big query borrows everything just before the nightly run.</p><p>The ResourceManager has its own active and standby pair, with state in ZooKeeper.</p>`,
-      `<p>ה-<strong>ResourceManager</strong> מחלק containers (זיכרון ו-vcores), ו-<strong>NodeManager</strong> מריץ אותם על כל מכונה. לכל job יש <strong>ApplicationMaster</strong> משלו, שמבקש containers ומחליף את אלה שנכשלו.</p><p>תורים מחלקים את הקיבולת: למשל 60% לפרודקשן, 30% לאנליטיקה ו-10% לעבודה חופשית. תור יכול לשאול קיבולת פנויה, ו-preemption מחזיר אותה. בלי מקסימום, שאילתה גדולה אחת שואלת הכול רגע לפני הריצה הלילית.</p><p>גם ל-ResourceManager יש זוג של active ו-standby, עם state ב-ZooKeeper.</p>`),
+      `<p>YARN shares them. The <strong>ResourceManager</strong> gives out containers (memory and vcores), and a <strong>NodeManager</strong> runs them on each machine. Each job has its own <strong>ApplicationMaster</strong> that asks for containers and replaces failed ones.</p>
+<p>Queues divide the capacity between teams: for example 60% for production, 30% for analytics and 10% for ad-hoc work. A queue may borrow idle capacity, and preemption returns it. Set a maximum too, or one big query borrows everything just before the nightly run.</p>
+<p>The ResourceManager has its own active and standby pair, with state in ZooKeeper. Is all this worth operating?</p>`,
+      `<p>זה התפקיד של YARN. ה-<strong>ResourceManager</strong> מחלק containers (זיכרון ו-vcores), ו-<strong>NodeManager</strong> מריץ אותם על כל מכונה. לכל job יש <strong>ApplicationMaster</strong> משלו, שמבקש containers ומחליף את אלה שנכשלו.</p>
+<p>תורים מחלקים את הקיבולת בין הצוותים: למשל 60% לפרודקשן, 30% לאנליטיקה ו-10% לעבודה חופשית. תור יכול לשאול קיבולת פנויה, ו-preemption מחזיר אותה. מגדירים גם מקסימום, אחרת שאילתה אחת שואלת הכול רגע לפני הריצה הלילית.</p>
+<p>גם ל-ResourceManager יש זוג של active ו-standby, עם state ב-ZooKeeper. האם כל התפעול הזה שווה?</p>`),
     sec("Stay or move to object storage?", "להישאר או לעבור ל-object storage?",
-      `<table><tr><th></th><th>HDFS</th><th>Object storage (S3, GCS, ADLS)</th></tr><tr><td>Compute and storage</td><td>Grow together</td><td>Grow separately, and compute can shut down</td></tr><tr><td>Operations</td><td>You run NameNodes, disks and upgrades</td><td>The provider does</td></tr><tr><td>Rename</td><td>Atomic and instant</td><td>Usually a copy and a delete, so use a table format such as Iceberg to commit</td></tr><tr><td>Latency</td><td>Low, local disk</td><td>Tens of milliseconds for the first byte</td></tr><tr><td>Fits</td><td>On-premises, large steady load, data that may not leave</td><td>Almost everything new in the cloud</td></tr></table><p>Migration order: copy with <code>distcp</code>, switch tables to Iceberg or Delta, move jobs one by one, compare results on both sides, and only then turn HDFS off.</p>`,
-      `<table><tr><th></th><th>HDFS</th><th>Object storage (S3, GCS, ADLS)</th></tr><tr><td>חישוב ואחסון</td><td>גדלים ביחד</td><td>גדלים בנפרד, ואפשר לכבות את החישוב</td></tr><tr><td>תפעול</td><td>אתה מנהל NameNodes, דיסקים ושדרוגים</td><td>הספק מנהל</td></tr><tr><td>Rename</td><td>אטומי ומיידי</td><td>בדרך כלל העתקה ומחיקה, ולכן עושים commit עם table format כמו Iceberg</td></tr><tr><td>Latency</td><td>נמוך, דיסק מקומי</td><td>עשרות אלפיות שנייה לבייט הראשון</td></tr><tr><td>מתאים ל</td><td>On-premises, עומס גדול וקבוע, נתונים שאסור להוציא</td><td>כמעט כל דבר חדש בענן</td></tr></table><p>סדר המעבר: מעתיקים עם <code>distcp</code>, מעבירים טבלאות ל-Iceberg או Delta, מעבירים jobs אחד אחד, משווים תוצאות בשני הצדדים, ורק אז מכבים את HDFS.</p>`)
+      `<p>With object storage, somebody else runs the catalogue. The last row is the short answer:</p>
+<table><tr><th></th><th>HDFS</th><th>Object storage (S3, GCS, ADLS)</th></tr><tr><td>Compute and storage</td><td>Grow together</td><td>Grow separately, and compute can shut down</td></tr><tr><td>Operations</td><td>You run NameNodes, disks and upgrades</td><td>The provider does</td></tr><tr><td>Rename</td><td>Atomic and instant</td><td>Usually a copy and a delete, so use a table format such as Iceberg to commit</td></tr><tr><td>Latency</td><td>Low, local disk</td><td>Tens of milliseconds for the first byte</td></tr><tr><td>Fits</td><td>On-premises, large steady load, data that may not leave</td><td>Almost everything new in the cloud</td></tr></table>
+<p>If you move, go in this order: copy with <code>distcp</code>, switch tables to Iceberg or Delta, move jobs one by one, compare results on both sides, and only then turn HDFS off.</p>
+<p>Monday's machine was a DataNode, with two more copies of everything on it. Thursday's held the only catalogue. Remember: the blocks look after themselves, and you look after the NameNode. Next: <a href="#/lesson/spark-performance">Spark in depth</a> and <a href="#/lesson/data-lakehouse-formats">lakehouse table formats</a>.</p>`,
+      `<p>עם object storage, מישהו אחר מתפעל את הקטלוג. השורה האחרונה בטבלה היא התשובה הקצרה:</p>
+<table><tr><th></th><th>HDFS</th><th>Object storage (S3, GCS, ADLS)</th></tr><tr><td>חישוב ואחסון</td><td>גדלים ביחד</td><td>גדלים בנפרד, ואפשר לכבות את החישוב</td></tr><tr><td>תפעול</td><td>אתה מנהל NameNodes, דיסקים ושדרוגים</td><td>הספק מנהל</td></tr><tr><td>Rename</td><td>אטומי ומיידי</td><td>בדרך כלל העתקה ומחיקה, ולכן עושים commit עם table format כמו Iceberg</td></tr><tr><td>Latency</td><td>נמוך, דיסק מקומי</td><td>עשרות אלפיות שנייה לבייט הראשון</td></tr><tr><td>מתאים ל</td><td>On-premises, עומס גדול וקבוע, נתונים שאסור להוציא</td><td>כמעט כל דבר חדש בענן</td></tr></table>
+<p>אם עוברים, זה הסדר: מעתיקים עם <code>distcp</code>, מעבירים טבלאות ל-Iceberg או Delta, מעבירים jobs אחד אחד, משווים תוצאות בשני הצדדים, ורק אז מכבים את HDFS.</p>
+<p>המכונה של יום שני הייתה DataNode, ולכל מה שהיה עליה היו עוד שני עותקים. המכונה של יום חמישי החזיקה את הקטלוג היחיד. אם אתה נשאר, זכור: ה-blocks דואגים לעצמם, ואתה דואג ל-NameNode. מכאן המשך אל <a href="#/lesson/spark-performance">Spark לעומק</a> או אל <a href="#/lesson/data-lakehouse-formats">הפורמטים של lakehouse</a>.</p>`)
   ],
   diagram: "            ZooKeeper (3)\n             /         \\\n        ZKFC             ZKFC\n          |                |\n   NameNode ACTIVE   NameNode STANDBY\n          \\                ^\n     writes to majority    | reads edits\n            v              |\n     JournalNode x3 -------+\n\nDataNodes send heartbeats and block reports to BOTH NameNodes",
   handsOn: [
@@ -68,48 +108,96 @@ INFRA.lessons.push({
   title: b("Spark in Depth: Shuffle, Skew, Memory and Reading the UI", "Spark לעומק: shuffle, skew, זיכרון וקריאת ה-UI"),
   tldr: b("A Spark job is cut into stages at every shuffle, and a stage ends only when its slowest task ends. So slow jobs usually have one of four causes: too much data read, too much shuffled, one huge partition (skew), or tasks that don't fit in memory. The Spark UI tells you which.",
           "job של Spark נחתך ל-stages בכל shuffle, ו-stage מסתיים רק כשה-task האיטי ביותר מסתיים. לכן ל-job איטי יש בדרך כלל אחת מארבע סיבות: קוראים יותר מדי, מעבירים יותר מדי ברשת, partition אחד ענק (skew), או tasks שלא נכנסים בזיכרון. ה-Spark UI אומר איזו."),
+  intro: b(`<p>The nightly job used to take 40 minutes. Tonight it's in its fourth hour. Somebody doubled the executors, and it didn't help. The progress bar has said "199 of 200 tasks" for a long time.</p>
+<p>Slow Spark jobs have only a few causes. We'll go through them one at a time, and finish with a five-minute reading of the UI that would have solved tonight's problem.</p>`,
+           `<p>ה-job הלילי לקח תמיד 40 דקות. הלילה הוא כבר בשעה הרביעית. מישהו הכפיל את ה-executors, וזה לא עזר. לפי סרגל ההתקדמות 199 מתוך 200 tasks הסתיימו, וככה זה כבר הרבה זמן.</p>
+<p>ל-job איטי ב-Spark יש רק כמה סיבות אפשריות. נעבור עליהן אחת אחת, ונסיים בקריאה של ה-UI בחמש דקות, שהייתה פותרת את הבעיה של הלילה.</p>`),
   analogy: b("Moving house with 200 friends, one box each. It ends when the last friend arrives. If one of them got the piano, more friends won't help. Split the piano.",
              "מעבר דירה עם 200 חברים, ארגז לכל אחד. זה נגמר כשהחבר האחרון מגיע. אם אחד מהם קיבל את הפסנתר, עוד חברים לא יעזרו. צריך לפרק את הפסנתר."),
   sections: [
-    sec("Job, stage, task", "job, stage ו-task",
-      `<p>Transformations such as <code>filter</code> and <code>join</code> only build a plan. An <strong>action</strong> such as <code>write</code> or <code>count</code> runs it.</p><table><tr><th>Word</th><th>Meaning</th></tr><tr><td>Job</td><td>One action</td></tr><tr><td>Stage</td><td>Everything that can run without moving data between machines</td></tr><tr><td>Task</td><td>One stage on one partition, on one core</td></tr><tr><td>Shuffle</td><td>The boundary: data is regrouped by key over the network</td></tr></table><p>Narrow operations (<code>filter</code>, <code>select</code>) stay in the stage. Wide ones (<code>groupBy</code>, <code>join</code>, <code>distinct</code>, <code>orderBy</code>) shuffle.</p><p><strong>Example:</strong> 100 GB read in 128 MB pieces is 800 tasks. On 100 cores that is 8 waves. At 20 seconds each, the stage takes about 160 seconds.</p>`,
-      `<p>פעולות כמו <code>filter</code> ו-<code>join</code> רק בונות תוכנית. <strong>action</strong> כמו <code>write</code> או <code>count</code> מריץ אותה.</p><table><tr><th>מונח</th><th>משמעות</th></tr><tr><td>Job</td><td>action אחד</td></tr><tr><td>Stage</td><td>כל מה שאפשר להריץ בלי להעביר נתונים בין מכונות</td></tr><tr><td>Task</td><td>stage אחד על partition אחד, בליבה אחת</td></tr><tr><td>Shuffle</td><td>הגבול: הנתונים מקובצים מחדש לפי מפתח דרך הרשת</td></tr></table><p>פעולות צרות (<code>filter</code>, <code>select</code>) נשארות ב-stage. פעולות רחבות (<code>groupBy</code>, <code>join</code>, <code>distinct</code>, <code>orderBy</code>) עושות shuffle.</p><p><strong>דוגמה:</strong> קריאה של 100 GB בחתיכות של 128 MB היא 800 tasks. על 100 ליבות אלה 8 סבבים. אם כל סבב לוקח 20 שניות, ה-stage לוקח בערך 160 שניות.</p>`),
+    sec("How Spark cuts a job into pieces", "איך Spark מחלק job לחתיכות",
+      `<p>When you write <code>filter</code> or <code>join</code>, nothing runs yet. These transformations only build a plan. An <strong>action</strong> such as <code>write</code> or <code>count</code> runs it. These are the four words you'll meet in the UI:</p>
+<table><tr><th>Word</th><th>Meaning</th></tr><tr><td>Job</td><td>One action</td></tr><tr><td>Stage</td><td>Everything that can run without moving data between machines</td></tr><tr><td>Task</td><td>One stage on one partition, on one core</td></tr><tr><td>Shuffle</td><td>The boundary: data is regrouped by key over the network</td></tr></table>
+<p>Narrow operations (<code>filter</code>, <code>select</code>) work on each partition alone and stay in the stage. Wide ones (<code>groupBy</code>, <code>join</code>, <code>distinct</code>, <code>orderBy</code>) need all rows of a key together, so they shuffle.</p>
+<p>Now you can estimate a run. Reading 100 GB in 128 MB pieces is 800 tasks. On 100 cores that is 8 waves. At 20 seconds each, the stage takes about 160 seconds, if all tasks take the same time.</p>
+<p>Shuffles are the expensive part. Can we avoid some?</p>`,
+      `<p>כשאתה כותב <code>filter</code> או <code>join</code>, עדיין לא רץ כלום. הפעולות האלה רק בונות תוכנית. <strong>action</strong> כמו <code>write</code> או <code>count</code> מריץ אותה. אלה ארבע המילים שתפגוש ב-UI:</p>
+<table><tr><th>מונח</th><th>משמעות</th></tr><tr><td>Job</td><td>action אחד</td></tr><tr><td>Stage</td><td>כל מה שאפשר להריץ בלי להעביר נתונים בין מכונות</td></tr><tr><td>Task</td><td>stage אחד על partition אחד, בליבה אחת</td></tr><tr><td>Shuffle</td><td>הגבול: הנתונים מקובצים מחדש לפי מפתח דרך הרשת</td></tr></table>
+<p>פעולות צרות (<code>filter</code>, <code>select</code>) עובדות על כל partition לבד ונשארות ב-stage. פעולות רחבות (<code>groupBy</code>, <code>join</code>, <code>distinct</code>, <code>orderBy</code>) צריכות את כל השורות של מפתח במקום אחד, ולכן עושות shuffle.</p>
+<p>זה כבר מספיק כדי להעריך ריצה. קריאה של 100 GB בחתיכות של 128 MB היא 800 tasks. על 100 ליבות אלה 8 סבבים. אם כל סבב לוקח 20 שניות, ה-stage לוקח בערך 160 שניות, בתנאי שכל ה-tasks לוקחים אותו זמן.</p>
+<p>shuffle הוא החלק היקר. אפשר להימנע מחלק מהם?</p>`),
     sec("Joins: the biggest win", "Joins: הרווח הגדול ביותר",
-      `<table><tr><th>Join</th><th>How</th><th>When</th></tr><tr><td><strong>Broadcast</strong></td><td>The small table is copied to every executor. The large one doesn't move.</td><td>One side is small. Automatic up to 10 MB estimated, or ask with a hint.</td></tr><tr><td><strong>Sort-merge</strong></td><td>Both sides are shuffled and sorted by key</td><td>Two large tables</td></tr></table>${pre(`
+      `<p>Often, yes, by choosing how the join is done:</p>
+<table><tr><th>Join</th><th>How</th><th>When</th></tr><tr><td><strong>Broadcast</strong></td><td>The small table is copied to every executor. The large one doesn't move.</td><td>One side is small. Automatic up to 10 MB estimated, or ask with a hint.</td></tr><tr><td><strong>Sort-merge</strong></td><td>Both sides are shuffled and sorted by key</td><td>Two large tables</td></tr></table>
+<p>Here <code>orders</code> is huge and <code>countries</code> tiny. Which lines save work?</p>
+${pre(`
 from pyspark.sql.functions import broadcast, col
 
 orders = spark.read.parquet("s3://lake/orders").where(col("day") == "2026-12-01")
 result = (orders.select("country_id", "amount")          # only needed columns
           .join(broadcast(countries), "country_id")      # no shuffle of orders
           .groupBy("country_name").sum("amount"))
-result.explain("formatted")   # look for BroadcastHashJoin and PushedFilters`)}<p>Filter on the partition column and select only the columns you need. Parquet then skips whole files and columns, and that often helps more than any setting.</p>`,
-      `<table><tr><th>Join</th><th>איך</th><th>מתי</th></tr><tr><td><strong>Broadcast</strong></td><td>הטבלה הקטנה מועתקת לכל executor. הגדולה לא זזה.</td><td>צד אחד קטן. אוטומטי עד הערכה של 10 MB, או לפי hint.</td></tr><tr><td><strong>Sort-merge</strong></td><td>שני הצדדים עוברים shuffle ומיון לפי המפתח</td><td>שתי טבלאות גדולות</td></tr></table>${pre(`
+result.explain("formatted")   # look for BroadcastHashJoin and PushedFilters`)}
+<p>The <code>where</code> on the partition column and the short <code>select</code> let Parquet skip whole files and columns, and that often helps more than any setting. The <code>broadcast</code> hint keeps <code>orders</code> where it is, and the last line lets you check.</p>
+<p>A join of two large tables still shuffles. That's where tonight's job is stuck.</p>`,
+      `<p>הרבה פעמים כן, אם בוחרים נכון איך ה-join מתבצע:</p>
+<table><tr><th>Join</th><th>איך</th><th>מתי</th></tr><tr><td><strong>Broadcast</strong></td><td>הטבלה הקטנה מועתקת לכל executor. הגדולה לא זזה.</td><td>צד אחד קטן. אוטומטי עד הערכה של 10 MB, או לפי hint.</td></tr><tr><td><strong>Sort-merge</strong></td><td>שני הצדדים עוברים shuffle ומיון לפי המפתח</td><td>שתי טבלאות גדולות</td></tr></table>
+<p>בקוד הבא <code>orders</code> ענקית ו-<code>countries</code> זעירה. נסה למצוא את השורות שחוסכות עבודה לפני שאתה קורא את ההערות:</p>
+${pre(`
 from pyspark.sql.functions import broadcast, col
 
 orders = spark.read.parquet("s3://lake/orders").where(col("day") == "2026-12-01")
 result = (orders.select("country_id", "amount")          # only needed columns
           .join(broadcast(countries), "country_id")      # no shuffle of orders
           .groupBy("country_name").sum("amount"))
-result.explain("formatted")   # look for BroadcastHashJoin and PushedFilters`)}<p>מסננים לפי עמודת ה-partition ובוחרים רק את העמודות שצריך. כך Parquet מדלג על קבצים ועמודות שלמים, וזה עוזר לעיתים קרובות יותר מכל הגדרה.</p>`),
+result.explain("formatted")   # look for BroadcastHashJoin and PushedFilters`)}
+<p>ה-<code>where</code> על עמודת ה-partition וה-<code>select</code> הקצר נותנים ל-Parquet לדלג על קבצים ועמודות שלמים, וזה עוזר לעיתים קרובות יותר מכל הגדרה. ה-hint של <code>broadcast</code> משאיר את <code>orders</code> במקום, והשורה האחרונה מאפשרת לבדוק את זה.</p>
+<p>join של שתי טבלאות גדולות עדיין עושה shuffle, ושם נתקע ה-job של הלילה.</p>`),
     sec("Skew: one task runs for an hour", "Skew: task אחד רץ שעה",
-      `<p>199 tasks finish in 30 seconds and one runs for an hour. Its partition holds a key that is far more common than the rest: a null, a bot, or your biggest customer.</p><p>Fix it in this order:</p><ol><li><strong>Look at the key:</strong> <code>groupBy(key).count().orderBy(desc("count"))</code>.</li><li><strong>Remove it</strong> if it is junk. Null keys never match in an inner join.</li><li><strong>Broadcast</strong> the other side if it is small enough.</li><li><strong>Let AQE do it.</strong> Adaptive Query Execution is on by default. It splits a join partition that is more than 5 times the median and above 256 MB, and merges tiny partitions.</li><li><strong>Salt the key:</strong> add a random 0–15 to the big side, and copy the small side 16 times.</li></ol><p>AQE's skew handling works for joins. A skewed <code>groupBy</code> that collects lists still has to be handled by you.</p>`,
-      `<p>199 tasks מסתיימים ב-30 שניות, ואחד רץ שעה. ב-partition שלו יש מפתח נפוץ הרבה יותר מהשאר: null, בוט, או הלקוח הגדול ביותר שלך.</p><p>מתקנים בסדר הזה:</p><ol><li><strong>מסתכלים על המפתח:</strong> <code>groupBy(key).count().orderBy(desc("count"))</code>.</li><li><strong>מסירים אותו</strong> אם הוא זבל. מפתחות null אף פעם לא מתאימים ב-inner join.</li><li><strong>עושים broadcast</strong> לצד השני, אם הוא קטן מספיק.</li><li><strong>נותנים ל-AQE לעבוד.</strong> המנגנון Adaptive Query Execution פעיל כברירת מחדל. הוא מפצל partition של join שגדול פי 5 מהחציון ועובר 256 MB, וממזג partitions זעירים.</li><li><strong>מוסיפים salt למפתח:</strong> מספר אקראי בין 0 ל-15 בצד הגדול, ו-16 עותקים של הצד הקטן.</li></ol><p>הטיפול של AQE ב-skew עובד על joins. ב-<code>groupBy</code> לא מאוזן שאוסף רשימות עדיין צריך לטפל לבד.</p>`),
+      `<p>199 tasks finish in 30 seconds and one runs for an hour. After a shuffle, all rows of a key are in one partition. If one key is far more common (a null, a bot, or your biggest customer), one task gets most of the work. This is <strong>skew</strong>. More executors don't help, because a task runs on one core.</p>
+<p>Fix it in this order:</p>
+<ol><li><strong>Look at the key:</strong> <code>groupBy(key).count().orderBy(desc("count"))</code>.</li><li><strong>Remove it</strong> if it is junk. Null keys never match in an inner join.</li><li><strong>Broadcast</strong> the other side if it is small enough.</li><li><strong>Let AQE do it.</strong> Adaptive Query Execution is on by default. It splits a join partition that is more than 5 times the median and above 256 MB, and merges tiny partitions.</li><li><strong>Salt the key:</strong> add a random number from 0 to 15 to the big side, and copy the small side 16 times. One heavy key becomes 16 lighter ones.</li></ol>
+<p>AQE's skew handling works for joins. A skewed <code>groupBy</code> that collects lists still has to be handled by you.</p>
+<p>A huge partition can also kill the task.</p>`,
+      `<p>199 tasks מסתיימים ב-30 שניות, ואחד רץ שעה. אחרי shuffle, כל השורות של מפתח נמצאות ב-partition אחד. אם מפתח אחד נפוץ הרבה יותר מהשאר (null, בוט, או הלקוח הגדול ביותר שלך), task אחד מקבל את רוב העבודה. לזה קוראים <strong>skew</strong>, ועוד executors לא עוזרים, כי task רץ על ליבה אחת.</p>
+<p>מתקנים בסדר הזה:</p>
+<ol><li><strong>מסתכלים על המפתח:</strong> <code>groupBy(key).count().orderBy(desc("count"))</code>.</li><li><strong>מסירים אותו</strong> אם הוא זבל. מפתחות null אף פעם לא מתאימים ב-inner join.</li><li><strong>עושים broadcast</strong> לצד השני, אם הוא קטן מספיק.</li><li><strong>נותנים ל-AQE לעבוד.</strong> המנגנון Adaptive Query Execution פעיל כברירת מחדל. הוא מפצל partition של join שגדול פי 5 מהחציון ועובר 256 MB, וממזג partitions זעירים.</li><li><strong>מוסיפים salt למפתח:</strong> מספר אקראי בין 0 ל-15 בצד הגדול, ו-16 עותקים של הצד הקטן. מפתח כבד אחד הופך ל-16 קלים יותר.</li></ol>
+<p>הטיפול של AQE ב-skew עובד על joins. ב-<code>groupBy</code> לא מאוזן שאוסף רשימות עדיין צריך לטפל לבד.</p>
+<p>partition ענק יכול גם להרוג את ה-task.</p>`),
     sec("Memory: where 8 GB goes", "זיכרון: לאן הולכים 8 GB",
-      `${pre(`
+      `<p>You asked for 8 GB. Follow the number as it shrinks:</p>
+${pre(`
 --executor-memory 8g --executor-cores 4
 
 container asked from Kubernetes / YARN = 8 GB + 10% overhead      = 8.8 GB
 unified memory (execution + cache)     = (8192 - 300) x 0.6       = 4.6 GB
-per running task                       = 4.6 GB / 4 cores         = 1.15 GB`)}<ul><li><strong>Spill:</strong> the task doesn't fit, so Spark writes to disk. Slow, not broken. Use more and smaller partitions.</li><li><strong>Java heap OOM:</strong> one partition or one record is too big. Check for skew before adding memory.</li><li><strong>Container killed, exit 137:</strong> memory outside the heap, often Python workers. Raise <code>spark.executor.memoryOverhead</code>.</li><li><strong>Driver OOM:</strong> somebody called <code>collect()</code> or <code>toPandas()</code> on a large result.</li></ul><p>About 4 or 5 cores for each executor is a good start. Set shuffle partitions so that each holds roughly 100–200 MB: a 100 GB shuffle needs about 700, not the default 200.</p>`,
-      `${pre(`
+per running task                       = 4.6 GB / 4 cores         = 1.15 GB`)}
+<p>Each of the four tasks really has about 1.15 GB. If that isn't enough, the symptom says which memory ran out:</p>
+<ul><li><strong>Spill:</strong> the task doesn't fit, so Spark writes to disk. Slow, not broken. Use more and smaller partitions.</li><li><strong>Java heap OOM:</strong> one partition or one record is too big. Check for skew before adding memory.</li><li><strong>Container killed, exit 137:</strong> memory outside the heap, often Python workers. Raise <code>spark.executor.memoryOverhead</code>.</li><li><strong>Driver OOM:</strong> somebody called <code>collect()</code> or <code>toPandas()</code> on a large result.</li></ul>
+<p>About 4 or 5 cores for each executor is a good start. Set shuffle partitions so that each holds roughly 100 to 200 MB: a 100 GB shuffle needs about 700, not the default 200.</p>
+<p>Which of these causes is yours?</p>`,
+      `<p>ביקשת 8 GB. עקוב אחרי המספר שהולך וקטן:</p>
+${pre(`
 --executor-memory 8g --executor-cores 4
 
 container asked from Kubernetes / YARN = 8 GB + 10% overhead      = 8.8 GB
 unified memory (execution + cache)     = (8192 - 300) x 0.6       = 4.6 GB
-per running task                       = 4.6 GB / 4 cores         = 1.15 GB`)}<ul><li><strong>Spill:</strong> ה-task לא נכנס בזיכרון, ולכן Spark כותב לדיסק. זה איטי, לא שבור. משתמשים ביותר partitions קטנים.</li><li><strong>Java heap OOM:</strong> partition או רשומה אחת גדולים מדי. בודקים skew לפני שמוסיפים זיכרון.</li><li><strong>ה-container נהרג עם קוד 137:</strong> זיכרון מחוץ ל-heap, לרוב תהליכי Python. מעלים את <code>spark.executor.memoryOverhead</code>.</li><li><strong>Driver OOM:</strong> מישהו קרא ל-<code>collect()</code> או ל-<code>toPandas()</code> על תוצאה גדולה.</li></ul><p>בערך 4 או 5 ליבות לכל executor הן התחלה טובה. קובעים את מספר ה-shuffle partitions כך שכל אחד יחזיק בערך 100–200 MB: ל-shuffle של 100 GB צריך בערך 700, ולא את ברירת המחדל של 200.</p>`),
+per running task                       = 4.6 GB / 4 cores         = 1.15 GB`)}
+<p>לכל אחד מארבעת ה-tasks יש בפועל בערך 1.15 GB. כשזה לא מספיק, הסימפטום אומר איזה זיכרון נגמר:</p>
+<ul><li><strong>Spill:</strong> ה-task לא נכנס בזיכרון, ולכן Spark כותב לדיסק. זה איטי, לא שבור. משתמשים ביותר partitions קטנים.</li><li><strong>Java heap OOM:</strong> partition או רשומה אחת גדולים מדי. בודקים skew לפני שמוסיפים זיכרון.</li><li><strong>ה-container נהרג עם קוד 137:</strong> זיכרון מחוץ ל-heap, לרוב תהליכי Python. מעלים את <code>spark.executor.memoryOverhead</code>.</li><li><strong>Driver OOM:</strong> מישהו קרא ל-<code>collect()</code> או ל-<code>toPandas()</code> על תוצאה גדולה.</li></ul>
+<p>בערך 4 או 5 ליבות לכל executor הן התחלה טובה. את מספר ה-shuffle partitions קובעים כך שכל אחד יחזיק בערך 100 עד 200 MB: ל-shuffle של 100 GB צריך בערך 700, ולא את ברירת המחדל של 200.</p>
+<p>איך יודעים איזו מהסיבות היא שלך?</p>`),
     sec("Read the UI in five minutes", "לקרוא את ה-UI בחמש דקות",
-      `<ol><li><strong>SQL tab:</strong> the plan with real row counts. Did the filter reach the scan? Which join was chosen?</li><li><strong>Stages:</strong> sort by duration. One stage usually takes most of the time.</li><li><strong>Inside it, the summary:</strong> compare the median with the max. A max 50 times higher is skew. Everything slow is volume.</li><li><strong>Spill columns:</strong> anything above zero means partitions are too big.</li><li><strong>GC time:</strong> above 10% of task time means memory pressure.</li></ol><p>Turn on event logs and a History Server. Otherwise the UI disappears with the job.</p><blockquote>💡 Running on spot machines? Losing an executor also loses its shuffle files, and stages run again. Keep the driver on demand, and enable decommissioning so that blocks move before the machine goes.</blockquote>`,
-      `<ol><li><strong>לשונית SQL:</strong> התוכנית עם מספרי שורות אמיתיים. האם הסינון הגיע לקריאה? איזה join נבחר?</li><li><strong>Stages:</strong> ממיינים לפי זמן. בדרך כלל stage אחד לוקח את רוב הזמן.</li><li><strong>בתוכו, הסיכום:</strong> משווים בין החציון למקסימום. מקסימום גבוה פי 50 הוא skew. אם הכול איטי, זו כמות.</li><li><strong>עמודות Spill:</strong> כל ערך מעל אפס אומר שה-partitions גדולים מדי.</li><li><strong>זמן GC:</strong> מעל 10% מזמן ה-task אומר לחץ על הזיכרון.</li></ol><p>מפעילים event logs ו-History Server. אחרת ה-UI נעלם יחד עם ה-job.</p><blockquote>💡 רצים על מכונות spot? כש-executor הולך לאיבוד, גם קובצי ה-shuffle שלו הולכים, ו-stages רצים שוב. משאירים את ה-driver על on-demand, ומפעילים decommissioning כדי שה-blocks יעברו לפני שהמכונה נעלמת.</blockquote>`)
+      `<p>Open the Spark UI and go through it in this order:</p>
+<ol><li><strong>SQL:</strong> the plan with real row counts. Did the filter reach the scan? Which join was chosen?</li><li><strong>Stages:</strong> sort by duration. One usually takes most of the time.</li><li><strong>Inside it, the summary:</strong> compare the median with the max. A max 50 times higher is skew. If everything is slow, it's volume.</li><li><strong>Spill columns:</strong> anything above zero means partitions are too big.</li><li><strong>GC time:</strong> above 10% of task time means memory pressure.</li></ol>
+<p>The UI disappears with the job, so turn on event logs and a History Server.</p>
+<blockquote>💡 Running on spot machines? Losing an executor also loses its shuffle files, and stages run again. Keep the driver on demand, and enable decommissioning so that blocks move before the machine goes.</blockquote>
+<p>Now tonight's job is easy to read. One task far above the median is skew, so the extra executors only waited. Remember: read less, move less, then split what's too heavy. Next: <a href="#/lesson/data-lakehouse-formats">lakehouse table formats</a> and <a href="#/lesson/airflow-orchestration">Airflow</a>.</p>`,
+      `<p>פתח את ה-Spark UI ועבור עליו בסדר הזה:</p>
+<ol><li><strong>לשונית SQL:</strong> התוכנית עם מספרי שורות אמיתיים. האם הסינון הגיע לקריאה? איזה join נבחר?</li><li><strong>Stages:</strong> ממיינים לפי זמן. בדרך כלל stage אחד לוקח את רוב הזמן.</li><li><strong>בתוכו, הסיכום:</strong> משווים בין החציון למקסימום. מקסימום גבוה פי 50 הוא skew. אם הכול איטי, זו כמות.</li><li><strong>עמודות Spill:</strong> כל ערך מעל אפס אומר שה-partitions גדולים מדי.</li><li><strong>זמן GC:</strong> מעל 10% מזמן ה-task אומר לחץ על הזיכרון.</li></ol>
+<p>ה-UI נעלם יחד עם ה-job, ולכן מפעילים event logs ו-History Server.</p>
+<blockquote>💡 רצים על מכונות spot? כש-executor הולך לאיבוד, גם קובצי ה-shuffle שלו הולכים, ו-stages רצים שוב. משאירים את ה-driver על on-demand, ומפעילים decommissioning כדי שה-blocks יעברו לפני שהמכונה נעלמת.</blockquote>
+<p>עכשיו קל לקרוא את ה-job של הלילה. task אחד שרחוק מאוד מהחציון הוא skew, וה-executors שנוספו רק חיכו. זכור את הסדר: לקרוא פחות, להעביר פחות, ואז לפצל את מה שכבד מדי. מכאן המשך אל <a href="#/lesson/data-lakehouse-formats">הפורמטים של lakehouse</a> או אל <a href="#/lesson/airflow-orchestration">Airflow ותזמור</a>.</p>`)
   ],
   handsOn: [
     { cmd: "spark-submit --conf spark.sql.shuffle.partitions=700 --conf spark.eventLog.enabled=true --executor-memory 8g --executor-cores 4 job.py", what: b("Submit with a sensible shuffle size and event logs.", "הרצה עם גודל shuffle סביר ועם event logs.") },
@@ -141,14 +229,23 @@ INFRA.lessons.push({
   title: b("Airflow and Orchestration: DAGs, Retries and Backfills", "Airflow ותזמור: DAGs, ניסיונות חוזרים ו-backfill"),
   tldr: b("An orchestrator decides what runs, when, in what order and what happens on failure. It shouldn't do the heavy work itself. The property that matters most is yours to build: a task that can run twice for the same date and leave the same result. With it, retries and backfills are boring.",
           "orchestrator מחליט מה רץ, מתי, באיזה סדר ומה קורה בכישלון. הוא לא אמור לעשות את העבודה הכבדה בעצמו. התכונה הכי חשובה היא באחריותך: task שאפשר להריץ פעמיים לאותו תאריך ולקבל אותה תוצאה. כשהיא קיימת, ניסיונות חוזרים ו-backfill הם משעממים."),
+  intro: b(`<p>Finance asks why last night's report is half empty. Nothing failed: every command ran on time. But loading the orders took longer than usual, and the report started before it finished.</p>
+<p>We'll replace the guess with a real dependency, write a pipeline that can safely run twice, and recompute three months without hurting tonight's run.</p>`,
+           `<p>מחלקת הכספים שואלת למה הדוח של אתמול חצי ריק. שום דבר לא נכשל, וכל פקודה רצה בזמן. אבל טעינת ההזמנות לקחה יותר מהרגיל, והדוח התחיל לפני שהיא הסתיימה.</p>
+<p>נחליף את הניחוש לגבי השעה בתלות אמיתית, נכתוב pipeline שבטוח להריץ פעמיים, ונחשב איתו מחדש שלושה חודשים בלי לפגוע בריצה של הלילה.</p>`),
   analogy: b("A conductor plays no instrument. The conductor gives the cue, waits for the strings before bringing in the brass, and restarts from bar 40 when someone makes a mistake.",
              "מנצח לא מנגן בשום כלי. הוא נותן את הסימן, מחכה לכלי המיתר לפני שהוא מכניס את כלי הנשיפה, וחוזר לתיבה 40 כשמישהו טועה."),
   sections: [
     sec("Why not cron?", "למה לא cron?",
-      `<p>Cron starts a command at a time. At 02:00 it loads orders, and at 03:00 it builds the report. One night the load takes 90 minutes, the report runs on half the data, and nobody knows.</p><table><tr><th>Need</th><th>cron</th><th>Orchestrator</th></tr><tr><td>B only after A succeeded</td><td>guess the time</td><td>a dependency</td></tr><tr><td>Retry with a delay</td><td>write it yourself</td><td>one parameter</td></tr><tr><td>Run last March again</td><td>a manual script</td><td>a backfill</td></tr><tr><td>What ran, how long, which log</td><td>search servers</td><td>a screen</td></tr></table><p>One independent nightly command is still fine in cron or a Kubernetes CronJob.</p>`,
-      `<p>cron מפעיל פקודה בשעה מסוימת. ב-02:00 טוענים הזמנות, וב-03:00 בונים דוח. לילה אחד הטעינה לוקחת 90 דקות, הדוח רץ על חצי מהנתונים, ואף אחד לא יודע.</p><table><tr><th>צורך</th><th>cron</th><th>Orchestrator</th></tr><tr><td>להריץ B רק אחרי ש-A הצליח</td><td>לנחש שעה</td><td>תלות</td></tr><tr><td>ניסיון חוזר עם השהיה</td><td>לכתוב לבד</td><td>פרמטר אחד</td></tr><tr><td>להריץ שוב את מרץ</td><td>script ידני</td><td>backfill</td></tr><tr><td>מה רץ, כמה זמן ואיפה הלוג</td><td>לחפש בשרתים</td><td>מסך אחד</td></tr></table><p>פקודה לילית אחת שלא תלויה בכלום עדיין מתאימה ל-cron או ל-CronJob של Kubernetes.</p>`),
+      `<p>Cron starts a command at a time, and that's all it knows. At 02:00 it loads orders, and at 03:00 it builds the report. One night the load takes 90 minutes, the report runs on half the data, and nobody knows. An <strong>orchestrator</strong> knows what depends on what:</p>
+<table><tr><th>Need</th><th>cron</th><th>Orchestrator</th></tr><tr><td>B only after A succeeded</td><td>guess the time</td><td>a dependency</td></tr><tr><td>Retry with a delay</td><td>write it yourself</td><td>one parameter</td></tr><tr><td>Run last March again</td><td>a manual script</td><td>a backfill</td></tr><tr><td>What ran, how long, which log</td><td>search servers</td><td>a screen</td></tr></table>
+<p>One independent nightly command is still fine in cron or a Kubernetes CronJob. Our report isn't independent, so let's write it properly.</p>`,
+      `<p>cron מפעיל פקודה בשעה מסוימת, וזה כל מה שהוא יודע. ב-02:00 טוענים הזמנות, וב-03:00 בונים דוח. לילה אחד הטעינה לוקחת 90 דקות, הדוח רץ על חצי מהנתונים, ואף אחד לא יודע. <strong>Orchestrator</strong> יודע מה תלוי במה:</p>
+<table><tr><th>צורך</th><th>cron</th><th>Orchestrator</th></tr><tr><td>להריץ B רק אחרי ש-A הצליח</td><td>לנחש שעה</td><td>תלות</td></tr><tr><td>ניסיון חוזר עם השהיה</td><td>לכתוב לבד</td><td>פרמטר אחד</td></tr><tr><td>להריץ שוב את מרץ</td><td>script ידני</td><td>backfill</td></tr><tr><td>מה רץ, כמה זמן ואיפה הלוג</td><td>לחפש בשרתים</td><td>מסך אחד</td></tr></table>
+<p>פקודה לילית אחת שלא תלויה בכלום עדיין מתאימה ל-cron או ל-CronJob של Kubernetes. הדוח שלנו כן תלוי, אז נכתוב אותו כמו שצריך.</p>`),
     sec("A DAG you can run twice", "DAG שאפשר להריץ פעמיים",
-      `${pre(`
+      `<p>In Airflow a pipeline is a <strong>DAG</strong>: Python code that lists tasks and their order. Follow the variable <code>ds</code>, and the last lines, where the order is set:</p>
+${pre(`
 from datetime import datetime, timedelta
 from airflow.sdk import dag, task
 
@@ -170,8 +267,12 @@ def daily_orders():
 
     check(load())
 
-daily_orders()`)}<p>Three rules make it safe:</p><ul><li><strong>Use the run's date, never <code>now()</code>.</strong> A rerun in June for March must read March.</li><li><strong>Overwrite one partition</strong>, or MERGE by key. Never a plain append: a retry would double the rows.</li><li><strong>Pass paths between tasks, not data.</strong> Returned values are kept in the metadata database.</li></ul>`,
-      `${pre(`
+daily_orders()`)}
+<p><code>check(load())</code> is the dependency that cron couldn't express. The retries can run <code>load</code> again at any moment, and three rules make that safe:</p>
+<ul><li><strong>Use the run's date, never <code>now()</code>.</strong> A rerun in June for March must read March.</li><li><strong>Overwrite one partition</strong>, or MERGE by key. Never a plain append: a retry would double the rows.</li><li><strong>Pass paths between tasks, not data.</strong> Returned values are kept in the metadata database.</li></ul>
+<p>That database is one of several parts that somebody has to run.</p>`,
+      `<p>ב-Airflow, pipeline הוא <strong>DAG</strong>: קוד Python שמפרט tasks ואת הסדר ביניהם. עקוב אחרי המשתנה <code>ds</code>, ואחרי השורות האחרונות, שקובעות את הסדר:</p>
+${pre(`
 from datetime import datetime, timedelta
 from airflow.sdk import dag, task
 
@@ -193,18 +294,39 @@ def daily_orders():
 
     check(load())
 
-daily_orders()`)}<p>שלושה כללים הופכים אותו לבטוח:</p><ul><li><strong>משתמשים בתאריך של הריצה, אף פעם לא ב-<code>now()</code>.</strong> הרצה חוזרת ביוני עבור מרץ חייבת לקרוא את מרץ.</li><li><strong>דורסים partition אחד</strong>, או עושים MERGE לפי מפתח. לא append רגיל: ניסיון חוזר היה מכפיל את השורות.</li><li><strong>מעבירים בין tasks נתיבים ולא נתונים.</strong> ערכים מוחזרים נשמרים ב-DB של ה-metadata.</li></ul>`),
+daily_orders()`)}
+<p>השורה <code>check(load())</code> היא התלות ש-cron לא ידע לבטא. ניסיון חוזר יכול להריץ שוב את <code>load</code> בכל רגע, ושלושה כללים הופכים את זה לבטוח:</p>
+<ul><li><strong>משתמשים בתאריך של הריצה, אף פעם לא ב-<code>now()</code>.</strong> הרצה חוזרת ביוני עבור מרץ חייבת לקרוא את מרץ.</li><li><strong>דורסים partition אחד</strong>, או עושים MERGE לפי מפתח. לא append רגיל: ניסיון חוזר היה מכפיל את השורות.</li><li><strong>מעבירים בין tasks נתיבים ולא נתונים.</strong> ערכים מוחזרים נשמרים ב-DB של ה-metadata.</li></ul>
+<p>ה-DB הזה הוא אחד מכמה חלקים שמישהו צריך לתפעל.</p>`),
     sec("The parts you operate", "החלקים שמתפעלים",
-      `<table><tr><th>Part</th><th>Job</th><th>If it dies</th></tr><tr><td>Scheduler</td><td>Decides which tasks are ready</td><td>Nothing new starts. Run two.</td></tr><tr><td>DAG processor</td><td>Parses your Python files</td><td>Changes don't appear</td></tr><tr><td>API server</td><td>The UI, and the interface workers talk to</td><td>No UI, and workers can't report</td></tr><tr><td>Triggerer</td><td>Waits for thousands of external events cheaply</td><td>Deferred tasks stay waiting</td></tr><tr><td>Workers or pods</td><td>Run the tasks</td><td>Tasks fail and are retried</td></tr><tr><td>Metadata DB (Postgres)</td><td>All state</td><td>Everything stops. Back it up and make it highly available.</td></tr></table><p>In Airflow 3 tasks talk to the API server and no longer directly to the database. The <strong>KubernetesExecutor</strong> starts a pod for each task: good isolation, and some seconds of startup. The <strong>CeleryExecutor</strong> keeps warm workers: better for many short tasks.</p>`,
-      `<table><tr><th>חלק</th><th>תפקיד</th><th>אם הוא נופל</th></tr><tr><td>Scheduler</td><td>מחליט אילו tasks מוכנים</td><td>שום דבר חדש לא מתחיל. מריצים שניים.</td></tr><tr><td>DAG processor</td><td>קורא את קובצי ה-Python</td><td>שינויים לא מופיעים</td></tr><tr><td>API server</td><td>ה-UI, והממשק שה-workers מדברים איתו</td><td>אין UI, וה-workers לא יכולים לדווח</td></tr><tr><td>Triggerer</td><td>מחכה בזול לאלפי אירועים חיצוניים</td><td>tasks מסוג deferred נשארים בהמתנה</td></tr><tr><td>Workers או pods</td><td>מריצים את ה-tasks</td><td>ה-tasks נכשלים ומנסים שוב</td></tr><tr><td>Metadata DB (Postgres)</td><td>כל ה-state</td><td>הכול נעצר. מגבים אותו ודואגים לו ל-HA.</td></tr></table><p>ב-Airflow 3 ה-tasks מדברים עם ה-API server ולא ישירות עם ה-DB. ה-<strong>KubernetesExecutor</strong> מפעיל pod לכל task: בידוד טוב, וכמה שניות עלייה. ה-<strong>CeleryExecutor</strong> מחזיק workers חמים: עדיף להרבה tasks קצרים.</p>`),
+      `<p>Read the last column first. It tells you what users would notice:</p>
+<table><tr><th>Part</th><th>Job</th><th>If it dies</th></tr><tr><td>Scheduler</td><td>Decides which tasks are ready</td><td>Nothing new starts. Run two.</td></tr><tr><td>DAG processor</td><td>Parses your Python files</td><td>Changes don't appear</td></tr><tr><td>API server</td><td>The UI, and the interface workers talk to</td><td>No UI, and workers can't report</td></tr><tr><td>Triggerer</td><td>Waits for thousands of external events cheaply</td><td>Deferred tasks stay waiting</td></tr><tr><td>Workers or pods</td><td>Run the tasks</td><td>Tasks fail and are retried</td></tr><tr><td>Metadata DB (Postgres)</td><td>All state</td><td>Everything stops. Back it up and make it highly available.</td></tr></table>
+<p>In Airflow 3 tasks talk to the API server and no longer directly to the database. You also choose where they run. The <strong>KubernetesExecutor</strong> starts a pod for each task: good isolation, and some seconds of startup. The <strong>CeleryExecutor</strong> keeps warm workers, which is better for many short tasks.</p>
+<p>Now the DAG runs every night. What about the nights that already ran with a bug?</p>`,
+      `<p>קרא קודם את העמודה האחרונה. היא אומרת מה המשתמשים ירגישו:</p>
+<table><tr><th>חלק</th><th>תפקיד</th><th>אם הוא נופל</th></tr><tr><td>Scheduler</td><td>מחליט אילו tasks מוכנים</td><td>שום דבר חדש לא מתחיל. מריצים שניים.</td></tr><tr><td>DAG processor</td><td>קורא את קובצי ה-Python</td><td>שינויים לא מופיעים</td></tr><tr><td>API server</td><td>ה-UI, והממשק שה-workers מדברים איתו</td><td>אין UI, וה-workers לא יכולים לדווח</td></tr><tr><td>Triggerer</td><td>מחכה בזול לאלפי אירועים חיצוניים</td><td>tasks מסוג deferred נשארים בהמתנה</td></tr><tr><td>Workers או pods</td><td>מריצים את ה-tasks</td><td>ה-tasks נכשלים ומנסים שוב</td></tr><tr><td>Metadata DB (Postgres)</td><td>כל ה-state</td><td>הכול נעצר. מגבים אותו ודואגים לו ל-HA.</td></tr></table>
+<p>ב-Airflow 3 ה-tasks מדברים עם ה-API server ולא ישירות עם ה-DB. אתה גם בוחר איפה הם רצים. ה-<strong>KubernetesExecutor</strong> מפעיל pod לכל task: בידוד טוב, וכמה שניות עלייה. ה-<strong>CeleryExecutor</strong> מחזיק workers חמים, ועדיף להרבה tasks קצרים.</p>
+<p>עכשיו ה-DAG רץ כל לילה. ומה עם הלילות שכבר רצו עם באג?</p>`),
     sec("Backfill without hurting production", "backfill בלי לפגוע בפרודקשן",
-      `<p>You fixed a bug and need to recompute 90 days. Started all at once, 90 Spark jobs take the cluster from tonight's run.</p><ol><li>Run one day, and compare it with the old result.</li><li>Run the rest with a limit, for example 3 at a time, in a <strong>pool</strong> with low priority.</li><li>Write to a new table or branch, validate it, and swap.</li><li>Tell whoever reads the table that numbers will change.</li></ol>${pre(`airflow backfill create --dag-id daily_orders \\
-  --from-date 2026-09-01 --to-date 2026-11-30 --max-active-runs 3`)}<p>Alert on the result being <strong>late</strong>, not only on failure. "The table is ready by 06:00" is what users feel, and it also catches a scheduler that stopped.</p>`,
-      `<p>תיקנת באג וצריך לחשב מחדש 90 ימים. אם מפעילים הכול ביחד, 90 jobs של Spark לוקחים את ה-cluster מהריצה של הלילה.</p><ol><li>מריצים יום אחד ומשווים לתוצאה הישנה.</li><li>מריצים את השאר עם מגבלה, למשל 3 במקביל, בתוך <strong>pool</strong> עם priority נמוך.</li><li>כותבים לטבלה חדשה או ל-branch, בודקים, ואז מחליפים.</li><li>מודיעים למי שקורא את הטבלה שהמספרים ישתנו.</li></ol>${pre(`airflow backfill create --dag-id daily_orders \\
-  --from-date 2026-09-01 --to-date 2026-11-30 --max-active-runs 3`)}<p>מגדירים התראה על תוצאה <strong>מאחרת</strong>, ולא רק על כישלון. "הטבלה מוכנה עד 06:00" זה מה שהמשתמשים מרגישים, וזה תופס גם scheduler שנעצר.</p>`),
+      `<p>You fixed the bug and need to recompute 90 days. This is a <strong>backfill</strong>. Started all at once, 90 Spark jobs take the cluster from tonight's run, so go slowly:</p>
+<ol><li>Run one day, and compare it with the old result.</li><li>Run the rest with a limit, for example 3 at a time, in a <strong>pool</strong> with low priority.</li><li>Write to a new table or branch, validate it, and swap.</li><li>Tell whoever reads the table that numbers will change.</li></ol>
+<p>The limit is the last flag here:</p>
+${pre(`airflow backfill create --dag-id daily_orders \\
+  --from-date 2026-09-01 --to-date 2026-11-30 --max-active-runs 3`)}
+<p>Finally, alert on the result being <strong>late</strong>, not only on failure. "The table is ready by 06:00" is what users feel, and it also catches a scheduler that stopped.</p>`,
+      `<p>תיקנת את הבאג וצריך לחשב מחדש 90 ימים. לזה קוראים <strong>backfill</strong>. אם מפעילים הכול ביחד, 90 jobs של Spark לוקחים את ה-cluster מהריצה של הלילה, ולכן מתקדמים לאט:</p>
+<ol><li>מריצים יום אחד ומשווים לתוצאה הישנה.</li><li>מריצים את השאר עם מגבלה, למשל 3 במקביל, בתוך <strong>pool</strong> עם priority נמוך.</li><li>כותבים לטבלה חדשה או ל-branch, בודקים, ואז מחליפים.</li><li>מודיעים למי שקורא את הטבלה שהמספרים ישתנו.</li></ol>
+<p>המגבלה היא ה-flag האחרון כאן:</p>
+${pre(`airflow backfill create --dag-id daily_orders \\
+  --from-date 2026-09-01 --to-date 2026-11-30 --max-active-runs 3`)}
+<p>ולבסוף, מגדירים התראה על תוצאה <strong>מאחרת</strong>, ולא רק על כישלון. "הטבלה מוכנה עד 06:00" זה מה שהמשתמשים מרגישים, וזה תופס גם scheduler שנעצר.</p>`),
     sec("Which orchestrator?", "איזה orchestrator?",
-      `<table><tr><th>Tool</th><th>Good for</th></tr><tr><td>Airflow</td><td>The common choice: many integrations, many people who know it, managed versions in the big clouds</td></tr><tr><td>Dagster</td><td>Thinking in data assets, local development and tests</td></tr><tr><td>Prefect</td><td>Python flows with little ceremony</td></tr><tr><td>Argo Workflows</td><td>Containers on Kubernetes, not only data</td></tr><tr><td>Temporal</td><td>Long business processes in application code, not nightly data</td></tr><tr><td>Step Functions, Workflows</td><td>A few steps inside one cloud, with nothing to run</td></tr></table>`,
-      `<table><tr><th>כלי</th><th>מתאים ל</th></tr><tr><td>Airflow</td><td>הבחירה הנפוצה: הרבה אינטגרציות, הרבה אנשים שמכירים, וגרסאות מנוהלות בעננים הגדולים</td></tr><tr><td>Dagster</td><td>חשיבה במונחי נכסי נתונים, פיתוח מקומי וטסטים</td></tr><tr><td>Prefect</td><td>תהליכי Python עם מעט טקסיות</td></tr><tr><td>Argo Workflows</td><td>קונטיינרים על Kubernetes, לא רק נתונים</td></tr><tr><td>Temporal</td><td>תהליכים עסקיים ארוכים בקוד האפליקציה, לא נתונים ליליים</td></tr><tr><td>Step Functions, Workflows</td><td>כמה צעדים בתוך ענן אחד, בלי לתפעל כלום</td></tr></table>`)
+      `<p>Airflow isn't the only one. Look for the row that describes your work:</p>
+<table><tr><th>Tool</th><th>Good for</th></tr><tr><td>Airflow</td><td>The common choice: many integrations, many people who know it, managed versions in the big clouds</td></tr><tr><td>Dagster</td><td>Thinking in data assets, local development and tests</td></tr><tr><td>Prefect</td><td>Python flows with little ceremony</td></tr><tr><td>Argo Workflows</td><td>Containers on Kubernetes, not only data</td></tr><tr><td>Temporal</td><td>Long business processes in application code, not nightly data</td></tr><tr><td>Step Functions, Workflows</td><td>A few steps inside one cloud, with nothing to run</td></tr></table>
+<p>With any of them, last night's report would have waited for the orders. The tool gives you order and retries. You build the rest: a task that gives the same result each time it runs for a date. Next: <a href="#/lesson/pr-idempotency">idempotency</a> and <a href="#/lesson/data-quality-observability">data quality</a>.</p>`,
+      `<p>Airflow הוא לא הכלי היחיד שעושה את זה. חפש את השורה שמתארת את העבודה שלך:</p>
+<table><tr><th>כלי</th><th>מתאים ל</th></tr><tr><td>Airflow</td><td>הבחירה הנפוצה: הרבה אינטגרציות, הרבה אנשים שמכירים, וגרסאות מנוהלות בעננים הגדולים</td></tr><tr><td>Dagster</td><td>חשיבה במונחי נכסי נתונים, פיתוח מקומי וטסטים</td></tr><tr><td>Prefect</td><td>תהליכי Python עם מעט טקסיות</td></tr><tr><td>Argo Workflows</td><td>קונטיינרים על Kubernetes, לא רק נתונים</td></tr><tr><td>Temporal</td><td>תהליכים עסקיים ארוכים בקוד האפליקציה, לא נתונים ליליים</td></tr><tr><td>Step Functions, Workflows</td><td>כמה צעדים בתוך ענן אחד, בלי לתפעל כלום</td></tr></table>
+<p>עם כל אחד מהם, הדוח של אתמול היה מחכה להזמנות. הכלי נותן לך סדר וניסיונות חוזרים. את החלק החשוב אתה בונה: task שנותן אותה תוצאה בכל פעם שהוא רץ לאותו תאריך. על זה תוכל לקרוא בשיעור על <a href="#/lesson/pr-idempotency">idempotency</a>, ועל טבלאות חצי ריקות בשיעור על <a href="#/lesson/data-quality-observability">איכות נתונים</a>.</p>`)
   ],
   handsOn: [
     { cmd: "airflow dags test daily_orders 2026-12-01", what: b("Run the whole DAG once for one date, locally.", "הרצה מקומית של כל ה-DAG לתאריך אחד.") },
@@ -235,31 +357,67 @@ INFRA.lessons.push({
   title: b("SQL on the Lake: Trino, Pruning and Choosing an Engine", "SQL על ה-lake: Trino, דילוג על קבצים ובחירת מנוע"),
   tldr: b("Trino is a query engine without storage: it reads files in your lake and tables in other databases, joins them in memory and returns rows in seconds. Speed comes mostly from files it never opens. So partitioning, file size and statistics matter more than adding workers.",
           "Trino הוא מנוע שאילתות בלי אחסון: הוא קורא קבצים ב-lake וטבלאות ב-DBs אחרים, מחבר אותם בזיכרון ומחזיר שורות בשניות. המהירות באה בעיקר מקבצים שהוא בכלל לא פותח. לכן partitioning, גודל קובץ וסטטיסטיקות חשובים יותר מהוספת workers."),
+  intro: b(`<p>An analyst asks for the number of purchases on one day in December. The query runs for minutes and reads three years of events. The team's first idea is to double the workers.</p>
+<p>That would only read the same data faster. We'll see how Trino runs a query, how to make it skip almost everything, and when to pick a different engine.</p>`,
+           `<p>אנליסט מבקש את מספר הרכישות ביום אחד בדצמבר. השאילתה רצה דקות וקוראת שלוש שנים של אירועים. הרעיון הראשון בצוות הוא להכפיל את ה-workers.</p>
+<p>זה רק היה קורא את אותם נתונים מהר יותר. נראה איך Trino מריץ שאילתה, איך גורמים לו לדלג כמעט על הכול, ומתי לבחור מנוע אחר.</p>`),
   analogy: b("A research assistant with a hundred interns. If the books are catalogued, they open three. If they aren't, a hundred interns read the entire library, and quickly, and you pay for all of it.",
              "עוזר מחקר עם מאה מתמחים. אם הספרים מקוטלגים, הם פותחים שלושה. אם לא, מאה מתמחים קוראים את כל הספרייה, מהר, ואתה משלם על הכול."),
   sections: [
     sec("How a query runs", "איך שאילתה רצה",
-      `<ol><li>The <strong>coordinator</strong> parses the SQL, reads table metadata from the catalog (Glue, Hive Metastore, an Iceberg REST catalog) and makes a plan.</li><li>It splits the files into <strong>splits</strong> and hands them to <strong>workers</strong>.</li><li>Workers read, filter and exchange data in memory, streaming from stage to stage without waiting for a full stage to end.</li></ol><p>This is why it answers in seconds, and also why a worker that dies normally fails the query. For long ETL you can turn on <strong>fault-tolerant execution</strong> (<code>retry-policy=TASK</code>), which stores intermediate data in object storage, or use Spark.</p><p>There is one coordinator for a cluster, so it is a single point of failure. Run two clusters behind a gateway if analysts can't wait.</p>`,
-      `<ol><li>ה-<strong>coordinator</strong> מפרש את ה-SQL, קורא metadata מה-catalog (Glue, Hive Metastore או Iceberg REST catalog) ובונה תוכנית.</li><li>הוא מחלק את הקבצים ל-<strong>splits</strong> ונותן אותם ל-<strong>workers</strong>.</li><li>ה-workers קוראים, מסננים ומחליפים נתונים בזיכרון, בזרימה משלב לשלב, בלי לחכות ששלב יסתיים.</li></ol><p>לכן הוא עונה בשניות, ולכן גם worker שנופל בדרך כלל מכשיל את השאילתה. ל-ETL ארוך אפשר להפעיל <strong>fault-tolerant execution</strong> (<code>retry-policy=TASK</code>), ששומר נתוני ביניים ב-object storage, או להשתמש ב-Spark.</p><p>לכל cluster יש coordinator אחד, ולכן הוא SPOF. אם האנליסטים לא יכולים לחכות, מריצים שני clusters מאחורי gateway.</p>`),
+      `<p>Trino stores nothing. It reads files that are already in the lake:</p>
+<ol><li>The <strong>coordinator</strong> parses the SQL, reads table metadata from the catalog (Glue, Hive Metastore, an Iceberg REST catalog) and makes a plan.</li><li>It divides the files into <strong>splits</strong> and hands them to <strong>workers</strong>.</li><li>Workers read, filter and exchange data in memory, streaming from stage to stage without waiting for a full stage to end.</li></ol>
+<p>This is why it answers in seconds, and also why a worker that dies normally fails the query. For long ETL, turn on <strong>fault-tolerant execution</strong> (<code>retry-policy=TASK</code>), which stores intermediate data in object storage, or use Spark.</p>
+<p>A cluster has one coordinator, so it's a single point of failure. Run two clusters behind a gateway if analysts can't wait.</p>
+<p>Our slow query was lost already in step 1, where the plan decides which files to read.</p>`,
+      `<p>Trino לא שומר כלום. הוא קורא קבצים שכבר נמצאים ב-lake:</p>
+<ol><li>ה-<strong>coordinator</strong> מפרש את ה-SQL, קורא metadata מה-catalog (Glue, Hive Metastore או Iceberg REST catalog) ובונה תוכנית.</li><li>הוא מחלק את הקבצים ל-<strong>splits</strong> ונותן אותם ל-<strong>workers</strong>.</li><li>ה-workers קוראים, מסננים ומחליפים נתונים בזיכרון, בזרימה משלב לשלב, בלי לחכות ששלב יסתיים.</li></ol>
+<p>לכן הוא עונה בשניות, ולכן גם worker שנופל בדרך כלל מכשיל את השאילתה. ל-ETL ארוך מפעילים <strong>fault-tolerant execution</strong> (<code>retry-policy=TASK</code>), ששומר נתוני ביניים ב-object storage, או משתמשים ב-Spark.</p>
+<p>לכל cluster יש coordinator אחד, ולכן הוא SPOF. אם האנליסטים לא יכולים לחכות, מריצים שני clusters מאחורי gateway.</p>
+<p>השאילתה האיטית שלנו הפסידה כבר בצעד הראשון: התוכנית קובעת אילו קבצים נקראים.</p>`),
     sec("The fastest byte is the one you don't read", "הבייט המהיר ביותר הוא זה שלא קוראים",
-      `<p>A table has 3 years of events: 50 TB in Parquet. The query asks for one day and 3 columns out of 60.</p><table><tr><th>Layer</th><th>Skips</th><th>Left to read</th></tr><tr><td>Partition by day</td><td>1,094 days out of 1,095</td><td>about 46 GB</td></tr><tr><td>Columnar format</td><td>57 columns</td><td>about 2.3 GB, if the columns are similar in size</td></tr><tr><td>Min/max statistics, with data sorted by customer</td><td>Most row groups</td><td>perhaps 100 MB</td></tr></table><p>The common mistake hides the partition column in a function:</p>${pre(`
+      `<p>Our table has 3 years of events: 50 TB in Parquet. The query asks for one day and 3 columns out of 60. Watch the last column shrink:</p>
+<table><tr><th>Layer</th><th>Skips</th><th>Left to read</th></tr><tr><td>Partition by day</td><td>1,094 days out of 1,095</td><td>about 46 GB</td></tr><tr><td>Columnar format</td><td>57 columns</td><td>about 2.3 GB, if the columns are similar in size</td></tr><tr><td>Min/max statistics, with data sorted by customer</td><td>Most row groups</td><td>perhaps 100 MB</td></tr></table>
+<p>So why did the analyst's query read everything? The common mistake is to hide the partition column in a function:</p>
+${pre(`
 -- may read everything: the engine can't always match the function to the partition
 WHERE date_format(event_time, '%Y-%m-%d') = '2026-12-01'
 
 -- reads one day
-WHERE event_time >= TIMESTAMP '2026-12-01' AND event_time < TIMESTAMP '2026-12-02'`)}<p>Aim for files of 128 MB to 1 GB. Ten thousand files of 1 MB can be slower than ten of 1 GB, as every file is a separate request.</p>`,
-      `<p>בטבלה יש 3 שנים של אירועים: 50 TB ב-Parquet. השאילתה מבקשת יום אחד ו-3 עמודות מתוך 60.</p><table><tr><th>שכבה</th><th>על מה מדלגים</th><th>מה נשאר לקרוא</th></tr><tr><td>חלוקה ל-partitions לפי יום</td><td>1,094 ימים מתוך 1,095</td><td>בערך 46 GB</td></tr><tr><td>פורמט עמודתי</td><td>57 עמודות</td><td>בערך 2.3 GB, אם העמודות בגודל דומה</td></tr><tr><td>סטטיסטיקות min/max, כשהנתונים ממוינים לפי לקוח</td><td>רוב ה-row groups</td><td>אולי 100 MB</td></tr></table><p>הטעות הנפוצה מסתירה את עמודת ה-partition בתוך פונקציה:</p>${pre(`
+WHERE event_time >= TIMESTAMP '2026-12-01' AND event_time < TIMESTAMP '2026-12-02'`)}
+<p>The second gives the engine a plain range to compare with the partitions.</p>
+<p>File size matters too: aim for 128 MB to 1 GB. Ten thousand files of 1 MB can be slower than ten of 1 GB, as every file is a separate request.</p>
+<p>Even then, Trino isn't right for every question.</p>`,
+      `<p>בטבלה שלנו יש 3 שנים של אירועים: 50 TB ב-Parquet. השאילתה מבקשת יום אחד ו-3 עמודות מתוך 60. ראה איך העמודה האחרונה מתכווצת:</p>
+<table><tr><th>שכבה</th><th>על מה מדלגים</th><th>מה נשאר לקרוא</th></tr><tr><td>חלוקה ל-partitions לפי יום</td><td>1,094 ימים מתוך 1,095</td><td>בערך 46 GB</td></tr><tr><td>פורמט עמודתי</td><td>57 עמודות</td><td>בערך 2.3 GB, אם העמודות בגודל דומה</td></tr><tr><td>סטטיסטיקות min/max, כשהנתונים ממוינים לפי לקוח</td><td>רוב ה-row groups</td><td>אולי 100 MB</td></tr></table>
+<p>אז למה השאילתה של האנליסט קראה הכול? הטעות הנפוצה היא להסתיר את עמודת ה-partition בתוך פונקציה:</p>
+${pre(`
 -- may read everything: the engine can't always match the function to the partition
 WHERE date_format(event_time, '%Y-%m-%d') = '2026-12-01'
 
 -- reads one day
-WHERE event_time >= TIMESTAMP '2026-12-01' AND event_time < TIMESTAMP '2026-12-02'`)}<p>שואפים לקבצים של 128 MB עד 1 GB. עשרת אלפים קבצים של 1 MB יכולים להיות איטיים יותר מעשרה קבצים של 1 GB, כי כל קובץ הוא בקשה נפרדת.</p>`),
+WHERE event_time >= TIMESTAMP '2026-12-01' AND event_time < TIMESTAMP '2026-12-02'`)}
+<p>הצורה השנייה נותנת למנוע טווח פשוט, שאפשר להשוות ל-partitions.</p>
+<p>גם גודל הקובץ חשוב. שואפים ל-128 MB עד 1 GB. עשרת אלפים קבצים של 1 MB יכולים להיות איטיים יותר מעשרה קבצים של 1 GB, כי כל קובץ הוא בקשה נפרדת.</p>
+<p>וגם אז, Trino לא מתאים לכל שאלה.</p>`),
     sec("Pick the engine by the question", "בוחרים מנוע לפי השאלה",
-      `<table><tr><th>Question</th><th>Engine</th></tr><tr><td>Analysts exploring the lake, joins across sources</td><td>Trino, or Athena, which is based on it and managed</td></tr><tr><td>Heavy transformations for hours</td><td>Spark</td></tr><tr><td>Dashboards for customers, under 100 ms, many users</td><td>ClickHouse, Druid or Pinot</td></tr><tr><td>One company warehouse with nothing to run</td><td>BigQuery, Snowflake, Redshift</td></tr><tr><td>A few hundred GB on one machine</td><td>DuckDB</td></tr><tr><td>One order by its id</td><td>The operational database</td></tr></table><p>With an open table format such as Iceberg, several engines read the same table. You can change the engine and keep the data.</p>`,
-      `<table><tr><th>שאלה</th><th>מנוע</th></tr><tr><td>אנליסטים שחוקרים את ה-lake, עם joins בין מקורות</td><td>Trino, או Athena שמבוסס עליו ומנוהל</td></tr><tr><td>טרנספורמציות כבדות של שעות</td><td>Spark</td></tr><tr><td>דשבורדים ללקוחות, מתחת ל-100 ms, הרבה משתמשים</td><td>ClickHouse, Druid או Pinot</td></tr><tr><td>מחסן אחד לכל החברה, בלי תפעול</td><td>BigQuery, Snowflake, Redshift</td></tr><tr><td>כמה מאות GB על מכונה אחת</td><td>DuckDB</td></tr><tr><td>הזמנה אחת לפי id</td><td>ה-DB התפעולי</td></tr></table><p>עם table format פתוח כמו Iceberg, כמה מנועים קוראים את אותה טבלה. אפשר להחליף מנוע ולהשאיר את הנתונים.</p>`),
+      `<p>Start from who is asking and how long they can wait:</p>
+<table><tr><th>Question</th><th>Engine</th></tr><tr><td>Analysts exploring the lake, joins across sources</td><td>Trino, or Athena, which is based on it and managed</td></tr><tr><td>Heavy transformations for hours</td><td>Spark</td></tr><tr><td>Dashboards for customers, under 100 ms, many users</td><td>ClickHouse, Druid or Pinot</td></tr><tr><td>One company warehouse with nothing to run</td><td>BigQuery, Snowflake, Redshift</td></tr><tr><td>A few hundred GB on one machine</td><td>DuckDB</td></tr><tr><td>One order by its id</td><td>The operational database</td></tr></table>
+<p>With an open table format such as Iceberg, several engines read the same table, so you can change the engine and keep the data.</p>
+<p>If you chose Trino, many people share it.</p>`,
+      `<p>מתחילים ממי ששואל, ומכמה זמן הוא יכול לחכות:</p>
+<table><tr><th>שאלה</th><th>מנוע</th></tr><tr><td>אנליסטים שחוקרים את ה-lake, עם joins בין מקורות</td><td>Trino, או Athena שמבוסס עליו ומנוהל</td></tr><tr><td>טרנספורמציות כבדות של שעות</td><td>Spark</td></tr><tr><td>דשבורדים ללקוחות, מתחת ל-100 ms, הרבה משתמשים</td><td>ClickHouse, Druid או Pinot</td></tr><tr><td>מחסן אחד לכל החברה, בלי תפעול</td><td>BigQuery, Snowflake, Redshift</td></tr><tr><td>כמה מאות GB על מכונה אחת</td><td>DuckDB</td></tr><tr><td>הזמנה אחת לפי id</td><td>ה-DB התפעולי</td></tr></table>
+<p>עם table format פתוח כמו Iceberg, כמה מנועים קוראים את אותה טבלה, ולכן אפשר להחליף מנוע ולהשאיר את הנתונים.</p>
+<p>אם בחרת ב-Trino, הרבה אנשים חולקים עכשיו cluster אחד.</p>`),
     sec("Keep one query from hurting everyone", "ששאילתה אחת לא תפגע בכולם",
-      `<ul><li><strong>Resource groups:</strong> limits on concurrency and memory for each team.</li><li><strong>Limits for each query:</strong> <code>query.max-memory</code>, <code>query.max-execution-time</code> and scanned bytes.</li><li><strong>Separate clusters</strong> for dashboards and for free exploration.</li><li><strong>Statistics:</strong> run <code>ANALYZE</code>, or the optimizer may build the hash table from the large side of a join.</li></ul><p>Federation is handy and has a price. Joining the lake with production Postgres sends real load to that database. Point it at a read replica.</p>`,
-      `<ul><li><strong>Resource groups:</strong> מגבלות מקביליות וזיכרון לכל צוות.</li><li><strong>מגבלות לכל שאילתה:</strong> <code>query.max-memory</code>, <code>query.max-execution-time</code> וכמות הבייטים שנסרקים.</li><li><strong>Clusters נפרדים</strong> לדשבורדים ולחקירה חופשית.</li><li><strong>סטטיסטיקות:</strong> מריצים <code>ANALYZE</code>, אחרת ה-optimizer עלול לבנות את טבלת ה-hash מהצד הגדול של ה-join.</li></ul><p>federation נוח, ויש לו מחיר. join בין ה-lake לבין Postgres בפרודקשן שולח עומס אמיתי ל-DB הזה. מכוונים אותו ל-read replica.</p>`)
+      `<p>One careless query can take the memory of all the others, unless you set these up:</p>
+<ul><li><strong>Resource groups:</strong> limits on concurrency and memory for each team.</li><li><strong>Limits for each query:</strong> <code>query.max-memory</code>, <code>query.max-execution-time</code> and scanned bytes.</li><li><strong>Separate clusters</strong> for dashboards and for free exploration.</li><li><strong>Statistics:</strong> run <code>ANALYZE</code>, or the optimizer may build the hash table from the large side of a join.</li></ul>
+<p><strong>Federation</strong>, such as joining the lake with production Postgres, is handy, but it sends real load to that database. Point it at a read replica.</p>
+<p>As for our analyst: a plain date range, and the cluster stays the same size. First skip, then add workers. Next: <a href="#/lesson/data-lakehouse-formats">lakehouse table formats</a> and <a href="#/lesson/db-olap-columnar">columnar databases</a>.</p>`,
+      `<p>שאילתה לא זהירה אחת יכולה לקחת את הזיכרון של כל האחרות. אלה ההגנות:</p>
+<ul><li><strong>Resource groups:</strong> מגבלות מקביליות וזיכרון לכל צוות.</li><li><strong>מגבלות לכל שאילתה:</strong> <code>query.max-memory</code>, <code>query.max-execution-time</code> וכמות הבייטים שנסרקים.</li><li><strong>Clusters נפרדים</strong> לדשבורדים ולחקירה חופשית.</li><li><strong>סטטיסטיקות:</strong> מריצים <code>ANALYZE</code>, אחרת ה-optimizer עלול לבנות את טבלת ה-hash מהצד הגדול של ה-join.</li></ul>
+<p><strong>Federation</strong>, למשל join בין ה-lake לבין Postgres בפרודקשן, הוא נוח, אבל הוא שולח עומס אמיתי ל-DB הזה. מכוונים אותו ל-read replica.</p>
+<p>ומה עם האנליסט שלנו? טווח תאריכים פשוט, וה-cluster נשאר באותו גודל. קודם מדלגים, ורק אז מוסיפים workers. מכאן המשך אל <a href="#/lesson/data-lakehouse-formats">הפורמטים של lakehouse</a> או אל <a href="#/lesson/db-olap-columnar">DBs עמודתיים</a>.</p>`)
   ],
   handsOn: [
     { cmd: "EXPLAIN ANALYZE SELECT count(*) FROM lake.events WHERE event_time >= TIMESTAMP '2026-12-01';", what: b("Runs the query and shows how many rows and bytes were really read.", "מריץ את השאילתה ומראה כמה שורות ובייטים נקראו באמת.") },
@@ -289,38 +447,78 @@ INFRA.lessons.push({
   title: b("Redundancy at Every Layer: From Power to DNS", "יתירות בכל שכבה: מהחשמל ועד ה-DNS"),
   tldr: b("A system is as available as its weakest layer that has no second copy. Walk the request from DNS down to the power socket and ask three questions at each stop: what is the second one, what moves traffic to it, and when did we last test it. Two of something behind one shared thing is still one.",
           "מערכת זמינה כמו השכבה החלשה ביותר שאין לה עותק שני. עוברים על הדרך של הבקשה מה-DNS ועד השקע בקיר, ושואלים בכל תחנה שלוש שאלות: מה העותק השני, מה מעביר אליו את התעבורה, ומתי בדקנו את זה לאחרונה. שניים שתלויים בדבר אחד משותף הם עדיין אחד."),
+  intro: b(`<p>"We have two of everything", says the diagram on the wall. Then one power strip fails, and both servers go dark together. They were plugged into the same strip.</p>
+<p>A box drawn twice isn't redundancy. We'll walk from DNS down to the wall socket, and at each stop ask: what is the second one, what moves traffic to it, and when was it last tested?</p>`,
+           `<p>"יש לנו שניים מכל דבר", אומרת הדיאגרמה על הקיר. ואז מפצל חשמל אחד נשרף, ושני השרתים נכבים ביחד. שניהם היו מחוברים אליו.</p>
+<p>קופסה שמצוירת פעמיים היא לא יתירות. בשיעור הזה נרד מה-DNS ועד השקע בקיר, ונשאל בכל תחנה שלוש שאלות: מה העותק השני, מה מעביר אליו את התעבורה, ומתי בדקו את זה לאחרונה.</p>`),
   analogy: b("Two parachutes packed by the same person with the same wrong fold are one parachute. Redundancy counts only when the copies fail for different reasons.",
              "שני מצנחים שאותו אדם קיפל באותה טעות הם מצנח אחד. יתירות נחשבת רק כשהעותקים נכשלים מסיבות שונות."),
   sections: [
     sec("The walk: ten stops", "הסיור: עשר תחנות",
-      `<table><tr><th>Layer</th><th>Second copy</th><th>What switches</th></tr><tr><td>DNS</td><td>Two providers, or one with many sites</td><td>Resolvers try another name server</td></tr><tr><td>Internet link</td><td>Two carriers, two cable routes</td><td>BGP</td></tr><tr><td>Router, firewall</td><td>An active/standby pair</td><td>VRRP, usually 1 to 4 seconds</td></tr><tr><td>Switch and cable</td><td>Two switches, two network cards</td><td>LACP bond with MLAG</td></tr><tr><td>Load balancer</td><td>A pair, or the cloud's across zones</td><td>VIP, or DNS</td></tr><tr><td>App</td><td>N+1 across three zones</td><td>Health checks</td></tr><tr><td>Cache, queue</td><td>Replicas, quorum</td><td>Sentinel, leader election</td></tr><tr><td>Database</td><td>A synchronous standby</td><td>Patroni, or the managed service</td></tr><tr><td>Disk</td><td>RAID, or replicated volumes</td><td>The controller</td></tr><tr><td>Power</td><td>Two feeds, UPS, generator</td><td>A dual-supply server keeps running</td></tr></table>`,
-      `<table><tr><th>שכבה</th><th>העותק השני</th><th>מה מעביר</th></tr><tr><td>DNS</td><td>שני ספקים, או ספק אחד עם הרבה אתרים</td><td>ה-resolvers מנסים name server אחר</td></tr><tr><td>קו לאינטרנט</td><td>שני ספקים, שני תוואי כבלים</td><td>BGP</td></tr><tr><td>נתב, firewall</td><td>זוג של active/standby</td><td>VRRP, בדרך כלל 1 עד 4 שניות</td></tr><tr><td>switch וכבל</td><td>שני switches, שני כרטיסי רשת</td><td>LACP bond עם MLAG</td></tr><tr><td>Load balancer</td><td>זוג, או של הענן בכמה zones</td><td>VIP או DNS</td></tr><tr><td>אפליקציה</td><td>N+1 בשלושה zones</td><td>Health checks</td></tr><tr><td>Cache, תור</td><td>Replicas, quorum</td><td>Sentinel, בחירת leader</td></tr><tr><td>DB</td><td>Standby סינכרוני</td><td>Patroni או השירות המנוהל</td></tr><tr><td>דיסק</td><td>RAID או volumes משוכפלים</td><td>ה-controller</td></tr><tr><td>חשמל</td><td>שתי הזנות, UPS, גנרטור</td><td>שרת עם שני ספקי כוח ממשיך לעבוד</td></tr></table>`),
+      `<p>A request depends on all of these layers, so the system is as available as the weakest one. People often forget the third column:</p>
+<table><tr><th>Layer</th><th>Second copy</th><th>What switches</th></tr><tr><td>DNS</td><td>Two providers, or one with many sites</td><td>Resolvers try another name server</td></tr><tr><td>Internet link</td><td>Two carriers, two cable routes</td><td>BGP</td></tr><tr><td>Router, firewall</td><td>An active/standby pair</td><td>VRRP, usually 1 to 4 seconds</td></tr><tr><td>Switch and cable</td><td>Two switches, two network cards</td><td>LACP bond with MLAG</td></tr><tr><td>Load balancer</td><td>A pair, or the cloud's across zones</td><td>VIP, or DNS</td></tr><tr><td>App</td><td>N+1 across three zones</td><td>Health checks</td></tr><tr><td>Cache, queue</td><td>Replicas, quorum</td><td>Sentinel, leader election</td></tr><tr><td>Database</td><td>A synchronous standby</td><td>Patroni, or the managed service</td></tr><tr><td>Disk</td><td>RAID, or replicated volumes</td><td>The controller</td></tr><tr><td>Power</td><td>Two feeds, UPS, generator</td><td>A dual-supply server keeps running</td></tr></table>
+<p>Try it on a system you know. A row with no second copy is a <strong>single point of failure</strong> (SPOF). A copy with nothing that switches means a person who wakes up at night.</p>
+<p>How many copies do we need, and what does each kind cost?</p>`,
+      `<p>כל בקשה תלויה בכל השכבות האלה, ולכן המערכת זמינה כמו החלשה שבהן. את העמודה השלישית שוכחים הרבה פעמים:</p>
+<table><tr><th>שכבה</th><th>העותק השני</th><th>מה מעביר</th></tr><tr><td>DNS</td><td>שני ספקים, או ספק אחד עם הרבה אתרים</td><td>ה-resolvers מנסים name server אחר</td></tr><tr><td>קו לאינטרנט</td><td>שני ספקים, שני תוואי כבלים</td><td>BGP</td></tr><tr><td>נתב, firewall</td><td>זוג של active/standby</td><td>VRRP, בדרך כלל 1 עד 4 שניות</td></tr><tr><td>switch וכבל</td><td>שני switches, שני כרטיסי רשת</td><td>LACP bond עם MLAG</td></tr><tr><td>Load balancer</td><td>זוג, או של הענן בכמה zones</td><td>VIP או DNS</td></tr><tr><td>אפליקציה</td><td>N+1 בשלושה zones</td><td>Health checks</td></tr><tr><td>Cache, תור</td><td>Replicas, quorum</td><td>Sentinel, בחירת leader</td></tr><tr><td>DB</td><td>Standby סינכרוני</td><td>Patroni או השירות המנוהל</td></tr><tr><td>דיסק</td><td>RAID או volumes משוכפלים</td><td>ה-controller</td></tr><tr><td>חשמל</td><td>שתי הזנות, UPS, גנרטור</td><td>שרת עם שני ספקי כוח ממשיך לעבוד</td></tr></table>
+<p>נסה את זה על מערכת שאתה מכיר. שורה בלי עותק שני היא <strong>SPOF</strong>, נקודת כשל יחידה. שורה שיש בה עותק אבל אין מה שיעביר אליו פירושה אדם שמתעורר בלילה.</p>
+<p>כמה עותקים צריך, וכמה עולה כל סוג?</p>`),
     sec("Kinds of redundancy", "סוגי יתירות",
-      `<table><tr><th>Kind</th><th>Means</th><th>Cost</th></tr><tr><td><strong>N+1</strong></td><td>Enough units, plus one</td><td>Cheap with many units: 10+1 is 10% extra</td></tr><tr><td><strong>2N</strong></td><td>A full second system</td><td>100% extra. Power and network in serious data centres.</td></tr><tr><td><strong>Active-active</strong></td><td>All serve traffic</td><td>No waste, but each must be able to carry a lost partner's share</td></tr><tr><td><strong>Active-standby</strong></td><td>One waits</td><td>Simple for state. The standby may be broken without anyone knowing.</td></tr></table><p><strong>The trap of two:</strong> two active servers at 70% each look healthy. One dies and the other gets 140%. With two, stay under 50%. With three zones, stay under 66%.</p>${pre(`safe load per unit = (n - 1) / n     2 -> 50%    3 -> 66%    5 -> 80%`)}`,
-      `<table><tr><th>סוג</th><th>משמעות</th><th>מחיר</th></tr><tr><td><strong>N+1</strong></td><td>מספיק יחידות, ועוד אחת</td><td>זול כשיש הרבה: 10+1 הם תוספת של 10%</td></tr><tr><td><strong>2N</strong></td><td>מערכת שנייה מלאה</td><td>תוספת של 100%. חשמל ורשת ב-data centers רציניים.</td></tr><tr><td><strong>Active-active</strong></td><td>כולם מגישים תעבורה</td><td>אין בזבוז, אבל כל אחד חייב לשאת את החלק של שותף שנפל</td></tr><tr><td><strong>Active-standby</strong></td><td>אחד מחכה</td><td>פשוט כשיש state. ה-standby יכול להיות שבור בלי שאף אחד יודע.</td></tr></table><p><strong>המלכודת של שניים:</strong> שני שרתים פעילים ב-70% כל אחד נראים תקינים. אחד נופל, והשני מקבל 140%. עם שניים נשארים מתחת ל-50%. עם שלושה zones נשארים מתחת ל-66%.</p>${pre(`safe load per unit = (n - 1) / n     2 -> 50%    3 -> 66%    5 -> 80%`)}`),
+      `<p>These are the common arrangements:</p>
+<table><tr><th>Kind</th><th>Means</th><th>Cost</th></tr><tr><td><strong>N+1</strong></td><td>Enough units, plus one</td><td>Cheap with many units: 10+1 is 10% extra</td></tr><tr><td><strong>2N</strong></td><td>A full second system</td><td>100% extra. Power and network in serious data centres.</td></tr><tr><td><strong>Active-active</strong></td><td>All serve traffic</td><td>No waste, but each must be able to carry a lost partner's share</td></tr><tr><td><strong>Active-standby</strong></td><td>One waits</td><td>Simple for state. The standby may be broken without anyone knowing.</td></tr></table>
+<p>Active-active hides <strong>the trap of two</strong>. Two active servers at 70% each look healthy. One dies, and the other gets 140%. The rule is short, where <code>n</code> is the number of units:</p>
+${pre(`safe load per unit = (n - 1) / n     2 -> 50%    3 -> 66%    5 -> 80%`)}
+<p>With two, stay under 50%. With three zones, stay under 66%. More units waste less.</p>
+<p>All of this assumes that the copies don't fail at the same moment.</p>`,
+      `<p>אלה הסידורים הנפוצים:</p>
+<table><tr><th>סוג</th><th>משמעות</th><th>מחיר</th></tr><tr><td><strong>N+1</strong></td><td>מספיק יחידות, ועוד אחת</td><td>זול כשיש הרבה: 10+1 הם תוספת של 10%</td></tr><tr><td><strong>2N</strong></td><td>מערכת שנייה מלאה</td><td>תוספת של 100%. חשמל ורשת ב-data centers רציניים.</td></tr><tr><td><strong>Active-active</strong></td><td>כולם מגישים תעבורה</td><td>אין בזבוז, אבל כל אחד חייב לשאת את החלק של שותף שנפל</td></tr><tr><td><strong>Active-standby</strong></td><td>אחד מחכה</td><td>פשוט כשיש state. ה-standby יכול להיות שבור בלי שאף אחד יודע.</td></tr></table>
+<p>ב-active-active מסתתרת <strong>המלכודת של שניים</strong>. שני שרתים פעילים ב-70% כל אחד נראים תקינים. אחד נופל, והשני מקבל 140%. הכלל קצר, כש-<code>n</code> הוא מספר היחידות:</p>
+${pre(`safe load per unit = (n - 1) / n     2 -> 50%    3 -> 66%    5 -> 80%`)}
+<p>עם שניים נשארים מתחת ל-50%. עם שלושה zones נשארים מתחת ל-66%. ככל שיש יותר יחידות, מבזבזים פחות.</p>
+<p>כל זה מניח שהעותקים לא נופלים באותו רגע.</p>`),
     sec("Shared fate: the copies that fail together", "גורל משותף: עותקים שנופלים ביחד",
-      `<p>Most outages of "redundant" systems come from something both copies share:</p><ul><li><strong>Place:</strong> both power supplies plugged into one strip. Both VMs on one host.</li><li><strong>Config:</strong> one wrong change pushed to both load balancers in the same minute.</li><li><strong>Software:</strong> the same bug, the same certificate that expires tonight.</li><li><strong>A hidden dependency:</strong> three zones of app servers, one NAT gateway, one identity provider.</li><li><strong>Load:</strong> the survivor can't carry the traffic, and falls too.</li></ul><p>So change one side at a time, wait, and only then the other. Place copies apart by rule: anti-affinity, zone spreading, racks. And list the dependencies of the failover itself. If switching needs the same login system that is down, there is no failover.</p>`,
-      `<p>רוב ההשבתות של מערכות "יתירות" באות ממשהו ששני העותקים חולקים:</p><ul><li><strong>מקום:</strong> שני ספקי הכוח מחוברים לאותו מפצל. שני ה-VMs על אותו host.</li><li><strong>תצורה:</strong> שינוי שגוי אחד שנדחף לשני ה-load balancers באותה דקה.</li><li><strong>תוכנה:</strong> אותו באג, אותו certificate שפג הלילה.</li><li><strong>תלות נסתרת:</strong> שרתי אפליקציה בשלושה zones, NAT gateway אחד וספק זהויות אחד.</li><li><strong>עומס:</strong> מי ששרד לא עומד בתעבורה ונופל גם הוא.</li></ul><p>לכן משנים צד אחד בכל פעם, מחכים, ורק אז את השני. מפרידים עותקים לפי כלל: anti-affinity, פיזור בין zones, racks נפרדים. וגם רושמים במה תלוי המעבר עצמו. אם כדי לעבור צריך את מערכת ההתחברות שנפלה, אין מעבר.</p>`),
+      `<p>They often do. Most outages of "redundant" systems come from something both copies share:</p>
+<ul><li><strong>Place:</strong> both power supplies plugged into one strip. Both VMs on one host.</li><li><strong>Config:</strong> one wrong change pushed to both load balancers in the same minute.</li><li><strong>Software:</strong> the same bug, the same certificate that expires tonight.</li><li><strong>A hidden dependency:</strong> three zones of app servers, one NAT gateway, one identity provider.</li><li><strong>Load:</strong> the survivor can't carry the traffic, and falls too.</li></ul>
+<p>So change one side at a time, wait, and only then the other. Place copies apart by rule: anti-affinity, zone spreading, racks. List the dependencies of the failover itself. If switching needs the same login system that is down, there is no failover.</p>
+<p>If the second copy is healthy, how long until it takes over?</p>`,
+      `<p>הרבה פעמים הם דווקא כן. רוב ההשבתות של מערכות "יתירות" באות ממשהו ששני העותקים חולקים:</p>
+<ul><li><strong>מקום:</strong> שני ספקי הכוח מחוברים לאותו מפצל. שני ה-VMs על אותו host.</li><li><strong>תצורה:</strong> שינוי שגוי אחד שנדחף לשני ה-load balancers באותה דקה.</li><li><strong>תוכנה:</strong> אותו באג, אותו certificate שפג הלילה.</li><li><strong>תלות נסתרת:</strong> שרתי אפליקציה בשלושה zones, NAT gateway אחד וספק זהויות אחד.</li><li><strong>עומס:</strong> מי ששרד לא עומד בתעבורה ונופל גם הוא.</li></ul>
+<p>לכן משנים צד אחד בכל פעם, מחכים, ורק אז את השני. מפרידים עותקים לפי כלל: anti-affinity, פיזור בין zones, racks נפרדים. וגם רושמים במה תלוי המעבר עצמו. אם כדי לעבור צריך את מערכת ההתחברות שנפלה, אין מעבר.</p>
+<p>נניח שהעותק השני תקין. כמה זמן עובר עד שהוא לוקח פיקוד?</p>`),
     sec("Detection: the part everyone forgets", "זיהוי: החלק שכולם שוכחים",
-      `${pre(`downtime = time to detect + time to decide + time to switch + time to warm up
+      `<p>Longer than the switch itself. Find the line where the address moves:</p>
+${pre(`downtime = time to detect + time to decide + time to switch + time to warm up
 
 health check every 5 s, 3 failures      15 s
 decide (automatic)                       1 s
 move the VIP / promote                   5 s
 clients reconnect, caches warm          20 s
                                        ------
-                                        41 s`)}<ul><li>A check every second with one failure switches on every hiccup. This is <strong>flapping</strong>.</li><li>A check that tests only "is the port open" passes while the app returns errors.</li><li>A check that tests the database from every app server takes all of them out together when the database is slow.</li></ul><p>Automate what is safe to undo, such as removing an app server. For a database failover, be sure the old primary is stopped before the new one starts.</p>`,
-      `${pre(`downtime = time to detect + time to decide + time to switch + time to warm up
+                                        41 s`)}
+<p>It takes 5 seconds out of 41. Most of the rest is noticing and recovering, so it's tempting to make the check stricter. Three checks that go wrong:</p>
+<ul><li>A check every second with one failure switches on every hiccup. This is <strong>flapping</strong>.</li><li>A check that tests only "is the port open" passes while the app returns errors.</li><li>A check that tests the database from every app server takes all of them out together when the database is slow.</li></ul>
+<p>Automate what is safe to undo, such as removing an app server. For a database failover, be sure the old primary is stopped before the new one starts.</p>`,
+      `<p>יותר מהמעבר עצמו. מצא את השורה שבה הכתובת עוברת:</p>
+${pre(`downtime = time to detect + time to decide + time to switch + time to warm up
 
 health check every 5 s, 3 failures      15 s
 decide (automatic)                       1 s
 move the VIP / promote                   5 s
 clients reconnect, caches warm          20 s
                                        ------
-                                        41 s`)}<ul><li>בדיקה כל שנייה עם כישלון אחד גורמת למעבר בכל גמגום. לזה קוראים <strong>flapping</strong>.</li><li>בדיקה ששואלת רק "האם ה-port פתוח" עוברת גם כשהאפליקציה מחזירה שגיאות.</li><li>בדיקה שבודקת את ה-DB מכל שרת אפליקציה מוציאה את כולם ביחד כשה-DB איטי.</li></ul><p>עושים אוטומציה למה שבטוח לבטל, כמו הוצאת שרת אפליקציה. ב-failover של DB מוודאים שה-primary הישן נעצר לפני שהחדש מתחיל.</p>`),
+                                        41 s`)}
+<p>היא לוקחת 5 שניות מתוך 41. רוב השאר הוא לגלות ולהתאושש, ולכן מפתה להקשיח את הבדיקה. הנה שלוש בדיקות שמשתבשות:</p>
+<ul><li>בדיקה כל שנייה עם כישלון אחד גורמת למעבר בכל גמגום. לזה קוראים <strong>flapping</strong>.</li><li>בדיקה ששואלת רק "האם ה-port פתוח" עוברת גם כשהאפליקציה מחזירה שגיאות.</li><li>בדיקה שבודקת את ה-DB מכל שרת אפליקציה מוציאה את כולם ביחד כשה-DB איטי.</li></ul>
+<p>עושים אוטומציה למה שבטוח לבטל, כמו הוצאת שרת אפליקציה. ב-failover של DB מוודאים שה-primary הישן נעצר לפני שהחדש מתחיל.</p>`),
     sec("How much is enough?", "כמה זה מספיק?",
-      `<table><tr><th>Target</th><th>Downtime a year</th><th>Usually needs</th></tr><tr><td>99%</td><td>3.65 days</td><td>One server, good backups</td></tr><tr><td>99.9%</td><td>8.8 hours</td><td>Two of each in one site, automatic restart</td></tr><tr><td>99.95%</td><td>4.4 hours</td><td>Three zones, automatic database failover</td></tr><tr><td>99.99%</td><td>53 minutes</td><td>The same, with safe deploys and no manual steps in recovery</td></tr><tr><td>99.999%</td><td>5.3 minutes</td><td>Several regions, active-active, and a team for it</td></tr></table><p>Every copy also adds parts that can break. A pair with a complicated failover that nobody tested is often less available than one simple server. Pull the plug on purpose, every quarter.</p>`,
-      `<table><tr><th>יעד</th><th>השבתה בשנה</th><th>מה צריך בדרך כלל</th></tr><tr><td>99%</td><td>3.65 ימים</td><td>שרת אחד וגיבויים טובים</td></tr><tr><td>99.9%</td><td>8.8 שעות</td><td>שניים מכל דבר באתר אחד, restart אוטומטי</td></tr><tr><td>99.95%</td><td>4.4 שעות</td><td>שלושה zones, מעבר אוטומטי של ה-DB</td></tr><tr><td>99.99%</td><td>53 דקות</td><td>אותו דבר, עם deploys בטוחים ובלי צעדים ידניים בהתאוששות</td></tr><tr><td>99.999%</td><td>5.3 דקות</td><td>כמה regions במצב active-active, וצוות שמתעסק בזה</td></tr></table><p>כל עותק מוסיף גם חלקים שיכולים להישבר. זוג עם מנגנון מעבר מסובך שאף אחד לא בדק זמין לעיתים פחות משרת אחד פשוט. מנתקים את התקע בכוונה, פעם ברבעון.</p>`)
+      `<p>That depends on what an hour of downtime costs you. Find your target, and see what the next row would ask of you:</p>
+<table><tr><th>Target</th><th>Downtime a year</th><th>Usually needs</th></tr><tr><td>99%</td><td>3.65 days</td><td>One server, good backups</td></tr><tr><td>99.9%</td><td>8.8 hours</td><td>Two of each in one site, automatic restart</td></tr><tr><td>99.95%</td><td>4.4 hours</td><td>Three zones, automatic database failover</td></tr><tr><td>99.99%</td><td>53 minutes</td><td>The same, with safe deploys and no manual steps in recovery</td></tr><tr><td>99.999%</td><td>5.3 minutes</td><td>Several regions, active-active, and a team for it</td></tr></table>
+<p>More isn't always better, because every copy adds parts that can break. A pair with a complicated failover that nobody tested is often less available than one simple server.</p>
+<p>The diagram on the wall was wrong because nobody had pulled the plug. Do it on purpose, every quarter. Next, build a pair yourself with <a href="#/lesson/ha-vip-keepalived">HAProxy and Keepalived</a>, or read about <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`,
+      `<p>תלוי כמה עולה לך שעה של השבתה. מצא את היעד שלך, וראה מה השורה הבאה הייתה דורשת ממך:</p>
+<table><tr><th>יעד</th><th>השבתה בשנה</th><th>מה צריך בדרך כלל</th></tr><tr><td>99%</td><td>3.65 ימים</td><td>שרת אחד וגיבויים טובים</td></tr><tr><td>99.9%</td><td>8.8 שעות</td><td>שניים מכל דבר באתר אחד, restart אוטומטי</td></tr><tr><td>99.95%</td><td>4.4 שעות</td><td>שלושה zones, מעבר אוטומטי של ה-DB</td></tr><tr><td>99.99%</td><td>53 דקות</td><td>אותו דבר, עם deploys בטוחים ובלי צעדים ידניים בהתאוששות</td></tr><tr><td>99.999%</td><td>5.3 דקות</td><td>כמה regions במצב active-active, וצוות שמתעסק בזה</td></tr></table>
+<p>יותר זה לא תמיד טוב יותר, כי כל עותק מוסיף חלקים שיכולים להישבר. זוג עם מנגנון מעבר מסובך שאף אחד לא בדק זמין לעיתים פחות משרת אחד פשוט.</p>
+<p>זו הייתה הבעיה עם הדיאגרמה על הקיר: אף אחד לא ניתק את התקע. עשה את זה בכוונה, פעם ברבעון. כדי לבנות זוג כזה בעצמך, המשך אל <a href="#/lesson/ha-vip-keepalived">HAProxy ו-Keepalived</a>. כדי לשבור דברים בבטחה, קרא על <a href="#/lesson/rel-chaos-engineering">chaos engineering</a>.</p>`)
   ],
   handsOn: [
     { cmd: "cat /proc/net/bonding/bond0 | grep -E 'Mode|MII Status|Slave Interface'", what: b("Are both network cards in the bond up? A bond on one leg looks fine from outside.", "האם שני כרטיסי הרשת ב-bond עובדים? bond על רגל אחת נראה תקין מבחוץ.") },
@@ -378,21 +576,40 @@ INFRA.lessons.push({
   title: b("Hands-On Failover: HAProxy, Keepalived and a Virtual IP", "Failover בידיים: HAProxy, Keepalived ו-IP וירטואלי"),
   tldr: b("Two load balancers share one address. Keepalived on each speaks VRRP: the active one announces itself every second, and when the announcements stop, the other takes the address in about 3 to 4 seconds. It's simple and proven on your own network. In a public cloud you normally use the provider's load balancer instead.",
           "שני load balancers חולקים כתובת אחת. Keepalived על כל אחד מדבר VRRP: הפעיל מכריז על עצמו כל שנייה, וכשההכרזות נפסקות, השני לוקח את הכתובת תוך 3 עד 4 שניות. זה פשוט ומוכח ברשת שלך. בענן ציבורי משתמשים בדרך כלל ב-load balancer של הספק."),
+  intro: b(`<p>Your web servers are redundant, but all the traffic enters through one HAProxy machine. You add a second one. Which address goes in DNS now? If it's the first machine's, the second never gets a request.</p>
+<p>The answer is an address that belongs to neither. We'll build it, count the seconds of a failover, and see where this trick must not be used.</p>`,
+           `<p>שרתי ה-web שלך יתירים, אבל כל התעבורה נכנסת דרך מכונת HAProxy אחת. אתה מוסיף מכונה שנייה. איזו כתובת תכתוב עכשיו ב-DNS? אם זו הכתובת של הראשונה, השנייה לא תקבל אף בקשה.</p>
+<p>התשובה היא כתובת שלא שייכת לאף אחת מהן. ניתן לשתי מכונות לחלוק IP אחד, נספור את השניות של ה-failover, ונראה איפה אסור להשתמש בטריק הזה.</p>`),
   analogy: b("Two receptionists and one phone number. The first says 'I'm here' every second. When it goes quiet for three seconds, the second picks up the phone, and callers keep dialling the same number.",
              "שני פקידי קבלה ומספר טלפון אחד. הראשון אומר 'אני כאן' כל שנייה. כששקט במשך שלוש שניות, השני מרים את השפופרת, והמתקשרים ממשיכים לחייג לאותו מספר."),
   sections: [
     sec("What happens in those seconds", "מה קורה בשניות האלה",
-      `<ol><li>The active node holds the <strong>virtual IP</strong> (VIP) and sends a VRRP advertisement every second.</li><li>It dies. The backup waits three missed advertisements plus a small extra that depends on its priority.</li><li>The backup adds the VIP to its interface and sends a <strong>gratuitous ARP</strong>: "this address is now at my MAC".</li><li>Switches and neighbours update their tables, and packets arrive at the new node.</li></ol>${pre(`
+      `<p>The shared address is called a <strong>virtual IP</strong> (VIP), and the two machines agree on its owner with a small protocol called VRRP:</p>
+<ol><li>The active node holds the VIP and sends a VRRP advertisement every second.</li><li>It dies. The backup waits three missed advertisements plus a small extra that depends on its priority.</li><li>The backup adds the VIP to its interface and sends a <strong>gratuitous ARP</strong>: "this address is now at my MAC".</li><li>Switches and neighbours update their tables, and packets arrive at the new node.</li></ol>
+<p>Step 2 takes most of the time, and you can calculate it:</p>
+${pre(`
 wait = 3 x advert_int + (256 - priority) / 256
-priority 100, advert 1 s:   3 + 0.61 = 3.61 s`)}<p>Open TCP connections through the old node break, as the new one doesn't know them. Clients must reconnect, so retries matter even with perfect failover.</p>`,
-      `<ol><li>ה-node הפעיל מחזיק את ה-<strong>IP הווירטואלי</strong> (VIP) ושולח הכרזת VRRP כל שנייה.</li><li>הוא נופל. הגיבוי מחכה לשלוש הכרזות שלא הגיעו, ועוד תוספת קטנה שתלויה ב-priority שלו.</li><li>הגיבוי מוסיף את ה-VIP לממשק הרשת שלו ושולח <strong>gratuitous ARP</strong>: "הכתובת הזו נמצאת עכשיו ב-MAC שלי".</li><li>ה-switches והשכנים מעדכנים את הטבלאות, והחבילות מגיעות ל-node החדש.</li></ol>${pre(`
+priority 100, advert 1 s:   3 + 0.61 = 3.61 s`)}
+<p>Open TCP connections through the old node break, as the new one doesn't know them. Clients must reconnect, so retries matter even with perfect failover.</p>`,
+      `<p>הכתובת המשותפת נקראת <strong>IP וירטואלי</strong> (VIP), ושתי המכונות מסכימות מי מחזיק בה בעזרת פרוטוקול קטן בשם VRRP:</p>
+<ol><li>ה-node הפעיל מחזיק את ה-VIP ושולח הכרזת VRRP כל שנייה.</li><li>הוא נופל. הגיבוי מחכה לשלוש הכרזות שלא הגיעו, ועוד תוספת קטנה שתלויה ב-priority שלו.</li><li>הגיבוי מוסיף את ה-VIP לממשק הרשת שלו ושולח <strong>gratuitous ARP</strong>: "הכתובת הזו נמצאת עכשיו ב-MAC שלי".</li><li>ה-switches והשכנים מעדכנים את הטבלאות, והחבילות מגיעות ל-node החדש.</li></ol>
+<p>הצעד השני לוקח את רוב הזמן, ואפשר לחשב אותו:</p>
+${pre(`
 wait = 3 x advert_int + (256 - priority) / 256
-priority 100, advert 1 s:   3 + 0.61 = 3.61 s`)}<p>חיבורי TCP פתוחים דרך ה-node הישן נשברים, כי החדש לא מכיר אותם. הלקוחות חייבים להתחבר מחדש, ולכן retries חשובים גם עם failover מושלם.</p>`),
-    sec("The configuration", "התצורה",
-      `${KEEPALIVED}<p>Two details matter. The health check tests HAProxy itself, because a server whose HAProxy crashed still sends perfect VRRP. And with <code>nopreempt</code> the address doesn't jump back when the first node returns, which saves a second cut.</p>`,
-      `${KEEPALIVED}<p>שני פרטים חשובים. ה-health check בודק את HAProxy עצמו, כי שרת שה-HAProxy שלו קרס עדיין שולח VRRP מושלם. ועם <code>nopreempt</code> הכתובת לא קופצת חזרה כשה-node הראשון חוזר, וכך חוסכים ניתוק שני.</p>`),
+priority 100, advert 1 s:   3 + 0.61 = 3.61 s`)}
+<p>חיבורי TCP פתוחים דרך ה-node הישן נשברים, כי החדש לא מכיר אותם. הלקוחות חייבים להתחבר מחדש, ולכן retries חשובים גם עם failover מושלם.</p>`),
+    sec("Two machines, one address", "שתי מכונות, כתובת אחת",
+      `<p>Keepalived is the program that speaks VRRP. Look for the health check and for <code>nopreempt</code>. On node B the two unicast addresses are swapped as well:</p>
+${KEEPALIVED}
+<p>The health check tests HAProxy itself, because a server whose HAProxy crashed still sends perfect VRRP. And with <code>nopreempt</code> the address doesn't jump back when the first node returns, which saves a second cut.</p>
+<p>Now something has to answer on the VIP.</p>`,
+      `<p>Keepalived היא התוכנה שמדברת VRRP. חפש את ה-health check ואת <code>nopreempt</code>. ב-node השני גם שתי כתובות ה-unicast מתחלפות:</p>
+${KEEPALIVED}
+<p>ה-health check בודק את HAProxy עצמו, כי שרת שה-HAProxy שלו קרס עדיין שולח VRRP מושלם. ועם <code>nopreempt</code> הכתובת לא קופצת חזרה כשה-node הראשון חוזר, וכך חוסכים ניתוק שני.</p>
+<p>ה-VIP כבר עובר. עכשיו משהו צריך לענות עליו.</p>`),
     sec("HAProxy behind it", "ה-HAProxy שמאחוריו",
-      `${pre(`
+      `<p><code>frontend web</code> binds the VIP, and <code>/healthz</code> is the page our health check asks for:</p>
+${pre(`
 # /etc/haproxy/haproxy.cfg (identical on both nodes)
 defaults
     mode http
@@ -409,8 +626,11 @@ backend app
     balance leastconn
     option httpchk GET /ready
     server app1 10.0.1.21:8080 check inter 2s fall 3 rise 2
-    server app2 10.0.1.22:8080 check inter 2s fall 3 rise 2`)}<p>The standby must be able to bind an address it doesn't hold yet, so on both nodes: <code>sysctl -w net.ipv4.ip_nonlocal_bind=1</code>. Without it HAProxy on the standby doesn't start, and you find out during the failover.</p>`,
-      `${pre(`
+    server app2 10.0.1.22:8080 check inter 2s fall 3 rise 2`)}
+<p>The standby must be able to bind an address it doesn't hold yet, so run on both nodes: <code>sysctl -w net.ipv4.ip_nonlocal_bind=1</code>. Without it HAProxy on the standby doesn't start, and you find out during the failover.</p>
+<p>So far one node was dead. What if both are alive, and only the link between them is broken?</p>`,
+      `<p>שים לב ש-<code>frontend web</code> מאזין על ה-VIP, וש-<code>/healthz</code> הוא הדף שה-health check שלנו מבקש:</p>
+${pre(`
 # /etc/haproxy/haproxy.cfg (identical on both nodes)
 defaults
     mode http
@@ -427,13 +647,21 @@ backend app
     balance leastconn
     option httpchk GET /ready
     server app1 10.0.1.21:8080 check inter 2s fall 3 rise 2
-    server app2 10.0.1.22:8080 check inter 2s fall 3 rise 2`)}<p>ה-standby צריך להאזין לכתובת שעדיין לא אצלו, ולכן בשני ה-nodes מריצים: <code>sysctl -w net.ipv4.ip_nonlocal_bind=1</code>. בלי זה ה-HAProxy ב-standby לא עולה, ומגלים את זה בזמן ה-failover.</p>`),
+    server app2 10.0.1.22:8080 check inter 2s fall 3 rise 2`)}
+<p>ה-standby צריך להאזין לכתובת שעדיין לא אצלו, ולכן מריצים בשני ה-nodes: <code>sysctl -w net.ipv4.ip_nonlocal_bind=1</code>. בלי זה ה-HAProxy ב-standby לא עולה, ומגלים את זה בזמן ה-failover.</p>
+<p>עד כאן node אחד היה מת. מה אם שניהם חיים, ורק הקשר ביניהם נותק?</p>`),
     sec("Split brain, and why it's milder here", "split brain, ולמה כאן הוא עדין יותר",
-      `<p>If the two nodes can't hear each other, both take the VIP. Traffic goes to whichever sent the last ARP, and flaps. Usual reasons: a firewall that blocks VRRP (IP protocol 112, not TCP or UDP), different <code>virtual_router_id</code> values, or an <code>advert_int</code> that doesn't match.</p><p>For stateless load balancers this is annoying and not dangerous, since both send to the same backends. For a <strong>database</strong> it's a disaster: two primaries accept different writes. Never put a VIP on a database with VRRP alone. Use something with a quorum, such as Patroni with etcd, and let it decide who holds the address.</p>`,
-      `<p>אם שני ה-nodes לא שומעים זה את זה, שניהם לוקחים את ה-VIP. התעבורה הולכת למי ששלח את ה-ARP האחרון, וקופצת ביניהם. הסיבות הרגילות: firewall שחוסם VRRP (פרוטוקול IP מספר 112, לא TCP ולא UDP), ערכי <code>virtual_router_id</code> שונים, או <code>advert_int</code> לא תואם.</p><p>ב-load balancers שהם stateless זה מציק ולא מסוכן, כי שניהם שולחים לאותם backends. ב-<strong>DB</strong> זה אסון: שני primaries מקבלים כתיבות שונות. אף פעם לא שמים VIP על DB רק עם VRRP. משתמשים במשהו עם quorum, כמו Patroni עם etcd, ונותנים לו להחליט מי מחזיק את הכתובת.</p>`),
+      `<p>Then each one believes that the other is dead, and both take the VIP. This is <strong>split brain</strong>. Traffic goes to whichever sent the last ARP, and flaps. Usual reasons: a firewall that blocks VRRP (IP protocol 112, not TCP or UDP), different <code>virtual_router_id</code> values, or an <code>advert_int</code> that doesn't match.</p>
+<p>For stateless load balancers this is annoying and not dangerous, since both send to the same backends. For a <strong>database</strong> it's a disaster: two primaries accept different writes. Never put a VIP on a database with VRRP alone. Use something with a quorum, such as Patroni with etcd, and let it decide who holds the address.</p>`,
+      `<p>אז כל אחד בטוח שהשני מת, ושניהם לוקחים את ה-VIP. לזה קוראים <strong>split brain</strong>. התעבורה הולכת למי ששלח את ה-ARP האחרון, וקופצת ביניהם. הסיבות הרגילות: firewall שחוסם VRRP (פרוטוקול IP מספר 112, לא TCP ולא UDP), ערכי <code>virtual_router_id</code> שונים, או <code>advert_int</code> לא תואם.</p>
+<p>ב-load balancers שהם stateless זה מציק ולא מסוכן, כי שניהם שולחים לאותם backends. ב-<strong>DB</strong> זה אסון: שני primaries מקבלים כתיבות שונות. אף פעם לא שמים VIP על DB רק עם VRRP. משתמשים במשהו עם quorum, כמו Patroni עם etcd, ונותנים לו להחליט מי מחזיק את הכתובת.</p>`),
     sec("In the cloud, and when to choose something else", "בענן, ומתי לבחור משהו אחר",
-      `<table><tr><th>Where</th><th>Use</th></tr><tr><td>Own network, one L2 segment</td><td>Keepalived with a VIP</td></tr><tr><td>AWS, Azure, GCP</td><td>The managed load balancer. ARP tricks don't work there, because the network is software and ignores a gratuitous ARP. A VIP would need an API call to move the address.</td></tr><tr><td>Bare-metal Kubernetes</td><td>MetalLB or kube-vip</td></tr><tr><td>Both nodes should work</td><td>Two VIPs, each active on a different node, or BGP with ECMP</td></tr><tr><td>Two sites</td><td>DNS or anycast, because a VIP doesn't cross networks</td></tr></table>`,
-      `<table><tr><th>איפה</th><th>במה משתמשים</th></tr><tr><td>רשת משלך, מקטע L2 אחד</td><td>Keepalived עם VIP</td></tr><tr><td>AWS, Azure, GCP</td><td>ה-load balancer המנוהל. טריקים של ARP לא עובדים שם, כי הרשת היא תוכנה ומתעלמת מ-gratuitous ARP. כדי להעביר VIP צריך קריאת API.</td></tr><tr><td>Kubernetes על bare metal</td><td>MetalLB או kube-vip</td></tr><tr><td>רוצים ששני ה-nodes יעבדו</td><td>שני VIPs, כל אחד פעיל על node אחר, או BGP עם ECMP</td></tr><tr><td>שני אתרים</td><td>DNS או anycast, כי VIP לא עובר בין רשתות</td></tr></table>`)
+      `<p>The whole trick rests on ARP, so it works only where ARP does. Find your network in the table:</p>
+<table><tr><th>Where</th><th>Use</th></tr><tr><td>Own network, one L2 segment</td><td>Keepalived with a VIP</td></tr><tr><td>AWS, Azure, GCP</td><td>The managed load balancer. ARP tricks don't work there, because the network is software and ignores a gratuitous ARP. A VIP would need an API call to move the address.</td></tr><tr><td>Bare-metal Kubernetes</td><td>MetalLB or kube-vip</td></tr><tr><td>Both nodes should work</td><td>Two VIPs, each active on a different node, or BGP with ECMP</td></tr><tr><td>Two sites</td><td>DNS or anycast, because a VIP doesn't cross networks</td></tr></table>
+<p>So on your own network DNS gets the VIP, and it never changes. Remember: three missed hellos, one ARP, same address. Next: <a href="#/lesson/db-postgres-ha-patroni">Postgres HA with Patroni</a> and <a href="#/lesson/ha-every-layer">redundancy at every layer</a>.</p>`,
+      `<p>כל הטריק נשען על ARP, ולכן הוא עובד רק איפה ש-ARP עובד. מצא את הרשת שלך בטבלה:</p>
+<table><tr><th>איפה</th><th>במה משתמשים</th></tr><tr><td>רשת משלך, מקטע L2 אחד</td><td>Keepalived עם VIP</td></tr><tr><td>AWS, Azure, GCP</td><td>ה-load balancer המנוהל. טריקים של ARP לא עובדים שם, כי הרשת היא תוכנה ומתעלמת מ-gratuitous ARP. כדי להעביר VIP צריך קריאת API.</td></tr><tr><td>Kubernetes על bare metal</td><td>MetalLB או kube-vip</td></tr><tr><td>רוצים ששני ה-nodes יעבדו</td><td>שני VIPs, כל אחד פעיל על node אחר, או BGP עם ECMP</td></tr><tr><td>שני אתרים</td><td>DNS או anycast, כי VIP לא עובר בין רשתות</td></tr></table>
+<p>אז ברשת שלך, ב-DNS כותבים את ה-VIP, והוא לא משתנה. זכור: שלוש הכרזות שלא הגיעו, ARP אחד, אותה כתובת. ל-DBs המשך אל <a href="#/lesson/db-postgres-ha-patroni">Postgres HA עם Patroni</a>, ולשאר השכבות אל <a href="#/lesson/ha-every-layer">יתירות בכל שכבה</a>.</p>`)
   ],
   handsOn: [
     { cmd: "ip -br addr show eth0", what: b("Who holds the VIP? Run it on both nodes. Exactly one should show 10.0.0.10.", "מי מחזיק את ה-VIP? מריצים בשני ה-nodes. בדיוק אחד צריך להציג 10.0.0.10.") },
@@ -463,35 +691,60 @@ INFRA.lessons.push({
   title: b("A Kubernetes Cluster That Survives a Zone", "Kubernetes cluster ששורד נפילה של zone"),
   tldr: b("Two separate jobs: keep the control plane alive (three etcd members and three API servers in three zones), and keep your app alive (replicas spread by rule, spare capacity, storage that can move). If the control plane falls, running pods keep serving. If a zone falls, Kubernetes needs minutes to react, so the surviving replicas must already be enough.",
           "שתי משימות נפרדות: לשמור על ה-control plane (שלושה חברי etcd ושלושה API servers בשלושה zones), ולשמור על האפליקציה (replicas שמפוזרים לפי כלל, קיבולת פנויה ואחסון שיכול לזוז). אם ה-control plane נופל, pods שרצים ממשיכים לעבוד. אם zone נופל, ל-Kubernetes לוקח דקות להגיב, ולכן ה-replicas ששרדו חייבים להספיק כבר עכשיו."),
+  intro: b(`<p>The team is proud: the cluster runs in two zones, and every service has several replicas. In a meeting, somebody asks what happens if one zone loses power. "Kubernetes moves everything." "In how long?" Silence.</p>
+<p>There are two jobs here: keep the control plane alive, and keep your app alive. By the end you'll be able to draw the timeline of a zone failure, and say what must be ready before it.</p>`,
+           `<p>הצוות גאה: ה-cluster רץ בשני zones, ולכל service יש כמה replicas. ואז מישהו שואל בישיבה מה קורה אם zone אחד מאבד חשמל בצהריים. "Kubernetes מעביר הכול", אומר אחד. "תוך כמה זמן?", שואל אחר. שקט.</p>
+<p>יש כאן שתי משימות: לשמור על ה-control plane, ולשמור על האפליקציה. בסוף תוכל לצייר את ציר הזמן של נפילת zone, ולומר מה חייב להיות מוכן לפניה.</p>`),
   analogy: b("A shipping company. The control plane is the dispatch office, and the pods are drivers on the road. If the office loses power, drivers finish their routes. If a depot burns down, only the trucks parked elsewhere can help tonight.",
              "חברת משלוחים. ה-control plane הוא המוקד, וה-pods הם הנהגים בכביש. אם במוקד אין חשמל, הנהגים מסיימים את המסלול. אם מחסן נשרף, רק המשאיות שחונות במקום אחר יכולות לעזור הלילה."),
   sections: [
-    sec("The control plane", "ה-control plane",
-      `<table><tr><th>Part</th><th>How it is redundant</th></tr><tr><td>API server</td><td>Active-active behind a load balancer</td></tr><tr><td>etcd</td><td>Raft quorum: 3 members survive 1 loss, 5 survive 2</td></tr><tr><td>Scheduler, controller manager</td><td>One leader, the others wait</td></tr></table><p><strong>Two zones aren't enough.</strong> With etcd split 2 and 1, losing the zone with 2 members loses the majority and the cluster becomes read-only at best. You need three zones, and the third may be small.</p><p><strong>Stacked or external etcd?</strong> Stacked runs on the control-plane nodes: three machines, the usual choice. External uses separate machines: more isolation, and six machines to run.</p>${pre(`
+    sec("The control plane needs three zones", "ה-control plane צריך שלושה zones",
+      `<p>The control plane decides what runs where. Its parts are redundant in different ways:</p>
+<table><tr><th>Part</th><th>How it is redundant</th></tr><tr><td>API server</td><td>Active-active behind a load balancer</td></tr><tr><td>etcd</td><td>Raft quorum: 3 members survive 1 loss, 5 survive 2</td></tr><tr><td>Scheduler, controller manager</td><td>One leader, the others wait</td></tr></table>
+<p>The etcd row is why <strong>two zones aren't enough</strong>. With etcd split 2 and 1, losing the zone with 2 members loses the majority, and the cluster becomes read-only at best. You need three zones, and the third may be small.</p>
+<p>Where does etcd run? <strong>Stacked</strong> etcd shares the control-plane nodes: three machines, the usual choice. <strong>External</strong> etcd has its own: more isolation, and six machines to run. This is the stacked setup with kubeadm. Look at the endpoint:</p>
+${pre(`
 kubeadm init --control-plane-endpoint k8s-api.internal:6443 --upload-certs
 # on the second and third control-plane nodes:
-kubeadm join k8s-api.internal:6443 --control-plane --certificate-key ... --token ...`)}<p>The endpoint is a name of a load balancer, never the IP of the first node. You can't easily change it later. EKS, GKE regional clusters and AKS with zones do this part for you.</p>`,
-      `<table><tr><th>חלק</th><th>איך הוא יתיר</th></tr><tr><td>API server</td><td>Active-active מאחורי load balancer</td></tr><tr><td>etcd</td><td>quorum של Raft: 3 חברים שורדים אובדן אחד, 5 שורדים שניים</td></tr><tr><td>Scheduler ו-controller manager</td><td>leader אחד, והאחרים מחכים</td></tr></table><p><strong>שני zones לא מספיקים.</strong> כש-etcd מחולק 2 ו-1, נפילה של ה-zone עם שני החברים מאבדת את הרוב, וה-cluster הופך במקרה הטוב לקריאה בלבד. צריך שלושה zones, והשלישי יכול להיות קטן.</p><p><strong>etcd צמוד או חיצוני?</strong> stacked רץ על ה-nodes של ה-control plane: שלוש מכונות, הבחירה הרגילה. external רץ על מכונות נפרדות: יותר בידוד, ושש מכונות לתפעל.</p>${pre(`
+kubeadm join k8s-api.internal:6443 --control-plane --certificate-key ... --token ...`)}
+<p>It's the name of a load balancer, never the IP of the first node, and you can't easily change it later. EKS, GKE regional clusters and AKS with zones do this part for you.</p>
+<p>Your pods are still your job.</p>`,
+      `<p>ה-control plane מחליט מה רץ איפה. כל חלק שלו יתיר בדרך אחרת:</p>
+<table><tr><th>חלק</th><th>איך הוא יתיר</th></tr><tr><td>API server</td><td>Active-active מאחורי load balancer</td></tr><tr><td>etcd</td><td>quorum של Raft: 3 חברים שורדים אובדן אחד, 5 שורדים שניים</td></tr><tr><td>Scheduler ו-controller manager</td><td>leader אחד, והאחרים מחכים</td></tr></table>
+<p>בגלל השורה של etcd <strong>שני zones לא מספיקים</strong>. כש-etcd מחולק 2 ו-1, נפילה של ה-zone עם שני החברים מאבדת את הרוב, וה-cluster הופך במקרה הטוב לקריאה בלבד. צריך שלושה zones, והשלישי יכול להיות קטן.</p>
+<p>איפה etcd רץ? במצב <strong>stacked</strong> הוא יושב על ה-nodes של ה-control plane: שלוש מכונות, הבחירה הרגילה. במצב <strong>external</strong> יש לו מכונות משלו: יותר בידוד, ושש מכונות לתפעל. ככה מקימים stacked עם kubeadm. הסתכל על ה-endpoint:</p>
+${pre(`
 kubeadm init --control-plane-endpoint k8s-api.internal:6443 --upload-certs
 # on the second and third control-plane nodes:
-kubeadm join k8s-api.internal:6443 --control-plane --certificate-key ... --token ...`)}<p>ה-endpoint הוא שם של load balancer, אף פעם לא ה-IP של ה-node הראשון. קשה לשנות אותו אחר כך. ב-EKS, ב-GKE regional וב-AKS עם zones החלק הזה נעשה בשבילך.</p>`),
+kubeadm join k8s-api.internal:6443 --control-plane --certificate-key ... --token ...`)}
+<p>זה שם של load balancer, אף פעם לא ה-IP של ה-node הראשון, וקשה לשנות אותו אחר כך. ב-EKS, ב-GKE regional וב-AKS עם zones החלק הזה נעשה בשבילך.</p>
+<p>ה-pods עדיין באחריותך.</p>`),
     sec("A zone dies: the timeline", "zone נופל: ציר הזמן",
-      `${pre(`
+      `<p>This is the answer that was missing in the meeting. Before you read it, guess: when does Kubernetes start to replace the lost pods?</p>
+${pre(`
 00:00  zone B loses power. A third of your pods are gone.
 00:10  load balancer health checks fail, traffic moves to A and C
 00:50  nodes marked NotReady, pods removed from Service endpoints
 05:50  pods get evicted (default toleration: 300 s)
 06:00  replacements are Pending if A and C are full -> new nodes
-07:30  new nodes join, images pull, pods become ready`)}<p>So for about 7 minutes you live on what is left. With three zones, each must run under 66% of its capacity, or have a warm reserve.</p><p>You can shorten the 300 seconds for stateless apps with a toleration for <code>node.kubernetes.io/unreachable</code>. Don't go to zero: a short network problem would move everything for nothing.</p>`,
-      `${pre(`
+07:30  new nodes join, images pull, pods become ready`)}
+<p>Only after almost 6 minutes. Traffic moves away in seconds, but for about 7 minutes you live on what is left. With three zones, each must run under 66% of its capacity, or have a warm reserve.</p>
+<p>You can shorten the 300 seconds for stateless apps with a toleration for <code>node.kubernetes.io/unreachable</code>. Don't go to zero: a short network problem would move everything for nothing.</p>
+<p>"A third of your pods" also assumes that they were spread evenly. Were they?</p>`,
+      `<p>זו התשובה שהייתה חסרה בישיבה. לפני שאתה קורא, נחש: מתי Kubernetes מתחיל להחליף את ה-pods שאבדו?</p>
+${pre(`
 00:00  zone B loses power. A third of your pods are gone.
 00:10  load balancer health checks fail, traffic moves to A and C
 00:50  nodes marked NotReady, pods removed from Service endpoints
 05:50  pods get evicted (default toleration: 300 s)
 06:00  replacements are Pending if A and C are full -> new nodes
-07:30  new nodes join, images pull, pods become ready`)}<p>כלומר, בערך 7 דקות חיים על מה שנשאר. עם שלושה zones, כל אחד חייב לרוץ מתחת ל-66% מהקיבולת שלו, או שתהיה רזרבה חמה.</p><p>אפשר לקצר את 300 השניות לאפליקציות stateless עם toleration ל-<code>node.kubernetes.io/unreachable</code>. לא מורידים לאפס: בעיית רשת קצרה הייתה מזיזה הכול לחינם.</p>`),
+07:30  new nodes join, images pull, pods become ready`)}
+<p>רק אחרי כמעט 6 דקות. התעבורה עוברת תוך שניות, אבל בערך 7 דקות חיים על מה שנשאר. עם שלושה zones, כל אחד חייב לרוץ מתחת ל-66% מהקיבולת שלו, או שתהיה רזרבה חמה.</p>
+<p>אפשר לקצר את 300 השניות לאפליקציות stateless עם toleration ל-<code>node.kubernetes.io/unreachable</code>. לא מורידים לאפס: בעיית רשת קצרה הייתה מזיזה הכול לחינם.</p>
+<p>ציר הזמן מניח שאבד רק שליש מה-pods, כלומר שהם היו מפוזרים שווה בשווה. האם הם היו?</p>`),
     sec("Spread your replicas by rule", "לפזר replicas לפי כלל",
-      `${pre(`
+      `<p>Not unless you asked. Here are two spreading rules, a hard one between zones and a soft one between nodes, and a second object below them:</p>
+${pre(`
 spec:
   replicas: 6
   template:
@@ -511,8 +764,12 @@ kind: PodDisruptionBudget
 metadata: { name: api }
 spec:
   maxUnavailable: 1
-  selector: { matchLabels: { app: api } }`)}<p>The rule applies only when pods are scheduled. After a zone returns, pods don't move back by themselves. A rollout, or the descheduler, balances them again.</p><p>A PodDisruptionBudget protects from <em>planned</em> work, such as draining a node. It does nothing against a power failure.</p>`,
-      `${pre(`
+  selector: { matchLabels: { app: api } }`)}
+<p>With 6 replicas and <code>maxSkew: 1</code>, each of three zones gets two. The rule applies only when pods are scheduled. After a zone returns, pods don't move back by themselves. A rollout, or the descheduler, balances them again.</p>
+<p>The second object, a PodDisruptionBudget, protects from <em>planned</em> work, such as draining a node. It does nothing against a power failure.</p>
+<p>All this works for pods that can start anywhere. Some can't.</p>`,
+      `<p>לא בהכרח, צריך לבקש את זה. הנה שני כללי פיזור, קשיח בין zones ורך בין nodes, ומתחתיהם אובייקט נוסף:</p>
+${pre(`
 spec:
   replicas: 6
   template:
@@ -532,13 +789,28 @@ kind: PodDisruptionBudget
 metadata: { name: api }
 spec:
   maxUnavailable: 1
-  selector: { matchLabels: { app: api } }`)}<p>הכלל פועל רק בזמן השיבוץ. אחרי ש-zone חוזר, ה-pods לא חוזרים אליו לבד. rollout או ה-descheduler מאזנים אותם שוב.</p><p>PodDisruptionBudget מגן מפני עבודה <em>מתוכננת</em>, כמו ריקון node. הוא לא עושה כלום מול הפסקת חשמל.</p>`),
+  selector: { matchLabels: { app: api } }`)}
+<p>עם 6 replicas ו-<code>maxSkew: 1</code>, כל אחד משלושה zones מקבל שניים. הכלל פועל רק בזמן השיבוץ. אחרי ש-zone חוזר, ה-pods לא חוזרים אליו לבד. rollout או ה-descheduler מאזנים אותם שוב.</p>
+<p>האובייקט השני, PodDisruptionBudget, מגן מפני עבודה <em>מתוכננת</em>, כמו ריקון node. הוא לא עושה כלום מול הפסקת חשמל.</p>
+<p>כל זה עובד ל-pods שיכולים לעלות בכל מקום. יש כאלה שלא.</p>`),
     sec("Stateful pods: the hard part", "pods עם state: החלק הקשה",
-      `<ul><li><strong>The disk stays in its zone.</strong> An EBS volume or a zonal disk can't attach in another zone. A single-replica database there is down until the zone returns.</li><li>So replicate in the <strong>application</strong>: one Postgres or Kafka replica in each zone, with an operator that promotes. Or use regional disks, where they exist.</li><li><strong>StatefulSet pods stick.</strong> When a node disappears, Kubernetes can't know that the old pod is really dead, so it doesn't start a second one with the same identity. If you are sure the machine is off, say so:</li></ul>${pre(`kubectl taint nodes node-7 node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`)}<ul><li>Use a StorageClass with <code>volumeBindingMode: WaitForFirstConsumer</code>. Otherwise the disk may be created in a zone where the pod can't run.</li></ul>`,
-      `<ul><li><strong>הדיסק נשאר ב-zone שלו.</strong> volume של EBS או דיסק של zone אחד לא יכול להתחבר ב-zone אחר. DB עם replica אחד שם מושבת עד שה-zone חוזר.</li><li>לכן משכפלים ברמת ה-<strong>אפליקציה</strong>: replica אחד של Postgres או Kafka בכל zone, עם operator שמקדם אחד מהם. או משתמשים בדיסקים אזוריים, איפה שיש.</li><li><strong>pods של StatefulSet נתקעים.</strong> כש-node נעלם, Kubernetes לא יכול לדעת שה-pod הישן באמת מת, ולכן הוא לא מפעיל שני עם אותה זהות. אם אתה בטוח שהמכונה כבויה, אומרים לו:</li></ul>${pre(`kubectl taint nodes node-7 node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`)}<ul><li>משתמשים ב-StorageClass עם <code>volumeBindingMode: WaitForFirstConsumer</code>. אחרת הדיסק עלול להיווצר ב-zone שה-pod לא יכול לרוץ בו.</li></ul>`),
+      `<p><strong>The disk stays in its zone.</strong> An EBS volume or a zonal disk can't attach in another zone, so a single-replica database there is down until the zone returns. Replicate in the <strong>application</strong> instead: one Postgres or Kafka replica in each zone, with an operator that promotes. Or use regional disks, where they exist.</p>
+<p><strong>StatefulSet pods stick.</strong> When a node disappears, Kubernetes can't know that the old pod is really dead, so it doesn't start a second one with the same identity. If you are sure the machine is off, say so:</p>
+${pre(`kubectl taint nodes node-7 node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`)}
+<p>One setting to check today: a StorageClass with <code>volumeBindingMode: WaitForFirstConsumer</code>. Otherwise the disk may be created in a zone where the pod can't run.</p>`,
+      `<p><strong>הדיסק נשאר ב-zone שלו.</strong> volume של EBS או דיסק של zone אחד לא יכול להתחבר ב-zone אחר, ולכן DB עם replica אחד שם מושבת עד שה-zone חוזר. במקום זה משכפלים ברמת ה-<strong>אפליקציה</strong>: replica אחד של Postgres או Kafka בכל zone, עם operator שמקדם אחד מהם. או משתמשים בדיסקים אזוריים, איפה שיש.</p>
+<p><strong>pods של StatefulSet נתקעים.</strong> כש-node נעלם, Kubernetes לא יכול לדעת שה-pod הישן באמת מת, ולכן הוא לא מפעיל שני עם אותה זהות. אם אתה בטוח שהמכונה כבויה, אומרים לו:</p>
+${pre(`kubectl taint nodes node-7 node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`)}
+<p>הגדרה אחת שכדאי לבדוק היום: StorageClass עם <code>volumeBindingMode: WaitForFirstConsumer</code>. אחרת הדיסק עלול להיווצר ב-zone שה-pod לא יכול לרוץ בו.</p>`),
     sec("The things around the cluster", "הדברים שמסביב ל-cluster",
-      `<table><tr><th>Check</th><th>Common mistake</th></tr><tr><td>NAT gateway</td><td>One, in zone A. When A dies, B and C lose the internet.</td></tr><tr><td>CoreDNS</td><td>Both replicas on one node</td></tr><tr><td>Ingress controller</td><td>One replica, or no spreading rule</td></tr><tr><td>Image registry</td><td>New nodes can't pull images while it is down</td></tr><tr><td>Admission webhooks</td><td><code>failurePolicy: Fail</code> with one replica: no pod can start</td></tr><tr><td>etcd backup</td><td>Never restored in a test</td></tr></table><p>Then test it: cordon and drain a whole zone in staging, and once you trust it, in production during working hours.</p>`,
-      `<table><tr><th>בדיקה</th><th>טעות נפוצה</th></tr><tr><td>NAT gateway</td><td>אחד, ב-zone A. כש-A נופל, ל-B ול-C אין אינטרנט.</td></tr><tr><td>CoreDNS</td><td>שני ה-replicas על אותו node</td></tr><tr><td>Ingress controller</td><td>replica אחד, או בלי כלל פיזור</td></tr><tr><td>Image registry</td><td>nodes חדשים לא יכולים למשוך images כשהוא למטה</td></tr><tr><td>Admission webhooks</td><td><code>failurePolicy: Fail</code> עם replica אחד: שום pod לא יכול לעלות</td></tr><tr><td>גיבוי etcd</td><td>אף פעם לא שוחזר בבדיקה</td></tr></table><p>ואז בודקים: עושים cordon ו-drain ל-zone שלם ב-staging, וכשסומכים על זה, גם בפרודקשן בשעות העבודה.</p>`)
+      `<p>The cluster can be perfect and still go down with a zone, because of something beside it. Go over this list with your own cluster open:</p>
+<table><tr><th>Check</th><th>Common mistake</th></tr><tr><td>NAT gateway</td><td>One, in zone A. When A dies, B and C lose the internet.</td></tr><tr><td>CoreDNS</td><td>Both replicas on one node</td></tr><tr><td>Ingress controller</td><td>One replica, or no spreading rule</td></tr><tr><td>Image registry</td><td>New nodes can't pull images while it is down</td></tr><tr><td>Admission webhooks</td><td><code>failurePolicy: Fail</code> with one replica: no pod can start</td></tr><tr><td>etcd backup</td><td>Never restored in a test</td></tr></table>
+<p>Then test it: cordon and drain a whole zone in staging, and once you trust it, in production during working hours.</p>
+<p>Now the meeting has its answer: traffic moves in seconds, pods in minutes, and a disk not at all. Remember: three zones for etcd, 66% for the rest, and data replicated in advance. Next: <a href="#/lesson/k8s-etcd-apf">etcd in depth</a> and <a href="#/lesson/k8s-scaling-together">scaling pods and nodes together</a>.</p>`,
+      `<p>ה-cluster יכול להיות מושלם ועדיין ליפול עם zone אחד, בגלל משהו שנמצא לידו. עבור על הרשימה כשה-cluster שלך פתוח מולך:</p>
+<table><tr><th>בדיקה</th><th>טעות נפוצה</th></tr><tr><td>NAT gateway</td><td>אחד, ב-zone A. כש-A נופל, ל-B ול-C אין אינטרנט.</td></tr><tr><td>CoreDNS</td><td>שני ה-replicas על אותו node</td></tr><tr><td>Ingress controller</td><td>replica אחד, או בלי כלל פיזור</td></tr><tr><td>Image registry</td><td>nodes חדשים לא יכולים למשוך images כשהוא למטה</td></tr><tr><td>Admission webhooks</td><td><code>failurePolicy: Fail</code> עם replica אחד: שום pod לא יכול לעלות</td></tr><tr><td>גיבוי etcd</td><td>אף פעם לא שוחזר בבדיקה</td></tr></table>
+<p>ואז בודקים: עושים cordon ו-drain ל-zone שלם ב-staging, וכשסומכים על זה, גם בפרודקשן בשעות העבודה.</p>
+<p>עכשיו יש תשובה לשאלה מהישיבה: תעבורה עוברת תוך שניות, pods תוך דקות, ודיסק לא עובר בכלל. לכן זכור: שלושה zones ל-etcd, עד 66% עומס לכל השאר, ונתונים שמשוכפלים מראש. מכאן המשך אל <a href="#/lesson/k8s-etcd-apf">etcd לעומק</a> או אל <a href="#/lesson/k8s-scaling-together">scaling של pods ו-nodes ביחד</a>.</p>`)
   ],
   handsOn: [
     { cmd: "kubectl get nodes -L topology.kubernetes.io/zone", what: b("How many nodes in each zone?", "כמה nodes יש בכל zone?") },
