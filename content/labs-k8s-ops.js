@@ -139,10 +139,10 @@
     setup(W, E) {
       const prod = E.addCluster(W, "prod-eu", { context: "prod-eu", namespaces: ["payments", "web"], server: "https://A1B2C3D4E5.gr7.eu-west-1.eks.amazonaws.com" });
       ["ip-10-0-1-11.eu-west-1.compute.internal", "ip-10-0-2-12.eu-west-1.compute.internal", "ip-10-0-3-13.eu-west-1.compute.internal"].forEach((n, i) => E.addNode(W, prod, n, { type: "m6i.xlarge", zone: "eu-west-1" + "abc"[i] }));
-      E.apply(W, prod, [E.deployment("checkout", { ns: "web", image: "nginx:1.27", replicas: 3 })]);
+      E.apply(W, prod, [E.deployment("checkout", { ns: "web", image: "nginx:1.30", replicas: 3 })]);
       const stg = E.addCluster(W, "staging-eu", { context: "staging-eu", namespaces: ["team-a", "team-b"], server: "https://F6E5D4C3B2.gr7.eu-west-1.eks.amazonaws.com" });
       E.addNode(W, stg, "ip-10-1-1-21.eu-west-1.compute.internal", { type: "m6i.large" });
-      E.apply(W, stg, [E.deployment("demo", { ns: "team-a", image: "nginx:1.27", replicas: 1 })]);
+      E.apply(W, stg, [E.deployment("demo", { ns: "team-a", image: "nginx:1.30", replicas: 1 })]);
       E.addCluster(W, "old-dev", { context: "old-dev", reachable: false, server: "https://old-dev.k8s.internal:6443" });
       W.kube.current = "prod-eu";
     },
@@ -200,7 +200,7 @@
       const c = I.labCluster(W, E, { nodes: ["worker-1", "worker-2"] });
       E.addNode(W, c, "batch-1", { type: "c6i.xlarge", zone: "eu-west-1c", labels: { pool: "batch" }, taints: [{ key: "dedicated", value: "batch", effect: "NoSchedule" }] });
       E.apply(W, c, [
-        E.deployment("report", { image: "nginx:1.27", replicas: 2, resources: { requests: { cpu: "2500m", memory: "256Mi" }, limits: { memory: "512Mi" } } }),
+        E.deployment("report", { image: "nginx:1.30", replicas: 2, resources: { requests: { cpu: "2500m", memory: "256Mi" }, limits: { memory: "512Mi" } } }),
         E.deployment("video-encoder", { image: "busybox:1.36", replicas: 2, ct: { command: ["sh", "-c", "while true; do echo encoding; sleep 30; done"] }, resources: { requests: { cpu: "1", memory: "512Mi" } }, podSpec: { nodeSelector: { pool: "batch" } } })
       ]);
     },
@@ -259,8 +259,8 @@
       const spread = (app) => ({ topologySpreadConstraints: [{ maxSkew: 1, topologyKey: "kubernetes.io/hostname", whenUnsatisfiable: "ScheduleAnyway", labelSelector: { matchLabels: { app } } }] });
       E.apply(W, c, [
         { apiVersion: "apps/v1", kind: "DaemonSet", metadata: { name: "log-agent", namespace: "default" }, spec: { selector: { matchLabels: { app: "log-agent" } }, template: { metadata: { labels: { app: "log-agent" } }, spec: { containers: [{ name: "agent", image: "busybox:1.36", command: ["sh", "-c", "while true; do sleep 60; done"], resources: { requests: { cpu: "50m", memory: "64Mi" } } }] } } } },
-        E.deployment("checkout", { image: "nginx:1.27", replicas: 2, resources: { requests: { cpu: "200m", memory: "128Mi" } }, podSpec: spread("checkout") }),
-        E.deployment("search", { image: "nginx:1.27", replicas: 4, resources: { requests: { cpu: "200m", memory: "128Mi" } }, podSpec: spread("search") }),
+        E.deployment("checkout", { image: "nginx:1.30", replicas: 2, resources: { requests: { cpu: "200m", memory: "128Mi" } }, podSpec: spread("checkout") }),
+        E.deployment("search", { image: "nginx:1.30", replicas: 4, resources: { requests: { cpu: "200m", memory: "128Mi" } }, podSpec: spread("search") }),
         { apiVersion: "policy/v1", kind: "PodDisruptionBudget", metadata: { name: "checkout", namespace: "default" }, spec: { minAvailable: 2, selector: { matchLabels: { app: "checkout" } } } },
         { apiVersion: "policy/v1", kind: "PodDisruptionBudget", metadata: { name: "search", namespace: "default" }, spec: { maxUnavailable: 1, selector: { matchLabels: { app: "search" } } } },
         { apiVersion: "v1", kind: "Pod", metadata: { name: "debug-shell", namespace: "default", labels: { run: "debug-shell" } }, spec: { nodeName: "worker-1", containers: [{ name: "debug-shell", image: "busybox:1.36", command: ["sh", "-c", "sleep 86400"] }] } }
@@ -320,7 +320,7 @@
     setup(W, E) {
       const c = I.labCluster(W, E, { namespaces: ["shop"], nodes: ["worker-1", "worker-2"], type: "m5.xlarge" });
       E.apply(W, c, [
-        E.deployment("frontend", { ns: "shop", image: "nginx:1.27", replicas: 2, ports: [80] }),
+        E.deployment("frontend", { ns: "shop", image: "nginx:1.30", replicas: 2, ports: [80] }),
         E.deployment("api", { ns: "shop", image: "ghcr.io/stefanprodan/podinfo:6.7.1", replicas: 2, ports: [9898], container: "podinfo" }),
         E.deployment("db", { ns: "shop", image: "redis:7", replicas: 1, ports: [6379] }),
         E.service("frontend", { ns: "shop", ports: [{ port: 80, targetPort: 80, protocol: "TCP" }] }),

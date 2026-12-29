@@ -150,7 +150,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: nginx:1.29-alpine
+          image: nginx:1.30-alpine
           ports: [{ containerPort: 80 }]
 ---
 apiVersion: v1
@@ -188,7 +188,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: nginx:1.29-alpine
+          image: nginx:1.30-alpine
           ports: [{ containerPort: 80 }]
 ---
 apiVersion: v1

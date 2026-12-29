@@ -99,7 +99,7 @@
         limits: { cpu: "12" },
         disruption: { consolidationPolicy: "WhenEmptyOrUnderutilized", consolidateAfter: "30s", budgets: [{ nodes: "10%" }] } } });
       E.apply(W, c, [
-        E.deployment("api", { image: "nginx:1.27", replicas: 4, resources: req("1", "1Gi") }),
+        E.deployment("api", { image: "nginx:1.30", replicas: 4, resources: req("1", "1Gi") }),
         E.deployment("trainer", { ns: "default", image: "registry.k8s.io/pause:3.10", replicas: 1, resources: req("1500m", "2Gi"), labels: { team: "ml" } })
       ]);
     },
@@ -164,7 +164,7 @@
     "  securityGroupSelectorTerms:", "    - tags:", "        karpenter.sh/discovery: eks-lab", ""].join("\n");
   const SPOT_CHECKOUT = ["apiVersion: apps/v1", "kind: Deployment", "metadata:", "  name: checkout", "  labels:", "    app: checkout", "spec:", "  replicas: 1",
     "  selector:", "    matchLabels:", "      app: checkout", "  template:", "    metadata:", "      labels:", "        app: checkout", "    spec:", "      containers:",
-    "        - name: checkout", "          image: nginx:1.27", "          ports:", "            - containerPort: 80", "          resources:", "            requests:", "              cpu: \"1\"", "              memory: 1Gi",
+    "        - name: checkout", "          image: nginx:1.30", "          ports:", "            - containerPort: 80", "          resources:", "            requests:", "              cpu: \"1\"", "              memory: 1Gi",
     "---", "apiVersion: v1", "kind: Service", "metadata:", "  name: checkout", "spec:", "  selector:", "    app: checkout", "  ports:", "    - port: 80", "      targetPort: 80", ""].join("\n");
   const SPOT_JOB = ["apiVersion: batch/v1", "kind: Job", "metadata:", "  name: ledger-backfill", "spec:", "  backoffLimit: 0", "  template:", "    metadata:", "      labels:", "        app: ledger-backfill",
     "    spec:", "      restartPolicy: Never", "      containers:", "        - name: backfill", "          image: registry.k8s.io/pause:3.10", "          resources:", "            requests:", "              cpu: \"1\"", "              memory: 1Gi", ""].join("\n");
@@ -187,9 +187,9 @@
       const c = karpCluster(W, E);
       E.put(W, c, E.yaml.parse(SPOT_NP));
       E.apply(W, c, [
-        E.deployment("checkout", { image: "nginx:1.27", replicas: 1, ports: [80], resources: req("1", "1Gi") }), E.service("checkout", { port: 80 }),
-        E.deployment("orders", { image: "nginx:1.27", replicas: 3, ports: [80], resources: req("1", "1Gi") }), E.service("orders", { port: 80 }),
-        E.deployment("frontend", { image: "nginx:1.27", replicas: 1, ports: [80], resources: req("50m", "64Mi"), podSpec: { nodeSelector: { "eks.amazonaws.com/nodegroup": "system" }, tolerations: [{ key: "CriticalAddonsOnly", operator: "Exists" }] } })
+        E.deployment("checkout", { image: "nginx:1.30", replicas: 1, ports: [80], resources: req("1", "1Gi") }), E.service("checkout", { port: 80 }),
+        E.deployment("orders", { image: "nginx:1.30", replicas: 3, ports: [80], resources: req("1", "1Gi") }), E.service("orders", { port: 80 }),
+        E.deployment("frontend", { image: "nginx:1.30", replicas: 1, ports: [80], resources: req("50m", "64Mi"), podSpec: { nodeSelector: { "eks.amazonaws.com/nodegroup": "system" }, tolerations: [{ key: "CriticalAddonsOnly", operator: "Exists" }] } })
       ]);
       E.write(W, "/home/dev/lab/nodepool.yaml", SPOT_NP);
       E.write(W, "/home/dev/lab/ec2nodeclass.yaml", SPOT_NC);

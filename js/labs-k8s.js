@@ -83,7 +83,7 @@
   // profile: { port, mem (MiB it needs), cpu, paths: {"/": body}, env: [required], logs: [...], crash: "message", startSec, size, ready:"/healthz" }
   E.inits.push(W => { W.images = Object.assign({}, E.baseImages); W.registry = {}; });
   E.baseImages = {
-    "nginx": { port: 80, mem: 8, cpu: 2, size: 192, paths: { "/": "<!DOCTYPE html>\n<html><head><title>Welcome to nginx!</title></head>...</html>", "/healthz": "ok" }, logs: ["/docker-entrypoint.sh: Configuration complete; ready for start up", "2026/12/18 09:00:01 [notice] 1#1: nginx/1.27.3", "2026/12/18 09:00:01 [notice] 1#1: start worker processes"] },
+    "nginx": { port: 80, mem: 8, cpu: 2, size: 192, paths: { "/": "<!DOCTYPE html>\n<html><head><title>Welcome to nginx!</title></head>...</html>", "/healthz": "ok" }, logs: ["/docker-entrypoint.sh: Configuration complete; ready for start up", "2026/12/18 09:00:01 [notice] 1#1: nginx/1.30.9", "2026/12/18 09:00:01 [notice] 1#1: start worker processes"] },
     "busybox": { size: 4, exits: true, logs: [] }, "curlimages/curl": { size: 22, exits: true, logs: [] },
     "redis": { port: 6379, mem: 12, size: 117, tcp: true, logs: ["1:M 18 Dec 2026 09:00:01.002 * Ready to accept connections tcp"] },
     "postgres": { port: 5432, mem: 60, size: 438, tcp: true, env: ["POSTGRES_PASSWORD"], crash: "Error: Database is uninitialized and superuser password is not specified.\n       You must specify POSTGRES_PASSWORD to a non-empty value for the\n       superuser. For example, \"-e POSTGRES_PASSWORD=password\" on \"docker run\".", logs: ["PostgreSQL init process complete; ready for start up.", "LOG:  database system is ready to accept connections"] },
@@ -91,7 +91,7 @@
     "registry.k8s.io/pause": { size: 1, logs: [] }
   };
   // tags that exist (anything else: "manifest unknown")
-  E.baseTags = { nginx: ["1.27", "1.27.3", "1.26", "latest", "alpine", "1.27-alpine"], busybox: ["1.36", "latest"], "curlimages/curl": ["8.11.1", "latest"], redis: ["7", "7.4", "latest"], postgres: ["16", "17", "latest"], "ghcr.io/stefanprodan/podinfo": ["6.7.0", "6.7.1", "6.8.0", "latest"], "registry.k8s.io/pause": ["3.10"] };
+  E.baseTags = { nginx: ["1.30", "1.30.9", "1.30-alpine", "1.27", "1.27.3", "1.26", "latest", "alpine", "1.27-alpine"], busybox: ["1.36", "latest"], "curlimages/curl": ["8.11.1", "latest"], redis: ["7", "7.4", "latest"], postgres: ["16", "17", "latest"], "ghcr.io/stefanprodan/podinfo": ["6.7.0", "6.7.1", "6.8.0", "latest"], "registry.k8s.io/pause": ["3.10"] };
   E.parseImage = (ref) => { const m = String(ref || "").match(/^(.*?)(?::([^:/@]+))?(?:@sha256:[a-f0-9]+)?$/); let repo = m[1]; if (/^docker\.io\/(library\/)?/.test(repo)) repo = repo.replace(/^docker\.io\/(library\/)?/, ""); if (/^library\//.test(repo)) repo = repo.slice(8); return { repo, tag: m[2] || "latest" }; };
   // lab images live in W.images/W.registry: W.registry["shop/api"] = { "1.0": profile }
   E.imageProfile = function (W, ref) {
@@ -498,7 +498,7 @@
   };
   E.deployment = function (name, o) {
     o = o || {}; const labels = Object.assign({ app: name }, o.labels || {});
-    const ct = Object.assign({ name: o.container || name, image: o.image || "nginx:1.27" }, o.ports ? { ports: o.ports.map(p => typeof p === "number" ? { containerPort: p } : p) } : {}, o.ct || {});
+    const ct = Object.assign({ name: o.container || name, image: o.image || "nginx:1.30" }, o.ports ? { ports: o.ports.map(p => typeof p === "number" ? { containerPort: p } : p) } : {}, o.ct || {});
     if (o.resources) ct.resources = o.resources;
     if (o.env) ct.env = o.env;
     return { apiVersion: "apps/v1", kind: "Deployment", metadata: Object.assign({ name, namespace: o.ns || "default", labels: { app: name } }, o.meta || {}), spec: Object.assign({ replicas: o.replicas == null ? 1 : o.replicas, selector: { matchLabels: { app: name } }, template: { metadata: { labels }, spec: Object.assign({ containers: [ct] }, o.podSpec || {}) } }, o.spec || {}) };

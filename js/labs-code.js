@@ -26,7 +26,7 @@
   const C = E.cmds;
   const T = (ctx) => E.tx(ctx.W);
   const fail = (out, code) => ({ err: true, code: code == null ? 1 : code, out });
-  const PYV = "3.13.5", PYMM = "3.13", GOV = "go1.25.4", UVV = "0.8.17", PIPV = "25.1.1";
+  const PYV = "3.13.5", PYMM = "3.13", GOV = "go1.27.5", UVV = "0.8.17", PIPV = "25.1.1";
   const SECURE_PATH = ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"];
   const hex = (s, n) => { let out = "", i = 0; while (out.length < n) { let h = 2166136261 ^ i; const str = s + ":" + i; for (let j = 0; j < str.length; j++) { h ^= str.charCodeAt(j); h = Math.imul(h, 16777619); } out += (h >>> 0).toString(16).padStart(8, "0"); i++; } return out.slice(0, n); };
   const pn = (n) => String(n).toLowerCase().replace(/[-_.]+/g, "-");
@@ -1267,7 +1267,7 @@ hint: See PEP 668 for the detailed specification.`;
   }
   C["golangci-lint"] = (a, ctx) => {
     const W = ctx.W, sub = a[1];
-    if (sub === "--version" || sub === "version") return "golangci-lint has version 2.1.6 built with go1.24.3 from eabc263 on 2025-05-04T15:36:41Z";
+    if (sub === "--version" || sub === "version") return "golangci-lint has version 2.16.0 built with go1.27.4 from 4142a21e on 2026-12-09T12:11:09Z";
     if (sub !== "run") return "Usage:\n  golangci-lint [flags]\n  golangci-lint [command]\n\nAvailable Commands:\n  run         Lint the code.\n  linters     List current linters configuration.\n  fmt         Format Go source files.";
     const pre = goPre(ctx, true);
     if (pre.err) return fail(pre.build ? `ERRO [linters_context] typechecking error: ${pre.errs[0]}\n0 issues.` : pre.err.out);

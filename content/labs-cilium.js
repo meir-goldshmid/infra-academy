@@ -86,7 +86,7 @@
       E.ciliumInstall(W, c, { kpr: true });
       shopImages(E, W);
       E.apply(W, c, [
-        E.deployment("frontend", { ns: "shop", image: "nginx:1.27", replicas: 2, ports: [80] }),
+        E.deployment("frontend", { ns: "shop", image: "nginx:1.30", replicas: 2, ports: [80] }),
         E.deployment("checkout", { ns: "shop", image: "shop/checkout:1.9.0", replicas: 2, ports: [8080] }),
         E.deployment("payments", { ns: "payments", image: "shop/payments:2.3.1", replicas: 2, ports: [8080] }),
         E.service("frontend", { ns: "shop", ports: [{ port: 80, targetPort: 80, protocol: "TCP" }] }),
@@ -404,7 +404,7 @@
       E.apply(W, c, [
         E.deployment("orders-api", { ns: "shop", image: "shop/orders-api:3.2.0", replicas: 2, ports: [{ containerPort: 8080, name: "http" }] }),
         E.deployment("checkout", { ns: "shop", image: "shop/checkout:1.9.0", replicas: 1, ports: [8080] }),
-        E.deployment("dashboard", { ns: "shop", image: "nginx:1.27", replicas: 1, ports: [80] }),
+        E.deployment("dashboard", { ns: "shop", image: "nginx:1.30", replicas: 1, ports: [80] }),
         // the Service still selects the old label: the app team renamed orders -> orders-api last night
         E.service("orders", { ns: "shop", selector: { app: "orders" }, ports: [{ name: "http", port: 80, targetPort: 8080, protocol: "TCP" }] }),
         E.service("checkout", { ns: "shop", ports: [{ port: 8080, targetPort: 8080, protocol: "TCP" }] }),

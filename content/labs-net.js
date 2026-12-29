@@ -206,7 +206,7 @@
     setup(W, E) {
       const c = I.labCluster(W, E, { namespaces: ["shop", "payments"] });
       E.apply(W, c, [
-        E.deployment("web", { ns: "shop", image: "nginx:1.27", replicas: 1, ports: [80] }),
+        E.deployment("web", { ns: "shop", image: "nginx:1.30", replicas: 1, ports: [80] }),
         E.service("web", { ns: "shop", port: 80 }),
         E.deployment("api", { ns: "payments", image: "ghcr.io/stefanprodan/podinfo:6.7.1", replicas: 2, ports: [9898], container: "podinfo" }),
         E.service("api", { ns: "payments", ports: [{ port: 80, targetPort: 9898, protocol: "TCP" }] })

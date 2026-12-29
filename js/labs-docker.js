@@ -35,17 +35,18 @@
   const BASE = {
     python: { cmd: ["python3"], size: 1020, os: "debian 12.8", bins: ["python", "python3", "pip", "curl", "bash", "apt-get"], tags: { "3.12": {}, "3.12-slim": { size: 124, bins: ["python", "python3", "pip", "bash"] }, "3.12-alpine": { size: 57.1, os: "alpine 3.21", bins: ["python", "python3", "pip", "wget", "nslookup", "ping"] } } },
     node: { cmd: ["node"], entry: ["docker-entrypoint.sh"], size: 1120, os: "debian 12.8", users: ["node"], bins: ["node", "npm", "curl", "bash"], tags: { "22": {}, "22-slim": { size: 226, bins: ["node", "npm", "bash"] }, "22-alpine": { size: 160, os: "alpine 3.21", bins: ["node", "npm", "wget", "nslookup"] } } },
-    golang: { cmd: ["bash"], size: 853, os: "debian 12.8", bins: ["go", "bash", "curl", "git"], tags: { "1.23": {}, "1.23-alpine": { size: 263, os: "alpine 3.21" } } },
+    golang: { cmd: ["bash"], size: 853, os: "debian 13.8", bins: ["go", "bash", "curl", "git"], tags: { "1.27": {}, "1.27-alpine": { size: 263, os: "alpine 3.21" }, "1.23": {}, "1.23-alpine": { size: 263, os: "alpine 3.21" } } },
     alpine: { cmd: ["/bin/sh"], size: 7.8, os: "alpine 3.21", bins: ["wget", "nslookup", "ping", "nc", "apk"], tags: { "3.20": {}, "3.21": {}, latest: {} } },
     ubuntu: { cmd: ["/bin/bash"], size: 78.1, os: "ubuntu 24.04", bins: ["bash", "apt-get"], tags: { "24.04": {}, latest: {} } },
     debian: { cmd: ["bash"], size: 74.8, os: "debian 12.8", bins: ["bash", "apt-get"], tags: { "12-slim": {} } },
+    "gcr.io/distroless/static-debian13": { cmd: [], size: 2.0, os: "debian 13.8", shell: false, bins: [], tags: { latest: {}, nonroot: { user: "65532:65532" } }, users: ["nonroot"] },
     "gcr.io/distroless/static-debian12": { cmd: [], size: 2.0, os: "debian 12.8", shell: false, bins: [], tags: { latest: {}, nonroot: { user: "65532:65532" } }, users: ["nonroot"] },
     "gcr.io/distroless/python3-debian12": { cmd: [], entry: ["/usr/bin/python3.11"], size: 52.8, os: "debian 12.8", shell: false, bins: ["python3"], tags: { latest: {}, nonroot: { user: "65532:65532" } }, users: ["nonroot"] },
     "gcr.io/distroless/base-debian12": { cmd: [], size: 20.7, os: "debian 12.8", shell: false, bins: [], tags: { latest: {}, nonroot: { user: "65532:65532" } }, users: ["nonroot"] }
   };
   // the Kubernetes engine's base images: what docker needs on top (command line, tools inside, sizes per tag)
   const K8SEXTRA = {
-    nginx: { cmd: ["nginx", "-g", "daemon off;"], entry: ["/docker-entrypoint.sh"], os: "debian 12.8", bins: ["curl", "bash", "nginx"], stopGraceful: true, tags: { "1.27-alpine": { size: 47.9, os: "alpine 3.21", bins: ["wget", "nginx"] }, alpine: { size: 47.9, os: "alpine 3.21", bins: ["wget", "nginx"] } },
+    nginx: { cmd: ["nginx", "-g", "daemon off;"], entry: ["/docker-entrypoint.sh"], os: "debian 13.8", bins: ["curl", "bash", "nginx"], stopGraceful: true, tags: { "1.30-alpine": { size: 47.9, os: "alpine 3.21", bins: ["wget", "nginx"] }, "1.27-alpine": { size: 47.9, os: "alpine 3.21", bins: ["wget", "nginx"] }, alpine: { size: 47.9, os: "alpine 3.21", bins: ["wget", "nginx"] } },
       files: { "/usr/share/nginx/html/index.html": "<!DOCTYPE html>\n<html><head><title>Welcome to nginx!</title></head>...</html>\n", "/usr/share/nginx/html/50x.html": "<!DOCTYPE html>\n<html><head><title>Error</title></head>...</html>\n", "/etc/nginx/conf.d/default.conf": "server {\n    listen       80;\n    server_name  localhost;\n    location / {\n        root   /usr/share/nginx/html;\n        index  index.html index.htm;\n    }\n}\n" } },
     busybox: { cmd: ["sh"], os: "busybox 1.36", bins: ["wget", "nslookup", "ping", "nc", "sleep", "sh"] },
     "curlimages/curl": { cmd: ["curl"], entry: ["/entrypoint.sh"], os: "alpine 3.21", bins: ["curl"], users: ["curl_user"], user: "curl_user" },
@@ -54,7 +55,7 @@
     "ghcr.io/stefanprodan/podinfo": { cmd: ["./podinfo"], os: "alpine 3.21", bins: ["wget"], stopGraceful: true }
   };
   // made-up but realistic CVE counts per base OS, used by `trivy image`
-  const CVES = { "debian 12.8": [2, 7, 18, 61, 0], "ubuntu 24.04": [0, 3, 14, 22, 0], "alpine 3.21": [0, 0, 1, 2, 0], "busybox 1.36": [0, 0, 0, 1, 0] };
+  const CVES = { "debian 12.8": [2, 7, 18, 61, 0], "debian 13.8": [2, 7, 18, 61, 0], "ubuntu 24.04": [0, 3, 14, 22, 0], "alpine 3.21": [0, 0, 1, 2, 0], "busybox 1.36": [0, 0, 0, 1, 0] };
   E.inits.push(function (W) {
     Object.keys(BASE).forEach(r => { const b = BASE[r]; W.images[r] = { exits: true, size: b.size, logs: [], tags: {} }; Object.keys(b.tags).forEach(t => { W.images[r].tags[t] = { size: b.tags[t].size || b.size }; }); });
     W.docker = { host: "laptop", containers: [], images: [], networks: [], volumes: [], cache: {}, builds: [], apps: {}, sizes: {}, runRules: [], registries: { "registry.lab.local": { login: false } }, logins: {}, seq: 1, netSeq: 18 };
@@ -90,7 +91,7 @@
       size, user: bt.user || b.user || "", cmd: b.cmd || [], entry: b.entry || [], env: ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"], workdir: "",
       shell: bt.shell != null ? bt.shell : b.shell !== false, bins: bt.bins || b.bins || ["sh"], os: bt.os || b.os || "debian 12.8", users: ["root"].concat(b.users || []),
       files: Object.assign({}, b.files || {}), created: -86400 * 12, stopGraceful: !!b.stopGraceful, dataDir: b.dataDir,
-      layers: [{ by: "# debian.sh --arch 'amd64' out/ 'bookworm' '@1734912000'", size: size * 0.6, created: -86400 * 20 }, { by: "RUN /bin/sh -c set -eux; apt-get update; apt-get install -y --no-install-recommends ca-certificates # buildkit", size: size * 0.4, created: -86400 * 12 }]
+      layers: [{ by: "# debian.sh --arch 'amd64' out/ '" + (/^debian 13/.test(bt.os || b.os) ? "trixie" : "bookworm") + "' '@1734912000'", size: size * 0.6, created: -86400 * 20 }, { by: "RUN /bin/sh -c set -eux; apt-get update; apt-get install -y --no-install-recommends ca-certificates # buildkit", size: size * 0.4, created: -86400 * 12 }]
     };
     meta.digest = "sha256:" + hex("digest:" + repo + ":" + realTag, 64);
     meta.id = "sha256:" + hex("id:" + repo + ":" + realTag, 64);

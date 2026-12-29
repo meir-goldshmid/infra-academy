@@ -19,9 +19,9 @@
     view: ["docker"],
     setup(W, E) { },
     tasks: [
-      { id: "run", t: { en: "Start <code>nginx:1.27</code> in the background, name it <code>web</code>, and publish port <b>8080</b> on your laptop to port <b>80</b> in the container.", he: "הרם את <code>nginx:1.27</code> ברקע, תן לו את השם <code>web</code>, ופרסם את port <b>8080</b> בלפטופ אל port <b>80</b> ב-container." },
+      { id: "run", t: { en: "Start <code>nginx:1.30</code> in the background, name it <code>web</code>, and publish port <b>8080</b> on your laptop to port <b>80</b> in the container.", he: "הרם את <code>nginx:1.30</code> ברקע, תן לו את השם <code>web</code>, ופרסם את port <b>8080</b> בלפטופ אל port <b>80</b> ב-container." },
         why: { en: "Docker pulled the image (it was not on your laptop), created a container from it and started it. <code>-d</code> gave you your prompt back. <code>-p 8080:80</code> is read <b>host:container</b>: Docker now listens on 8080 on your laptop and forwards to port 80 inside.", he: "Docker הוריד את ה-image (הוא לא היה על הלפטופ), יצר ממנו container והפעיל אותו. <code>-d</code> החזיר לך את ה-prompt. את <code>-p 8080:80</code> קוראים <b>host:container</b>: Docker מאזין עכשיו ל-8080 בלפטופ ומעביר ל-port 80 בפנים." },
-        hints: [{ en: "You need <code>docker run</code> with three options: background, a name, and a published port.", he: "צריך <code>docker run</code> עם שלוש אפשרויות: רקע, שם, ו-port מפורסם." }, { en: "The options are <code>-d</code>, <code>--name web</code> and <code>-p 8080:80</code>. The image goes last.", he: "האפשרויות הן <code>-d</code>, <code>--name web</code> ו-<code>-p 8080:80</code>. ה-image בסוף." }, { en: "<code>docker run -d --name web -p 8080:80 nginx:1.27</code>", he: "<code>docker run -d --name web -p 8080:80 nginx:1.27</code>" }],
+        hints: [{ en: "You need <code>docker run</code> with three options: background, a name, and a published port.", he: "צריך <code>docker run</code> עם שלוש אפשרויות: רקע, שם, ו-port מפורסם." }, { en: "The options are <code>-d</code>, <code>--name web</code> and <code>-p 8080:80</code>. The image goes last.", he: "האפשרויות הן <code>-d</code>, <code>--name web</code> ו-<code>-p 8080:80</code>. ה-image בסוף." }, { en: "<code>docker run -d --name web -p 8080:80 nginx:1.30</code>", he: "<code>docker run -d --name web -p 8080:80 nginx:1.30</code>" }],
         check: (Q) => Q.docker.running("web") && Q.docker.container("web").ports.some(p => p.host === 8080 && p.container === 80) },
       { id: "ps-curl", t: { en: "Check that it runs with <code>docker ps</code>, then get the page from your laptop with <code>curl</code>.", he: "בדוק שהוא רץ עם <code>docker ps</code>, ואז הבא את הדף מהלפטופ עם <code>curl</code>." },
         why: { en: "The request went to <code>localhost:8080</code> on your laptop. Docker forwarded it to port 80 of the container, where nginx answered. The PORTS column in <code>docker ps</code> shows exactly this mapping: <code>0.0.0.0:8080->80/tcp</code>.", he: "הבקשה הלכה ל-<code>localhost:8080</code> בלפטופ. Docker העביר אותה ל-port 80 של ה-container, ושם nginx ענה. עמודת PORTS ב-<code>docker ps</code> מראה בדיוק את המיפוי הזה: <code>0.0.0.0:8080->80/tcp</code>." },
@@ -71,7 +71,7 @@
       { level: 3, q: { en: "A container is 'Up' but the app inside answers nothing. How do you debug it without restarting it?", he: "container במצב Up אבל האפליקציה בפנים לא עונה. איך מדבגים בלי לאתחל אותו?" }, a: { en: "docker logs (did it start, on which address and port?), docker exec into it and curl localhost:<port> from inside (works inside but not via -p? then it listens on 127.0.0.1 or another port), docker inspect for the port mapping, env and health status, docker top / docker stats for the process and its CPU and memory. If the image has no shell, run a debug container in the same network namespace: docker run --rm -it --network container:<name> nicolaka/netshoot.", he: "docker logs (האם עלה, על איזו כתובת ו-port?), docker exec פנימה ו-curl ל-localhost:<port> מבפנים (עובד מבפנים ולא דרך -p? אז הוא מאזין ל-127.0.0.1 או ל-port אחר), docker inspect למיפוי ה-ports, ה-env וה-health, docker top / docker stats לתהליך ול-CPU והזיכרון שלו. אם אין ב-image shell, מריצים container לדיבאג באותו network namespace: docker run --rm -it --network container:<name> nicolaka/netshoot." } },
       { level: 4, q: { en: "Containers are 'just processes'. What actually isolates them, and what doesn't?", he: "Containers הם 'סתם תהליכים'. מה בעצם מבודד אותם, ומה לא?" }, a: { en: "Namespaces give each container its own view (PID, mount, network, UTS, IPC, user), cgroups limit CPU, memory and PIDs, and capabilities, seccomp and AppArmor/SELinux cut what the process may ask the kernel. What is shared: the kernel itself. A kernel bug or a privileged container (--privileged, docker.sock mounted, CAP_SYS_ADMIN) can escape to the host. That is why multi-tenant platforms add rootless/user-namespaced runtimes or sandboxes like gVisor and Kata/Firecracker microVMs.", he: "Namespaces נותנים לכל container מבט משלו (PID, mount, network, UTS, IPC, user), cgroups מגבילים CPU, זיכרון ו-PIDs, ו-capabilities, seccomp ו-AppArmor/SELinux מצמצמים מה התהליך יכול לבקש מה-kernel. מה משותף: ה-kernel עצמו. באג ב-kernel או container מורשה (--privileged, docker.sock ממופה, CAP_SYS_ADMIN) יכולים לברוח לשרת. לכן פלטפורמות עם כמה לקוחות מוסיפות runtimes שרצים בלי root או עם user namespaces, או sandboxes כמו gVisor ו-microVMs של Kata/Firecracker." } }
     ],
-    solution: ["docker run -d --name web -p 8080:80 nginx:1.27", "docker ps", "curl localhost:8080", "docker logs web", "docker exec web ls /usr/share/nginx/html", "docker stop web", "docker ps", "docker ps -a", "docker rm web", "docker ps -a", "docker images", "docker run --rm busybox echo hello", { answer: "data" }]
+    solution: ["docker run -d --name web -p 8080:80 nginx:1.30", "docker ps", "curl localhost:8080", "docker logs web", "docker exec web ls /usr/share/nginx/html", "docker stop web", "docker ps", "docker ps -a", "docker rm web", "docker ps -a", "docker images", "docker run --rm busybox echo hello", { answer: "data" }]
   });
 
   // ======================================================================
@@ -214,7 +214,7 @@
     setup(W, E) {
       const h = W.hosts.laptop, d = "/home/dev/shop"; h.cwd = d; h.dirs.push(d);
       E.dockerImage(W, "shop-api:1.0", shopApi, { size: 168, user: "app", users: ["app"], cmd: ["gunicorn", "--bind", "0.0.0.0:8000", "app:app"], workdir: "/app", bins: ["python", "python3"], files: { "/app/app.py": "import os\nfrom fastapi import FastAPI\n\napp = FastAPI()\nDB_HOST = os.environ[\"DB_HOST\"]\n" } });
-      E.docker(W, "run -d --name old-shop -p 8080:80 nginx:1.27");
+      E.docker(W, "run -d --name old-shop -p 8080:80 nginx:1.30");
       E.write(W, d + "/compose.yaml", COMPOSE); E.write(W, d + "/.env", "DB_PASSWORD=devpass\n");
       E.write(W, d + "/RUNBOOK.md", "# Start the shop\n1. docker run -d --name db postgres:17\n2. docker run -d --name api -p 8080:8000 -e DB_HOST=db shop-api:1.0\n3. curl localhost:8080/health\n");
     },
@@ -277,7 +277,7 @@
 
   // ======================================================================
   const REG = "registry.lab.local/shop/api";
-  const API_DF = "# build stage: the Go toolchain, about 850 MB, never shipped\nFROM golang:1.23 AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/api ./cmd/api\n\n# final stage: just the static binary on distroless\nFROM gcr.io/distroless/static-debian12:nonroot\nCOPY --from=build /out/api /api\nUSER nonroot:nonroot\nEXPOSE 8080\nENTRYPOINT [\"/api\"]\n";
+  const API_DF = "# build stage: the Go toolchain, about 850 MB, never shipped\nFROM golang:1.27 AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/api ./cmd/api\n\n# final stage: just the static binary on distroless\nFROM gcr.io/distroless/static-debian13:nonroot\nCOPY --from=build /out/api /api\nUSER nonroot:nonroot\nEXPOSE 8080\nENTRYPOINT [\"/api\"]\n";
   const imgDigest = (ref) => (String(ref || "").match(/@(sha256:[a-f0-9]+)$/) || [])[1];
   I.labs.push({
     id: "docker-supply-chain", topic: "docker", level: 4, icon: "🐳", minutes: 35,
@@ -293,7 +293,7 @@
     setup(W, E) {
       const c = I.labCluster(W, E, { namespaces: ["staging", "prod"] });
       const h = W.hosts.laptop, d = "/home/dev/api"; h.cwd = d; h.dirs.push(d);
-      E.write(W, d + "/go.mod", "module example.com/shop/api\n\ngo 1.23\n"); E.write(W, d + "/go.sum", "github.com/go-chi/chi/v5 v5.1.0 h1:acVI1TYaD+hhedDJ3r54HyA6sExp3HfXq7QWEEY/xMw=\n");
+      E.write(W, d + "/go.mod", "module example.com/shop/api\n\ngo 1.27\n"); E.write(W, d + "/go.sum", "github.com/go-chi/chi/v5 v5.1.0 h1:acVI1TYaD+hhedDJ3r54HyA6sExp3HfXq7QWEEY/xMw=\n");
       E.write(W, d + "/cmd/api/main.go", "package main\n\n// serves /version and /healthz on :8080\nfunc main() { serve(\":8080\") }\n"); E.write(W, d + "/VERSION", "1.5.0\n"); E.write(W, d + "/Dockerfile", API_DF);
       const prof = (ver, extra) => Object.assign({ port: 8080, size: 1140, sigterm: true, paths: { "/version": ver, "/healthz": "ok" }, logs: [`{"level":"info","msg":"listening","addr":":8080","version":"${ver}"}`] }, extra || {});
       E.addImage(W, REG, "1.4.0", prof("1.4.0")); E.addImage(W, REG, "1.4.1", prof("1.4.1"));
