@@ -10,7 +10,7 @@
   I.planTopics = [
     // ---- basics
     t("computers", "base", "💻", "How computers work", "איך מחשב עובד", "Every limit you'll meet later is CPU, memory, disk or network.", "כל מגבלה שתפגוש בהמשך היא CPU, זיכרון, דיסק או רשת.",
-      "cpu memory storage-io bits-bytes-units perf-throughput-capacity-latency vms", "processes-linux latency-numbers hw-cpu-gpu-ram hw-arm-intel-amd memory-hierarchy disks-hdd-ssd-nvme hw-motherboard hw-network-cables hw-power-heat compression-fundamentals datacenter-bare-metal"),
+      "cpu memory storage-io bits-bytes-units yaml-for-infra perf-throughput-capacity-latency vms", "processes-linux latency-numbers hw-cpu-gpu-ram hw-arm-intel-amd memory-hierarchy disks-hdd-ssd-nvme hw-motherboard hw-network-cables hw-power-heat compression-fundamentals datacenter-bare-metal"),
     t("linux", "base", "🐧", "Linux", "Linux", "Servers, containers and cloud machines run it, and that's where you'll look when something breaks.", "שרתים, containers ומכונות ענן רצים עליו, ושם תחפש כשמשהו נשבר.",
       "linux-files-navigation linux-permissions-users linux-text-processing linux-processes linux-systemd-logs linux-networking-commands", "linux-ssh-remote linux-bash-scripting linux-disks-storage linux-performance-60s linux-cgroups-v2 linux-boot-rescue linux-hardening"),
     t("networking", "base", "🌐", "Networking basics", "יסודות רשתות", "Most \"it doesn't work\" tickets are DNS, a route, a firewall or a certificate.", "רוב הפניות של \"זה לא עובד\" הן DNS, ניתוב, firewall או תעודה.",
@@ -23,7 +23,7 @@
       "math-napkin-estimation math-availability-nines math-statistics-for-metrics", "math-retries-timeouts-limits math-growth-forecasting math-worker-pool-sizing math-storage-bandwidth"),
     // ---- build
     t("containers", "build", "📦", "Containers and Docker", "Containers ו-Docker", "The package that almost everything ships in today.", "האריזה שכמעט הכול נשלח בה היום.",
-      "docker-why docker-run docker-images docker-compose container-security", "container-slim-images container-registries container-internals container-builds-buildkit"),
+      "docker-why docker-run docker-images docker-compose home-lab-first-evening dev-env-reproducible container-security", "container-slim-images container-registries container-internals container-builds-buildkit"),
     t("python", "build", "🐍", "Python", "Python", "The common language of automation, data and AI.", "השפה המשותפת של אוטומציה, דאטה ו-AI.",
       "python-infra-toolbox py-stdlib-for-infra py-packaging-envs py-env-isolation py-request-model py-typing-validation", "py-iterators-generators-decorators py-asyncio-deep py-production-services py-performance-memory"),
     t("web", "build", "🧩", "Web and frontend", "Web ו-frontend", "What happens in the browser, and how to make it fast.", "מה קורה בדפדפן, ואיך עושים אותו מהיר.",
@@ -56,9 +56,9 @@
     t("gcp", "providers", "🟩", "Google Cloud", "Google Cloud", "The services you'll use every day, with limits and costs.", "השירותים שתשתמש בהם כל יום, עם מגבלות ועלויות.",
       "gcp-cloud-storage gcp-cloud-run gcp-pubsub gcp-secret-manager-kms gcp-cloud-sql", "gcp-bigquery gcp-firestore gcp-spanner gcp-bigtable"),
     t("iac", "run", "🏗", "Infrastructure as code", "תשתית כקוד", "Reviewed, repeatable environments instead of clicks in a console.", "סביבות שעברו review ואפשר לשחזר, במקום לחיצות ב-console.",
-      "cloud-iac terraform-step-by-step terraform-production-workflow iac-landscape", "ansible-hands-on iac-side-by-side iac-native-tools-compare staff-terraform-at-scale"),
+      "cloud-iac terraform-step-by-step terraform-production-workflow iac-landscape", "ansible-hands-on golden-images-packer-cloud-init iac-side-by-side iac-native-tools-compare staff-terraform-at-scale"),
     t("cicd", "run", "🚚", "CI/CD and releases", "CI/CD ו-releases", "Small, safe, frequent changes, and a fast way back.", "שינויים קטנים, בטוחים ותכופים, ודרך מהירה חזרה.",
-      "cloud-cicd cicd-github-actions rel-deployments flow-commit-to-prod dora-metrics", "cicd-fast-reliable release-engineering arch-feature-flags regression-prevention cicd-platforms-compare jenkins-in-production devtools-for-developers staff-supply-chain"),
+      "cloud-cicd cicd-github-actions rel-deployments flow-commit-to-prod dora-metrics", "cicd-fast-reliable release-engineering dependency-updates-bots arch-feature-flags regression-prevention cicd-platforms-compare jenkins-in-production devtools-for-developers staff-supply-chain"),
     t("k8s", "run", "☸", "Kubernetes basics", "יסודות Kubernetes", "Pods, Services, resources and how to debug them.", "Pods, Services, משאבים ואיך עושים להם debug.",
       "k8s-architecture k8s-pods k8s-deployments k8s-services k8s-config k8s-resources k8s-probes k8s-debugging", "k8s-scheduling k8s-autoscaling k8s-namespaces-rbac k8s-helm-gitops k8s-storage k8s-jobs-cronjobs"),
     t("k8sops", "run", "⚓", "Kubernetes in production", "Kubernetes בייצור", "GitOps, node pools, capacity, upgrades and security on a real cluster.", "GitOps, node pools, קיבולת, שדרוגים ואבטחה ב-cluster אמיתי.",
@@ -72,7 +72,7 @@
     t("secops", "run", "🚨", "Security operations (SOC)", "תפעול אבטחה (SOC)", "Detect an attack, understand it and stop it.", "לזהות תקיפה, להבין אותה ולעצור אותה.",
       "ops-noc-soc-sre sec-security-roles sec-soc-operations sec-edr-deep sec-ndr-network-detection sec-identity-attacks sec-threat-intel", "net-traffic-mirroring-flows sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security aisec-hidden-text"),
     t("netdeep", "run", "🛰", "Network engineering", "הנדסת רשתות", "Switching, routing, isolation and traffic across regions.", "switching, ניתוב, בידוד ותעבורה בין regions.",
-      "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation net-policy-vs-firewalls", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
+      "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation net-policy-vs-firewalls", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-vpn-wireguard net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
     t("finops", "run", "💰", "Cloud cost", "עלויות ענן", "Find what you pay for and don't use.", "למצוא על מה אתה משלם ולא משתמש.",
       "cloud-finops math-cost-arithmetic k8s-cost cloud-data-transfer-costs", "cloud-commitments cloud-spot-instances cloud-storage-lifecycle k8s-rightsizing-tools"),
     // ---- AI

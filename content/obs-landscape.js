@@ -40,7 +40,7 @@ INFRA.lessons.push({
 <p>Place each name from the opening story in a row, and the picture clears up. Loki and Splunk compete with each other, while an OTel SDK and Grafana don't compete at all. If a signal itself is new to you, start with the basics of <a href="#/lesson/obs-metrics">metrics</a>, <a href="#/lesson/obs-logs">logs</a> and <a href="#/lesson/obs-traces">traces</a>.</p>
 <p><strong>The one rule that keeps you portable:</strong> instrument with OpenTelemetry SDKs (or eBPF), send OTLP to a Collector you own, and let the Collector talk to the backend. This is what it looks like while you run two backends side by side:</p>
 <pre>exporters:
-  otlphttp/selfhosted:              # LGTM or ClickHouse-based gateway
+  otlp_http/selfhosted:              # LGTM or ClickHouse-based gateway
     endpoint: http://otel-gateway.observability:4318
   datadog:                          # contrib exporter, during a dual run
     api:
@@ -51,11 +51,11 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/selfhosted, datadog]
+      exporters: [otlp_http/selfhosted, datadog]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/selfhosted, datadog]</pre>
+      exporters: [otlp_http/selfhosted, datadog]</pre>
 <p>Each pipeline has two exporters, so both backends receive the same data. Switching or adding a backend is a change in the <code>exporters</code> block, not a code change in 200 services. That lowers the stakes of everything below: you're choosing a backend for now, not forever.</p>
 <p>Let's go through the store layer, one signal at a time, starting with metrics.</p>`,
         he: `<p>כל stack של observability, לא משנה איזה לוגו יש עליו, עושה ארבע עבודות. הוא מוסיף instrumentation לאפליקציות, אוסף את הנתונים, שומר אותם, ומאפשר לתשאל אותם ולפעול לפיהם:</p>
@@ -69,7 +69,7 @@ service:
 <p>שים כל שם מהסיפור שפתח את השיעור בשורה שלו, והתמונה מתבהרת. Loki ו-Splunk מתחרים זה בזה, אבל SDK של OTel ו-Grafana בכלל לא מתחרים. אם אחד הסיגנלים חדש לך, התחל מהיסודות של <a href="#/lesson/obs-metrics">metrics</a>, של <a href="#/lesson/obs-logs">לוגים</a> ושל <a href="#/lesson/obs-traces">traces</a>.</p>
 <p><strong>הכלל האחד ששומר עליך נייד:</strong> עשה instrumentation עם ה-SDKs של OpenTelemetry (או עם eBPF), שלח OTLP ל-Collector שבבעלותך, ותן ל-Collector לדבר עם ה-backend. כך זה נראה כשמריצים שני backends זה לצד זה:</p>
 <pre>exporters:
-  otlphttp/selfhosted:              # LGTM or ClickHouse-based gateway
+  otlp_http/selfhosted:              # LGTM or ClickHouse-based gateway
     endpoint: http://otel-gateway.observability:4318
   datadog:                          # contrib exporter, during a dual run
     api:
@@ -80,11 +80,11 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/selfhosted, datadog]
+      exporters: [otlp_http/selfhosted, datadog]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [otlphttp/selfhosted, datadog]</pre>
+      exporters: [otlp_http/selfhosted, datadog]</pre>
 <p>בכל pipeline יש שני exporters, ולכן שני ה-backends מקבלים את אותם נתונים. החלפה או הוספה של backend היא שינוי בבלוק ה-<code>exporters</code>, ולא שינוי קוד ב-200 services. זה מוריד את הלחץ מכל מה שבא בהמשך: אתה בוחר backend לעכשיו, לא לנצח.</p>
 <p>נעבור על שכבת האחסון, סיגנל אחרי סיגנל, ונתחיל ב-metrics.</p>`
       }

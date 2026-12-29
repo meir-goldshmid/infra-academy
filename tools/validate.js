@@ -177,6 +177,8 @@ const dangling = [];
 // learning paths (content/paths.js): every step must point at a real lesson
 I.paths = I.paths || [];
 const pathIds = new Set();
+const practiceOk = (h) => { const [, kind, id] = String(h).split("/"); // what a stage can send the reader to do
+  return kind === "labs" ? (I.labs || []).some(x => x.id === id) : kind === "play" ? SIMS.includes(id) : kind === "oncall" ? I.scenarios.some(x => x.id === id) : h === "#/dojo"; };
 for (const pth of I.paths) {
   const w = `path ${pth.id}`;
   if (!pth.id || pathIds.has(pth.id)) errors.push(`${w}: missing or duplicate id`); pathIds.add(pth.id);
@@ -185,6 +187,7 @@ for (const pth of I.paths) {
   (pth.stages||[]).forEach((st,i) => {
     bi(st.title, `${w}.stages[${i}].title`); bi(st.intro, `${w}.stages[${i}].intro`);
     if (!Array.isArray(st.steps) || !st.steps.length) errors.push(`${w}.stages[${i}]: needs steps`);
+    if (st.practice) { bi(st.practice.label, `${w}.stages[${i}].practice.label`); if (files.length >= 5 && !practiceOk(st.practice.href)) errors.push(`${w}.stages[${i}].practice: broken link ${st.practice.href}`); }
     (st.steps||[]).forEach((x,j) => {
       bi(x.why, `${w}.stages[${i}].steps[${j}].why`);
       if (files.length >= 5 && !allIds.has(x.lesson)) errors.push(`${w}.stages[${i}].steps[${j}]: unknown lesson ${x.lesson}`);

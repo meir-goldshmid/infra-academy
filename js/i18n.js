@@ -134,6 +134,8 @@ INFRA.ui = {
   labsForLesson: { en: "Practise it in a lab", he: "תתרגל את זה במעבדה" },
   navPlay: { en: "Playground", he: "מגרש משחקים" },
   navOncall: { en: "On-call", he: "On-call" },
+  navReview: { en: "Review", he: "חזרה" },
+  thenDo: { en: "Then do it yourself:", he: "ועכשיו לעשות בעצמך:" },
   navCards: { en: "Flashcards", he: "כרטיסיות" },
   navAsk: { en: "Ask", he: "שאל" },
   navCS: { en: "CS Degree", he: "תואר CS" },

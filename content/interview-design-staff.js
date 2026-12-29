@@ -686,7 +686,7 @@ Retention tiers: metrics raw 30d / 5m-downsampled 13mo; logs 7-30d hot, 1y archi
   diagram: `  pods (OTel SDK / auto-instr.)   node logs (stdout)   kube-state / node metrics
           \\                          |                      /
            +-------- OTel Collector agent (DaemonSet, per node) ------+
-                     batch, memory_limiter, k8sattributes, drop debug
+                     batch, memory_limiter, k8s_attributes, drop debug
                                      |  OTLP
                      OTel gateway collectors (per cluster, HPA)
                       - tenant routing (X-Scope-OrgID)
@@ -707,9 +707,9 @@ Retention tiers: metrics raw 30d / 5m-downsampled 13mo; logs 7-30d hot, 1y archi
       h: { en: "The OpenTelemetry pipeline: agent + gateway, and why it's the control point", he: "ה-pipeline של OpenTelemetry: agent ו-gateway, ולמה זו נקודת השליטה" },
       body: {
         en: `<p>Standardise on <strong>OTLP and the OpenTelemetry Collector</strong>. The vendor-neutral pipeline is the strategic asset: backends become swappable, and every governance rule lives in one place instead of 10,000 services.</p>
-<ul><li><strong>Agent (DaemonSet):</strong> receives OTLP from pods, tails container logs, scrapes node/pod metrics, adds k8s metadata (<code>k8sattributes</code>). Strict <code>memory_limiter</code> and CPU limits; on backpressure it drops and counts, never blocks the app.</li>
+<ul><li><strong>Agent (DaemonSet):</strong> receives OTLP from pods, tails container logs, scrapes node/pod metrics, adds k8s metadata (<code>k8s_attributes</code>). Strict <code>memory_limiter</code> and CPU limits; on backpressure it drops and counts, never blocks the app.</li>
 <li><strong>Gateway (per cluster):</strong> tenant routing, attribute allowlists, cardinality limits, PII redaction, log sampling, and <strong>tail sampling</strong> — which needs all spans of a trace on one collector, so agents use the <code>loadbalancing</code> exporter keyed by trace_id.</li>
-<li><strong>Derived signals:</strong> the <code>spanmetrics</code> connector generates RED metrics (rate, errors, duration) from 100% of spans <em>before</em> sampling, so dashboards stay accurate while only 3-5% of traces are stored.</li></ul>
+<li><strong>Derived signals:</strong> the <code>span_metrics</code> connector generates RED metrics (rate, errors, duration) from 100% of spans <em>before</em> sampling, so dashboards stay accurate while only 3-5% of traces are stored.</li></ul>
 <pre>processors:
   memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20 }
   tail_sampling:
@@ -719,9 +719,9 @@ Retention tiers: metrics raw 30d / 5m-downsampled 13mo; logs 7-30d hot, 1y archi
       - { name: slow,   type: latency, latency: { threshold_ms: 1500 } }
       - { name: base,   type: probabilistic, probabilistic: { sampling_percentage: 2 } }</pre>`,
         he: `<p>מתסטנדרטים על <strong>OTLP ו-OpenTelemetry Collector</strong>. ה-pipeline הנייטרלי לספקים הוא הנכס האסטרטגי: ה-backends הופכים ברי-החלפה, וכל חוק governance יושב במקום אחד במקום ב-10,000 services.</p>
-<ul><li><strong>Agent (DaemonSet):</strong> מקבל OTLP מה-pods, עושה tail ללוגים של containers, סורק metrics של nodes/pods, ומוסיף metadata של k8s (<code>k8sattributes</code>). <code>memory_limiter</code> ו-CPU limits קשוחים; ב-backpressure הוא זורק וסופר, אף פעם לא חוסם את האפליקציה.</li>
+<ul><li><strong>Agent (DaemonSet):</strong> מקבל OTLP מה-pods, עושה tail ללוגים של containers, סורק metrics של nodes/pods, ומוסיף metadata של k8s (<code>k8s_attributes</code>). <code>memory_limiter</code> ו-CPU limits קשוחים; ב-backpressure הוא זורק וסופר, אף פעם לא חוסם את האפליקציה.</li>
 <li><strong>Gateway (לכל cluster):</strong> routing ל-tenants, allowlists של attributes, מגבלות cardinality, הסרת PII, sampling ללוגים, ו-<strong>tail sampling</strong> — שדורש שכל ה-spans של trace יגיעו לאותו collector, לכן ה-agents משתמשים ב-exporter מסוג <code>loadbalancing</code> לפי trace_id.</li>
-<li><strong>Signals נגזרים:</strong> ה-connector <code>spanmetrics</code> מייצר RED metrics (rate, errors, duration) מ-100% מה-spans <em>לפני</em> ה-sampling, כך שה-dashboards נשארים מדויקים כשרק 3-5% מה-traces נשמרים.</li></ul>
+<li><strong>Signals נגזרים:</strong> ה-connector <code>span_metrics</code> מייצר RED metrics (rate, errors, duration) מ-100% מה-spans <em>לפני</em> ה-sampling, כך שה-dashboards נשארים מדויקים כשרק 3-5% מה-traces נשמרים.</li></ul>
 <pre>processors:
   memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20 }
   tail_sampling:

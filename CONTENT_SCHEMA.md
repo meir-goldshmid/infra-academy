@@ -234,6 +234,7 @@ INFRA.paths.push({
     title: { en, he },                       // "Stage 1 · Think before you draw"
     intro: { en, he },                       // 2-3 sentences: why this stage, how it connects
     steps: [ { lesson: "pr-architect-questions", why: { en, he } } ]   // why: one sentence, why it comes now
+    // OPTIONAL practice: { href: "#/labs/<id>", label: { en, he } }   something to do after the stage: a lab, a sim, an on-call scenario or #/dojo
   } ]
 });
 ```

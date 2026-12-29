@@ -3506,5 +3506,36 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Kubernetes docs: Logging Architecture","u":"https://kubernetes.io/docs/concepts/cluster-administration/logging/"},
     {"t":"Fluent Bit docs: Kubernetes filter","u":"https://docs.fluentbit.io/manual/pipeline/filters/kubernetes"},
     {"t":"Prometheus docs: Metric types","u":"https://prometheus.io/docs/concepts/metric_types/"}
+  ],
+  "home-lab-first-evening": [
+    {"t":"kind docs: Quick Start","u":"https://kind.sigs.k8s.io/docs/user/quick-start/"},
+    {"t":"kind docs: Configuration","u":"https://kind.sigs.k8s.io/docs/user/configuration/"},
+    {"t":"Kubernetes docs: Deployments","u":"https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"}
+  ],
+  "yaml-for-infra": [
+    {"t":"YAML 1.2.2 specification","u":"https://yaml.org/spec/1.2.2/"},
+    {"t":"YAML 1.1: boolean type","u":"https://yaml.org/type/bool.html"},
+    {"t":"yamllint documentation","u":"https://yamllint.readthedocs.io/en/stable/"}
+  ],
+  "dev-env-reproducible": [
+    {"t":"Dev Container metadata reference","u":"https://containers.dev/implementors/json_reference/"},
+    {"t":"Docker docs: Control startup order in Compose","u":"https://docs.docker.com/compose/how-tos/startup-order/"},
+    {"t":"Docker docs: Compose services reference (healthcheck, depends_on)","u":"https://docs.docker.com/reference/compose-file/services/"}
+  ],
+  "net-vpn-wireguard": [
+    {"t":"WireGuard: Quick Start","u":"https://www.wireguard.com/quickstart/"},
+    {"t":"WireGuard: Conceptual overview (cryptokey routing)","u":"https://www.wireguard.com/"},
+    {"t":"man7.org: wg-quick(8)","u":"https://man7.org/linux/man-pages/man8/wg-quick.8.html"}
+  ],
+  "golden-images-packer-cloud-init": [
+    {"t":"Packer docs: HCL templates","u":"https://developer.hashicorp.com/packer/docs/templates/hcl_templates"},
+    {"t":"Packer: Amazon EBS builder","u":"https://developer.hashicorp.com/packer/integrations/hashicorp/amazon/latest/components/builder/ebs"},
+    {"t":"cloud-init docs: Boot stages","u":"https://docs.cloud-init.io/en/latest/explanation/boot.html"},
+    {"t":"cloud-init docs: CLI commands","u":"https://docs.cloud-init.io/en/latest/reference/cli.html"}
+  ],
+  "dependency-updates-bots": [
+    {"t":"Renovate docs: Configuration options","u":"https://docs.renovatebot.com/configuration-options/"},
+    {"t":"GitHub docs: Dependabot options reference","u":"https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference"},
+    {"t":"Semantic Versioning 2.0.0","u":"https://semver.org/"}
   ]
 });

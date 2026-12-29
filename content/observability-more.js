@@ -538,7 +538,7 @@ window.INFRA.lessons.push({
     Labels              On
     Annotations         Off</pre>
 <p>At higher volumes, teams add an <strong>aggregator tier</strong> between the agents and the backend: a Vector or OTel Collector Deployment, or Kafka. It absorbs backend outages, keeps the redaction and routing rules in one place, and leaves the agents on the nodes thin.</p>
-<blockquote>💡 Real world: the agent has to remember how far it read in each file. That state (<code>DB</code> in Fluent Bit, <code>data_dir</code> in Vector, the <code>storage</code> extension for the OTel filelog receiver) must live on a hostPath. Without it, every agent restart either ships the last 50 MB of every file again (duplicates) or skips to the end (loss).</blockquote>
+<blockquote>💡 Real world: the agent has to remember how far it read in each file. That state (<code>DB</code> in Fluent Bit, <code>data_dir</code> in Vector, the <code>storage</code> extension for the OTel file_log receiver) must live on a hostPath. Without it, every agent restart either ships the last 50 MB of every file again (duplicates) or skips to the end (loss).</blockquote>
 <p>The agent now has lines of text. What it needs is events.</p>`,
         he: `<p>ב-Kubernetes האפליקציה פשוט כותבת ל-stdout/stderr. ה-container runtime לוקח כל שורה וכותב אותה אל <code>/var/log/pods/&lt;ns&gt;_&lt;pod&gt;_&lt;uid&gt;/&lt;container&gt;/0.log</code> (עם symlink מ-<code>/var/log/containers/</code>) בפורמט CRI: <code>2026-11-14T09:12:03.512Z stdout F {"level":"info",...}</code>.</p>
 <p>הקבצים האלה לא נשארים הרבה זמן. ה-kubelet עושה להם rotation ב-<code>containerLogMaxSize</code> (ברירת מחדל 10Mi) ושומר <code>containerLogMaxFiles</code> (ברירת מחדל 5). זכור את שני המספרים האלה, כי הם קובעים את הדדליין לכל מי שבא אחר כך.</p>
@@ -568,7 +568,7 @@ window.INFRA.lessons.push({
     Labels              On
     Annotations         Off</pre>
 <p>בנפחים גבוהים מוסיפים <strong>שכבת aggregator</strong> בין ה-agents ל-backend: Deployment של Vector או של OTel Collector, או Kafka. היא סופגת נפילות של ה-backend, מרכזת במקום אחד את חוקי ה-redaction וה-routing, ומשאירה את ה-agents על ה-nodes רזים.</p>
-<blockquote>💡 מהשטח: ה-agent חייב לזכור עד איפה הוא קרא בכל קובץ. ה-state הזה (<code>DB</code> ב-Fluent Bit, <code>data_dir</code> ב-Vector, ה-extension של <code>storage</code> ל-filelog receiver של OTel) חייב לשבת על hostPath. בלעדיו, כל ריסטארט של ה-agent שולח מחדש את ה-50 MB האחרונים של כל קובץ (כפילויות) או קופץ לסוף (אובדן).</blockquote>
+<blockquote>💡 מהשטח: ה-agent חייב לזכור עד איפה הוא קרא בכל קובץ. ה-state הזה (<code>DB</code> ב-Fluent Bit, <code>data_dir</code> ב-Vector, ה-extension של <code>storage</code> ל-file_log receiver של OTel) חייב לשבת על hostPath. בלעדיו, כל ריסטארט של ה-agent שולח מחדש את ה-50 MB האחרונים של כל קובץ (כפילויות) או קופץ לסוף (אובדן).</blockquote>
 <p>ל-agent יש עכשיו שורות טקסט. מה שהוא צריך זה אירועים.</p>`
       }
     },
@@ -591,7 +591,7 @@ window.INFRA.lessons.push({
     Match                 kube.*
     multiline.key_content log
     multiline.parser      java_stack, go, python</pre>
-<p>Other agents have the same idea under another name. In Vector it's a <code>reduce</code> transform, or the <code>multiline</code> option on the <code>file</code>/<code>kubernetes_logs</code> source. In the OTel Collector it's <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> on the filelog receiver.</p>
+<p>Other agents have the same idea under another name. In Vector it's a <code>reduce</code> transform, or the <code>multiline</code> option on the <code>file</code>/<code>kubernetes_logs</code> source. In the OTel Collector it's <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> on the file_log receiver.</p>
 <blockquote>⚠️ Production tip: the best multiline fix is in the app: a JSON logger puts the whole stack trace into one <code>"stack"</code> field. Multiline in the agent is a regex guess that breaks the day someone changes the log format.</blockquote>
 <p>The events are clean now. What happens to them when the backend isn't ready to take them?</p>`,
         he: `<p>ה-parsing הכי זול הוא זה שלא עושים. אם האפליקציה <strong>מוציאה JSON</strong> (<code>{"ts":"...","level":"error","msg":"...","trace_id":"..."}</code>), ה-agent צריך רק למזג שדות. אם היא כותבת טקסט חופשי, מישהו צריך להריץ regex, וב-50 אלף שורות בשנייה זה שורף CPU אמיתי על כל node.</p>
@@ -610,7 +610,7 @@ window.INFRA.lessons.push({
     Match                 kube.*
     multiline.key_content log
     multiline.parser      java_stack, go, python</pre>
-<p>ב-agents אחרים יש אותו רעיון בשם אחר. ב-Vector זה transform של <code>reduce</code>, או האפשרות <code>multiline</code> על ה-source של <code>file</code>/<code>kubernetes_logs</code>. ב-OTel Collector זה <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> על ה-filelog receiver.</p>
+<p>ב-agents אחרים יש אותו רעיון בשם אחר. ב-Vector זה transform של <code>reduce</code>, או האפשרות <code>multiline</code> על ה-source של <code>file</code>/<code>kubernetes_logs</code>. ב-OTel Collector זה <code>multiline: { line_start_pattern: '^\\d{4}-' }</code> על ה-file_log receiver.</p>
 <blockquote>⚠️ טיפ לפרודקשן: התיקון הכי טוב ל-multiline הוא באפליקציה: JSON logger מכניס את כל ה-stack trace לשדה <code>"stack"</code> אחד. ה-multiline ב-agent הוא ניחוש עם regex, והוא נשבר ביום שמישהו משנה את פורמט הלוג.</blockquote>
 <p>האירועים נקיים עכשיו. מה קורה להם כשה-backend לא מוכן לקבל אותם?</p>`
       }
@@ -884,8 +884,8 @@ window.INFRA.lessons.push({
 <p>ה-OpenTelemetry Collector קיים כדי שהתשובה תהיה "נשנה קובץ קונפיגורציה אחד". הוא יושב בין האפליקציות ל-backends. בשיעור הזה נבנה את הקונפיגורציה שלו, נחליט איפה להריץ אותו, נשמור שיישאר חי כשהתעבורה קופצת, ונבחר אילו traces שווה לשמור. בסוף גם תוכל להסביר למה הגדרת sampling שנראית נכונה זורקת חצי trace.</p>`
   },
   analogy: {
-    en: "The Collector is an airport hub. Receivers are the arrival gates (OTLP, Prometheus, filelog), processors are security, passport control and baggage tagging (memory_limiter, k8sattributes, batch), exporters are departure gates to any airline (Tempo, Datadog, Jaeger, S3). Tail sampling is the customs officer who waits until the whole family has landed before deciding who gets a closer look: which only works if the whole family lands at the same hub.",
-    he: "ה-Collector הוא שדה תעופה מרכזי. Receivers הם שערי הנחיתה (OTLP, Prometheus, filelog), processors הם הביטחון, ביקורת הדרכונים ותיוג המזוודות (memory_limiter, k8sattributes, batch), ו-exporters הם שערי היציאה לכל חברת תעופה (Tempo, Datadog, Jaeger, S3). Tail sampling זה איש המכס שמחכה שכל המשפחה תנחת לפני שהוא מחליט את מי לבדוק יותר לעומק: וזה עובד רק אם כל המשפחה נוחתת באותו שדה."
+    en: "The Collector is an airport hub. Receivers are the arrival gates (OTLP, Prometheus, file_log), processors are security, passport control and baggage tagging (memory_limiter, k8s_attributes, batch), exporters are departure gates to any airline (Tempo, Datadog, Jaeger, S3). Tail sampling is the customs officer who waits until the whole family has landed before deciding who gets a closer look: which only works if the whole family lands at the same hub.",
+    he: "ה-Collector הוא שדה תעופה מרכזי. Receivers הם שערי הנחיתה (OTLP, Prometheus, file_log), processors הם הביטחון, ביקורת הדרכונים ותיוג המזוודות (memory_limiter, k8s_attributes, batch), ו-exporters הם שערי היציאה לכל חברת תעופה (Tempo, Datadog, Jaeger, S3). Tail sampling זה איש המכס שמחכה שכל המשפחה תנחת לפני שהוא מחליט את מי לבדוק יותר לעומק: וזה עובד רק אם כל המשפחה נוחתת באותו שדה."
   },
   sections: [
     {
@@ -906,17 +906,17 @@ window.INFRA.lessons.push({
 
 processors:
   memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 25 }
-  k8sattributes: {}
-  resourcedetection: { detectors: [env, eks, ec2, system], timeout: 2s }
+  k8s_attributes: {}
+  resource_detection: { detectors: [env, eks, ec2, system], timeout: 2s }
   batch: { send_batch_size: 8192, send_batch_max_size: 10000, timeout: 200ms }
 
 connectors:
-  spanmetrics: {}          # RED metrics computed from 100% of spans
+  span_metrics: {}          # RED metrics computed from 100% of spans
 
 exporters:
-  otlp/tempo: { endpoint: tempo-distributor.observability:4317, tls: { insecure: true } }
+  otlp_grpc/tempo: { endpoint: tempo-distributor.observability:4317, tls: { insecure: true } }
   prometheusremotewrite: { endpoint: http://mimir.observability/api/v1/push }
-  otlphttp/vendor:
+  otlp_http/vendor:
     endpoint: https://otlp.vendor.example
     headers: { api-key: "\${env:VENDOR_API_KEY}" }
     sending_queue: { enabled: true, num_consumers: 10, queue_size: 5000 }
@@ -926,14 +926,14 @@ service:
   pipelines:
     traces:
       receivers:  [otlp]
-      processors: [memory_limiter, k8sattributes, resourcedetection, batch]
-      exporters:  [otlp/tempo, spanmetrics]
+      processors: [memory_limiter, k8s_attributes, resource_detection, batch]
+      exporters:  [otlp_grpc/tempo, span_metrics]
     metrics:
-      receivers:  [otlp, prometheus, spanmetrics]
-      processors: [memory_limiter, k8sattributes, batch]
+      receivers:  [otlp, prometheus, span_metrics]
+      processors: [memory_limiter, k8s_attributes, batch]
       exporters:  [prometheusremotewrite]</pre>
-<p>Follow the traces: they come in through <code>otlp</code>, pass four processors, and leave for Tempo. They also leave for <code>spanmetrics</code>, which is a <strong>connector</strong>: an exporter of one pipeline and a receiver of another. It computes request rates, errors and durations from the spans, and the metrics pipeline picks them up as if they came from an app.</p>
-<p>Some of these components are not in the core <code>otelcol</code> build, for example k8sattributes, tail_sampling and most vendor exporters. Use the <code>otelcol-contrib</code> distribution, or build a slim one with <code>ocb</code>, the OpenTelemetry Collector Builder. Recent releases also rename components to snake_case (<code>k8s_attributes</code>, <code>span_metrics</code>, <code>otlp_grpc</code>). The names in this lesson still work there as deprecated aliases.</p>
+<p>Follow the traces: they come in through <code>otlp</code>, pass four processors, and leave for Tempo. They also leave for <code>span_metrics</code>, which is a <strong>connector</strong>: an exporter of one pipeline and a receiver of another. It computes request rates, errors and durations from the spans, and the metrics pipeline picks them up as if they came from an app.</p>
+<p>Some of these components are not in the core <code>otelcol</code> build, for example k8s_attributes, tail_sampling and most vendor exporters. Use the <code>otelcol-contrib</code> distribution, or build a slim one with <code>ocb</code>, the OpenTelemetry Collector Builder. Components were renamed to snake_case, so older configs and posts say <code>k8sattributes</code>, <code>filelog</code>, <code>otlphttp</code> or plain <code>otlp</code> for the gRPC exporter. New releases still accept those names as deprecated aliases. An old Collector knows only the old names, so if it answers <code>unknown type</code>, check its version first.</p>
 <blockquote>💡 Real world: the Collector exposes its own metrics on <code>:8888</code>. Alert on <code>otelcol_exporter_send_failed_spans</code>, on <code>otelcol_exporter_queue_size</code> approaching <code>otelcol_exporter_queue_capacity</code>, and on <code>otelcol_processor_refused_spans</code> (memory_limiter pushing back).</blockquote>
 <p>We have a config. On which machine should it run?</p>`,
         he: `<p>קונפיגורציה של Collector קודם מצהירה על רכיבים ואחר כך מחברת אותם. <strong>Receivers</strong> מכניסים מידע, <strong>processors</strong> משנים אותו, ו-<strong>exporters</strong> שולחים אותו החוצה. מחברים אותם ל-<strong>pipelines</strong>, אחד לכל סוג סיגנל (traces, metrics, logs).</p>
@@ -951,17 +951,17 @@ service:
 
 processors:
   memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 25 }
-  k8sattributes: {}
-  resourcedetection: { detectors: [env, eks, ec2, system], timeout: 2s }
+  k8s_attributes: {}
+  resource_detection: { detectors: [env, eks, ec2, system], timeout: 2s }
   batch: { send_batch_size: 8192, send_batch_max_size: 10000, timeout: 200ms }
 
 connectors:
-  spanmetrics: {}          # RED metrics computed from 100% of spans
+  span_metrics: {}          # RED metrics computed from 100% of spans
 
 exporters:
-  otlp/tempo: { endpoint: tempo-distributor.observability:4317, tls: { insecure: true } }
+  otlp_grpc/tempo: { endpoint: tempo-distributor.observability:4317, tls: { insecure: true } }
   prometheusremotewrite: { endpoint: http://mimir.observability/api/v1/push }
-  otlphttp/vendor:
+  otlp_http/vendor:
     endpoint: https://otlp.vendor.example
     headers: { api-key: "\${env:VENDOR_API_KEY}" }
     sending_queue: { enabled: true, num_consumers: 10, queue_size: 5000 }
@@ -971,14 +971,14 @@ service:
   pipelines:
     traces:
       receivers:  [otlp]
-      processors: [memory_limiter, k8sattributes, resourcedetection, batch]
-      exporters:  [otlp/tempo, spanmetrics]
+      processors: [memory_limiter, k8s_attributes, resource_detection, batch]
+      exporters:  [otlp_grpc/tempo, span_metrics]
     metrics:
-      receivers:  [otlp, prometheus, spanmetrics]
-      processors: [memory_limiter, k8sattributes, batch]
+      receivers:  [otlp, prometheus, span_metrics]
+      processors: [memory_limiter, k8s_attributes, batch]
       exporters:  [prometheusremotewrite]</pre>
-<p>עקוב אחרי ה-traces: הם נכנסים דרך <code>otlp</code>, עוברים ארבעה processors ויוצאים ל-Tempo. הם יוצאים גם ל-<code>spanmetrics</code>, שהוא <strong>connector</strong>: גם exporter של pipeline אחד וגם receiver של אחר. הוא מחשב מתוך ה-spans את קצב הבקשות, השגיאות וה-duration, וה-pipeline של ה-metrics קולט אותם כאילו הגיעו מאפליקציה.</p>
-<p>חלק מהרכיבים האלה לא נמצאים ב-build הבסיסי, <code>otelcol</code>, למשל k8sattributes, tail_sampling ורוב ה-exporters של vendors. השתמש בהפצה <code>otelcol-contrib</code>, או בנה הפצה רזה עם <code>ocb</code>, ה-OpenTelemetry Collector Builder. בגרסאות האחרונות גם שינו שמות של רכיבים ל-snake_case (<code>k8s_attributes</code>, <code>span_metrics</code>, <code>otlp_grpc</code>). השמות שבשיעור עדיין עובדים שם, כ-aliases שהם deprecated.</p>
+<p>עקוב אחרי ה-traces: הם נכנסים דרך <code>otlp</code>, עוברים ארבעה processors ויוצאים ל-Tempo. הם יוצאים גם ל-<code>span_metrics</code>, שהוא <strong>connector</strong>: גם exporter של pipeline אחד וגם receiver של אחר. הוא מחשב מתוך ה-spans את קצב הבקשות, השגיאות וה-duration, וה-pipeline של ה-metrics קולט אותם כאילו הגיעו מאפליקציה.</p>
+<p>חלק מהרכיבים האלה לא נמצאים ב-build הבסיסי, <code>otelcol</code>, למשל k8s_attributes, tail_sampling ורוב ה-exporters של vendors. השתמש בהפצה <code>otelcol-contrib</code>, או בנה הפצה רזה עם <code>ocb</code>, ה-OpenTelemetry Collector Builder. שמות הרכיבים השתנו ל-snake_case, ולכן בהגדרות ובפוסטים ישנים תראה <code>k8sattributes</code>, <code>filelog</code>, <code>otlphttp</code>, או סתם <code>otlp</code> בשביל ה-exporter של gRPC. גרסאות חדשות עדיין מקבלות את השמות האלה כ-aliases שהם deprecated. Collector ישן מכיר רק את השמות הישנים, ולכן אם הוא עונה <code>unknown type</code>, בדוק קודם את הגרסה שלו.</p>
 <blockquote>💡 מהשטח: ה-Collector חושף metrics משלו על <code>:8888</code>. הגדר alert על <code>otelcol_exporter_send_failed_spans</code>, על <code>otelcol_exporter_queue_size</code> שמתקרב ל-<code>otelcol_exporter_queue_capacity</code>, ועל <code>otelcol_processor_refused_spans</code> (ה-memory_limiter דוחף אחורה).</blockquote>
 <p>יש לנו קונפיגורציה. על איזו מכונה היא צריכה לרוץ?</p>`
       }
@@ -990,7 +990,7 @@ service:
 <table>
 <tr><th></th><th>Agent (DaemonSet / sidecar)</th><th>Gateway (Deployment + HPA)</th></tr>
 <tr><td>Where</td><td>One per node, apps send to the node IP (<code>status.hostIP</code>:4317)</td><td>Central pool behind a Service, per cluster or region</td></tr>
-<tr><td>Jobs</td><td>Receive OTLP locally, hostmetrics, filelog, kubelet stats, k8sattributes enrichment, first batching</td><td>Tail sampling, auth/API keys, redaction, routing and fan-out to multiple backends, cross-cluster aggregation</td></tr>
+<tr><td>Jobs</td><td>Receive OTLP locally, host_metrics, file_log, kubelet stats, k8s_attributes enrichment, first batching</td><td>Tail sampling, auth/API keys, redaction, routing and fan-out to multiple backends, cross-cluster aggregation</td></tr>
 <tr><td>Why</td><td>Cheap hop (no cross-AZ), apps offload quickly, node-level context</td><td>One place for secrets and policy; enough memory to hold traces for sampling decisions</td></tr>
 </table>
 <p>For the app, the agent is just an address. It learns the IP of its own node from Kubernetes and sends there:</p>
@@ -1012,7 +1012,7 @@ env:
 <table>
 <tr><th></th><th>Agent (DaemonSet / sidecar)</th><th>Gateway (Deployment + HPA)</th></tr>
 <tr><td>איפה</td><td>אחד לכל node, האפליקציות שולחות ל-IP של ה-node (<code>status.hostIP</code>:4317)</td><td>Pool מרכזי מאחורי Service, לכל cluster או region</td></tr>
-<tr><td>תפקידים</td><td>קבלת OTLP מקומית, hostmetrics, filelog, kubelet stats, העשרה עם k8sattributes, batching ראשוני</td><td>Tail sampling, אימות ו-API keys, redaction, routing ו-fan-out לכמה backends, אגרגציה בין קלאסטרים</td></tr>
+<tr><td>תפקידים</td><td>קבלת OTLP מקומית, host_metrics, file_log, kubelet stats, העשרה עם k8s_attributes, batching ראשוני</td><td>Tail sampling, אימות ו-API keys, redaction, routing ו-fan-out לכמה backends, אגרגציה בין קלאסטרים</td></tr>
 <tr><td>למה</td><td>Hop זול (בלי cross-AZ), האפליקציות מתפנות מהר, הקשר ברמת ה-node</td><td>מקום אחד לסודות ול-policy; מספיק זיכרון להחזיק traces עד החלטת ה-sampling</td></tr>
 </table>
 <p>מבחינת האפליקציה, ה-agent הוא רק כתובת. היא מקבלת מ-Kubernetes את ה-IP של ה-node שלה ושולחת לשם:</p>
@@ -1042,12 +1042,12 @@ env:
 <pre>extensions:
   file_storage: { directory: /var/lib/otelcol/queue }
 exporters:
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: tempo:4317
     sending_queue: { enabled: true, storage: file_storage, queue_size: 10000 }
 service:
   extensions: [file_storage]</pre>
-<blockquote>💡 Real world: the recommended processor order is <code>memory_limiter → (k8sattributes, resourcedetection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. With memory_limiter last or missing, a traffic spike becomes a crash-looping Collector, and you lose telemetry during exactly the incident you need it for.</blockquote>
+<blockquote>💡 Real world: the recommended processor order is <code>memory_limiter → (k8s_attributes, resource_detection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. With memory_limiter last or missing, a traffic spike becomes a crash-looping Collector, and you lose telemetry during exactly the incident you need it for.</blockquote>
 <p>The Collector is safe. The next problem is the amount: do we really need every trace?</p>`,
         he: `<p>התעבורה גדלה פי שלושה, ה-spans נערמים בזיכרון, וה-kernel הורג את ה-Collector. <strong>memory_limiter</strong> מונע את זה, והוא חייב להיות ה-processor <em>הראשון</em> בכל pipeline. הוא בודק את ה-heap בכל <code>check_interval</code>. מעל ה-soft limit (<code>limit - spike_limit</code>) הוא מסרב לקבל מידע חדש: ה-receivers מחזירים שגיאות / gRPC <code>RESOURCE_EXHAUSTED</code>, וה-SDKs עושים retry. מעל ה-hard limit הוא מכריח garbage collection.</p>
 <p>עם <code>limit_percentage: 80</code> ו-<code>spike_limit_percentage: 25</code> בקונטיינר של 2 GiB, ה-soft limit הוא ≈ 1.1 GiB וה-hard ≈ 1.6 GiB. הגדר גם <code>GOMEMLIMIT</code> לבערך 80% מה-limit של הקונטיינר, כדי שה-GC של Go יעבוד קשה יותר לפני שה-kernel מתערב.</p>
@@ -1056,12 +1056,12 @@ service:
 <pre>extensions:
   file_storage: { directory: /var/lib/otelcol/queue }
 exporters:
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: tempo:4317
     sending_queue: { enabled: true, storage: file_storage, queue_size: 10000 }
 service:
   extensions: [file_storage]</pre>
-<blockquote>💡 מהשטח: הסדר המומלץ של ה-processors הוא <code>memory_limiter → (k8sattributes, resourcedetection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. כש-memory_limiter אחרון או חסר, spike בתעבורה הופך ל-Collector ב-crash loop, ואתה מאבד telemetry בדיוק באינסידנט שבשבילו אתה צריך אותו.</blockquote>
+<blockquote>💡 מהשטח: הסדר המומלץ של ה-processors הוא <code>memory_limiter → (k8s_attributes, resource_detection) → (filter, transform, redaction) → (tail_sampling) → batch</code>. כש-memory_limiter אחרון או חסר, spike בתעבורה הופך ל-Collector ב-crash loop, ואתה מאבד telemetry בדיוק באינסידנט שבשבילו אתה צריך אותו.</blockquote>
 <p>ה-Collector בטוח. הבעיה הבאה היא הכמות: האם באמת צריך כל trace?</p>`
       }
     },
@@ -1094,7 +1094,7 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
 <p>The policies are OR-ed: a trace is kept if any of them says "sample" (for more complex logic there are <code>and</code> / <code>composite</code> policies). Waiting has a price in memory: 5,000 new traces/s × 10s wait × ~20 spans × ~1 KB ≈ <strong>1 GB</strong> of buffered spans, per replica if the traffic is not split. Size the replicas accordingly.</p>
-<blockquote>⚠️ Production tip: compute RED metrics (rate, errors, duration) <em>before</em> sampling, for example with the <code>spanmetrics</code> connector on the agent or in tier 1. Metrics derived after a 5% sample are wrong by design. Many teams combine the two methods: head sampling at 25-50% in the SDKs to cap the volume, then tail sampling in the gateway.</blockquote>
+<blockquote>⚠️ Production tip: compute RED metrics (rate, errors, duration) <em>before</em> sampling, for example with the <code>span_metrics</code> connector on the agent or in tier 1. Metrics derived after a 5% sample are wrong by design. Many teams combine the two methods: head sampling at 25-50% in the SDKs to cap the volume, then tail sampling in the gateway.</blockquote>
 <p>You kept the right trace. Can you tell which Pod it came from?</p>`,
         he: `<p>רוב ה-traces משעממים: בקשה נכנסה, הכול עבד, אין מה לראות. sampling שומר חלק וזורק את השאר, והשאלה היא <em>מתי</em> מחליטים.</p>
 <p>ה-<strong>head sampling</strong> מחליט ב-root span, לפני שיודעים משהו על התוצאה, ומעביר את ההחלטה הלאה בדגל <code>sampled</code> של <code>traceparent</code>. הוא זול, בלי state ועקבי בין שירותים, ושני משתני סביבה מפעילים אותו:</p>
@@ -1122,16 +1122,16 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
         type: probabilistic
         probabilistic: { sampling_percentage: 5 }</pre>
 <p>בין ה-policies יש OR: כל trace נשמר אם אחד מהם אומר "sample" (ללוגיקה מורכבת יותר יש policies של <code>and</code> / <code>composite</code>). להמתנה יש מחיר בזיכרון: 5,000 traces חדשים בשנייה × 10 שניות המתנה × בערך 20 spans × בערך 1 KB ≈ <strong>1 GB</strong> של spans בבאפר, לכל רפליקה אם התעבורה לא מפוצלת. תכנן את גודל הרפליקות בהתאם.</p>
-<blockquote>⚠️ טיפ לפרודקשן: חשב RED metrics (rate, errors, duration) <em>לפני</em> ה-sampling, למשל עם ה-connector של <code>spanmetrics</code> ב-agent או בשכבה 1. כל metric שנגזר אחרי sampling של 5% שגוי מעצם ההגדרה. הרבה צוותים משלבים את שתי השיטות: head sampling של 25-50% ב-SDKs כדי להגביל את הנפח, ואז tail sampling ב-gateway.</blockquote>
+<blockquote>⚠️ טיפ לפרודקשן: חשב RED metrics (rate, errors, duration) <em>לפני</em> ה-sampling, למשל עם ה-connector של <code>span_metrics</code> ב-agent או בשכבה 1. כל metric שנגזר אחרי sampling של 5% שגוי מעצם ההגדרה. הרבה צוותים משלבים את שתי השיטות: head sampling של 25-50% ב-SDKs כדי להגביל את הנפח, ואז tail sampling ב-gateway.</blockquote>
 <p>שמרת את ה-trace הנכון. האם אתה יודע מאיזה Pod הוא הגיע?</p>`
       }
     },
     {
       h: { en: "Where did this span come from? Context, exemplars and freedom to move", he: "מאיפה הגיע ה-span הזה? הקשר, exemplars וחופש לעבור" },
       body: {
-        en: `<p>Telemetry is useful only if you can tell <em>where</em> it came from. Two processors add that. <strong>resourcedetection</strong> adds cloud and host attributes (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, <code>k8s.cluster.name</code> on EKS/GKE/AKS). <strong>k8sattributes</strong> asks the API server which Pod has the sender's IP (or <code>k8s.pod.uid</code>), and attaches the Pod's metadata:</p>
+        en: `<p>Telemetry is useful only if you can tell <em>where</em> it came from. Two processors add that. <strong>resource_detection</strong> adds cloud and host attributes (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, <code>k8s.cluster.name</code> on EKS/GKE/AKS). <strong>k8s_attributes</strong> asks the API server which Pod has the sender's IP (or <code>k8s.pod.uid</code>), and attaches the Pod's metadata:</p>
 <pre>processors:
-  k8sattributes:
+  k8s_attributes:
     auth_type: serviceAccount
     passthrough: false
     filter: { node_from_env_var: K8S_NODE_NAME }   # agent: only watch pods on this node
@@ -1145,13 +1145,13 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
 <p>It needs a ClusterRole with <code>get/watch/list</code> on pods, namespaces and replicasets. Mind the place where it runs. In a gateway behind an agent, the connection IP is the agent's, so the agent must do the enrichment (or set <code>passthrough: true</code> on the agent, to forward the pod IP).</p>
 <p>The next link is between metrics and traces. An <strong>exemplar</strong> attaches a trace ID to a metric sample, so a spike on a latency histogram leads to a real slow trace. In the OpenMetrics format it is the part after the <code>#</code>:</p>
 <pre>http_request_duration_seconds_bucket{le="0.5"} 9381 # {trace_id="4bf92f3577b34da6a3ce929d0e0e4736"} 0.47 1731571200.123</pre>
-<p>This says that among the requests under 0.5 seconds there was one of 0.47, and gives its trace ID. To store exemplars, run Prometheus with <code>--enable-feature=exemplar-storage</code> (and scrape with OpenMetrics negotiation), or let spanmetrics/OTLP carry them to Mimir. In Grafana, turn exemplars on in the panel and link the data source to Tempo/Jaeger. Now a click on a dot in the p99 graph opens that trace.</p>
+<p>This says that among the requests under 0.5 seconds there was one of 0.47, and gives its trace ID. To store exemplars, run Prometheus with <code>--enable-feature=exemplar-storage</code> (and scrape with OpenMetrics negotiation), or let span_metrics/OTLP carry them to Mimir. In Grafana, turn exemplars on in the panel and link the data source to Tempo/Jaeger. Now a click on a dot in the p99 graph opens that trace.</p>
 <p>And so we're back at the contract renewal. <strong>Vendor neutrality</strong> means the apps speak OTLP to the Collector and never to a vendor SDK. Moving from Datadog to Grafana Cloud or Honeycomb, or sending to both during a migration, is one more exporter in one config, not a code change across 200 services.</p>
 <blockquote>💡 Real world: semantic conventions matter as much as the pipe. Agree on <code>service.name</code>, <code>service.version</code> and <code>deployment.environment</code> (<code>deployment.environment.name</code> in newer conventions) everywhere. They are the join keys between metrics, logs and traces in every backend.</blockquote>
 <p>What to remember: memory_limiter first and batch near the end, all the spans of a trace on one replica before tail sampling, and metrics computed before you sample. For the traces themselves, read <a href="#/lesson/obs-traces">distributed tracing</a>. To compare the backends you're now free to choose from, see <a href="#/lesson/obs-landscape">the observability landscape</a>.</p>`,
-        he: `<p>telemetry שימושי רק אם אפשר לדעת <em>מאיפה</em> הוא הגיע. שני processors מוסיפים את זה. ה-<strong>resourcedetection</strong> מוסיף attributes של ענן ו-host (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, ו-<code>k8s.cluster.name</code> ב-EKS/GKE/AKS). ה-<strong>k8sattributes</strong> שואל את ה-API server לאיזה Pod שייך ה-IP של השולח (או <code>k8s.pod.uid</code>), ומצמיד את ה-metadata של ה-Pod:</p>
+        he: `<p>telemetry שימושי רק אם אפשר לדעת <em>מאיפה</em> הוא הגיע. שני processors מוסיפים את זה. ה-<strong>resource_detection</strong> מוסיף attributes של ענן ו-host (<code>cloud.provider</code>, <code>cloud.region</code>, <code>host.id</code>, ו-<code>k8s.cluster.name</code> ב-EKS/GKE/AKS). ה-<strong>k8s_attributes</strong> שואל את ה-API server לאיזה Pod שייך ה-IP של השולח (או <code>k8s.pod.uid</code>), ומצמיד את ה-metadata של ה-Pod:</p>
 <pre>processors:
-  k8sattributes:
+  k8s_attributes:
     auth_type: serviceAccount
     passthrough: false
     filter: { node_from_env_var: K8S_NODE_NAME }   # agent: only watch pods on this node
@@ -1165,19 +1165,19 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
 <p>הוא צריך ClusterRole עם <code>get/watch/list</code> על pods, namespaces ו-replicasets. שים לב איפה הוא רץ. ב-gateway שמאחורי agent, ה-IP של החיבור הוא של ה-agent, ולכן ה-agent צריך לעשות את ההעשרה (או שמגדירים בו <code>passthrough: true</code>, כדי להעביר הלאה את ה-IP של ה-Pod).</p>
 <p>הקישור הבא הוא בין metrics ל-traces. <strong>exemplar</strong> מצמיד trace ID לדגימה של metric, כך ש-spike ב-histogram של latency מוביל ל-trace איטי אמיתי. בפורמט OpenMetrics זה החלק שאחרי ה-<code>#</code>:</p>
 <pre>http_request_duration_seconds_bucket{le="0.5"} 9381 # {trace_id="4bf92f3577b34da6a3ce929d0e0e4736"} 0.47 1731571200.123</pre>
-<p>השורה אומרת שבין הבקשות שמתחת ל-0.5 שניות הייתה אחת של 0.47, ונותנת את ה-trace ID שלה. כדי לשמור exemplars, הרץ את Prometheus עם <code>--enable-feature=exemplar-storage</code> (ו-scrape עם OpenMetrics), או תן ל-spanmetrics/OTLP להעביר אותם ל-Mimir. ב-Grafana הדלק exemplars בפאנל וקשר את ה-data source ל-Tempo/Jaeger. עכשיו לחיצה על נקודה בגרף ה-p99 פותחת את ה-trace הזה.</p>
+<p>השורה אומרת שבין הבקשות שמתחת ל-0.5 שניות הייתה אחת של 0.47, ונותנת את ה-trace ID שלה. כדי לשמור exemplars, הרץ את Prometheus עם <code>--enable-feature=exemplar-storage</code> (ו-scrape עם OpenMetrics), או תן ל-span_metrics/OTLP להעביר אותם ל-Mimir. ב-Grafana הדלק exemplars בפאנל וקשר את ה-data source ל-Tempo/Jaeger. עכשיו לחיצה על נקודה בגרף ה-p99 פותחת את ה-trace הזה.</p>
 <p>וכך חזרנו לחידוש החוזה. המשמעות של <strong>vendor neutrality</strong> היא שהאפליקציות מדברות OTLP עם ה-Collector, ואף פעם לא עם SDK של vendor. מעבר מ-Datadog ל-Grafana Cloud או ל-Honeycomb, או שליחה לשניהם בזמן מיגרציה, הוא עוד exporter בקונפיגורציה אחת, ולא שינוי קוד ב-200 שירותים.</p>
 <blockquote>💡 מהשטח: ה-semantic conventions חשובים כמו הצנרת. הסכימו על <code>service.name</code>, <code>service.version</code> ו-<code>deployment.environment</code> (בגרסאות חדשות של התקן: <code>deployment.environment.name</code>) בכל מקום. הם מפתחות ה-join בין metrics, לוגים ו-traces בכל backend.</blockquote>
 <p>מה לזכור: memory_limiter ראשון ו-batch קרוב לסוף, כל ה-spans של trace על רפליקה אחת לפני tail sampling, ו-metrics שמחושבים לפני שעושים sampling. על ה-traces עצמם קרא בשיעור על <a href="#/lesson/obs-traces">distributed tracing</a>. כדי להשוות בין ה-backends שעכשיו אתה חופשי לבחור מהם, עבור אל <a href="#/lesson/obs-landscape">מפת ה-observability</a>.</p>`
       }
     }
   ],
-  diagram: `  app pods (OTel SDK, OTLP)          node: hostmetrics, filelog
+  diagram: `  app pods (OTel SDK, OTLP)          node: host_metrics, file_log
         |  -> $(NODE_IP):4317               |
         v                                   v
   +------------------- AGENT (DaemonSet) -------------------+
-  | memory_limiter -> k8sattributes -> resourcedetection    |
-  | -> spanmetrics (RED from 100% of spans) -> batch        |
+  | memory_limiter -> k8s_attributes -> resource_detection  |
+  | -> span_metrics (RED from 100% of spans) -> batch       |
   +-----------------------------+---------------------------+
                                 | OTLP
         GATEWAY tier 1: loadbalancing exporter (routing_key: traceID)
@@ -1201,13 +1201,13 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
   pitfalls: [
     { en: "Running tail_sampling on a gateway Deployment behind a plain Service. Spans of one trace hit different replicas and decisions are made on fragments.", he: "להריץ tail_sampling על Deployment של gateway מאחורי Service רגיל. ה-spans של trace אחד מגיעים לרפליקות שונות וההחלטות מתקבלות על חתיכות." },
     { en: "Putting memory_limiter last or omitting it. A spike OOM-kills the Collector, and with in-memory queues all buffered telemetry is gone.", he: "לשים את memory_limiter אחרון או לוותר עליו. Spike הורג את ה-Collector ב-OOM, ועם תורים בזיכרון כל ה-telemetry שבבאפר נעלם." },
-    { en: "Deriving error rates and latency from sampled traces. Use spanmetrics before sampling or app-side metrics.", he: "לגזור error rates ו-latency מ-traces אחרי sampling. משתמשים ב-spanmetrics לפני ה-sampling או ב-metrics מהאפליקציה." },
-    { en: "Running k8sattributes only in a gateway that receives from agents: every span gets the agent pod's metadata instead of the app's.", he: "להריץ k8sattributes רק ב-gateway שמקבל מ-agents: כל span מקבל את ה-metadata של הפוד של ה-agent במקום של האפליקציה." }
+    { en: "Deriving error rates and latency from sampled traces. Use span_metrics before sampling or app-side metrics.", he: "לגזור error rates ו-latency מ-traces אחרי sampling. משתמשים ב-span_metrics לפני ה-sampling או ב-metrics מהאפליקציה." },
+    { en: "Running k8s_attributes only in a gateway that receives from agents: every span gets the agent pod's metadata instead of the app's.", he: "להריץ k8s_attributes רק ב-gateway שמקבל מ-agents: כל span מקבל את ה-metadata של הפוד של ה-agent במקום של האפליקציה." }
   ],
   interview: [
     {
       q: { en: "Design trace sampling for 50k requests/s where you must keep all errors and slow requests.", he: "תתכנן trace sampling ל-50 אלף requests בשנייה כשחייבים לשמור את כל השגיאות וה-requests האיטיים." },
-      a: { en: "Head sampling alone can't guarantee errors are kept, so use tail sampling in a gateway. Agents (DaemonSet) receive OTLP, enrich with k8sattributes and compute spanmetrics on 100% of spans for accurate RED metrics. They export to tier-1 gateways running the loadbalancing exporter keyed on traceID, so all spans of a trace reach the same tier-2 replica. Tier 2 runs memory_limiter → tail_sampling (status_code ERROR, latency > SLO threshold, 1-5% probabilistic) → batch → backend. Size tier 2 for traces/s × decision_wait × spans × bytes, autoscale on CPU/memory, and optionally add 50% head sampling in SDKs if cost requires it (accepting you'd then keep only half the errors).", he: "Head sampling לבד לא יכול להבטיח ששגיאות יישמרו, אז משתמשים ב-tail sampling ב-gateway. ה-agents (DaemonSet) מקבלים OTLP, מעשירים עם k8sattributes ומחשבים spanmetrics על 100% מה-spans בשביל RED metrics מדויקים. הם שולחים ל-gateways בשכבה 1 שמריצים את ה-exporter של loadbalancing לפי traceID, כך שכל ה-spans של trace מגיעים לאותה רפליקה בשכבה 2. שכבה 2 מריצה memory_limiter ← tail_sampling (status_code ERROR, latency מעל סף ה-SLO, 1-5% probabilistic) ← batch ← backend. עושים sizing לשכבה 2 לפי traces בשנייה × decision_wait × spans × bytes, autoscaling לפי CPU/זיכרון, ואופציונלית head sampling של 50% ב-SDKs אם העלות מחייבת (בידיעה שאז נשמרות רק חצי מהשגיאות)." }
+      a: { en: "Head sampling alone can't guarantee errors are kept, so use tail sampling in a gateway. Agents (DaemonSet) receive OTLP, enrich with k8s_attributes and compute span_metrics on 100% of spans for accurate RED metrics. They export to tier-1 gateways running the loadbalancing exporter keyed on traceID, so all spans of a trace reach the same tier-2 replica. Tier 2 runs memory_limiter → tail_sampling (status_code ERROR, latency > SLO threshold, 1-5% probabilistic) → batch → backend. Size tier 2 for traces/s × decision_wait × spans × bytes, autoscale on CPU/memory, and optionally add 50% head sampling in SDKs if cost requires it (accepting you'd then keep only half the errors).", he: "Head sampling לבד לא יכול להבטיח ששגיאות יישמרו, אז משתמשים ב-tail sampling ב-gateway. ה-agents (DaemonSet) מקבלים OTLP, מעשירים עם k8s_attributes ומחשבים span_metrics על 100% מה-spans בשביל RED metrics מדויקים. הם שולחים ל-gateways בשכבה 1 שמריצים את ה-exporter של loadbalancing לפי traceID, כך שכל ה-spans של trace מגיעים לאותה רפליקה בשכבה 2. שכבה 2 מריצה memory_limiter ← tail_sampling (status_code ERROR, latency מעל סף ה-SLO, 1-5% probabilistic) ← batch ← backend. עושים sizing לשכבה 2 לפי traces בשנייה × decision_wait × spans × bytes, autoscaling לפי CPU/זיכרון, ואופציונלית head sampling של 50% ב-SDKs אם העלות מחייבת (בידיעה שאז נשמרות רק חצי מהשגיאות)." }
     },
     {
       q: { en: "Why put a Collector between apps and the vendor instead of using the vendor's agent/SDK directly?", he: "למה לשים Collector בין האפליקציות ל-vendor במקום להשתמש ישירות ב-agent או ב-SDK של ה-vendor?" },
@@ -1221,7 +1221,7 @@ OTEL_TRACES_SAMPLER_ARG=0.1</pre>
         { en: "batch", he: "batch" },
         { en: "tail_sampling", he: "tail_sampling" },
         { en: "memory_limiter", he: "memory_limiter" },
-        { en: "k8sattributes", he: "k8sattributes" }
+        { en: "k8s_attributes", he: "k8s_attributes" }
       ],
       answer: 2,
       explain: { en: "memory_limiter must see data first so it can refuse ingestion before the process runs out of memory. batch goes near the end.", he: "memory_limiter חייב לראות את המידע ראשון כדי שיוכל לסרב לקבל אותו לפני שלתהליך נגמר הזיכרון. batch בא קרוב לסוף." }
@@ -1665,7 +1665,7 @@ echo "== top errors (15m)";  logcli query "{app=\\"$APP\\"} | json | status &gt;
   ["Fluent Bit", "Lightweight C log/metrics agent, usually run as a DaemonSet to tail container logs, enrich them with Kubernetes metadata and ship them.", "Agent קליל ב-C ללוגים ו-metrics, בדרך כלל רץ כ-DaemonSet כדי לקרוא לוגים של קונטיינרים, להעשיר אותם ב-metadata של Kubernetes ולשלוח אותם.", "obs-logging-pipeline"],
   ["OpenTelemetry Collector", "Vendor-neutral process that receives, processes and exports telemetry via configurable pipelines of receivers, processors and exporters.", "תהליך שלא קשור לאף vendor שמקבל, מעבד ושולח telemetry דרך pipelines של receivers, processors ו-exporters שניתנים להגדרה.", "obs-otel-collector"],
   ["memory_limiter", "OTel Collector processor that refuses incoming data and forces GC when memory crosses soft/hard limits; must be first in every pipeline.", "Processor ב-OTel Collector שמסרב לקבל מידע ומכריח GC כשהזיכרון עובר את ה-soft/hard limits; חייב להיות ראשון בכל pipeline.", "obs-otel-collector"],
-  ["k8sattributes processor", "OTel Collector processor that maps telemetry from a pod IP/UID to Kubernetes metadata (namespace, pod, deployment, labels) via the API server.", "Processor ב-OTel Collector שממפה telemetry מ-IP/UID של פוד ל-metadata של Kubernetes (namespace, pod, deployment, labels) דרך ה-API server.", "obs-otel-collector"],
+  ["k8s_attributes processor", "OTel Collector processor that maps telemetry from a pod IP/UID to Kubernetes metadata (namespace, pod, deployment, labels) via the API server.", "Processor ב-OTel Collector שממפה telemetry מ-IP/UID של פוד ל-metadata של Kubernetes (namespace, pod, deployment, labels) דרך ה-API server.", "obs-otel-collector"],
   ["Escalation policy", "Ordered rules in a paging tool defining who is notified next, and after how long, if an alert isn't acknowledged.", "חוקים מסודרים בכלי ה-paging שמגדירים מי מקבל התראה הבאה, ואחרי כמה זמן, אם לא עושים ack ל-alert.", "rel-runbooks-oncall"],
   ["Follow-the-sun", "An on-call model where teams in different time zones cover their daytime hours, so nobody is paged at night.", "מודל on-call שבו צוותים באזורי זמן שונים מכסים את שעות היום שלהם, כך שאף אחד לא מקבל page בלילה.", "rel-runbooks-oncall"],
   ["Auto-remediation", "Automation triggered by an alert that performs a known fix (restart, scale, clean up) with guardrails like rate limits and a kill switch.", "אוטומציה שמופעלת על ידי alert ומבצעת תיקון ידוע (ריסטארט, scale, ניקוי) עם מעקות בטיחות כמו rate limits ו-kill switch.", "rel-runbooks-oncall"]
