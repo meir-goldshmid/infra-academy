@@ -864,9 +864,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
-        with: { terraform_version: "~1.14.0", terraform_wrapper: false }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: "~1.17.0", terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::111122223333:role/tf-plan    # read-only + state/lock
           aws-region: eu-west-1
@@ -882,9 +882,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
-        with: { terraform_version: "~1.14.0" }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: "~1.17.0" }
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/tf-apply-prod", aws-region: eu-west-1 }
       - uses: actions/download-artifact@v8
         with: { name: tfplan, path: "\${{ env.DIR }}" }
@@ -915,9 +915,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
-        with: { terraform_version: "~1.14.0", terraform_wrapper: false }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: "~1.17.0", terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::111122223333:role/tf-plan    # read-only + state/lock
           aws-region: eu-west-1
@@ -933,9 +933,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
-        with: { terraform_version: "~1.14.0" }
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: "~1.17.0" }
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/tf-apply-prod", aws-region: eu-west-1 }
       - uses: actions/download-artifact@v8
         with: { name: tfplan, path: "\${{ env.DIR }}" }
@@ -1296,7 +1296,7 @@ jobs:
     outputs: { digest: "\${{ steps.build.outputs.digest }}" }
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4       # pin third-party actions by SHA in real life
+      - uses: aws-actions/configure-aws-credentials@v6       # pin third-party actions by SHA in real life
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-shop-web-ecr", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/setup-buildx-action@v4
@@ -1310,7 +1310,7 @@ jobs:
           provenance: mode=max                                # SLSA provenance attestation
           sbom: true                                          # BuildKit SBOM attestation
       - run: trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed "$IMAGE@\${{ steps.build.outputs.digest }}"
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@v4
       - run: |
           cosign sign --yes "$IMAGE@\${{ steps.build.outputs.digest }}"     # keyless: Fulcio cert from the OIDC token
           syft "$IMAGE@\${{ steps.build.outputs.digest }}" -o spdx-json &gt; sbom.spdx.json
@@ -1348,7 +1348,7 @@ jobs:
     outputs: { digest: "\${{ steps.build.outputs.digest }}" }
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4       # pin third-party actions by SHA in real life
+      - uses: aws-actions/configure-aws-credentials@v6       # pin third-party actions by SHA in real life
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-shop-web-ecr", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/setup-buildx-action@v4
@@ -1362,7 +1362,7 @@ jobs:
           provenance: mode=max                                # SLSA provenance attestation
           sbom: true                                          # BuildKit SBOM attestation
       - run: trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed "$IMAGE@\${{ steps.build.outputs.digest }}"
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@v4
       - run: |
           cosign sign --yes "$IMAGE@\${{ steps.build.outputs.digest }}"     # keyless: Fulcio cert from the OIDC token
           syft "$IMAGE@\${{ steps.build.outputs.digest }}" -o spdx-json &gt; sbom.spdx.json
@@ -1458,8 +1458,8 @@ resource "aws_ecr_registry_scanning_configuration" "this" {
     runs-on: ubuntu-latest
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v1                  # short-lived, scoped to the gitops repo
-        with: { app-id: "\${{ vars.GITOPS_APP_ID }}", private-key: "\${{ secrets.GITOPS_APP_KEY }}", repositories: shop-gitops }
+        uses: actions/create-github-app-token@v3                  # short-lived, scoped to the gitops repo
+        with: { client-id: "\${{ vars.GITOPS_APP_CLIENT_ID }}", private-key: "\${{ secrets.GITOPS_APP_KEY }}", repositories: shop-gitops }
       - uses: actions/checkout@v7
         with: { repository: org/shop-gitops, token: "\${{ steps.app-token.outputs.token }}" }
       - run: |
@@ -1516,8 +1516,8 @@ spec:
     runs-on: ubuntu-latest
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v1                  # short-lived, scoped to the gitops repo
-        with: { app-id: "\${{ vars.GITOPS_APP_ID }}", private-key: "\${{ secrets.GITOPS_APP_KEY }}", repositories: shop-gitops }
+        uses: actions/create-github-app-token@v3                  # short-lived, scoped to the gitops repo
+        with: { client-id: "\${{ vars.GITOPS_APP_CLIENT_ID }}", private-key: "\${{ secrets.GITOPS_APP_KEY }}", repositories: shop-gitops }
       - uses: actions/checkout@v7
         with: { repository: org/shop-gitops, token: "\${{ steps.app-token.outputs.token }}" }
       - run: |

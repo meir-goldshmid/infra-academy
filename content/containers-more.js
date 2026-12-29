@@ -34,11 +34,11 @@ INFRA.lessons.push({
 <li>The <strong>runtime-spec</strong> says how to run it after it's unpacked. A <code>config.json</code> file describes the namespaces, cgroups, mounts, capabilities, seccomp, and the process to start.</li>
 <li>The <strong>distribution-spec</strong> is the HTTP API of registries: <code>GET /v2/&lt;name&gt;/manifests/&lt;ref&gt;</code>, <code>GET /v2/&lt;name&gt;/blobs/&lt;digest&gt;</code>, and uploads in chunks.</li></ul>
 <p>One idea connects all three: everything is <strong>content-addressable</strong>. A blob is stored and fetched by its own <code>sha256</code>. Look at the digests in this real manifest:</p>
-<pre>$ crane manifest nginx:1.27 --platform linux/amd64 | jq '.layers[0], .config'
+<pre>$ crane manifest nginx:1.30 --platform linux/amd64 | jq '.layers[0], .config'
 { "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
-  "digest": "sha256:a2318d6c47ec...", "size": 28232473 }
+  "digest": "sha256:95e67d9a68c4...", "size": 29929815 }
 { "mediaType": "application/vnd.oci.image.config.v1+json",
-  "digest": "sha256:3b25b682ea82...", "size": 8591 }</pre>
+  "digest": "sha256:91597888b054...", "size": 9083 }</pre>
 <p>The manifest lists the digests of its layers, so the digest of the manifest itself pins the whole image. It also means that two images with the same base layer share the same blob. It's pulled once, and stored once on the node.</p>
 <blockquote>💡 Real world: a layer has two hashes. The <em>digest</em> belongs to the compressed blob that the registry stores, and the <em>diffID</em> belongs to the uncompressed tar and is written in the config. That's why compressing the same layer again with zstd gives a new digest but the same filesystem.</blockquote>
 <p>The standards say what to run. Which programs do it?</p>`,
@@ -47,11 +47,11 @@ INFRA.lessons.push({
 <li>ה-<strong>runtime-spec</strong> אומר איך מריצים אותו אחרי שהוא נפרס. קובץ <code>config.json</code> מתאר את ה-namespaces, ה-cgroups, ה-mounts, ה-capabilities, ה-seccomp ואת התהליך שמפעילים.</li>
 <li>ה-<strong>distribution-spec</strong> הוא ה-API ב-HTTP של registries: <code>GET /v2/&lt;name&gt;/manifests/&lt;ref&gt;</code>, <code>GET /v2/&lt;name&gt;/blobs/&lt;digest&gt;</code>, ו-uploads בחלקים.</li></ul>
 <p>רעיון אחד מחבר את שלושתם: הכול <strong>content-addressable</strong>. כל blob נשמר ונשלף לפי ה-<code>sha256</code> של עצמו. הסתכל על ה-digests ב-manifest האמיתי הזה:</p>
-<pre>$ crane manifest nginx:1.27 --platform linux/amd64 | jq '.layers[0], .config'
+<pre>$ crane manifest nginx:1.30 --platform linux/amd64 | jq '.layers[0], .config'
 { "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
-  "digest": "sha256:a2318d6c47ec...", "size": 28232473 }
+  "digest": "sha256:95e67d9a68c4...", "size": 29929815 }
 { "mediaType": "application/vnd.oci.image.config.v1+json",
-  "digest": "sha256:3b25b682ea82...", "size": 8591 }</pre>
+  "digest": "sha256:91597888b054...", "size": 9083 }</pre>
 <p>ה-manifest מונה את ה-digests של השכבות שלו, ולכן ה-digest של ה-manifest עצמו נועל את כל ה-image. זה גם אומר ששני images עם אותה שכבת base חולקים את אותו blob. הוא נמשך פעם אחת, ונשמר פעם אחת על ה-node.</p>
 <blockquote>💡 מהשטח: לכל שכבה יש שני hash-ים. ה-<em>digest</em> שייך ל-blob הדחוס שה-registry שומר, וה-<em>diffID</em> שייך ל-tar הלא דחוס ונכתב ב-config. בגלל זה דחיסה מחדש של אותה שכבה ב-zstd נותנת digest חדש אבל אותו filesystem.</blockquote>
 <p>התקנים אומרים מה להריץ. אילו תוכנות עושות את זה?</p>`
@@ -226,7 +226,7 @@ spec:
          RuntimeClass.handler picks which one, per pod`,
   handsOn: [
     { cmd: "crictl ps -a && crictl images | head", what: { en: "On a k8s node: list containers and images exactly as the kubelet sees them.", he: "על node של k8s: לראות קונטיינרים ו-images בדיוק כמו שה-kubelet רואה אותם." } },
-    { cmd: "docker buildx imagetools inspect nginx:1.27", what: { en: "See the image index: one manifest digest per platform (amd64, arm64, ...).", he: "לראות את ה-image index: digest של manifest לכל פלטפורמה (amd64, arm64, ...)." } },
+    { cmd: "docker buildx imagetools inspect nginx:1.30", what: { en: "See the image index: one manifest digest per platform (amd64, arm64, ...).", he: "לראות את ה-image index: digest של manifest לכל פלטפורמה (amd64, arm64, ...)." } },
     { cmd: "ps -ef --forest | grep -B1 -A3 containerd-shim", what: { en: "See the shim as the parent of the pause container and your app process.", he: "לראות את ה-shim כאבא של קונטיינר ה-pause ושל תהליך האפליקציה." } },
     { cmd: "kubectl get runtimeclass && kubectl get pod <pod> -o jsonpath='{.spec.runtimeClassName}'", what: { en: "Check which sandboxed runtimes the cluster offers and which one a pod uses.", he: "לבדוק אילו runtimes עם sandbox ה-cluster מציע ובאיזה pod מסוים משתמש." } }
   ],

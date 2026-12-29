@@ -1617,7 +1617,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-ecr-push", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/build-push-action@v7
@@ -1629,7 +1629,7 @@ jobs:
     environment: staging
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-staging", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-staging
       - run: helm upgrade --install api ./chart -n shop --set image.tag=\${{ github.sha }} --wait
@@ -1640,7 +1640,7 @@ jobs:
     environment: production        # required reviewers on this environment = the approval gate
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-prod", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-prod
       - run: helm upgrade --install api ./chart -n shop --set image.tag=\${{ github.sha }} --wait</pre>
@@ -1671,7 +1671,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-ecr-push", aws-region: eu-west-1 }
       - uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/build-push-action@v7
@@ -1683,7 +1683,7 @@ jobs:
     environment: staging
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-staging", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-staging
       - run: helm upgrade --install api ./chart -n shop --set image.tag=\${{ github.sha }} --wait
@@ -1694,7 +1694,7 @@ jobs:
     environment: production        # required reviewers on this environment = the approval gate
     steps:
       - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with: { role-to-assume: "arn:aws:iam::111122223333:role/gha-deploy-prod", aws-region: eu-west-1 }
       - run: aws eks update-kubeconfig --name shop-prod
       - run: helm upgrade --install api ./chart -n shop --set image.tag=\${{ github.sha }} --wait</pre>

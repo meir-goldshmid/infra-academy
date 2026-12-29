@@ -1070,7 +1070,7 @@ jobs:
     runs-on: [self-hosted, prod-network]       # must reach the API server and the VPCs
     steps:
       - uses: actions/checkout@v7
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: \${{ vars.AZ_CLIENT_ID }}
           tenant-id: \${{ vars.AZ_TENANT_ID }}
@@ -1109,7 +1109,7 @@ jobs:
     runs-on: [self-hosted, prod-network]       # must reach the API server and the VPCs
     steps:
       - uses: actions/checkout@v7
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: \${{ vars.AZ_CLIENT_ID }}
           tenant-id: \${{ vars.AZ_TENANT_ID }}

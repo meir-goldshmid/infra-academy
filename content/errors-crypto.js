@@ -1454,7 +1454,7 @@ $ printf 'blob 6\\0hello\\n' | sha1sum
 ce013625030ba8dba906f756967f9e9ca394464a  -
 
 # Docker/OCI: the digest is sha256 of the manifest bytes — immutable, unlike tags
-$ docker buildx imagetools inspect nginx:1.27 --format '{{json .Manifest.Digest}}'
+$ docker buildx imagetools inspect nginx:1.30 --format '{{json .Manifest.Digest}}'
 "sha256:...64 hex chars..."
 image: nginx@sha256:&lt;digest&gt;     # pin this in prod manifests
 
@@ -1477,7 +1477,7 @@ $ printf 'blob 6\\0hello\\n' | sha1sum
 ce013625030ba8dba906f756967f9e9ca394464a  -
 
 # Docker/OCI: the digest is sha256 of the manifest bytes — immutable, unlike tags
-$ docker buildx imagetools inspect nginx:1.27 --format '{{json .Manifest.Digest}}'
+$ docker buildx imagetools inspect nginx:1.30 --format '{{json .Manifest.Digest}}'
 "sha256:...64 hex chars..."
 image: nginx@sha256:&lt;digest&gt;     # pin this in prod manifests
 

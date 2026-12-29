@@ -134,7 +134,7 @@ kubectl explain certificate.spec --api-version=cert-manager.io/v1</pre>
       h: { en: "See the change before you make it", he: "לראות את השינוי לפני שמבצעים אותו" },
       body: {
         en: `<p>Don't write boilerplate YAML by hand. kubectl can generate it, and you only edit the result:</p>
-<pre>kubectl create deployment web --image=nginx:1.27 --replicas=3 --dry-run=client -o yaml &gt; web.yaml
+<pre>kubectl create deployment web --image=nginx:1.30 --replicas=3 --dry-run=client -o yaml &gt; web.yaml
 kubectl create service clusterip web --tcp=80:8080 --dry-run=client -o yaml
 kubectl create job smoke --image=curlimages/curl --dry-run=client -o yaml -- curl -sf http://web
 kubectl create secret generic db --from-literal=PASSWORD=s3cr3t --dry-run=client -o yaml</pre>
@@ -143,8 +143,8 @@ kubectl create secret generic db --from-literal=PASSWORD=s3cr3t --dry-run=client
 <pre>kubectl diff -f web.yaml
 -  replicas: 3
 +  replicas: 5
--        image: nginx:1.26
-+        image: nginx:1.27</pre>
+-        image: nginx:1.28
++        image: nginx:1.30</pre>
 <p>If you see a change that you don't recognise, somebody has edited the object by hand.</p>
 <p>Now apply, and then <strong>wait</strong>, instead of running <code>get pods</code> again and again:</p>
 <pre>kubectl apply -f web.yaml
@@ -154,7 +154,7 @@ kubectl wait --for=condition=complete job/migrate -n shop --timeout=10m
 
 kubectl rollout history deploy/web -n shop
 REVISION  CHANGE-CAUSE
-4         image 1.26 -&gt; 1.27 (PR #812)
+4         image 1.28 -&gt; 1.30 (PR #812)
 5         bump replicas
 kubectl rollout undo deploy/web -n shop --to-revision=4
 kubectl rollout restart deploy/web -n shop     # new pods, same spec</pre>
@@ -162,7 +162,7 @@ kubectl rollout restart deploy/web -n shop     # new pods, same spec</pre>
 <blockquote>⚠️ Production tip: if Argo CD or Flux manages the object, the next sync reverts <code>rollout undo</code> and <code>kubectl edit</code>, or marks them as drift. In a GitOps cluster you roll back with <code>git revert</code>, and kubectl is for reading and for emergencies.</blockquote>
 <p>And if one Pod keeps failing after the rollout, you need to look inside.</p>`,
         he: `<p>אל תכתוב YAML של boilerplate ביד. kubectl יודע לייצר אותו, ואתה רק עורך את התוצאה:</p>
-<pre>kubectl create deployment web --image=nginx:1.27 --replicas=3 --dry-run=client -o yaml &gt; web.yaml
+<pre>kubectl create deployment web --image=nginx:1.30 --replicas=3 --dry-run=client -o yaml &gt; web.yaml
 kubectl create service clusterip web --tcp=80:8080 --dry-run=client -o yaml
 kubectl create job smoke --image=curlimages/curl --dry-run=client -o yaml -- curl -sf http://web
 kubectl create secret generic db --from-literal=PASSWORD=s3cr3t --dry-run=client -o yaml</pre>
@@ -171,8 +171,8 @@ kubectl create secret generic db --from-literal=PASSWORD=s3cr3t --dry-run=client
 <pre>kubectl diff -f web.yaml
 -  replicas: 3
 +  replicas: 5
--        image: nginx:1.26
-+        image: nginx:1.27</pre>
+-        image: nginx:1.28
++        image: nginx:1.30</pre>
 <p>אם אתה רואה שינוי שאתה לא מכיר, מישהו ערך את האובייקט ביד.</p>
 <p>עכשיו עושים apply, ואז <strong>מחכים</strong>, במקום להריץ <code>get pods</code> שוב ושוב:</p>
 <pre>kubectl apply -f web.yaml
@@ -182,7 +182,7 @@ kubectl wait --for=condition=complete job/migrate -n shop --timeout=10m
 
 kubectl rollout history deploy/web -n shop
 REVISION  CHANGE-CAUSE
-4         image 1.26 -&gt; 1.27 (PR #812)
+4         image 1.28 -&gt; 1.30 (PR #812)
 5         bump replicas
 kubectl rollout undo deploy/web -n shop --to-revision=4
 kubectl rollout restart deploy/web -n shop     # new pods, same spec</pre>
@@ -304,7 +304,7 @@ export do='--dry-run=client -o yaml'   # k create deploy x --image=nginx $do</pr
   ],
   handsOn: [
     { cmd: "kubectl get pods -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,NODE:.spec.nodeName --sort-by=.spec.nodeName", what: { en: "Build your own table: which pod runs on which node, grouped by node.", he: "תבנה טבלה משלך: איזה pod רץ על איזה node, מקובץ לפי node." } },
-    { cmd: "kubectl create deployment web --image=nginx:1.27 --dry-run=client -o yaml > web.yaml && kubectl diff -f web.yaml", what: { en: "Generate YAML, then see exactly what apply would change.", he: "תייצר YAML ואז תראה בדיוק מה apply היה משנה." } },
+    { cmd: "kubectl create deployment web --image=nginx:1.30 --dry-run=client -o yaml > web.yaml && kubectl diff -f web.yaml", what: { en: "Generate YAML, then see exactly what apply would change.", he: "תייצר YAML ואז תראה בדיוק מה apply היה משנה." } },
     { cmd: "kubectl debug -it <pod> --image=nicolaka/netshoot --target=<container>", what: { en: "Attach an ephemeral debug container to a distroless pod and inspect its network and processes.", he: "תצמיד ephemeral container לתוך pod של distroless ותבדוק את הרשת וה-processes שלו." } },
     { cmd: "kubectl explain deployment.spec.strategy --recursive", what: { en: "Read the real schema of your cluster's API version instead of searching docs.", he: "תקרא את ה-schema האמיתי של גרסת ה-API ב-cluster שלך במקום לחפש בדוקומנטציה." } },
     { cmd: "kubectl krew install neat tree stern && kubectl tree deploy <name>", what: { en: "Install the three most useful plugins and see a Deployment's ownership tree.", he: "תתקין את שלושת ה-plugins הכי שימושיים ותראה את עץ הבעלות של Deployment." } }

@@ -2224,7 +2224,7 @@ store a password? -> argon2id (slow + salt)`,
   handsOn: [
     { cmd: "echo -n hello | sha256sum; echo -n hellp | sha256sum", what: { en: "See the avalanche effect: one letter changes the entire digest.", he: "רואים את אפקט המפולת: אות אחת משנה את כל ה-digest." } },
     { cmd: "echo -n '1700000000.{\"id\":1}' | openssl dgst -sha256 -hmac 'whsec_test'", what: { en: "Compute an HMAC-SHA256 webhook signature by hand.", he: "מחשבים חתימת webhook של HMAC-SHA256 ידנית." } },
-    { cmd: "docker buildx imagetools inspect nginx:1.27 | head -5", what: { en: "Get the immutable sha256 digest behind a mutable tag — pin that in production.", he: "מקבלים את ה-digest הבלתי משתנה מאחורי tag משתנה — אותו מצמידים בפרודקשן." } },
+    { cmd: "docker buildx imagetools inspect nginx:1.30 | head -5", what: { en: "Get the immutable sha256 digest behind a mutable tag — pin that in production.", he: "מקבלים את ה-digest הבלתי משתנה מאחורי tag משתנה — אותו מצמידים בפרודקשן." } },
     { cmd: "git cat-file -p HEAD && git rev-parse HEAD^{tree}", what: { en: "Explore Git's content-addressed Merkle structure: commit → tree hashes.", he: "חוקרים את מבנה ה-Merkle של Git לפי תוכן: commit ← hashes של tree." } }
   ],
   mnemonic: {

@@ -388,7 +388,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: nginx:1.29
+          image: nginx:1.30
           ports: [{ name: http, containerPort: 80 }]
           resources:
             requests: { cpu: 100m, memory: 64Mi }

@@ -245,7 +245,7 @@ metadata:
 spec:
   containers:
   - name: app
-    image: nginx:1.27
+    image: nginx:1.30
     ports:
     - containerPort: 80
     resources:
@@ -266,7 +266,7 @@ metadata:
 spec:
   containers:
   - name: app
-    image: nginx:1.27
+    image: nginx:1.30
     ports:
     - containerPort: 80
     resources:
@@ -383,7 +383,7 @@ spec:
 +--------------------------------------------------------+
  init: [wait-for-db] -> [migrate] -> then app + sidecar start`,
   handsOn: [
-    { cmd: "kubectl run tmp --image=nginx:1.27 --restart=Never", what: { en: "Create a bare Pod quickly (fine for experiments, not production).", he: "ליצור Pod בודד מהר (טוב לניסויים, לא לפרודקשן)." } },
+    { cmd: "kubectl run tmp --image=nginx:1.30 --restart=Never", what: { en: "Create a bare Pod quickly (fine for experiments, not production).", he: "ליצור Pod בודד מהר (טוב לניסויים, לא לפרודקשן)." } },
     { cmd: "kubectl get pod tmp -o wide", what: { en: "See which node it landed on and its Pod IP.", he: "לראות על איזה node הוא נחת ומה ה-IP שלו." } },
     { cmd: "kubectl get pod tmp -o jsonpath='{.status.phase}{\"\\n\"}'", what: { en: "Read just the phase field from the status.", he: "לקרוא רק את שדה ה-phase מה-status." } },
     { cmd: "kubectl logs POD -c CONTAINER --previous", what: { en: "Logs of a specific container in a multi-container Pod, from its previous (crashed) run.", he: "לוגים של קונטיינר ספציפי ב-Pod עם כמה קונטיינרים, מההרצה הקודמת (שקרסה)." } },
@@ -667,8 +667,8 @@ spec:
  maxSurge=1, maxUnavailable=0:
  [old old old] -> [old old old NEW] -> [old old NEW] -> [old old NEW NEW] -> ... -> [NEW NEW NEW]`,
   handsOn: [
-    { cmd: "kubectl create deployment api --image=nginx:1.26 --replicas=3", what: { en: "Create a Deployment imperatively for a quick lab.", he: "ליצור Deployment בצורה אימפרטיבית למעבדה מהירה." } },
-    { cmd: "kubectl set image deploy/api nginx=nginx:1.27 && kubectl rollout status deploy/api", what: { en: "Trigger a rolling update and watch it progress.", he: "להפעיל rolling update ולעקוב אחרי ההתקדמות." } },
+    { cmd: "kubectl create deployment api --image=nginx:1.28 --replicas=3", what: { en: "Create a Deployment imperatively for a quick lab.", he: "ליצור Deployment בצורה אימפרטיבית למעבדה מהירה." } },
+    { cmd: "kubectl set image deploy/api nginx=nginx:1.30 && kubectl rollout status deploy/api", what: { en: "Trigger a rolling update and watch it progress.", he: "להפעיל rolling update ולעקוב אחרי ההתקדמות." } },
     { cmd: "kubectl get rs -l app=api", what: { en: "See both ReplicaSets: the new one with 3 Pods, the old one scaled to 0.", he: "לראות את שני ה-ReplicaSets: החדש עם 3 Pods, הישן עם 0." } },
     { cmd: "kubectl set image deploy/api nginx=nginx:does-not-exist; kubectl rollout undo deploy/api", what: { en: "Break a rollout on purpose (ImagePullBackOff), notice old Pods still serve, then undo.", he: "לשבור rollout בכוונה (ImagePullBackOff), לראות שה-Pods הישנים עדיין משרתים, ואז undo." } },
     { cmd: "kubectl create job once --image=busybox:1.36 -- echo hello && kubectl logs job/once", what: { en: "Run a one-off Job and read its output.", he: "להריץ Job חד-פעמי ולקרוא את הפלט." } }

@@ -49,9 +49,9 @@ INFRA.lessons.push({
         en: `<p>The package is called an <strong>image</strong>. It's a read-only template, made of a stack of filesystem layers: your app, its dependencies, and the basic files of an operating system such as Debian or Alpine. Next to the files there is some metadata, such as the default command, environment variables and exposed ports.</p>
 <p>You build an image once and store it in a <strong>registry</strong> (Docker Hub, ECR, GHCR) under a name and a tag, like <code>myorg/api:1.4.2</code>. Any machine that can reach the registry can then download exactly the same files.</p>
 <p>A <strong>container</strong> is what you get when you run an image. It consists of the image's layers, a thin writable layer on top of them, and an isolated process. One image can give you many containers, just as one class gives many objects, or one recipe gives many dishes. In the next commands, notice that we download once and run twice:</p>
-<pre>docker pull nginx:1.27          # download the image (the recipe)
-docker run -d --name web1 nginx:1.27   # container #1 (a dish)
-docker run -d --name web2 nginx:1.27   # container #2, same image
+<pre>docker pull nginx:1.30          # download the image (the recipe)
+docker run -d --name web1 nginx:1.30   # container #1 (a dish)
+docker run -d --name web2 nginx:1.30   # container #2, same image
 docker ps                       # running containers
 docker images                   # local images</pre>
 <p>After this, <code>docker ps</code> shows two containers, <code>web1</code> and <code>web2</code>, while <code>docker images</code> shows a single nginx. Both containers share the same read-only layers, and each has its own writable layer.</p>
@@ -60,9 +60,9 @@ docker images                   # local images</pre>
         he: `<p>לחבילה קוראים <strong>image</strong>. זו תבנית לקריאה בלבד, שבנויה מערימה של שכבות filesystem: האפליקציה, התלויות שלה, והקבצים הבסיסיים של מערכת הפעלה כמו Debian או Alpine. לצד הקבצים יש קצת metadata, כמו פקודת ברירת המחדל, משתני סביבה ופורטים.</p>
 <p>בונים image פעם אחת ושומרים אותו ב-<strong>registry</strong> (Docker Hub, ECR, GHCR) תחת שם ו-tag, כמו <code>myorg/api:1.4.2</code>. מכאן כל מכונה שמגיעה ל-registry יכולה להוריד בדיוק את אותם קבצים.</p>
 <p><strong>קונטיינר</strong> הוא מה שמקבלים כשמריצים image. הוא מורכב מהשכבות של ה-image, משכבה דקה מעליהן שאפשר לכתוב אליה, ומתהליך מבודד. מ-image אחד אפשר להריץ הרבה קונטיינרים, כמו class אחד והרבה objects, או מתכון אחד והרבה מנות. בפקודות הבאות שים לב שמורידים פעם אחת ומריצים פעמיים:</p>
-<pre>docker pull nginx:1.27          # download the image (the recipe)
-docker run -d --name web1 nginx:1.27   # container #1 (a dish)
-docker run -d --name web2 nginx:1.27   # container #2, same image
+<pre>docker pull nginx:1.30          # download the image (the recipe)
+docker run -d --name web1 nginx:1.30   # container #1 (a dish)
+docker run -d --name web2 nginx:1.30   # container #2, same image
 docker ps                       # running containers
 docker images                   # local images</pre>
 <p>אחרי ההרצה, <code>docker ps</code> מראה שני קונטיינרים, <code>web1</code> ו-<code>web2</code>, ואילו <code>docker images</code> מראה nginx אחד בלבד. שני הקונטיינרים חולקים את אותן שכבות לקריאה בלבד, ולכל אחד יש שכבת כתיבה משלו.</p>
@@ -123,7 +123,7 @@ docker images                   # local images</pre>
   handsOn: [
     { cmd: "docker run --rm hello-world", what: { en: "The 'hello world' of containers: pull, create, run, print, exit, remove.", he: "ה-hello world של קונטיינרים: pull, create, run, הדפסה, יציאה, מחיקה." } },
     { cmd: "docker run --rm -it python:3.12-slim python -c 'import sys; print(sys.version)'", what: { en: "Run a specific Python version without installing it on your machine.", he: "להריץ גרסת Python מסוימת בלי להתקין אותה על המחשב." } },
-    { cmd: "docker run -d -p 8080:80 --name web nginx:1.27 && curl -s localhost:8080 | head -5", what: { en: "Start nginx in the background and hit it on localhost:8080.", he: "להרים nginx ברקע ולפנות אליו ב-localhost:8080." } },
+    { cmd: "docker run -d -p 8080:80 --name web nginx:1.30 && curl -s localhost:8080 | head -5", what: { en: "Start nginx in the background and hit it on localhost:8080.", he: "להרים nginx ברקע ולפנות אליו ב-localhost:8080." } },
     { cmd: "docker ps -a && docker images && docker rm -f web", what: { en: "List containers and images, then clean up.", he: "לראות קונטיינרים ו-images, ואז לנקות." } }
   ],
   mnemonic: {
@@ -618,7 +618,7 @@ docker run -d --name api --network appnet -e DB_HOST=db myorg/api:1.4.2
   handsOn: [
     { cmd: "docker run -d --name pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=pw -v pgdata:/var/lib/postgresql/data postgres:16", what: { en: "A local Postgres bound to localhost only, with data in a named volume.", he: "Postgres לוקאלי שמאזין רק ל-localhost, עם דאטה ב-named volume." } },
     { cmd: "docker rm -f pg && docker run -d --name pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=pw -v pgdata:/var/lib/postgresql/data postgres:16", what: { en: "Delete and recreate the container — your data survives in the volume.", he: "למחוק וליצור מחדש את הקונטיינר — הדאטה שורד ב-volume." } },
-    { cmd: "docker network create appnet && docker run --rm --network appnet --name a -d nginx:1.27 && docker run --rm --network appnet busybox wget -qO- http://a", what: { en: "Containers on a user-defined network resolve each other by name.", he: "קונטיינרים על user-defined network מוצאים אחד את השני לפי שם." } },
+    { cmd: "docker network create appnet && docker run --rm --network appnet --name a -d nginx:1.30 && docker run --rm --network appnet busybox wget -qO- http://a", what: { en: "Containers on a user-defined network resolve each other by name.", he: "קונטיינרים על user-defined network מוצאים אחד את השני לפי שם." } },
     { cmd: "docker stats --no-stream && docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' pg", what: { en: "Live resource usage and the container's exit/OOM status.", he: "שימוש במשאבים בזמן אמת וסטטוס היציאה/OOM של הקונטיינר." } }
   ],
   mnemonic: {
@@ -1205,23 +1205,23 @@ INFRA.lessons.push({
       h: { en: "Is this really the image you tested?", he: "זה באמת ה-image שבדקת?" },
       body: {
         en: `<p>Images are stored in a <strong>registry</strong>: Docker Hub, GitHub Container Registry (ghcr.io), AWS ECR, Google Artifact Registry, Azure ACR or Harbor. Keep your own images in a private one. For public images, consider a pull-through cache, because Docker Hub limits the rate of anonymous pulls.</p>
-<p>When you ask for <code>nginx:1.27</code> or <code>api:latest</code>, you're using a <strong>tag</strong>, and a tag is a <strong>pointer that can move</strong>. Tomorrow the publisher can point the same name at a different image, and you'd never know. A <strong>digest</strong>, such as <code>nginx@sha256:4c0f...</code>, is the SHA-256 of the image's manifest. It's calculated from the content, so it's <strong>immutable</strong>: the same digest means the same image, byte for byte.</p>
+<p>When you ask for <code>nginx:1.30</code> or <code>api:latest</code>, you're using a <strong>tag</strong>, and a tag is a <strong>pointer that can move</strong>. Tomorrow the publisher can point the same name at a different image, and you'd never know. A <strong>digest</strong>, such as <code>nginx@sha256:3365...</code>, is the SHA-256 of the image's manifest. It's calculated from the content, so it's <strong>immutable</strong>: the same digest means the same image, byte for byte.</p>
 <p>You don't have to choose between the two. Docker prints the digest when you pull, and you can write both:</p>
-<pre>$ docker pull nginx:1.27
-Digest: sha256:4c0fdaa8b6341bfdeca5f18f7837462c80cff90527ee35ef185571e1c327beac
+<pre>$ docker pull nginx:1.30
+Digest: sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
 # pin in production manifests:
-image: nginx:1.27@sha256:4c0fdaa8b6341bfd...   # tag for humans, digest for machines</pre>
+image: nginx:1.30@sha256:3365b0811db53679...   # tag for humans, digest for machines</pre>
 <p>People read the tag, and machines obey the digest. If somebody moves the tag, your deployment isn't affected.</p>
 <p>For images that you build yourself, let CI tag them with something unique that you can trace, such as the git SHA (<code>api:3f9a2c1</code>), and never deploy <code>latest</code>. In ECR and ACR you can also switch on <strong>tag immutability</strong>, so that an existing tag can't be overwritten.</p>
 <blockquote>⚠️ Production tip: in Kubernetes, "latest" also changes the default to <code>imagePullPolicy: Always</code>, and makes rollbacks meaningless. You can't roll back to a tag that now points to the broken image.</blockquote>
 <p>So we know that it's the same image. That says nothing about whether it's a good one.</p>`,
         he: `<p>את ה-images שומרים ב-<strong>registry</strong>: Docker Hub, GitHub Container Registry (ghcr.io), AWS ECR, Google Artifact Registry, Azure ACR או Harbor. את ה-images שלך החזק ב-registry פרטי. בשביל images ציבוריים שקול pull-through cache, כי Docker Hub מגביל את הקצב של pulls אנונימיים.</p>
-<p>כשאתה מבקש <code>nginx:1.27</code> או <code>api:latest</code>, אתה משתמש ב-<strong>tag</strong>, ו-tag הוא <strong>מצביע שאפשר להזיז</strong>. מחר המפרסם יכול להפנות את אותו שם ל-image אחר, ולא תדע על זה. <strong>digest</strong>, כמו <code>nginx@sha256:4c0f...</code>, הוא ה-SHA-256 של ה-manifest של ה-image. הוא מחושב מהתוכן, ולכן הוא <strong>בלתי משתנה</strong>: אותו digest אומר אותו image, עד הבייט האחרון.</p>
+<p>כשאתה מבקש <code>nginx:1.30</code> או <code>api:latest</code>, אתה משתמש ב-<strong>tag</strong>, ו-tag הוא <strong>מצביע שאפשר להזיז</strong>. מחר המפרסם יכול להפנות את אותו שם ל-image אחר, ולא תדע על זה. <strong>digest</strong>, כמו <code>nginx@sha256:3365...</code>, הוא ה-SHA-256 של ה-manifest של ה-image. הוא מחושב מהתוכן, ולכן הוא <strong>בלתי משתנה</strong>: אותו digest אומר אותו image, עד הבייט האחרון.</p>
 <p>לא חייבים לבחור בין השניים. Docker מדפיס את ה-digest בזמן pull, ואפשר לכתוב את שניהם:</p>
-<pre>$ docker pull nginx:1.27
-Digest: sha256:4c0fdaa8b6341bfdeca5f18f7837462c80cff90527ee35ef185571e1c327beac
+<pre>$ docker pull nginx:1.30
+Digest: sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
 # pin in production manifests:
-image: nginx:1.27@sha256:4c0fdaa8b6341bfd...   # tag for humans, digest for machines</pre>
+image: nginx:1.30@sha256:3365b0811db53679...   # tag for humans, digest for machines</pre>
 <p>אנשים קוראים את ה-tag, ומכונות מצייתות ל-digest. אם מישהו מזיז את ה-tag, ה-deployment שלך לא מושפע.</p>
 <p>ל-images שאתה בונה בעצמך, תן ל-CI לתייג במשהו ייחודי שאפשר לעקוב אחריו, כמו ה-git SHA (<code>api:3f9a2c1</code>), ואף פעם אל תעשה deploy ל-<code>latest</code>. ב-ECR וב-ACR אפשר גם להפעיל <strong>tag immutability</strong>, כדי שאי אפשר יהיה לדרוס tag קיים.</p>
 <blockquote>⚠️ טיפ לפרודקשן: ב-Kubernetes, "latest" גם משנה את ברירת המחדל ל-<code>imagePullPolicy: Always</code>, והופך rollbacks לחסרי משמעות. אי אפשר לחזור ל-tag שעכשיו מצביע על ה-image השבור.</blockquote>
@@ -1330,7 +1330,7 @@ securityContext:
   no secrets in      fail on CRIT                                                             secrets from vault
   layers`,
   handsOn: [
-    { cmd: "docker buildx imagetools inspect nginx:1.27", what: { en: "See the digest(s) behind a tag (one per architecture).", he: "לראות את ה-digest(s) שמאחורי tag (אחד לכל ארכיטקטורה)." } },
+    { cmd: "docker buildx imagetools inspect nginx:1.30", what: { en: "See the digest(s) behind a tag (one per architecture).", he: "לראות את ה-digest(s) שמאחורי tag (אחד לכל ארכיטקטורה)." } },
     { cmd: "docker run --rm aquasec/trivy:latest image --severity HIGH,CRITICAL python:3.12", what: { en: "Scan a public image for high and critical CVEs; then compare with python:3.12-slim.", he: "לסרוק image ציבורי ל-CVEs ברמת HIGH ו-CRITICAL; ואז להשוות ל-python:3.12-slim." } },
     { cmd: "docker run --rm --user 10001 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges alpine sh -c 'id; touch /x || echo read-only works'", what: { en: "Run a hardened container: non-root, read-only rootfs, no capabilities.", he: "להריץ קונטיינר מוקשח: non-root, rootfs לקריאה בלבד, בלי capabilities." } },
     { cmd: "docker history --no-trunc myorg/api:dev | grep -i -E 'key|token|secret|password'", what: { en: "Hunt for secrets leaked into image metadata/layers.", he: "לחפש secrets שדלפו ל-metadata או לשכבות של ה-image." } }

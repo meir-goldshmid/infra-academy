@@ -1140,14 +1140,14 @@ INFRA.scenarios.push({
     },
     s3: {
       text: {
-        en: "The build stage is golang:1.23 (Debian, glibc) and the service imports confluent-kafka-go, which uses cgo + librdkafka. The binary is dynamically linked against glibc. Options?",
-        he: "שלב ה-build הוא golang:1.23 (Debian, glibc) והשירות מייבא את confluent-kafka-go, שמשתמש ב-cgo וב-librdkafka. הבינארי מקושר דינמית מול glibc. מה האפשרויות?"
+        en: "The build stage is golang:1.27 (Debian, glibc) and the service imports confluent-kafka-go, which uses cgo + librdkafka. The binary is dynamically linked against glibc. Options?",
+        he: "שלב ה-build הוא golang:1.27 (Debian, glibc) והשירות מייבא את confluent-kafka-go, שמשתמש ב-cgo וב-librdkafka. הבינארי מקושר דינמית מול glibc. מה האפשרויות?"
       },
       data: "/app # file /app/payments-api\n/app/payments-api: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked,\ninterpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=4be1..., for GNU/Linux 3.2.0, not stripped\n/app # ls /lib64/ld-linux-x86-64.so.2\nls: /lib64/ld-linux-x86-64.so.2: No such file or directory\n/app # ldd /app/payments-api\n        /lib64/ld-linux-x86-64.so.2 (0x7f02a1c4a000)\nError loading shared library libc.so.6: No such file or directory (needed by /app/payments-api)",
       choices: [
-        { label: { en: "Run the runtime on a glibc base that matches the build: gcr.io/distroless/base-debian12 (still small, few CVEs)", he: "להריץ על base עם glibc שתואם ל-build: gcr.io/distroless/base-debian12 (עדיין קטן, מעט CVEs)" }, next: "s5", score: 10,
-          feedback: { en: "Same Debian 12 glibc as the build stage, no shell, small. Keeps cgo/librdkafka working.", he: "אותו glibc של Debian 12 כמו בשלב ה-build, בלי shell, קטן. cgo ו-librdkafka ממשיכים לעבוד." } },
-        { label: { en: "Rebuild on golang:1.23-alpine with CGO enabled and confluent-kafka-go's -tags musl, so it links against musl", he: "לבנות מחדש על golang:1.23-alpine עם CGO דלוק ועם -tags musl של confluent-kafka-go, כך שהוא יקושר מול musl" }, next: "s5", score: 8,
+        { label: { en: "Run the runtime on a glibc base that matches the build: gcr.io/distroless/base-debian13 (still small, few CVEs)", he: "להריץ על base עם glibc שתואם ל-build: gcr.io/distroless/base-debian13 (עדיין קטן, מעט CVEs)" }, next: "s5", score: 10,
+          feedback: { en: "Same Debian 13 glibc as the build stage, no shell, small. Keeps cgo/librdkafka working.", he: "אותו glibc של Debian 13 כמו בשלב ה-build, בלי shell, קטן. cgo ו-librdkafka ממשיכים לעבוד." } },
+        { label: { en: "Rebuild on golang:1.27-alpine with CGO enabled and confluent-kafka-go's -tags musl, so it links against musl", he: "לבנות מחדש על golang:1.27-alpine עם CGO דלוק ועם -tags musl של confluent-kafka-go, כך שהוא יקושר מול musl" }, next: "s5", score: 8,
           feedback: { en: "Works: build and runtime now share musl. Watch for musl DNS/malloc differences under load.", he: "עובד: ה-build וזמן הריצה חולקים עכשיו musl. שים לב להבדלים של musl ב-DNS וב-malloc תחת עומס." } },
         { label: { en: "apk add gcompat in the runtime image and ship it", he: "apk add gcompat ב-image של זמן הריצה ולשלוח" }, next: "s4", score: 3,
           feedback: { en: "It starts... sometimes. gcompat is a shim, not glibc.", he: "זה עולה... לפעמים. gcompat זה shim, לא glibc." } },
@@ -1162,7 +1162,7 @@ INFRA.scenarios.push({
       },
       data: "/app # /app/payments-api\n{\"level\":\"info\",\"msg\":\"starting payments-api\",\"version\":\"2.8.0\"}\nError relocating /app/payments-api: __res_nquery: symbol not found\nError relocating /app/payments-api: gnu_get_libc_version: symbol not found",
       choices: [
-        { label: { en: "Stop patching: use a glibc runtime base matching the build (distroless/base-debian12)", he: "להפסיק לטלאי: להשתמש ב-base של זמן ריצה עם glibc שתואם ל-build (distroless/base-debian12)" }, next: "s5", score: 8,
+        { label: { en: "Stop patching: use a glibc runtime base matching the build (distroless/base-debian13)", he: "להפסיק לטלאי: להשתמש ב-base של זמן ריצה עם glibc שתואם ל-build (distroless/base-debian13)" }, next: "s5", score: 8,
           feedback: { en: "Good recovery. Match the libc instead of emulating it.", he: "התאוששות טובה. מתאימים את ה-libc במקום לחקות אותו." } },
         { label: { en: "Copy libc.so.6 and ld-linux from the build stage into the Alpine image", he: "להעתיק את libc.so.6 ואת ld-linux משלב ה-build לתוך ה-image של Alpine" }, next: "lose", score: 0,
           feedback: { en: "Now you maintain a half-glibc Alpine by hand: NSS modules, librdkafka deps and every future glibc CVE are on you.", he: "עכשיו אתה מתחזק ידנית Alpine עם חצי glibc: מודולי NSS, תלויות של librdkafka וכל CVE עתידי של glibc הם עליך." } }
@@ -1186,7 +1186,7 @@ INFRA.scenarios.push({
         en: "Canary at 10%, error rate flat, p99 normal. One more decision: the image is now debian-based distroless. How do you keep the 'fewer CVEs' goal of the original PR?",
         he: "Canary על 10%, אחוז השגיאות שטוח, p99 תקין. עוד החלטה אחת: ה-image מבוסס עכשיו על distroless של Debian. איך שומרים על המטרה של 'פחות CVEs' מה-PR המקורי?"
       },
-      data: "$ trivy image --severity HIGH,CRITICAL registry.example.com/payments-api:2.8.1\ngcr.io/distroless/base-debian12 (debian 12.8)\nTotal: 0 (HIGH: 0, CRITICAL: 0)\napp/payments-api (gobinary)\nTotal: 0 (HIGH: 0, CRITICAL: 0)",
+      data: "$ trivy image --severity HIGH,CRITICAL registry.example.com/payments-api:2.8.1\ngcr.io/distroless/base-debian13 (debian 13.8)\nTotal: 0 (HIGH: 0, CRITICAL: 0)\napp/payments-api (gobinary)\nTotal: 0 (HIGH: 0, CRITICAL: 0)",
       choices: [
         { label: { en: "Pin the base by digest, let Renovate bump it, scan OS + Go binary in CI, and document why this service needs glibc", he: "לנעול את ה-base לפי digest, לתת ל-Renovate לעדכן, לסרוק OS וגם את הבינארי של Go ב-CI, ולתעד למה השירות צריך glibc" }, next: "win", score: 10,
           feedback: { en: "Small, glibc-compatible, continuously patched and verified — the PR's goal without the outage risk.", he: "קטן, תואם glibc, מתעדכן ונבדק כל הזמן — המטרה של ה-PR בלי הסיכון לתקלה." } },

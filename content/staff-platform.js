@@ -653,7 +653,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod      # binds the token's sub claim to this environment
     steps:
-    - uses: aws-actions/configure-aws-credentials@v4
+    - uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: arn:aws:iam::111122223333:role/gha-deploy-prod
         aws-region: eu-west-1
@@ -980,13 +980,13 @@ steps:
 - id: build
   uses: docker/build-push-action@v7
   with: { push: true, tags: "ghcr.io/acme/api:\${{ github.ref_name }}" }
-- uses: sigstore/cosign-installer@v3
+- uses: sigstore/cosign-installer@v4
 - run: |
     IMG=ghcr.io/acme/api@\${{ steps.build.outputs.digest }}
     cosign sign --yes "$IMG"                         # Fulcio cert from the job's OIDC identity, logged in Rekor
     syft "$IMG" -o spdx-json=sbom.json
     cosign attest --yes --type spdxjson --predicate sbom.json "$IMG"
-- uses: actions/attest-build-provenance@v2          # SLSA provenance via GitHub artifact attestations
+- uses: actions/attest-build-provenance@v4          # SLSA provenance via GitHub artifact attestations
   with: { subject-name: ghcr.io/acme/api, subject-digest: "\${{ steps.build.outputs.digest }}", push-to-registry: true }
 
 # Verify: pin WHO signed (workflow identity) and WHICH issuer, not just "is signed"
@@ -1230,9 +1230,9 @@ ${SC_PIN}
   ],
   diagram: "git (signed, reviewed) -> CI (ephemeral runner, OIDC) -> image@sha256 -> [cosign sign | SBOM attest | SLSA provenance] -> Rekor log\nkubectl apply -> Kyverno image policy (identity+issuer+provenance) -> mutate tag->digest -> admitted | denied",
   handsOn: [
-    { cmd: "syft nginx:1.27 -o table | head -20 && trivy image --severity CRITICAL,HIGH --ignore-unfixed nginx:1.27", what: { en: "See what's inside a popular image and which fixable HIGH/CRITICAL CVEs it carries.", he: "רואים מה יש בתוך image פופולרי ואילו CVEs ב-HIGH/CRITICAL עם תיקון הוא נושא." } },
+    { cmd: "syft nginx:1.30 -o table | head -20 && trivy image --severity CRITICAL,HIGH --ignore-unfixed nginx:1.30", what: { en: "See what's inside a popular image and which fixable HIGH/CRITICAL CVEs it carries.", he: "רואים מה יש בתוך image פופולרי ואילו CVEs ב-HIGH/CRITICAL עם תיקון הוא נושא." } },
     { cmd: "cosign verify ghcr.io/sigstore/cosign/cosign:latest --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '^https://github.com/sigstore/cosign/' | jq '.[0].optional'", what: { en: "Verify a real keyless signature and inspect the identity claims inside the certificate.", he: "מאמתים חתימת keyless אמיתית ובוחנים את ה-claims של הזהות בתוך התעודה." } },
-    { cmd: "crane digest nginx:1.27 && docker buildx imagetools inspect nginx:1.27", what: { en: "Resolve a tag to its immutable digest (and per-platform manifests) for pinning.", he: "מתרגמים tag ל-digest הקבוע שלו (ול-manifests לכל פלטפורמה) בשביל pinning." } },
+    { cmd: "crane digest nginx:1.30 && docker buildx imagetools inspect nginx:1.30", what: { en: "Resolve a tag to its immutable digest (and per-platform manifests) for pinning.", he: "מתרגמים tag ל-digest הקבוע שלו (ול-manifests לכל פלטפורמה) בשביל pinning." } },
     { cmd: "kubectl get policyreport -A -o custom-columns=NS:.metadata.namespace,PASS:.summary.pass,FAIL:.summary.fail", what: { en: "During Audit rollout, see which namespaces would be blocked by the image policy.", he: "בזמן rollout במצב Audit, רואים אילו namespaces היו נחסמים על ידי ה-image policy." } }
   ],
   mnemonic: { en: "Know it, Sign it, Prove it, Gate it, Pin it.", he: "לדעת (SBOM), לחתום, להוכיח (provenance), לחסום (admission), להצמיד (digest)." },

@@ -792,8 +792,8 @@ cosign verify-attestation --key cosign.pub --insecure-ignore-tlog --type cyclone
   ],
   diagram: "build -> image@sha256\n   |-> syft -> sbom.json (CycloneDX)\n   |-> grype sbom:sbom.json -> fail on fixable HIGH+\n   |-> cosign sign  (digest)\n   |-> cosign attest --predicate sbom.json\npush -> registry (image + signature + SBOM attestation)\ndeploy -> admission verifies signature -> run\ndaily -> re-scan stored SBOMs against new CVEs",
   handsOn: [
-    { cmd: "syft nginx:1.27 -o table | head -30", what: { en: "List the components inside a real image: OS packages and libraries, with versions.", he: "רשימת הרכיבים בתוך image אמיתי: חבילות מערכת וספריות, עם גרסאות." } },
-    { cmd: "syft nginx:1.27 -o cyclonedx-json > sbom.json && grype sbom:sbom.json --only-fixed", what: { en: "Generate a CycloneDX SBOM, then scan it for CVEs that already have a fix.", he: "מייצר SBOM בפורמט CycloneDX, ואז סורק אותה ל-CVEs שכבר יש להם תיקון." } },
+    { cmd: "syft nginx:1.30 -o table | head -30", what: { en: "List the components inside a real image: OS packages and libraries, with versions.", he: "רשימת הרכיבים בתוך image אמיתי: חבילות מערכת וספריות, עם גרסאות." } },
+    { cmd: "syft nginx:1.30 -o cyclonedx-json > sbom.json && grype sbom:sbom.json --only-fixed", what: { en: "Generate a CycloneDX SBOM, then scan it for CVEs that already have a fix.", he: "מייצר SBOM בפורמט CycloneDX, ואז סורק אותה ל-CVEs שכבר יש להם תיקון." } },
     { cmd: "grype sbom:sbom.json -o json | jq '[.matches[].vulnerability.severity] | group_by(.) | map({(.[0]): length}) | add'", what: { en: "Count findings by severity: the first number to show your team.", he: "סופר ממצאים לפי חומרה: המספר הראשון שמראים לצוות." } },
     { cmd: "cosign verify ghcr.io/sigstore/cosign/cosign:v2.4.1 --certificate-identity keyless@projectsigstore.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com", what: { en: "Verify a real keyless signature: the image was signed by the cosign project's own release identity.", he: "מאמת חתימת keyless אמיתית: ה-image נחתם עם זהות ה-release של פרויקט cosign עצמו." } }
   ],

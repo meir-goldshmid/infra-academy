@@ -132,7 +132,7 @@ jobs:
       packages: write        # push to ghcr.io</pre>
 <p>If a test dependency turns out to be malicious, it can read the code and nothing else. Only the release job can write.</p>
 <p><strong>2. Pin actions by full commit SHA.</strong> A tag such as <code>v4</code> is only a pointer, and its owner can move it. In March 2025 attackers moved every tag of <code>tj-actions/changed-files</code> (used by ~23,000 repos, CVE-2025-30066) to a commit that dumped the runner's memory, secrets included, into the build logs. Repos that were pinned to a SHA weren't affected. Pinning looks like this:</p>
-<pre>- uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2</pre>
+<pre>- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1</pre>
 <p>The comment is for people, the SHA is what runs. Let Dependabot (<code>package-ecosystem: github-actions</code>) or Renovate update the SHAs in PRs. Enforce it with the org setting "require actions to be pinned to a full-length commit SHA", plus an allow-list of actions.</p>
 <p><strong>3. Never run untrusted code in a privileged context.</strong> This is the last row of the table. <code>pull_request_target</code> exists so that a workflow can label or comment on PRs from forks, so it has secrets and a write token. The classic "pwn request" uses it to check out the PR's own code and build it. Find the two lines that become dangerous together:</p>
 <pre>on: pull_request_target
@@ -160,7 +160,7 @@ jobs:
       packages: write        # push to ghcr.io</pre>
 <p>אם מתברר ש-dependency של הטסטים זדוני, הוא יכול לקרוא את הקוד ותו לא. רק ה-job של ה-release יכול לכתוב.</p>
 <p><strong>2. לנעול actions לפי commit SHA מלא.</strong> tag כמו <code>v4</code> הוא רק מצביע, והבעלים שלו יכול להזיז אותו. במרץ 2025 תוקפים הזיזו את כל ה-tags של <code>tj-actions/changed-files</code> (בשימוש של ~23,000 repos, חולשה CVE-2025-30066) ל-commit ששפך את הזיכרון של ה-runner, כולל secrets, ללוגים של ה-build. repos שהיו נעולים על SHA לא נפגעו. ככה נראית נעילה:</p>
-<pre>- uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2</pre>
+<pre>- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1</pre>
 <p>ההערה היא לבני אדם, וה-SHA הוא מה שרץ. תן ל-Dependabot (עם <code>package-ecosystem: github-actions</code>) או ל-Renovate לעדכן את ה-SHA-ים דרך PR-ים. אכוף את זה עם הגדרת הארגון שמחייבת נעילה ל-SHA מלא, יחד עם allow-list של actions.</p>
 <p><strong>3. אף פעם לא להריץ קוד לא אמין בהקשר עם הרשאות.</strong> זאת השורה האחרונה בטבלה. <code>pull_request_target</code> קיים כדי ש-workflow יוכל לשים label או להגיב על PR מ-fork, ולכן יש לו secrets ו-token שיכול לכתוב. ה-"pwn request" הקלאסי משתמש בו כדי לעשות checkout לקוד של ה-PR עצמו ולבנות אותו. מצא את שתי השורות שנעשות מסוכנות ביחד:</p>
 <pre>on: pull_request_target
