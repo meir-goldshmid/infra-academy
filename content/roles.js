@@ -48,7 +48,7 @@
       "arch-monolith-vs-microservices arch-scaling pr-architect-questions pr-sizing sd-patterns-catalog", "db-cap dist-sys-rapid-fire staff-exactly-once staff-cells-blast-radius pr-multi-tenancy plan-product-infra-blueprint sd-interview-deep-dives"),
     // ---- run
     t("cloud", "run", "☁", "Cloud basics", "יסודות ענן", "The ideas every provider shares: regions, identity, networks, storage, compute.", "הרעיונות שמשותפים לכל הספקים: regions, זהות, רשתות, אחסון ו-compute.",
-      "cloud-models cloud-regions-azs cloud-provider-map cloud-iam-security net-vpc cloud-storage compute-vm-vs-k8s-vs-serverless", "cloud-vm-cli-access cloud-secrets-management cloud-serverless cloud-well-architected cloud-quota-capacity net-service-vs-private-endpoint cloud-landing-zones"),
+      "cloud-models cloud-regions-azs cloud-provider-map cloud-iam-security net-vpc cloud-storage compute-vm-vs-k8s-vs-serverless", "cloud-vm-cli-access cloud-secrets-management cloud-serverless cloud-well-architected cloud-quota-capacity net-service-vs-private-endpoint cloud-landing-zones cloud-audit-logs"),
     t("aws", "providers", "🟧", "AWS", "AWS", "The services you'll use every day, with limits and costs.", "השירותים שתשתמש בהם כל יום, עם מגבלות ועלויות.",
       "cloud-aws-iam-deep aws-ec2-auto-scaling s3-deep aws-networking-edge aws-cloudwatch", "aws-lambda aws-rds-aurora aws-sqs-sns aws-dynamodb aws-kms-secrets-manager aws-eks-production"),
     t("azure", "providers", "🟦", "Azure", "Azure", "The services you'll use every day, with limits and costs.", "השירותים שתשתמש בהם כל יום, עם מגבלות ועלויות.",
@@ -70,7 +70,7 @@
     t("security", "run", "🛡", "Security for engineers", "אבטחה למהנדסים", "Identity, common attacks and isolation, in your own systems.", "זהות, התקפות נפוצות ובידוד, במערכות שלך.",
       "pr-auth pr-owasp-2025 pr-threat-modeling sec-vuln-management iso-0-map", "pr-owasp-api-llm staff-zero-trust-secrets pr-applied-crypto-pki sec-cloud-posture pr-network-isolation-deep sec-bot-management"),
     t("secops", "run", "🚨", "Security operations (SOC)", "תפעול אבטחה (SOC)", "Detect an attack, understand it and stop it.", "לזהות תקיפה, להבין אותה ולעצור אותה.",
-      "ops-noc-soc-sre sec-security-roles sec-soc-operations sec-edr-deep sec-ndr-network-detection sec-identity-attacks sec-threat-intel", "net-traffic-mirroring-flows sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security aisec-hidden-text"),
+      "ops-noc-soc-sre sec-security-roles sec-soc-operations sec-edr-deep sec-ndr-network-detection sec-identity-attacks cloud-audit-logs sec-threat-intel", "net-traffic-mirroring-flows sec-detection-engineering sec-incident-cloud-k8s sec-detection-platform aws-detective-security ai-for-security aisec-hidden-text"),
     t("netdeep", "run", "🛰", "Network engineering", "הנדסת רשתות", "Switching, routing, isolation and traffic across regions.", "switching, ניתוב, בידוד ותעבורה בין regions.",
       "net-l2-switching iso-2-l3-subnets-routing net-firewalls net-nat-conntrack net-hops-paths net-isolation net-policy-vs-firewalls", "net-tcp-deep net-bgp-anycast net-hybrid-connectivity net-vpn-wireguard net-ipv6 dns-failover-in-practice net-ddos-edge cilium-datapath"),
     t("finops", "run", "💰", "Cloud cost", "עלויות ענן", "Find what you pay for and don't use.", "למצוא על מה אתה משלם ולא משתמש.",

@@ -8418,3 +8418,486 @@ description: Triage a production alert. Use when the user pastes an alert or ask
   g("Custom connector", "A remote MCP server that you add to an AI app by its address, in the settings. The connection comes from the provider's cloud.", "שרת MCP מרוחק שמוסיפים לאפליקציית AI לפי הכתובת שלו, דרך ההגדרות. החיבור יוצא מהענן של הספק.", ["custom connectors"]);
   g("Agent plugin", "An installable package of skills, MCP settings, subagents and hooks for an agent tool, with a name and a version.", "חבילה להתקנה בכלי agent, עם skills, הגדרות MCP וגם subagents ו-hooks, ועם שם וגרסה.", ["agent plugins"]);
 })();
+
+// ---- Activity and audit logs: cloud and Windows ----
+(function () {
+  const t = (en, he) => ({ en, he });
+  INFRA.lessons.push({
+    id: "cloud-audit-logs",
+    track: "cloud",
+    order: 180,
+    icon: "🕵",
+    level: 2,
+    minutes: 22,
+    title: t("Activity and Audit Logs: Who Changed What, in the Cloud and on Windows", "מי שינה מה? activity logs ו-audit logs בענן וב-Windows"),
+    tldr: t(
+      "The Azure Activity Log records every control-plane change in a subscription (who, what, when, from which IP) for 90 days, with no setup; data-plane actions are in resource logs, and sign-ins are in Entra ID. Export all of them on day one to a workspace and immutable storage you control. AWS CloudTrail and GCP Cloud Audit Logs answer the same question with different defaults. Inside a Windows VM, the Security event log (4624, 4688, 4720, 4732, 1102) and PowerShell 4104 tell you who logged in and what ran, but only if auditing is on and the events leave the machine.",
+      "ה-Activity Log של Azure רושם כל שינוי control plane ב-subscription (מי, מה, מתי, מאיזה IP) למשך 90 ימים, בלי שום הגדרה. פעולות data plane נמצאות ב-resource logs, וההתחברויות נמצאות ב-Entra ID. ייצא את כולם כבר ביום הראשון ל-workspace ול-storage שאי אפשר לשנות, בשליטה שלך. ב-AWS עונה על אותה שאלה CloudTrail, וב-GCP עונים Cloud Audit Logs, כל אחד עם ברירות מחדל אחרות. בתוך VM של Windows, ה-Security event log והלוג של PowerShell מספרים מי התחבר ומה רץ, למשל אירוע 4624 להתחברות ואירוע 4688 לכל תהליך חדש. אבל זה עובד רק אם ה-auditing פעיל והאירועים יוצאים מהמכונה."
+    ),
+    intro: t(
+`<p>Tuesday, 02:07. The orders API returns 500, and the reason is short: the production database <code>sqldb-orders</code> doesn't exist anymore. Somebody deleted it at 02:00. Restoring it from a backup is the first job, and it's already running. A minute later the second question arrives in the incident channel: who did it, from where, and with which identity? A person who made a mistake, a pipeline with a bug, or someone who should never have had access?</p>
+<p>Every cloud keeps a record of exactly this: changes to resources, with the caller and the IP. In Azure it's the Activity Log, in AWS it's CloudTrail, in GCP it's Cloud Audit Logs. They're on by default, so the answer usually exists. But each one has holes that you discover at the worst moment: what it doesn't record, how long it keeps, and where the trail goes once it leaves the cloud and enters a Windows VM.</p>
+<p>In this lesson we'll answer that night's question step by step: from the Activity Log, to the sign-in log of Entra ID, and into the event log of a Windows machine. By the end you'll know what each log records and what it misses, how to query it, and what to switch on today so that the answer is there tomorrow.</p>`,
+`<p>יום שלישי, 02:07. ה-API של ההזמנות מחזיר 500, והסיבה קצרה: ה-database של production, <code>sqldb-orders</code>, כבר לא קיים. מישהו מחק אותו ב-02:00. השחזור מגיבוי הוא המשימה הראשונה, והוא כבר רץ. דקה אחר כך מגיעה לערוץ התקלה השאלה השנייה: מי עשה את זה, מאיפה, ועם איזו זהות? אדם שטעה, pipeline עם באג, או מישהו שלא היה אמור לקבל גישה בכלל?</p>
+<p>כל ענן שומר תיעוד בדיוק של זה: שינויים במשאבים, עם מי שקרא ועם ה-IP שלו. ב-Azure זה ה-Activity Log, ב-AWS זה CloudTrail, וב-GCP אלה Cloud Audit Logs. הם פעילים כברירת מחדל, ולכן התשובה בדרך כלל קיימת. אבל לכל אחד מהם יש חורים שמגלים ברגע הכי גרוע: מה הוא לא רושם, כמה זמן הוא שומר, ולאן העקבות ממשיכים כשהם יוצאים מהענן ונכנסים ל-VM של Windows.</p>
+<p>בשיעור הזה נענה על השאלה של אותו לילה צעד אחרי צעד: מה-Activity Log, דרך לוג ההתחברויות של Entra ID, ועד ה-event log של מכונת Windows. בסוף תדע מה כל לוג רושם ומה הוא מפספס, איך שואלים אותו, ומה להפעיל היום כדי שהתשובה תהיה שם מחר.</p>`
+    ),
+    analogy: t(
+      "Think of an office building. The Activity Log is the building manager's logbook: who rented an office, who changed the locks, who emptied a room. It says nothing about what happened inside an office; each office (each resource) keeps its own diary, the resource logs, and only if you asked it to. The badge office (Entra ID) records who entered the building and with which card. Inside one rented office, the Windows event log is the office's own camera: who sat at the desk and what they typed. An investigation reads the three books side by side, matched by time and by badge.",
+      "חשוב על בניין משרדים. ה-Activity Log הוא היומן של מנהל הבניין: מי שכר משרד, מי החליף מנעולים, מי פינה חדר. הוא לא אומר כלום על מה שקרה בתוך משרד. לכל משרד (לכל משאב) יש יומן משלו, ה-resource logs, ורק אם ביקשת שינהלו אותו. משרד הכרטיסים (Entra ID) רושם מי נכנס לבניין ועם איזה כרטיס. בתוך משרד אחד, ה-event log של Windows הוא המצלמה של המשרד עצמו: מי ישב ליד השולחן ומה הוא הקליד. חקירה קוראת את שלושת היומנים זה לצד זה, ומתאימה ביניהם לפי שעה ולפי כרטיס."
+    ),
+    sections: [
+      {
+        h: t("What the Activity Log saw, and what it can't see", "מה ה-Activity Log ראה, ומה הוא לא יכול לראות"),
+        body: t(
+`<p>Start where the deletion happened. Deleting a database is a call to <strong>Azure Resource Manager</strong> (ARM), the API behind the portal, the CLI, Terraform and Bicep. Operations that go through ARM to create, change or delete resources are called <strong>control plane</strong> operations, and the <strong>Activity Log</strong> records them for every subscription, with no setup and at no cost.</p>
+<p>Operations <em>inside</em> a resource are a different layer, the <strong>data plane</strong>: reading a blob, running a query on the database, getting or deleting a secret in Key Vault. They are not in the Activity Log. They live in the resource's own <strong>resource logs</strong>, which exist only if a diagnostic setting sends them somewhere (that's the Key Vault story in <a href="#/lesson/azure-monitor-log-analytics">Azure Monitor and Log Analytics</a>).</p>
+<p>Every Activity Log entry has a category. Most investigations live in the first one:</p>
+<table><tr><th>Category</th><th>What it records</th></tr>
+<tr><td>Administrative</td><td>Create, update, delete and action operations through ARM, including role assignments (RBAC). "Who deleted the database" is here.</td></tr>
+<tr><td>Service Health</td><td>Incidents in Azure itself that affect your subscription.</td></tr>
+<tr><td>Resource Health</td><td>A resource's health changed: Available, Unavailable, Degraded or Unknown.</td></tr>
+<tr><td>Alert</td><td>An Azure Monitor alert fired.</td></tr>
+<tr><td>Autoscale</td><td>The autoscale engine scaled out or in, or failed to.</td></tr>
+<tr><td>Recommendation</td><td>Recommendations from Azure Advisor.</td></tr>
+<tr><td>Security</td><td>Alerts from Microsoft Defender for Cloud.</td></tr>
+<tr><td>Policy</td><td>Effects of Azure Policy, such as Audit and Deny.</td></tr></table>
+<p>Three limits matter more than the table. First, Azure keeps entries for <strong>90 days</strong> and then deletes them. The Activity Log is also the only place that records who <em>created</em> a resource, so after 90 days that answer is gone unless you exported it.</p>
+<p>Second, it usually doesn't record reads. A <code>GET</code> on a resource, or listing the subscription, leaves no trace.</p>
+<p>Third, and the most surprising: it isn't an authentication or authorization log. A request that ARM rejects during authentication or authorization, before the operation starts, creates no entry at all. A user who tried to delete the database without permission and got a 403 is invisible here. Sign-ins and their failures are in Entra ID, as we'll see.</p>
+<p>Entries also arrive late, usually within 3 to 20 minutes, which matters when you build alerts on them. So the deletion is in the log, but only for 90 days and only in the portal. How do we make it something we can query, keep and alert on?</p>`,
+`<p>נתחיל במקום שבו המחיקה קרתה. מחיקה של database היא קריאה ל-<strong>Azure Resource Manager</strong> (ובקיצור ARM), ה-API שעומד מאחורי הפורטל, ה-CLI, Terraform ו-Bicep. פעולות שעוברות דרך ARM כדי ליצור, לשנות או למחוק משאבים נקראות פעולות <strong>control plane</strong>, וה-<strong>Activity Log</strong> רושם אותן לכל subscription, בלי שום הגדרה ובלי עלות.</p>
+<p>פעולות <em>בתוך</em> משאב הן שכבה אחרת, ה-<strong>data plane</strong>: קריאה של blob, שאילתה על ה-database, קבלה או מחיקה של סוד ב-Key Vault. הן לא נמצאות ב-Activity Log. הן יושבות ב-<strong>resource logs</strong> של המשאב עצמו, שקיימים רק אם diagnostic setting שולח אותם לאנשהו (זה הסיפור של ה-Key Vault בשיעור <a href="#/lesson/azure-monitor-log-analytics">Azure Monitor ו-Log Analytics</a>).</p>
+<p>לכל רשומה ב-Activity Log יש קטגוריה. רוב החקירות מתרחשות בראשונה:</p>
+<table><tr><th>קטגוריה</th><th>מה היא רושמת</th></tr>
+<tr><td>Administrative</td><td>פעולות יצירה, עדכון, מחיקה ו-action דרך ARM, כולל הקצאות תפקידים (RBAC). "מי מחק את ה-database" נמצא כאן.</td></tr>
+<tr><td>Service Health</td><td>תקלות ב-Azure עצמו שמשפיעות על ה-subscription שלך.</td></tr>
+<tr><td>Resource Health</td><td>מצב הבריאות של משאב השתנה: Available, Unavailable, Degraded או Unknown.</td></tr>
+<tr><td>Alert</td><td>התראה של Azure Monitor נורתה.</td></tr>
+<tr><td>Autoscale</td><td>מנוע ה-autoscale הגדיל או הקטין, או נכשל בזה.</td></tr>
+<tr><td>Recommendation</td><td>המלצות של Azure Advisor.</td></tr>
+<tr><td>Security</td><td>התראות של Microsoft Defender for Cloud.</td></tr>
+<tr><td>Policy</td><td>תוצאות של Azure Policy, כמו Audit ו-Deny.</td></tr></table>
+<p>שלוש מגבלות חשובות יותר מהטבלה. הראשונה: Azure שומר רשומות <strong>90 ימים</strong> ואז מוחק אותן. ה-Activity Log הוא גם המקום היחיד שרושם מי <em>יצר</em> משאב, ולכן אחרי 90 ימים התשובה הזאת נעלמת, אלא אם ייצאת אותה.</p>
+<p>השנייה: בדרך כלל הוא לא רושם קריאות. בקשת <code>GET</code> על משאב, או רשימה של כל ה-subscription, לא משאירות עקבות.</p>
+<p>השלישית, והכי מפתיעה: זה לא לוג של authentication או authorization. בקשה ש-ARM דוחה בשלב ה-authentication או ה-authorization, לפני שהפעולה מתחילה, לא יוצרת שום רשומה. משתמש שניסה למחוק את ה-database בלי הרשאה וקיבל 403 לא נראה כאן. ההתחברויות והכישלונות שלהן נמצאים ב-Entra ID, כמו שנראה בהמשך.</p>
+<p>הרשומות גם מגיעות באיחור, בדרך כלל תוך 3 עד 20 דקות, וזה חשוב כשבונים עליהן התראות. אז המחיקה נמצאת בלוג, אבל רק ל-90 ימים ורק בפורטל. איך הופכים אותה למשהו שאפשר לשאול, לשמור ולהתריע עליו?</p>`
+        )
+      },
+      {
+        h: t("Keep it, query it, and alert on it", "לשמור, לשאול ולהתריע"),
+        body: t(
+`<p>The answer is one <strong>diagnostic setting on the subscription</strong>. It sends the Activity Log to up to three kinds of destination: a Log Analytics workspace (to query and alert), a Storage account (a cheap archive for years) or Event Hubs (to a SIEM outside Azure). There's no ingestion charge for the Activity Log in Log Analytics; you pay for retention only past the first 90 days, up to 12 years. This command sends all eight categories to a security workspace and to an archive account:</p>
+<pre>az monitor diagnostic-settings subscription create -n activity-to-sec \\
+  --location westeurope \\
+  --workspace "$SEC_LAW_ID" \\
+  --storage-account "$AUDIT_SA_ID" \\
+  --logs '[{"category":"Administrative","enabled":true},{"category":"Security","enabled":true},
+           {"category":"ServiceHealth","enabled":true},{"category":"Alert","enabled":true},
+           {"category":"Recommendation","enabled":true},{"category":"Policy","enabled":true},
+           {"category":"Autoscale","enabled":true},{"category":"ResourceHealth","enabled":true}]'</pre>
+<p>Like every diagnostic setting, it isn't retroactive: it starts with the next event. From now on, entries land in the <code>AzureActivity</code> table. Its useful columns are:</p>
+<ul>
+<li><code>Caller</code>: an email or UPN for a person, a GUID for a service principal or managed identity;</li>
+<li><code>CallerIpAddress</code>, <code>OperationNameValue</code> (such as <code>Microsoft.Sql/servers/databases/delete</code>), <code>ActivityStatusValue</code> and <code>CategoryValue</code>;</li>
+<li><code>CorrelationId</code>, shared by all the events of one operation;</li>
+<li>the dynamic columns <code>Claims_d</code> (the caller's token), <code>Authorization_d</code> (the action and scope that allowed it) and <code>Properties_d</code>.</li>
+</ul>
+<p>Values don't always come in the same case, so compare strings with <code>=~</code> and <code>in~</code>. This query lists every successful delete of the last day, with who and from where:</p>
+<pre>AzureActivity
+| where TimeGenerated &gt; ago(1d)
+| where CategoryValue =~ "Administrative" and OperationNameValue endswith "/delete"
+| where ActivityStatusValue in~ ("Success", "Succeeded")
+| project TimeGenerated, Caller, CallerIpAddress, OperationNameValue, _ResourceId,
+          AppId = tostring(Claims_d.appid)</pre>
+<p>Each row answers who, what, when and from which IP. <code>AppId</code> adds the application that got the token, which separates the portal and the Azure CLI from your own pipeline's app. The status shows up as "Success" or "Succeeded" depending on the source, so the query accepts both.</p>
+<p>For a few rare and dangerous operations you don't want to wait until someone asks. An <strong>activity log alert</strong> fires on a matching entry, with no query to write:</p>
+<pre>az monitor activity-log alert create -n alert-sql-db-delete -g rg-monitoring \\
+  --scope "/subscriptions/$SUB_ID" \\
+  --condition category=Administrative and operationName=Microsoft.Sql/servers/databases/delete \\
+  --action-group ag-oncall</pre>
+<p>Good candidates are deletes in production, role assignments (<code>Microsoft.Authorization/roleAssignments/write</code>), and changes to the diagnostic settings themselves.</p>
+<p>One subscription is easy. In an organization with dozens, add a diagnostic setting on the top <strong>management group</strong> as well. It exports management-group events, such as policy assignments and moves between groups, for the whole tree. It does <em>not</em> replace the subscription settings, because events that resource providers write directly don't propagate up to it. So keep a setting on every subscription too, deployed by Azure Policy (<code>DeployIfNotExists</code>) so that new subscriptions get one automatically.</p>
+<blockquote>⚠️ Production tip: an attacker with Owner on a subscription can delete its diagnostic setting, or the workspace it writes to. Send the copy to a separate workspace and Storage account in a security subscription that workload owners can't touch, put a time-based immutability policy (WORM) on the container, and alert on <code>Microsoft.Insights/diagnosticSettings/delete</code>.</blockquote>
+<p>With that in place, our night becomes a query. Let's run it.</p>`,
+`<p>התשובה היא <strong>diagnostic setting אחד על ה-subscription</strong>. הוא שולח את ה-Activity Log לעד שלושה סוגי יעדים: Log Analytics workspace (כדי לשאול ולהתריע), Storage account (ארכיון זול לשנים) או Event Hubs (ל-SIEM מחוץ ל-Azure). אין חיוב על ingestion של ה-Activity Log ל-Log Analytics. משלמים על retention רק מעבר ל-90 הימים הראשונים, ועד 12 שנים. הפקודה הזאת שולחת את כל שמונה הקטגוריות ל-workspace של אבטחה ול-account של ארכיון:</p>
+<pre>az monitor diagnostic-settings subscription create -n activity-to-sec \\
+  --location westeurope \\
+  --workspace "$SEC_LAW_ID" \\
+  --storage-account "$AUDIT_SA_ID" \\
+  --logs '[{"category":"Administrative","enabled":true},{"category":"Security","enabled":true},
+           {"category":"ServiceHealth","enabled":true},{"category":"Alert","enabled":true},
+           {"category":"Recommendation","enabled":true},{"category":"Policy","enabled":true},
+           {"category":"Autoscale","enabled":true},{"category":"ResourceHealth","enabled":true}]'</pre>
+<p>כמו כל diagnostic setting, הוא לא רטרואקטיבי: הוא מתחיל מהאירוע הבא. מעכשיו הרשומות נוחתות בטבלה <code>AzureActivity</code>. העמודות השימושיות בה:</p>
+<ul>
+<li><code>Caller</code>: אימייל או UPN כשמדובר באדם, ו-GUID כשמדובר ב-service principal או ב-managed identity;</li>
+<li><code>CallerIpAddress</code>, <code>OperationNameValue</code> (למשל <code>Microsoft.Sql/servers/databases/delete</code>), <code>ActivityStatusValue</code> ו-<code>CategoryValue</code>;</li>
+<li><code>CorrelationId</code>, שמשותף לכל האירועים של פעולה אחת;</li>
+<li>העמודות הדינמיות <code>Claims_d</code> (ה-token של מי שקרא), <code>Authorization_d</code> (ה-action וה-scope שאישרו את הפעולה) ו-<code>Properties_d</code>.</li>
+</ul>
+<p>הערכים לא תמיד מגיעים באותן אותיות גדולות וקטנות, ולכן משווים מחרוזות עם <code>=~</code> ו-<code>in~</code>. השאילתה הזאת מציגה כל מחיקה מוצלחת מהיום האחרון, עם מי ומאיפה:</p>
+<pre>AzureActivity
+| where TimeGenerated &gt; ago(1d)
+| where CategoryValue =~ "Administrative" and OperationNameValue endswith "/delete"
+| where ActivityStatusValue in~ ("Success", "Succeeded")
+| project TimeGenerated, Caller, CallerIpAddress, OperationNameValue, _ResourceId,
+          AppId = tostring(Claims_d.appid)</pre>
+<p>כל שורה עונה על מי, מה, מתי ומאיזה IP. העמודה <code>AppId</code> מוסיפה את האפליקציה שקיבלה את ה-token, וכך אפשר להבדיל בין הפורטל וה-Azure CLI לבין האפליקציה של ה-pipeline שלך. הסטטוס מופיע כ-"Success" או כ-"Succeeded", תלוי במקור, ולכן השאילתה מקבלת את שניהם.</p>
+<p>על כמה פעולות נדירות ומסוכנות לא רוצים לחכות עד שמישהו ישאל. <strong>Activity log alert</strong> נורה על רשומה מתאימה, בלי לכתוב שאילתה:</p>
+<pre>az monitor activity-log alert create -n alert-sql-db-delete -g rg-monitoring \\
+  --scope "/subscriptions/$SUB_ID" \\
+  --condition category=Administrative and operationName=Microsoft.Sql/servers/databases/delete \\
+  --action-group ag-oncall</pre>
+<p>מועמדים טובים הם מחיקות ב-production, הקצאות תפקידים (<code>Microsoft.Authorization/roleAssignments/write</code>), ושינויים ב-diagnostic settings עצמם.</p>
+<p>subscription אחד זה קל. בארגון עם עשרות subscriptions, הוסף diagnostic setting גם על ה-<strong>management group</strong> העליון. הוא מייצא אירועים של management groups, כמו הקצאות policy והעברות בין קבוצות, לכל העץ. הוא <em>לא</em> מחליף את ההגדרות של ה-subscriptions, כי אירועים שה-resource providers כותבים ישירות לא עולים אליו. לכן השאר setting גם על כל subscription, ופרוס אותו עם Azure Policy (<code>DeployIfNotExists</code>) כדי ש-subscriptions חדשים יקבלו אותו אוטומטית.</p>
+<blockquote>⚠️ טיפ לפרודקשן: תוקף עם Owner על subscription יכול למחוק את ה-diagnostic setting שלו, או את ה-workspace שהוא כותב אליו. שלח את העותק ל-workspace ול-Storage account נפרדים, ב-subscription של אבטחה שבעלי ה-workloads לא נוגעים בו. שים על ה-container מדיניות immutability מבוססת זמן (WORM), והגדר התראה על <code>Microsoft.Insights/diagnosticSettings/delete</code>.</blockquote>
+<p>כשכל זה במקום, הלילה שלנו הופך לשאילתה. בוא נריץ אותה.</p>`
+        )
+      },
+      {
+        h: t("02:00: who deleted the database, and with which identity?", "02:00: מי מחק את ה-database, ועם איזו זהות?"),
+        body: t(
+`<p>First rule of every investigation: the logs are in UTC. 02:00 in Israel in December is 00:00 UTC, so we search from 23:30 to 00:30. Look at the <code>Caller</code> column before anything else:</p>
+<pre>AzureActivity
+| where TimeGenerated between (datetime(2026-12-29T23:30:00Z) .. datetime(2026-12-30T00:30:00Z))
+| where OperationNameValue =~ "Microsoft.Sql/servers/databases/delete"
+| project TimeGenerated, Caller, CallerIpAddress, ActivityStatusValue, CorrelationId
+
+TimeGenerated         Caller                                CallerIpAddress  ActivityStatusValue
+2026-12-30 00:00:41   7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77  203.0.113.45     Started
+2026-12-30 00:00:44   7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77  203.0.113.45     Succeeded</pre>
+<p>Two rows with the same <code>CorrelationId</code>: the operation started, then succeeded. The <code>Caller</code> is a GUID, not an email, so this wasn't a person signed in with a user account. It's an application identity, a <strong>service principal</strong> or a <strong>managed identity</strong>. Which one, and whose? Ask Entra ID:</p>
+<pre>az ad sp show --id 7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77 \\
+  --query "{name:displayName, type:servicePrincipalType, appId:appId}" -o table
+
+Name          Type         AppId
+------------  -----------  ------------------------------------
+sp-deploy-ci  Application  0a8e7c2d-41b6-4f0e-8d3a-9c5b2e7f1a04</pre>
+<p><code>Application</code> means the service principal of an app registration, which signs in with a client secret, a certificate or a federated credential. <code>ManagedIdentity</code> would point at an Azure resource (a VM, a Function) whose code made the call, and the investigation would move to that resource. Here it's the identity of the CI pipeline. But no pipeline ran at 02:00, and <code>203.0.113.45</code> isn't one of the build agents.</p>
+<p>The Activity Log can't say how the caller got its token. That's in the <strong>Entra ID sign-in logs</strong>, a separate log of the tenant. Entra keeps it 30 days with P1 or P2 (7 days on the free tier), and you send it to a workspace with Entra's own diagnostic setting. Service principals have their own table:</p>
+<pre>AADServicePrincipalSignInLogs
+| where TimeGenerated between (datetime(2026-12-29T22:00:00Z) .. datetime(2026-12-30T00:30:00Z))
+| where ServicePrincipalId == "7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77" or IPAddress == "203.0.113.45"
+| project TimeGenerated, ServicePrincipalName, IPAddress, ResultType,
+          ClientCredentialType, ServicePrincipalCredentialKeyId, ResourceDisplayName</pre>
+<p>The result closes the first half of the case. At 23:52 UTC <code>sp-deploy-ci</code> signed in from that IP with a client secret, and <code>ServicePrincipalCredentialKeyId</code> names which secret: the one pasted into a build log last month. People have <code>SigninLogs</code> and <code>AADNonInteractiveUserSignInLogs</code>, with the UPN, MFA and Conditional Access results; managed identities have <code>AADManagedIdentitySignInLogs</code>. Changes in the tenant itself, such as a new secret added to an app or a role given to a user, are in the Entra <code>AuditLogs</code> table, not in the Activity Log.</p>
+<p>Now widen the window and ask what else that identity did:</p>
+<pre>AzureActivity
+| where TimeGenerated &gt; ago(7d) and Caller =~ "7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77"
+| summarize first=min(TimeGenerated), last=max(TimeGenerated), n=count() by OperationNameValue, Resource
+| order by first asc</pre>
+<p>One line stands out: <code>Microsoft.Compute/virtualMachines/runCommand/action</code> on <code>vm-jump-01</code> at 23:55. Run Command executes a script inside a VM as SYSTEM. The cloud log says that a script was sent; only the VM knows what it did. We'll go inside in a moment. First, how would the same night look on the other two clouds?</p>`,
+`<p>הכלל הראשון של כל חקירה: הלוגים הם ב-UTC. השעה 02:00 בישראל בדצמבר היא 00:00 ב-UTC, ולכן מחפשים בין 23:30 ל-00:30. הסתכל קודם כול על העמודה <code>Caller</code>:</p>
+<pre>AzureActivity
+| where TimeGenerated between (datetime(2026-12-29T23:30:00Z) .. datetime(2026-12-30T00:30:00Z))
+| where OperationNameValue =~ "Microsoft.Sql/servers/databases/delete"
+| project TimeGenerated, Caller, CallerIpAddress, ActivityStatusValue, CorrelationId
+
+TimeGenerated         Caller                                CallerIpAddress  ActivityStatusValue
+2026-12-30 00:00:41   7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77  203.0.113.45     Started
+2026-12-30 00:00:44   7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77  203.0.113.45     Succeeded</pre>
+<p>שתי שורות עם אותו <code>CorrelationId</code>: הפעולה התחילה, ואז הצליחה. ה-<code>Caller</code> הוא GUID ולא אימייל, כלומר זה לא היה אדם שהתחבר עם חשבון משתמש. זו זהות של אפליקציה: <strong>service principal</strong> או <strong>managed identity</strong>. איזו מהן, ושל מי? שואלים את Entra ID:</p>
+<pre>az ad sp show --id 7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77 \\
+  --query "{name:displayName, type:servicePrincipalType, appId:appId}" -o table
+
+Name          Type         AppId
+------------  -----------  ------------------------------------
+sp-deploy-ci  Application  0a8e7c2d-41b6-4f0e-8d3a-9c5b2e7f1a04</pre>
+<p>הערך <code>Application</code> אומר שזה ה-service principal של app registration, שמתחבר עם client secret, עם certificate או עם federated credential. הערך <code>ManagedIdentity</code> היה מצביע על משאב ב-Azure (VM, Function) שהקוד שלו ביצע את הקריאה, והחקירה הייתה עוברת למשאב הזה. כאן זו הזהות של ה-pipeline של ה-CI. אבל שום pipeline לא רץ ב-02:00, והכתובת <code>203.0.113.45</code> היא לא אחד מה-build agents.</p>
+<p>ה-Activity Log לא יכול לומר איך הקורא השיג את ה-token שלו. זה נמצא ב-<strong>sign-in logs של Entra ID</strong>, לוג נפרד של ה-tenant. ב-Entra הוא נשמר 30 ימים עם P1 או P2 (ו-7 ימים ברישיון החינמי), ושולחים אותו ל-workspace עם diagnostic setting של Entra עצמו. ל-service principals יש טבלה משלהם:</p>
+<pre>AADServicePrincipalSignInLogs
+| where TimeGenerated between (datetime(2026-12-29T22:00:00Z) .. datetime(2026-12-30T00:30:00Z))
+| where ServicePrincipalId == "7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77" or IPAddress == "203.0.113.45"
+| project TimeGenerated, ServicePrincipalName, IPAddress, ResultType,
+          ClientCredentialType, ServicePrincipalCredentialKeyId, ResourceDisplayName</pre>
+<p>התוצאה סוגרת את החצי הראשון של התיק. ב-23:52 לפי UTC, ה-<code>sp-deploy-ci</code> התחבר מאותה כתובת עם client secret, והעמודה <code>ServicePrincipalCredentialKeyId</code> אומרת איזה secret: זה שהודבק ללוג של build בחודש שעבר. לאנשים יש את <code>SigninLogs</code> ואת <code>AADNonInteractiveUserSignInLogs</code>, עם ה-UPN ועם התוצאות של MFA ושל Conditional Access. ל-managed identities יש את <code>AADManagedIdentitySignInLogs</code>. שינויים ב-tenant עצמו, כמו secret חדש שנוסף לאפליקציה או תפקיד שניתן למשתמש, נמצאים בטבלה <code>AuditLogs</code> של Entra ולא ב-Activity Log.</p>
+<p>עכשיו הרחב את החלון ושאל מה עוד הזהות הזאת עשתה:</p>
+<pre>AzureActivity
+| where TimeGenerated &gt; ago(7d) and Caller =~ "7f3c9a2e-5b1d-4c8e-9a0f-2d6b8e4c1a77"
+| summarize first=min(TimeGenerated), last=max(TimeGenerated), n=count() by OperationNameValue, Resource
+| order by first asc</pre>
+<p>שורה אחת בולטת: <code>Microsoft.Compute/virtualMachines/runCommand/action</code> על <code>vm-jump-01</code> ב-23:55. הפעולה Run Command מריצה סקריפט בתוך VM בתור SYSTEM. הלוג של הענן אומר שסקריפט נשלח, ורק ה-VM יודע מה הסקריפט עשה. ניכנס פנימה עוד רגע. קודם, איך אותו לילה היה נראה בשני העננים האחרים?</p>`
+        )
+      },
+      {
+        h: t("The same question in AWS and GCP", "אותה שאלה ב-AWS וב-GCP"),
+        body: t(
+`<p><strong>AWS CloudTrail</strong> records API calls to AWS. <em>Management events</em> are the control plane, such as <code>TerminateInstances</code>, <code>DeleteDBInstance</code> or <code>AttachRolePolicy</code>. Out of the box you get <strong>Event history</strong>: 90 days of management events, per region, free, searchable by one attribute at a time:</p>
+<pre>aws cloudtrail lookup-events --region eu-west-1 \\
+  --lookup-attributes AttributeKey=EventName,AttributeValue=DeleteDBInstance \\
+  --start-time 2026-12-29T23:30:00Z --end-time 2026-12-30T00:30:00Z \\
+  --query 'Events[].{time:EventTime,user:Username,event:EventName}' --output table</pre>
+<p>The full record of each event answers "who" in <code>userIdentity</code> (an IAM user, an assumed-role session, a federated user) and "from where" in <code>sourceIPAddress</code>. Unlike Azure, a call that IAM refused is recorded too, with <code>errorCode</code> set to <code>AccessDenied</code>, which makes permission probing visible.</p>
+<p>Event history is a convenience, not an audit trail. For that you create a <strong>trail</strong> that writes to S3, ideally an <strong>organization trail</strong> from the management account into a separate log-archive account with S3 Object Lock. The first copy of management events is free. <strong>Data events</strong>, such as S3 <code>GetObject</code> or Lambda <code>Invoke</code>, are off by default and billed per event; they're the AWS equivalent of Azure resource logs. <strong>CloudTrail Lake</strong> adds SQL over event data stores with up to about 10 years of retention, but it stopped taking new customers on May 31, 2026, so new setups query the trail's files with Athena or ship them to CloudWatch Logs or a SIEM.</p>
+<p><strong>GCP Cloud Audit Logs</strong> splits the same idea into four types:</p>
+<ul>
+<li><strong>Admin Activity</strong>: changes to configuration and metadata, the control plane. Always written, can't be disabled, kept 400 days in the <code>_Required</code> bucket.</li>
+<li><strong>Data Access</strong>: reads of configuration and reads and writes of user data. Off by default except for BigQuery, and they can be large and billed. You enable them per service in the audit config of the IAM policy.</li>
+<li><strong>System Event</strong>: actions by Google's own systems, such as live-migrating a VM. Always written, 400 days.</li>
+<li><strong>Policy Denied</strong>: access refused by a security policy such as VPC Service Controls. Written by default, billed for storage, and you can exclude them.</li>
+</ul>
+<p>The identity is in <code>protoPayload.authenticationInfo.principalEmail</code> and the IP in <code>protoPayload.requestMetadata.callerIp</code>. The first command below is the GCP version of our KQL query. The second, a <strong>sink</strong> at the organization, copies every audit log of every project into one bucket:</p>
+<pre>gcloud logging read 'logName:"cloudaudit.googleapis.com%2Factivity" AND protoPayload.methodName:"delete"' \\
+  --project=shop-prod --freshness=1d --limit=20 \\
+  --format='table(timestamp, protoPayload.authenticationInfo.principalEmail, protoPayload.methodName)'
+
+gcloud logging sinks create audit-to-archive storage.googleapis.com/acme-audit-archive \\
+  --organization=123456789012 --include-children \\
+  --log-filter='logName:"cloudaudit.googleapis.com"'</pre>
+<p>After creating the sink, give its writer identity permission to write to the bucket, and lock the bucket with a retention policy. Here are the three side by side:</p>
+<table><tr><th></th><th>Azure Activity Log</th><th>AWS CloudTrail</th><th>GCP Cloud Audit Logs</th></tr>
+<tr><td>On by default</td><td>Control plane, per subscription</td><td>Event history: management events</td><td>Admin Activity, System Event, Policy Denied</td></tr>
+<tr><td>Default retention</td><td>90 days</td><td>90 days (Event history)</td><td>400 days (Admin Activity, System Event)</td></tr>
+<tr><td>Data plane</td><td>Resource logs, via diagnostic settings</td><td>Data events, extra cost</td><td>Data Access logs, off except BigQuery</td></tr>
+<tr><td>Keep it longer</td><td>Diagnostic setting to Log Analytics, Storage or Event Hubs</td><td>Trail to S3; CloudTrail Lake for existing customers</td><td>Sink to Cloud Storage, BigQuery, Pub/Sub or a log bucket</td></tr>
+<tr><td>Who and from where</td><td><code>Caller</code>, <code>CallerIpAddress</code>, <code>Claims</code></td><td><code>userIdentity</code>, <code>sourceIPAddress</code></td><td><code>principalEmail</code>, <code>callerIp</code></td></tr>
+<tr><td>Whole organization</td><td>Setting per subscription plus the top management group</td><td>Organization trail</td><td>Organization sink with <code>--include-children</code></td></tr>
+<tr><td>Sign-ins</td><td>Separate: Entra ID sign-in logs</td><td><code>ConsoleLogin</code> events in CloudTrail; IAM Identity Center events</td><td>Separate: Cloud Identity / Workspace login audit</td></tr></table>
+<p>Read the "On by default" row against the "Data plane" row: all three record the control plane for free, and all three make you ask for the data plane. Now back to Azure, and into <code>vm-jump-01</code>.</p>`,
+`<p><strong>AWS CloudTrail</strong> רושם קריאות API ל-AWS. ה-<em>management events</em> הם ה-control plane, כמו <code>TerminateInstances</code>, <code>DeleteDBInstance</code> או <code>AttachRolePolicy</code>. בלי שום הגדרה מקבלים <strong>Event history</strong>: 90 ימים של management events, לכל region בנפרד, בחינם, עם חיפוש לפי מאפיין אחד בכל פעם:</p>
+<pre>aws cloudtrail lookup-events --region eu-west-1 \\
+  --lookup-attributes AttributeKey=EventName,AttributeValue=DeleteDBInstance \\
+  --start-time 2026-12-29T23:30:00Z --end-time 2026-12-30T00:30:00Z \\
+  --query 'Events[].{time:EventTime,user:Username,event:EventName}' --output table</pre>
+<p>הרשומה המלאה של כל אירוע עונה על "מי" בשדה <code>userIdentity</code> (משתמש IAM, session של role שבוצע לו assume, משתמש מ-federation) ועל "מאיפה" בשדה <code>sourceIPAddress</code>. בניגוד ל-Azure, גם קריאה ש-IAM דחה נרשמת, עם <code>errorCode</code> שערכו <code>AccessDenied</code>, וכך רואים מישהו שמגשש אחרי הרשאות.</p>
+<p>ה-Event history הוא נוחות, לא audit trail. בשביל זה יוצרים <strong>trail</strong> שכותב ל-S3, ועדיף <strong>organization trail</strong> מה-management account אל account נפרד של log archive, עם S3 Object Lock. העותק הראשון של ה-management events חינמי. ה-<strong>data events</strong>, כמו <code>GetObject</code> של S3 או <code>Invoke</code> של Lambda, כבויים כברירת מחדל ומחויבים לפי אירוע. הם המקבילה של ה-resource logs ב-Azure. השירות <strong>CloudTrail Lake</strong> מוסיף SQL מעל event data stores עם retention של עד כ-10 שנים, אבל הוא הפסיק לקבל לקוחות חדשים ב-31 במאי 2026. לכן הקמות חדשות שואלות את הקבצים של ה-trail עם Athena, או שולחות אותם ל-CloudWatch Logs או ל-SIEM.</p>
+<p><strong>Cloud Audit Logs של GCP</strong> מחלק את אותו רעיון לארבעה סוגים:</p>
+<ul>
+<li><strong>Admin Activity</strong>: שינויים בקונפיגורציה וב-metadata, כלומר ה-control plane. נכתבים תמיד, אי אפשר לכבות אותם, ונשמרים 400 ימים ב-bucket בשם <code>_Required</code>.</li>
+<li><strong>Data Access</strong>: קריאות של קונפיגורציה, וקריאה וכתיבה של דאטה של משתמשים. כבויים כברירת מחדל חוץ מ-BigQuery, ויכולים להיות גדולים ולעלות כסף. מפעילים אותם לכל שירות ב-audit config של ה-IAM policy.</li>
+<li><strong>System Event</strong>: פעולות של המערכות של Google עצמן, למשל live migration של VM. נכתבים תמיד, ל-400 ימים.</li>
+<li><strong>Policy Denied</strong>: גישה שנדחתה על ידי security policy כמו VPC Service Controls. נכתבים כברירת מחדל, מחויבים על האחסון, ואפשר להחריג אותם.</li>
+</ul>
+<p>הזהות נמצאת ב-<code>protoPayload.authenticationInfo.principalEmail</code>, וה-IP ב-<code>protoPayload.requestMetadata.callerIp</code>. הפקודה הראשונה למטה היא הגרסה של GCP לשאילתת ה-KQL שלנו. השנייה, <strong>sink</strong> ברמת הארגון, מעתיקה כל audit log של כל project ל-bucket אחד:</p>
+<pre>gcloud logging read 'logName:"cloudaudit.googleapis.com%2Factivity" AND protoPayload.methodName:"delete"' \\
+  --project=shop-prod --freshness=1d --limit=20 \\
+  --format='table(timestamp, protoPayload.authenticationInfo.principalEmail, protoPayload.methodName)'
+
+gcloud logging sinks create audit-to-archive storage.googleapis.com/acme-audit-archive \\
+  --organization=123456789012 --include-children \\
+  --log-filter='logName:"cloudaudit.googleapis.com"'</pre>
+<p>אחרי שיצרת את ה-sink, תן ל-writer identity שלו הרשאה לכתוב ל-bucket, ונעל את ה-bucket עם retention policy. הנה שלושתם זה לצד זה:</p>
+<table><tr><th></th><th>Azure Activity Log</th><th>AWS CloudTrail</th><th>GCP Cloud Audit Logs</th></tr>
+<tr><td>פעיל כברירת מחדל</td><td>ה-control plane של כל subscription</td><td>ה-management events ב-Event history</td><td>שלושה סוגים: Admin Activity<br>System Event<br>Policy Denied</td></tr>
+<tr><td>Retention ברירת מחדל</td><td>90 ימים</td><td>90 ימים ב-Event history</td><td>400 ימים ל-Admin Activity ול-System Event</td></tr>
+<tr><td>Data plane</td><td>ב-resource logs, דרך diagnostic settings</td><td>ב-data events, בעלות נוספת</td><td>ב-Data Access logs, שכבויים חוץ מ-BigQuery</td></tr>
+<tr><td>לשמור יותר זמן</td><td>diagnostic setting שכותב ל-Log Analytics, ל-Storage או ל-Event Hubs</td><td>trail שכותב ל-S3, ו-CloudTrail Lake ללקוחות קיימים</td><td>sink שכותב ל-Cloud Storage, ל-BigQuery, ל-Pub/Sub או ל-log bucket</td></tr>
+<tr><td>מי ומאיפה</td><td><code>Caller</code><br><code>CallerIpAddress</code><br><code>Claims</code></td><td><code>userIdentity</code><br><code>sourceIPAddress</code></td><td><code>principalEmail</code><br><code>callerIp</code></td></tr>
+<tr><td>כל הארגון</td><td>setting לכל subscription ועוד אחד על ה-management group העליון</td><td>organization trail אחד</td><td>sink ברמת הארגון עם <code>--include-children</code></td></tr>
+<tr><td>התחברויות</td><td>בנפרד: ה-sign-in logs של Entra ID</td><td>אירועי <code>ConsoleLogin</code> ב-CloudTrail, ואירועים של IAM Identity Center</td><td>בנפרד: ה-login audit של Cloud Identity או Workspace</td></tr></table>
+<p>קרא את השורה "פעיל כברירת מחדל" מול השורה "Data plane": שלושתם רושמים את ה-control plane בחינם, ושלושתם מחייבים אותך לבקש את ה-data plane. עכשיו חזרה ל-Azure, ופנימה אל <code>vm-jump-01</code>.</p>`
+        )
+      },
+      {
+        h: t("Inside the VM: the Windows event log", "בתוך ה-VM: ה-event log של Windows"),
+        body: t(
+`<p>The Activity Log stopped at the VM's door: it shows that <code>sp-deploy-ci</code> sent a Run Command to <code>vm-jump-01</code>, and nothing about what happened next. Windows keeps its own record, the <strong>Windows Event Log</strong>, split into channels. <strong>Security</strong> holds logons, account changes and process creation, and only the audit system can write to it. <strong>System</strong> holds services, drivers and the event log service itself. <strong>Application</strong> holds what programs report. And there are hundreds of <code>Microsoft-Windows-*/Operational</code> channels, such as <code>Microsoft-Windows-PowerShell/Operational</code> and <code>Microsoft-Windows-TaskScheduler/Operational</code>. These event IDs carry most investigations:</p>
+<table><tr><th>Event ID</th><th>Channel</th><th>What happened</th></tr>
+<tr><td>4624 / 4625</td><td>Security</td><td>A logon succeeded / failed. The logon type says how: 2 at the keyboard, 3 from the network (SMB, WinRM), 5 a service, 10 Remote Desktop.</td></tr>
+<tr><td>4688</td><td>Security</td><td>A process was created. The command line is included only if a separate policy is on.</td></tr>
+<tr><td>4720 / 4732</td><td>Security</td><td>A user account was created / a member was added to a local security group, such as Administrators.</td></tr>
+<tr><td>4719</td><td>Security</td><td>The system audit policy was changed.</td></tr>
+<tr><td>1102</td><td>Security</td><td>The audit log was cleared. For other logs, event 104 appears in System.</td></tr>
+<tr><td>4104</td><td>PowerShell Operational</td><td>Script Block Logging: the text of a PowerShell script block that ran.</td></tr></table>
+<p>Here is how you ask Windows for them, from an elevated PowerShell. The first command lists the Remote Desktop logons of the last six hours with the user and the source IP. In event 4624 the logon type is property 8, the user name property 5 and the IP property 18:</p>
+<pre>Get-WinEvent -FilterHashtable @{ LogName='Security'; Id=4624; StartTime=(Get-Date).AddHours(-6) } |
+  Where-Object { $_.Properties[8].Value -eq 10 } |
+  Select-Object TimeCreated, @{n='User';e={$_.Properties[5].Value}}, @{n='IP';e={$_.Properties[18].Value}}
+
+wevtutil qe Security /q:"*[System[(EventID=4720 or EventID=4732 or EventID=1102)]]" /c:20 /rd:true /f:text</pre>
+<p><code>-FilterHashtable</code> filters inside the event log service, so it stays fast on a large log; piping everything into <code>Where-Object</code> instead would read every event. <code>wevtutil qe</code> does the same from <code>cmd</code> with an XPath query: here, the 20 newest account creations, group additions and log clears, newest first (<code>/rd:true</code>).</p>
+<p>On <code>vm-jump-01</code> they tell the rest of the story. At 23:55 a local user <code>svc-backup2</code> was created (4720) and added to Administrators (4732). At 23:58 that user logged on over Remote Desktop (4624, type 10) from <code>203.0.113.45</code>, the same IP as in the cloud log.</p>
+<p>None of this exists if auditing is off, and some of the best parts are off by default. Check the policy that is really in effect with <code>auditpol</code>:</p>
+<pre>auditpol /get /category:*
+
+System audit policy
+Category/Subcategory                      Setting
+Logon/Logoff
+  Logon                                   Success and Failure
+Detailed Tracking
+  Process Creation                        No Auditing</pre>
+<p>"No Auditing" on Process Creation means no 4688 at all. Set the <strong>Advanced Audit Policy</strong> with Group Policy (Computer Configuration, Advanced Audit Policy Configuration), and make sure the old basic audit categories don't overwrite it; event 4719 is logged when that happens. For 4688, enable <em>Audit Process Creation</em> and also <em>Include command line in process creation events</em>. Without the second you see that <code>powershell.exe</code> ran, but not what it was told to do.</p>
+<p>For PowerShell itself, enable <em>Turn on PowerShell Script Block Logging</em>. Event 4104 then records the text of each script block as PowerShell runs it, even when it arrived Base64-encoded. That's where you'd read the Run Command script that created <code>svc-backup2</code>.</p>
+<blockquote>💡 Real world: most SOC teams add <strong>Sysmon</strong> (from Sysinternals) as the deeper layer. It's a service plus a driver that writes to <code>Microsoft-Windows-Sysmon/Operational</code>: process creation with the full command line, the parent and file hashes (event 1), network connections per process (event 3, off until the configuration enables it), one process opening another such as LSASS (event 10), file creation (event 11) and DNS queries (event 22). Install it with a configuration that filters the noise: <code>sysmon64 -accepteula -i sysmonconfig.xml</code>.</blockquote>
+<p>Now we know what happened on the VM. But we read it on the VM, and that's exactly the place an attacker controls.</p>`,
+`<p>ה-Activity Log נעצר בדלת של ה-VM: הוא מראה ש-<code>sp-deploy-ci</code> שלח Run Command ל-<code>vm-jump-01</code>, ולא כלום על מה שקרה אחר כך. ל-Windows יש תיעוד משלו, ה-<strong>Windows Event Log</strong>, שמחולק לערוצים (channels). הערוץ <strong>Security</strong> מחזיק התחברויות, שינויים בחשבונות ויצירת תהליכים, ורק מערכת ה-audit יכולה לכתוב אליו. הערוץ <strong>System</strong> מחזיק שירותים, drivers ואת שירות ה-event log עצמו. הערוץ <strong>Application</strong> מחזיק את מה שתוכניות מדווחות. ויש מאות ערוצים מהצורה <code>Microsoft-Windows-*/Operational</code>, כמו <code>Microsoft-Windows-PowerShell/Operational</code> ו-<code>Microsoft-Windows-TaskScheduler/Operational</code>. מזהי האירועים האלה נושאים את רוב החקירות:</p>
+<table><tr><th>Event ID</th><th>ערוץ</th><th>מה קרה</th></tr>
+<tr><td>4624 / 4625</td><td>Security</td><td>התחברות הצליחה / נכשלה. ה-logon type אומר איך: 2 ליד המקלדת, 3 מהרשת (SMB, WinRM), 5 שירות, 10 Remote Desktop.</td></tr>
+<tr><td>4688</td><td>Security</td><td>נוצר תהליך. ה-command line נכלל רק אם policy נפרד מופעל.</td></tr>
+<tr><td>4720 / 4732</td><td>Security</td><td>נוצר חשבון משתמש / נוסף חבר לקבוצת אבטחה מקומית, כמו Administrators.</td></tr>
+<tr><td>4719</td><td>Security</td><td>ה-audit policy של המערכת שונה.</td></tr>
+<tr><td>1102</td><td>Security</td><td>ה-audit log נמחק. בלוגים אחרים מופיע אירוע 104 בערוץ System.</td></tr>
+<tr><td>4104</td><td>PowerShell Operational</td><td>כשמופעל Script Block Logging, נרשם הטקסט של כל script block שרץ ב-PowerShell.</td></tr></table>
+<p>כך שואלים עליהם את Windows, מ-PowerShell עם הרשאות admin. הפקודה הראשונה מציגה את התחברויות ה-Remote Desktop של שש השעות האחרונות, עם המשתמש וה-IP שממנו הגיעו. באירוע 4624 ה-logon type הוא property מספר 8, שם המשתמש property מספר 5, וה-IP property מספר 18:</p>
+<pre>Get-WinEvent -FilterHashtable @{ LogName='Security'; Id=4624; StartTime=(Get-Date).AddHours(-6) } |
+  Where-Object { $_.Properties[8].Value -eq 10 } |
+  Select-Object TimeCreated, @{n='User';e={$_.Properties[5].Value}}, @{n='IP';e={$_.Properties[18].Value}}
+
+wevtutil qe Security /q:"*[System[(EventID=4720 or EventID=4732 or EventID=1102)]]" /c:20 /rd:true /f:text</pre>
+<p>הפרמטר <code>-FilterHashtable</code> מסנן בתוך שירות ה-event log, ולכן הוא נשאר מהיר גם על לוג גדול. אם היית מעביר הכול ל-<code>Where-Object</code>, הוא היה קורא כל אירוע. הפקודה <code>wevtutil qe</code> עושה את אותו דבר מ-<code>cmd</code> עם שאילתת XPath: כאן, 20 האירועים האחרונים של יצירת חשבון, הוספה לקבוצה ומחיקת לוג, מהחדש לישן (<code>/rd:true</code>).</p>
+<p>על <code>vm-jump-01</code> הם מספרים את המשך הסיפור. ב-23:55 נוצר משתמש מקומי בשם <code>svc-backup2</code> (אירוע 4720) ונוסף ל-Administrators (אירוע 4732). ב-23:58 המשתמש הזה התחבר ב-Remote Desktop (אירוע 4624, סוג 10) מהכתובת <code>203.0.113.45</code>, אותו IP שראינו בלוג של הענן.</p>
+<p>שום דבר מזה לא קיים אם ה-auditing כבוי, וחלק מהדברים הכי טובים כבויים כברירת מחדל. בדוק את ה-policy שבאמת בתוקף עם <code>auditpol</code>:</p>
+<pre>auditpol /get /category:*
+
+System audit policy
+Category/Subcategory                      Setting
+Logon/Logoff
+  Logon                                   Success and Failure
+Detailed Tracking
+  Process Creation                        No Auditing</pre>
+<p>הערך "No Auditing" ב-Process Creation אומר שאין שום אירוע 4688. הגדר את ה-<strong>Advanced Audit Policy</strong> דרך Group Policy (תחת Computer Configuration, בחלק Advanced Audit Policy Configuration), וודא שקטגוריות ה-audit הבסיסיות הישנות לא דורסות אותו. כשזה קורה נרשם אירוע 4719. בשביל 4688 הפעל את <em>Audit Process Creation</em>, וגם את <em>Include command line in process creation events</em>. בלי השני תראה ש-<code>powershell.exe</code> רץ, אבל לא מה אמרו לו לעשות.</p>
+<p>בשביל PowerShell עצמו הפעל את <em>Turn on PowerShell Script Block Logging</em>. מאותו רגע אירוע 4104 רושם את הטקסט של כל script block כפי ש-PowerShell מריץ אותו, גם כשהוא הגיע מקודד ב-Base64. שם היית קורא את הסקריפט של ה-Run Command שיצר את <code>svc-backup2</code>.</p>
+<blockquote>💡 מהשטח: רוב צוותי ה-SOC מוסיפים את <strong>Sysmon</strong> (של Sysinternals) כשכבה עמוקה יותר. זה שירות ועוד driver שכותבים לערוץ <code>Microsoft-Windows-Sysmon/Operational</code>: יצירת תהליכים עם ה-command line המלא, תהליך האב וה-hashes של הקובץ (אירוע 1), חיבורי רשת לפי תהליך (אירוע 3, כבוי עד שהקונפיגורציה מפעילה אותו), תהליך שפותח תהליך אחר כמו LSASS (אירוע 10), יצירת קבצים (אירוע 11) ושאילתות DNS (אירוע 22). מתקינים אותו עם קונפיגורציה שמסננת את הרעש: <code>sysmon64 -accepteula -i sysmonconfig.xml</code>.</blockquote>
+<p>עכשיו אנחנו יודעים מה קרה על ה-VM. אבל קראנו את זה על ה-VM, וזה בדיוק המקום שהתוקף שולט בו.</p>`
+        )
+      },
+      {
+        h: t("Get the events off the machine before someone erases them", "להוציא את האירועים מהמכונה לפני שמישהו ימחק אותם"),
+        body: t(
+`<p>A log that lives only on the machine has two enemies. The first is size. Each channel is a file with a maximum size, and by default it overwrites the oldest events when it fills up. A busy server with process auditing can roll its Security log over in hours. See the current limit and raise it (the size is in bytes, 1 GB here):</p>
+<pre>wevtutil gl Security
+wevtutil sl Security /ms:1073741824</pre>
+<p>The second enemy is the attacker. Anyone with admin rights can run <code>wevtutil cl Security</code>. Windows writes event 1102 when that happens, but by then the history is gone. The answer to both enemies is the same: ship events off the box as they're written. There are two common ways:</p>
+<ul>
+<li><strong>Windows Event Forwarding (WEF)</strong> is built into Windows, with no agent to install. A Group Policy points machines at a <strong>Windows Event Collector</strong> server, and they push the events that a subscription selects over WinRM, authenticated with Kerberos. The collector stores them in its <code>ForwardedEvents</code> log, where a SIEM agent can pick them up. Plan for about 3,000 events per second per collector.</li>
+<li><strong>The Azure Monitor Agent (AMA)</strong> with a <strong>data collection rule</strong> (DCR) sends events straight to Log Analytics, from Azure VMs and, through Azure Arc, from servers on-prem. The DCR selects events with XPath, such as <code>Security!*[System[(EventID=4624 or EventID=4688)]]</code>. Events land in the <code>Event</code> table. With Microsoft Sentinel's "Windows Security Events via AMA" connector, Security events go to the <code>SecurityEvent</code> table instead, with columns ready for queries.</li>
+</ul>
+<p>With <code>SecurityEvent</code> in the same workspace as <code>AzureActivity</code>, the whole night is a query away. This one shows logons, processes and account changes on the VM in the hour of the deletion:</p>
+<pre>SecurityEvent
+| where TimeGenerated between (datetime(2026-12-29T23:30:00Z) .. datetime(2026-12-30T00:30:00Z))
+| where Computer startswith "vm-jump-01"
+| where EventID in (4624, 4625, 4688, 4720, 4732, 1102)
+| project TimeGenerated, EventID, Activity, Account, LogonType, IpAddress, CommandLine
+| order by TimeGenerated asc</pre>
+<p>Read it next to the Activity Log query, by time: a sign-in with the leaked secret at 23:52, Run Command at 23:55, a new local admin at 23:55, a Remote Desktop logon at 23:58, the database deleted at 00:00. The cloud log told you who changed the VM and the database. The Windows log told you who logged into the VM and what ran there. Neither one alone tells the story.</p>
+<blockquote>⚠️ Production tip: command-line auditing and Script Block Logging write down whatever was on the command line or in the script, including passwords someone passed as arguments. Treat the Security log, <code>SecurityEvent</code> and <code>Event</code> as sensitive data: limit who can read them, with table-level RBAC in the workspace, and fix the scripts that pass secrets on the command line.</blockquote>
+<p>That's the whole trail. What's left is to make sure it's there before the next night.</p>`,
+`<p>ללוג שחי רק על המכונה יש שני אויבים. הראשון הוא הגודל. כל ערוץ הוא קובץ עם גודל מקסימלי, וכברירת מחדל הוא דורס את האירועים הישנים ביותר כשהוא מתמלא. שרת עמוס עם audit על תהליכים יכול לעשות rollover ל-Security log שלו תוך שעות. בדוק את המגבלה הנוכחית והגדל אותה (הגודל בבתים, כאן 1 GB):</p>
+<pre>wevtutil gl Security
+wevtutil sl Security /ms:1073741824</pre>
+<p>האויב השני הוא התוקף. כל מי שיש לו הרשאות admin יכול להריץ <code>wevtutil cl Security</code>. מערכת Windows כותבת אירוע 1102 כשזה קורה, אבל אז ההיסטוריה כבר נעלמה. התשובה לשני האויבים זהה: להוציא את האירועים מהמכונה ברגע שהם נכתבים. יש שתי דרכים נפוצות:</p>
+<ul>
+<li><strong>Windows Event Forwarding</strong> (ובקיצור WEF) מובנה ב-Windows, בלי agent להתקין. הגדרת Group Policy מכוונת את המכונות לשרת <strong>Windows Event Collector</strong>, והן דוחפות אליו את האירועים שה-subscription בוחר, מעל WinRM ועם אימות Kerberos. ה-collector שומר אותם בלוג <code>ForwardedEvents</code> שלו, ומשם agent של SIEM יכול לאסוף אותם. תכנן בערך 3,000 אירועים בשנייה לכל collector.</li>
+<li><strong>ה-Azure Monitor Agent</strong> (ובקיצור AMA) עם <strong>data collection rule</strong> (או DCR) שולח אירועים ישר ל-Log Analytics, מ-VMs ב-Azure, ודרך Azure Arc גם משרתים on-prem. ה-DCR בוחר אירועים עם XPath, למשל <code>Security!*[System[(EventID=4624 or EventID=4688)]]</code>. האירועים נוחתים בטבלה <code>Event</code>. עם ה-connector של Microsoft Sentinel בשם "Windows Security Events via AMA", אירועי Security הולכים במקום זה לטבלה <code>SecurityEvent</code>, עם עמודות מוכנות לשאילתות.</li>
+</ul>
+<p>כש-<code>SecurityEvent</code> נמצאת באותו workspace עם <code>AzureActivity</code>, כל הלילה נמצא במרחק שאילתה. השאילתה הזאת מציגה התחברויות, תהליכים ושינויי חשבונות על ה-VM בשעה של המחיקה:</p>
+<pre>SecurityEvent
+| where TimeGenerated between (datetime(2026-12-29T23:30:00Z) .. datetime(2026-12-30T00:30:00Z))
+| where Computer startswith "vm-jump-01"
+| where EventID in (4624, 4625, 4688, 4720, 4732, 1102)
+| project TimeGenerated, EventID, Activity, Account, LogonType, IpAddress, CommandLine
+| order by TimeGenerated asc</pre>
+<p>קרא אותה ליד השאילתה של ה-Activity Log, לפי השעה: התחברות עם ה-secret שדלף ב-23:52, הפעלת Run Command ב-23:55, משתמש admin מקומי חדש ב-23:55, התחברות Remote Desktop ב-23:58, וה-database נמחק ב-00:00. הלוג של הענן אמר לך מי שינה את ה-VM ואת ה-database. הלוג של Windows אמר לך מי התחבר ל-VM ומה רץ עליו. אף אחד מהם לבד לא מספר את הסיפור.</p>
+<blockquote>⚠️ טיפ לפרודקשן: audit של command lines ו-Script Block Logging רושמים את כל מה שהיה ב-command line או בסקריפט, כולל סיסמאות שמישהו העביר כארגומנטים. התייחס ל-Security log, ל-<code>SecurityEvent</code> ול-<code>Event</code> כמו לדאטה רגיש: הגבל מי יכול לקרוא אותם, עם RBAC ברמת טבלה ב-workspace, ותקן את הסקריפטים שמעבירים סודות ב-command line.</blockquote>
+<p>זה כל המסלול. מה שנשאר הוא לוודא שהוא יהיה שם לפני הלילה הבא.</p>`
+        )
+      },
+      {
+        h: t("Back to 02:00: what to switch on today", "חזרה ל-02:00: מה להפעיל כבר היום"),
+        body: t(
+`<p>Our investigation took twenty minutes because every log was there. Here's the list that makes sure they're there next time, in the order that pays off fastest:</p>
+<ol>
+<li>A diagnostic setting on every subscription (deployed by Azure Policy) and on the top management group, sending the Activity Log to a security workspace and to immutable Storage.</li>
+<li>An Entra ID diagnostic setting for the sign-in logs (users, service principals, managed identities) and the audit logs, into the same workspace, because the Activity Log never says how a token was obtained.</li>
+<li>Resource logs for the data plane that matters: Key Vault, storage accounts with sensitive data, databases.</li>
+<li>Activity log alerts on rare and dangerous operations: production deletes, role assignments, deleted diagnostic settings, Run Command.</li>
+<li>On Windows: Advanced Audit Policy with process creation and command lines, Script Block Logging, Sysmon on the servers that matter, bigger logs, and AMA or WEF to ship them out.</li>
+<li>In AWS, an organization trail with Object Lock. In GCP, Data Access logs for the sensitive services and an organization sink.</li>
+</ol>
+<p>The logs told us who, but the root cause was a client secret that could leak. Workload identity federation gives a pipeline short-lived tokens with nothing to paste into a build log; that's in <a href="#/lesson/cloud-iam-security">Cloud IAM &amp; Security</a>. How attackers use stolen tokens, and how to detect it, is in <a href="#/lesson/sec-identity-attacks">Attackers Log In</a>. The order of an incident (contain first, keep evidence, then recover) is in <a href="#/lesson/sec-incident-cloud-k8s">A Pod Is Compromised</a>. KQL, workspaces and cost are in <a href="#/lesson/azure-monitor-log-analytics">Azure Monitor and Log Analytics</a>, and Active Directory, where many of these Windows events come from, is in <a href="#/lesson/windows-active-directory">Windows Server &amp; Active Directory</a>.</p>`,
+`<p>החקירה שלנו לקחה עשרים דקות, כי כל הלוגים היו שם. הנה הרשימה שמוודאת שהם יהיו שם גם בפעם הבאה, לפי הסדר שמחזיר את ההשקעה הכי מהר:</p>
+<ol>
+<li>הגדרת diagnostic setting על כל subscription (שנפרסת עם Azure Policy) ועל ה-management group העליון, ששולח את ה-Activity Log ל-workspace של אבטחה ול-Storage שאי אפשר לשנות.</li>
+<li>הגדרת diagnostic setting של Entra ID ל-sign-in logs (משתמשים, service principals, managed identities) ול-audit logs, לאותו workspace, כי ה-Activity Log אף פעם לא אומר איך הושג ה-token.</li>
+<li>לוגים של משאבים (resource logs) ל-data plane שחשוב: Key Vault, storage accounts עם דאטה רגיש, מסדי נתונים.</li>
+<li>התראות activity log על פעולות נדירות ומסוכנות: מחיקות ב-production, הקצאות תפקידים, diagnostic settings שנמחקו, ו-Run Command.</li>
+<li>ב-Windows: Advanced Audit Policy עם יצירת תהליכים ו-command lines, Script Block Logging, Sysmon על השרתים שחשובים, לוגים גדולים יותר, ו-AMA או WEF כדי להוציא אותם החוצה.</li>
+<li>ב-AWS, צור organization trail עם Object Lock. ב-GCP, הפעל Data Access logs לשירותים הרגישים ו-sink ברמת הארגון.</li>
+</ol>
+<p>הלוגים אמרו לנו מי, אבל שורש הבעיה היה client secret שיכול לדלוף. מנגנון workload identity federation נותן ל-pipeline טוקנים קצרי חיים, בלי שום דבר שאפשר להדביק ללוג של build. זה נמצא בשיעור <a href="#/lesson/cloud-iam-security">IAM ואבטחה בענן</a>. איך תוקפים משתמשים בטוקנים גנובים ואיך מזהים את זה, נמצא בשיעור <a href="#/lesson/sec-identity-attacks">תוקפים לא פורצים, הם מתחברים</a>. סדר הפעולות בתקרית (קודם בולמים, שומרים ראיות, ואז מתאוששים) נמצא בשיעור <a href="#/lesson/sec-incident-cloud-k8s">נפרץ pod</a>. השפה KQL, ה-workspaces והעלויות נמצאים בשיעור <a href="#/lesson/azure-monitor-log-analytics">Azure Monitor ו-Log Analytics</a>, ו-Active Directory, שממנו מגיעים רבים מאירועי ה-Windows האלה, נמצא בשיעור <a href="#/lesson/windows-active-directory">Windows Server ו-Active Directory</a>.</p>`
+        )
+      }
+    ],
+    handsOn: [
+      { cmd: "az monitor activity-log list --offset 1d --max-events 500 --query \"[?contains(operationName.value, '/delete')].{time:eventTimestamp, who:caller, op:operationName.value, ip:httpRequest.clientIpAddress}\" -o table",
+        what: t("Every delete in the current subscription in the last day, with the caller and the IP. Without --max-events the CLI returns only 50 events.", "כל מחיקה ב-subscription הנוכחי ביום האחרון, עם מי שקרא וה-IP שלו. בלי --max-events ה-CLI מחזיר רק 50 אירועים.") },
+      { cmd: "az monitor diagnostic-settings subscription list -o json",
+        what: t("Is the Activity Log exported at all, and where? An empty list means you have 90 days of history and no more.", "האם ה-Activity Log מיוצא בכלל, ולאן? רשימה ריקה אומרת שיש לך 90 ימים של היסטוריה ולא יותר.") },
+      { cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=ConsoleLogin --max-results 20",
+        what: t("The last console sign-ins in this region from CloudTrail Event history, with the user in each event.", "ההתחברויות האחרונות ל-console ב-region הזה מתוך ה-Event history של CloudTrail, עם המשתמש בכל אירוע.") },
+      { cmd: "Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625; StartTime=(Get-Date).AddDays(-1)} | Group-Object { $_.Properties[19].Value } | Sort-Object Count -Descending | Select-Object -First 10 Count, Name",
+        what: t("Failed logons of the last day on this Windows machine, grouped by source IP (property 19 in event 4625). Run it as administrator.", "התחברויות שנכשלו ביום האחרון על מכונת ה-Windows הזאת, מקובצות לפי ה-IP שממנו הגיעו (property מספר 19 באירוע 4625). הרץ כ-administrator.") },
+      { cmd: "auditpol /get /category:*",
+        what: t("The audit policy really in effect. Look for Process Creation and Logon: \"No Auditing\" there means the events you'll need don't exist.", "ה-audit policy שבאמת בתוקף. חפש את Process Creation ואת Logon: הערך \"No Auditing\" שם אומר שהאירועים שתצטרך לא קיימים.") }
+    ],
+    mnemonic: t(
+      "Four books, one night: the Activity Log says who changed the cloud, Entra sign-ins say how they got in, resource logs say what they did inside a resource, and the Windows Security log says who logged into the machine and what ran. Export all four before you need them.",
+      "ארבעה יומנים, לילה אחד: ה-Activity Log אומר מי שינה את הענן, ה-sign-ins של Entra אומרים איך הוא נכנס, ה-resource logs אומרים מה הוא עשה בתוך משאב, וה-Security log של Windows אומר מי התחבר למכונה ומה רץ. ייצא את ארבעתם לפני שתצטרך אותם."
+    ),
+    pitfalls: [
+      t("Looking for data-plane actions, such as a deleted Key Vault secret or a downloaded blob, in the Activity Log. They're only in resource logs, and only if a diagnostic setting existed before the event.",
+        "לחפש פעולות data plane, כמו סוד שנמחק מ-Key Vault או blob שהורד, ב-Activity Log. הן נמצאות רק ב-resource logs, ורק אם diagnostic setting היה קיים לפני האירוע."),
+      t("Relying on the 90 days. The creator of a resource is recorded only in the Activity Log, and investigations often start months after the change. Export it on day one.",
+        "לסמוך על 90 הימים. מי שיצר משאב נרשם רק ב-Activity Log, וחקירות מתחילות לא פעם חודשים אחרי השינוי. ייצא אותו כבר ביום הראשון."),
+      t("Reading \"no entry\" as \"no attempt\". Requests that ARM rejects during authentication or authorization don't appear in the Activity Log; look at the Entra sign-in logs, and in AWS at CloudTrail events with errorCode AccessDenied.",
+        "לקרוא \"אין רשומה\" כאילו \"לא היה ניסיון\". בקשות ש-ARM דוחה בשלב ה-authentication או ה-authorization לא מופיעות ב-Activity Log. חפש ב-sign-in logs של Entra, וב-AWS באירועים של CloudTrail עם errorCode שערכו AccessDenied."),
+      t("Keeping the only copy where the suspect can delete it: the audit workspace in the same subscription as the workload, or Windows events only on the VM, where wevtutil cl or a rollover erases them.",
+        "לשמור את העותק היחיד במקום שהחשוד יכול למחוק אותו: ה-workspace של ה-audit באותו subscription עם ה-workload, או אירועי Windows רק על ה-VM, ששם wevtutil cl או rollover מוחקים אותם.")
+    ],
+    interview: [
+      { q: t("A production database in Azure was deleted at night. Walk me through finding who did it.", "מסד הנתונים של production ב-Azure נמחק בלילה. תאר איך תמצא מי עשה את זה."),
+        a: t("Convert the time to UTC and query AzureActivity (or the portal's Activity Log, if it's within 90 days) for OperationNameValue Microsoft.Sql/servers/databases/delete: Caller, CallerIpAddress, CorrelationId, Claims_d.appid. If Caller is a UPN, it's a person: check SigninLogs for that user and IP, MFA and Conditional Access. If it's a GUID, run az ad sp show to see whether it's an app's service principal or a managed identity; for a service principal, AADServicePrincipalSignInLogs shows the IP and which credential (key id) was used; for a managed identity, the investigation moves to the resource that holds it. Then list everything that identity did in the window, contain it (disable or rotate the credential, remove role assignments), and restore the database.",
+           "ממירים את השעה ל-UTC ושואלים את AzureActivity (או את ה-Activity Log בפורטל, אם זה בתוך 90 הימים) על OperationNameValue של Microsoft.Sql/servers/databases/delete: Caller, CallerIpAddress, CorrelationId, Claims_d.appid. אם ה-Caller הוא UPN, זה אדם: בודקים ב-SigninLogs את המשתמש ואת ה-IP, את ה-MFA ואת ה-Conditional Access. אם הוא GUID, מריצים az ad sp show כדי לראות אם זה service principal של אפליקציה או managed identity. ל-service principal, הטבלה AADServicePrincipalSignInLogs מראה את ה-IP ואיזה credential (key id) שימש. ל-managed identity, החקירה עוברת למשאב שמחזיק אותה. אחר כך מציגים את כל מה שהזהות עשתה בחלון הזמן, בולמים (מבטלים או מחליפים את ה-credential, מסירים role assignments), ומשחזרים את ה-database.") },
+      { q: t("What is the difference between the Activity Log, resource logs and Entra ID logs?", "מה ההבדל בין ה-Activity Log, ה-resource logs והלוגים של Entra ID?"),
+        a: t("The Activity Log is the subscription's control plane: create, update, delete and actions through ARM, on by default, 90 days. Resource logs are the data plane inside one resource (Key Vault gets, storage reads, SQL audit); they exist only through a diagnostic setting per resource. Entra ID logs belong to the tenant: sign-ins (users, service principals, managed identities) and the directory audit log (app secrets, role and group changes), 30 days with P1/P2. An investigation usually needs all three, joined by identity and time.",
+           "ה-Activity Log הוא ה-control plane של ה-subscription: יצירה, עדכון, מחיקה ו-actions דרך ARM, פעיל כברירת מחדל, ל-90 ימים. ה-resource logs הם ה-data plane בתוך משאב אחד (קבלת סודות ב-Key Vault, קריאות מ-storage, audit של SQL), והם קיימים רק דרך diagnostic setting לכל משאב. הלוגים של Entra ID שייכים ל-tenant: התחברויות (משתמשים, service principals, managed identities) וה-audit log של הספרייה (secrets של אפליקציות, שינויים בתפקידים ובקבוצות), ל-30 ימים עם P1 או P2. חקירה צריכה בדרך כלל את שלושתם, מחוברים לפי זהות ושעה.") },
+      { q: t("How would you make audit logs tamper-resistant across a large cloud organization?", "איך תהפוך audit logs לעמידים בפני מחיקה בארגון ענן גדול?"),
+        a: t("Centralize them outside the reach of workload admins: in Azure, a diagnostic setting on every subscription (enforced by Azure Policy) and the top management group, sending to a workspace and a Storage account in a security subscription, with a time-based immutability policy; in AWS, an organization trail into a log-archive account with S3 Object Lock and an SCP that denies StopLogging and DeleteTrail; in GCP, an aggregated organization sink into a locked bucket. Alert on changes to the logging itself (deleted diagnostic settings, StopLogging, sink updates), and ship OS logs off the hosts with WEF or an agent.",
+           "מרכזים אותם מחוץ להישג היד של ה-admins של ה-workloads. ב-Azure: הגדרת diagnostic setting על כל subscription (נאכף עם Azure Policy) ועל ה-management group העליון, ששולח ל-workspace ול-Storage account ב-subscription של אבטחה, עם immutability policy מבוססת זמן. ב-AWS: organization trail ל-account של log archive עם S3 Object Lock, ו-SCP שחוסם StopLogging ו-DeleteTrail. ב-GCP: sink מצרף ברמת הארגון ל-bucket נעול. מתריעים על שינויים במערך הלוגים עצמו (diagnostic settings שנמחקו, StopLogging, עדכוני sink), ומוציאים את הלוגים של מערכת ההפעלה מהשרתים עם WEF או עם agent.") }
+    ],
+    quiz: [
+      { q: t("Someone deleted a secret inside a Key Vault. Where will you find who did it?", "מישהו מחק סוד בתוך Key Vault. איפה תמצא מי עשה את זה?"),
+        options: [
+          t("In the Activity Log, category Administrative", "ב-Activity Log, בקטגוריה Administrative"),
+          t("In the vault's resource logs (AuditEvent), if a diagnostic setting existed before", "ב-resource logs של ה-vault (AuditEvent), אם diagnostic setting היה קיים קודם"),
+          t("In the Entra ID audit logs", "ב-audit logs של Entra ID"),
+          t("In the Service Health category", "בקטגוריה Service Health")
+        ],
+        answer: 1,
+        explain: t("Deleting a secret is a data-plane operation inside the vault, so the Activity Log doesn't see it. Only the vault's own audit log records it, and only from the moment a diagnostic setting sends it somewhere.", "מחיקת סוד היא פעולת data plane בתוך ה-vault, ולכן ה-Activity Log לא רואה אותה. רק ה-audit log של ה-vault עצמו רושם אותה, ורק מהרגע ש-diagnostic setting שולח אותו לאנשהו.") },
+      { q: t("Which statement about the Azure Activity Log is true?", "איזו טענה על ה-Activity Log של Azure נכונה?"),
+        options: [
+          t("It keeps events for one year by default", "הוא שומר אירועים שנה אחת כברירת מחדל"),
+          t("It records every blob read in a storage account", "הוא רושם כל קריאה של blob ב-storage account"),
+          t("A request that ARM rejects during authorization, before the operation starts, creates no entry", "בקשה ש-ARM דוחה בשלב ה-authorization, לפני שהפעולה מתחילה, לא יוצרת רשומה"),
+          t("It has to be enabled per resource with a diagnostic setting", "צריך להפעיל אותו לכל משאב עם diagnostic setting")
+        ],
+        answer: 2,
+        explain: t("The Activity Log is on by default for the subscription and keeps 90 days. It records control-plane operations, not data reads, and it isn't an authorization log: denied requests are absent.", "ה-Activity Log פעיל כברירת מחדל ל-subscription ושומר 90 ימים. הוא רושם פעולות control plane ולא קריאות של דאטה, והוא לא לוג של authorization: בקשות שנדחו לא מופיעות בו.") },
+      { q: t("In GCP, which audit logs are off by default (except for BigQuery)?", "ב-GCP, אילו audit logs כבויים כברירת מחדל (חוץ מ-BigQuery)?"),
+        options: [t("Admin Activity", "Admin Activity"), t("System Event", "System Event"), t("Data Access", "Data Access"), t("Policy Denied", "Policy Denied")],
+        answer: 2,
+        explain: t("Admin Activity and System Event are always written and kept 400 days. Policy Denied is written by default. Data Access logs can be huge, so you enable them per service.", "סוגי ה-Admin Activity וה-System Event נכתבים תמיד ונשמרים 400 ימים. גם Policy Denied נכתבים כברירת מחדל. לעומתם, ה-Data Access logs יכולים להיות עצומים, ולכן מפעילים אותם לכל שירות בנפרד.") },
+      { q: t("Your Windows servers log event 4688, but the CommandLine field is always empty. Why?", "שרתי ה-Windows שלך רושמים אירוע 4688, אבל השדה CommandLine תמיד ריק. למה?"),
+        options: [
+          t("Sysmon isn't installed", "ה-Sysmon לא מותקן"),
+          t("The policy \"Include command line in process creation events\" isn't enabled", "ה-policy בשם \"Include command line in process creation events\" לא מופעל"),
+          t("Script Block Logging is off", "ה-Script Block Logging כבוי"),
+          t("The Security log rolled over", "ה-Security log עשה rollover")
+        ],
+        answer: 1,
+        explain: t("Audit Process Creation produces 4688; a separate policy adds the command line, and it's off by default. Sysmon has its own event 1, and Script Block Logging covers only PowerShell (4104).", "ה-policy בשם Audit Process Creation מייצר את 4688, ו-policy נפרד מוסיף את ה-command line, והוא כבוי כברירת מחדל. ל-Sysmon יש אירוע 1 משלו, ו-Script Block Logging מכסה רק את PowerShell (אירוע 4104).") }
+    ],
+    related: ["azure-monitor-log-analytics", "cloud-iam-security", "sec-identity-attacks", "sec-incident-cloud-k8s", "windows-active-directory", "sec-detection-engineering", "cloud-landing-zones", "aws-cloudwatch"]
+  });
+  const g = (term, en, he, aliases) => INFRA.glossary.push({ term, track: "cloud", def: t(en, he), lesson: "cloud-audit-logs", ...(aliases ? { aliases } : {}) });
+  g("Azure Activity Log", "The subscription-level log of control-plane operations in Azure (create, update, delete, actions through Resource Manager), plus Service Health, Policy and other categories. On by default, kept 90 days; export it with a diagnostic setting to keep it longer.", "הלוג ברמת ה-subscription של פעולות control plane ב-Azure (יצירה, עדכון, מחיקה ו-actions דרך Resource Manager), ועוד קטגוריות כמו Service Health ו-Policy. פעיל כברירת מחדל ונשמר 90 ימים. כדי לשמור אותו יותר זמן מייצאים אותו עם diagnostic setting.", ["Activity Log", "Activity log", "AzureActivity"]);
+  g("Diagnostic setting", "An Azure setting that sends a resource's (or a subscription's) platform logs and metrics to a Log Analytics workspace, a Storage account or Event Hubs. Nothing is sent without one, and it isn't retroactive.", "הגדרה ב-Azure ששולחת את הלוגים וה-metrics של משאב (או של subscription) ל-Log Analytics workspace, ל-Storage account או ל-Event Hubs. בלעדיה שום דבר לא נשלח, והיא לא רטרואקטיבית.", ["diagnostic settings"]);
+  g("Cloud Audit Logs", "GCP's audit logs, in four types: Admin Activity and System Event (always on, 400 days), Data Access (off by default except BigQuery) and Policy Denied.", "ה-audit logs של GCP, בארבעה סוגים: Admin Activity ו-System Event (תמיד פעילים, 400 ימים), Data Access (כבויים כברירת מחדל חוץ מ-BigQuery) ו-Policy Denied.", ["Admin Activity audit logs", "Data Access audit logs"]);
+  g("Entra ID sign-in logs", "Microsoft Entra ID's record of every sign-in, by users, service principals and managed identities, with IP, credential and Conditional Access result. Separate from the Activity Log; 30 days with P1/P2.", "התיעוד של Microsoft Entra ID על כל התחברות, של משתמשים, service principals ו-managed identities, עם IP, ה-credential והתוצאה של Conditional Access. נפרד מה-Activity Log, ונשמר 30 ימים עם P1 או P2.", ["sign-in logs", "SigninLogs", "AADServicePrincipalSignInLogs"]);
+  g("Windows Event Log", "Windows' built-in event store, split into channels: Security (logons, process creation, account changes), System, Application and many Microsoft-Windows-*/Operational logs. Each channel is a file with a maximum size that overwrites old events by default.", "מאגר האירועים המובנה של Windows, שמחולק לערוצים: Security (התחברויות, יצירת תהליכים, שינויי חשבונות), System, Application והרבה לוגים מהצורה Microsoft-Windows-*/Operational. כל ערוץ הוא קובץ עם גודל מקסימלי, שדורס אירועים ישנים כברירת מחדל.", ["Event Viewer", "Security event log", "Windows event logs"]);
+  g("Sysmon", "A free Sysinternals service and driver that logs detailed host activity to Microsoft-Windows-Sysmon/Operational: process creation with hashes and parent (event 1), network connections, process access, file creation, DNS queries.", "שירות ו-driver חינמיים של Sysinternals שרושמים פעילות מפורטת של המכונה לערוץ Microsoft-Windows-Sysmon/Operational: יצירת תהליכים עם hashes ותהליך האב (אירוע 1), חיבורי רשת, גישה לתהליכים, יצירת קבצים ושאילתות DNS.");
+  g("Windows Event Forwarding", "A built-in Windows feature that pushes selected events from many machines to a Windows Event Collector server over WinRM, with no agent. The collector stores them in its ForwardedEvents log.", "יכולת מובנית ב-Windows שדוחפת אירועים נבחרים מהרבה מכונות לשרת Windows Event Collector מעל WinRM, בלי agent. ה-collector שומר אותם בלוג ForwardedEvents שלו.", ["WEF"]);
+  g("Script Block Logging", "A PowerShell policy that records the text of every script block it runs as event 4104, including scripts that arrived encoded. Off by default.", "הגדרת policy של PowerShell שרושמת את הטקסט של כל script block ש-PowerShell מריץ כאירוע 4104, כולל סקריפטים שהגיעו מקודדים. כבוי כברירת מחדל.", ["PowerShell Script Block Logging", "event 4104"]);
+})();

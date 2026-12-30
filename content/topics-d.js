@@ -192,7 +192,7 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 <tr><td>Geo indexing</td><td><code>sd-proximity-service</code></td></tr>
 <tr><td>Presigned direct uploads</td><td><code>sd-video-streaming</code>, <code>sd-file-sync</code>, <code>sd-object-storage</code>, <code>sd-chat</code> (media), <code>sd-git-hosting</code> (LFS)</td></tr>
 <tr><td>Rate limiting</td><td><code>sd-rate-limiter</code>, <code>sd-ai-chat-platform</code> (token budgets), <code>sd-web-crawler</code> (politeness), <code>sd-auth-sso</code> (login throttling), <code>sd-webhook-delivery</code></td></tr>
-<tr><td>Backpressure &amp; load shedding</td><td><code>sd-message-queue</code>, <code>sd-logging-pipeline</code>, <code>sd-observability-at-scale</code>, <code>sd-ai-chat-platform</code>, <code>sd-ticket-booking</code> (waiting room)</td></tr>
+<tr><td>Backpressure &amp; load shedding</td><td><code>sd-message-queue</code>, <code>sd-logging-pipeline</code>, <code>sd-observability-at-scale</code>, <code>sd-ai-chat-platform</code>, <code>sd-ticket-booking</code> (waiting room), <code>sd-slow-sync-requests</code></td></tr>
 <tr><td>Multi-region active-active / passive</td><td><code>sd-multi-region</code>, <code>sd-payments-ledger</code>, <code>sd-auth-sso</code>, <code>sd-secrets-manager</code>, <code>sd-kv-store</code></td></tr>
 <tr><td>Cells</td><td><code>sd-k8s-platform</code>, <code>sd-ai-chat-platform</code>, <code>sd-multi-region</code>, <code>sd-observability-at-scale</code></td></tr>
 </table>
@@ -216,7 +216,7 @@ https://uploads-prod.s3.eu-west-1.amazonaws.com/u/42/video.mp4?X-Amz-Algorithm=A
 <tr><td>אינדקס גיאוגרפי</td><td><code>sd-proximity-service</code></td></tr>
 <tr><td>Presigned uploads ישירים</td><td><code>sd-video-streaming</code>, <code>sd-file-sync</code>, <code>sd-object-storage</code>, <code>sd-chat</code> (מדיה), <code>sd-git-hosting</code> (LFS)</td></tr>
 <tr><td>Rate limiting</td><td><code>sd-rate-limiter</code>, <code>sd-ai-chat-platform</code> (תקציבי tokens), <code>sd-web-crawler</code> (politeness), <code>sd-auth-sso</code> (הגבלת ניסיונות login), <code>sd-webhook-delivery</code></td></tr>
-<tr><td>Backpressure ו-load shedding</td><td><code>sd-message-queue</code>, <code>sd-logging-pipeline</code>, <code>sd-observability-at-scale</code>, <code>sd-ai-chat-platform</code>, <code>sd-ticket-booking</code> (חדר המתנה)</td></tr>
+<tr><td>Backpressure ו-load shedding</td><td><code>sd-message-queue</code>, <code>sd-logging-pipeline</code>, <code>sd-observability-at-scale</code>, <code>sd-ai-chat-platform</code>, <code>sd-ticket-booking</code> (חדר המתנה), <code>sd-slow-sync-requests</code></td></tr>
 <tr><td>Multi-region active-active / passive</td><td><code>sd-multi-region</code>, <code>sd-payments-ledger</code>, <code>sd-auth-sso</code>, <code>sd-secrets-manager</code>, <code>sd-kv-store</code></td></tr>
 <tr><td>Cells</td><td><code>sd-k8s-platform</code>, <code>sd-ai-chat-platform</code>, <code>sd-multi-region</code>, <code>sd-observability-at-scale</code></td></tr>
 </table>

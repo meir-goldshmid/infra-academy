@@ -3537,5 +3537,10 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Renovate docs: Configuration options","u":"https://docs.renovatebot.com/configuration-options/"},
     {"t":"GitHub docs: Dependabot options reference","u":"https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference"},
     {"t":"Semantic Versioning 2.0.0","u":"https://semver.org/"}
+  ],
+  "cloud-audit-logs": [
+    {"t":"Azure Monitor: Activity log","u":"https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log"},
+    {"t":"AWS CloudTrail: Working with CloudTrail event history","u":"https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html"},
+    {"t":"Google Cloud: Cloud Audit Logs overview","u":"https://cloud.google.com/logging/docs/audit"}
   ]
 });

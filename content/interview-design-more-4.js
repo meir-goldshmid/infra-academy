@@ -935,3 +935,303 @@ t = seconds since season start (a month ≈ 2.6M &lt; 2^22 ≈ 4.19M)</pre>
   ],
   related: ["redis-deep", "arch-caching", "db-sharding", "pr-idempotency", "rel-ha", "pr-backups-strategy"]
 });
+
+/* ------------------------------------------------------------------ */
+window.INFRA.designs.push({
+  id: "sd-slow-sync-requests", icon: "⏳", level: 2,
+  title: {
+    en: "Design for slow synchronous requests: timeouts, 202 Accepted and load shedding",
+    he: "תכנון לבקשות סינכרוניות שנהיות איטיות: timeout, תור ו-202 במקום המתנה"
+  },
+  prompt: {
+    en: "Our B2B API serves 2,000 requests/s with a p99 of 300 ms. One endpoint, POST /v1/reports, builds a CSV export synchronously against the data warehouse. At month end report traffic grows, the p99 of the whole API climbs to 20 s, the load balancer and the clients time out at 30 s, users press retry and make it worse, and even login starts failing. Redesign it so that every user always gets a fast, honest answer.",
+    he: "ה-API שלנו (B2B) מקבל 2,000 בקשות לשנייה עם p99 של 300 ms. ה-endpoint של הדוחות, POST /v1/reports, בונה export של CSV באופן סינכרוני מול ה-data warehouse. בסוף החודש תנועת הדוחות עולה, ה-p99 של כל ה-API מטפס ל-20 שניות, ה-load balancer וה-clients עושים timeout אחרי 30 שניות, המשתמשים לוחצים שוב ומחמירים את המצב, ואפילו login מתחיל להיכשל. תתכנן מחדש כך שכל משתמש תמיד יקבל תשובה מהירה וכנה."
+  },
+  clarify: [
+    { en: "Is every endpoint slow, or one kind of work (reports, exports) that drags the rest down? What is the real duration distribution of that work?", he: "כל ה-endpoints איטיים, או סוג עבודה אחד (דוחות, exports) שגורר את כל השאר? מה התפלגות הזמנים האמיתית של העבודה הזאת?" },
+    { en: "Does the user need the result on the same screen, or is \"ready in a minute, we'll notify you\" acceptable?", he: "המשתמש צריך את התוצאה באותו מסך, או ש\"מוכן בעוד דקה, נודיע לך\" מקובל?" },
+    { en: "Who are the clients: our web app, mobile, or third-party integrations with their own timeouts and retries? Do we ship an SDK we can change?", he: "מי ה-clients: אפליקציית ה-web שלנו, mobile, או אינטגרציות של צד שלישי עם timeouts ו-retries משלהן? יש לנו SDK שאנחנו יכולים לשנות?" },
+    { en: "Does the operation have side effects (a payment, an order) or is it a read? Is it idempotent today?", he: "לפעולה יש side effects (תשלום, הזמנה) או שהיא קריאה? היא idempotent היום?" },
+    { en: "Is the load a steady growth or a known peak (month end)? Is one tenant responsible for most of it?", he: "העומס הוא גידול הדרגתי או שיא ידוע (סוף חודש)? Tenant אחד אחראי לרובו?" },
+    { en: "What are the SLOs: latency for interactive calls, time-to-result for long jobs, and how many rejected requests are acceptable at peak?", he: "מה ה-SLOs: latency לקריאות אינטראקטיביות, זמן עד תוצאה לעבודות ארוכות, וכמה בקשות דחויות מקובל בשיא?" }
+  ],
+  functional: [
+    { en: "Interactive endpoints answer within their budget or fail fast with a clear status (429 or 503 with Retry-After); no request hangs until a proxy cuts it.", he: "Endpoints אינטראקטיביים עונים בתוך התקציב שלהם, או נכשלים מהר עם status ברור (429 או 503 עם Retry-After); אף בקשה לא תלויה עד ש-proxy חותך אותה." },
+    { en: "Long work (reports, exports) is accepted with 202 and a job id; the client can poll it, get a webhook or SSE event, cancel it, and download the result until it expires.", he: "עבודה ארוכה (דוחות, exports) מתקבלת עם 202 ו-job id; ה-client יכול לעשות polling, לקבל webhook או אירוע SSE, לבטל, ולהוריד את התוצאה עד שהיא פגה." },
+    { en: "A retried request with the same Idempotency-Key never runs the work twice and returns the same job.", he: "בקשה שנשלחת שוב עם אותו Idempotency-Key אף פעם לא מריצה את העבודה פעמיים, ומחזירה את אותו job." },
+    { en: "The user sees honest progress: queue position or ETA, the failure reason, and whether trying again makes sense.", he: "המשתמש רואה התקדמות אמיתית: מקום בתור או ETA, סיבת הכישלון, והאם יש טעם לנסות שוב." }
+  ],
+  nonFunctional: [
+    { en: "Scale: 2,000 req/s normally, about 3× at month end; report requests 20/s normally, 120/s at the peak.", he: "סקייל: 2,000 בקשות לשנייה ביום רגיל, בערך פי 3 בסוף החודש; בקשות דוחות: 20 לשנייה ביום רגיל, 120 לשנייה בשיא." },
+    { en: "Latency: interactive p99 under 300 ms; any answer, including 202 or 503, starts within 1 s even at 3× overload.", he: "Latency: p99 אינטראקטיבי מתחת ל-300 ms; כל תשובה, כולל 202 או 503, מתחילה תוך שנייה, גם בעומס של פי 3." },
+    { en: "Under overload goodput stays flat at capacity instead of collapsing, and the system recovers without a manual restart.", he: "בעומס יתר ה-goodput נשאר שטוח ברמת הקיבולת במקום לקרוס, והמערכת מתאוששת בלי restart ידני." },
+    { en: "Reports: 99% ready within 5 minutes on a normal day, with an honest ETA at the peak; results kept for 7 days.", he: "דוחות: 99% מוכנים תוך 5 דקות ביום רגיל, עם ETA כן בשיא; התוצאות נשמרות 7 ימים." },
+    { en: "Isolation: no tenant and no endpoint can take more than its share of threads, DB connections or workers.", he: "בידוד: אף tenant ואף endpoint לא יכולים לקחת יותר מהחלק שלהם ב-threads, ב-connections ל-DB או ב-workers." }
+  ],
+  estimates: {
+    en: `<p><strong>Normal day:</strong> Little's law, with the p99 as a safe upper bound for the time in the system: 2,000 req/s × 0.3 s = <strong>600 requests in flight</strong>. The fleet has 20 pods × 50 worker threads = 1,000 slots, so it is 60% busy, below the knee of the curve.</p>
+<p><strong>Month end:</strong> reports grow from 20 to 120 req/s, and on a busy warehouse each one takes ~10 s: 120 × 10 s = <strong>1,200 in flight from reports alone</strong>, more than the whole fleet. Everything else queues behind them and the p99 of every route reaches 20 s. Now 2,000 × 20 s = <strong>40,000 in flight</strong> would be needed, and with 1,000 slots the fleet finishes at most 1,000 ÷ 20 s = <strong>50 req/s</strong>. Goodput fell from 2,000 to 50 without a single line of code changing.</p>
+<p><strong>Retries:</strong> clients give up at 30 s and try twice more: up to 3× the arrivals, while the server is still computing the attempts nobody waits for. With retries in the SDK and at the gateway it is 3 × 3 = <strong>9×</strong> at the bottom.</p>
+<p><strong>Async workers:</strong> the warehouse takes ~400 concurrent report queries before it slows down, so 400 slots ÷ 10 s = <strong>40 jobs/s</strong>. A 30-minute peak at 120/s grows the backlog by 80/s: 80 × 1,800 ≈ <strong>144k jobs</strong>. After the peak (20/s arriving) it drains at 20/s, in about 2 hours. That's why we also merge identical reports, precompute the standard ones, show a real ETA, and cap the queue age.</p>
+<p><strong>Polling:</strong> 1,200 active jobs polled with backoff (an average gap of ~5 s) = ~240 req/s of cheap key lookups. Polling every second without backoff would be 1,200 req/s.</p>
+<p><strong>Storage:</strong> ~12 reports/s on average ≈ 1M a day × ~1 MB gzipped ≈ 1 TB a day; with a 7-day TTL that is <strong>~7 TB</strong> in S3 Standard, about $160 a month. Job rows: 1M a day × ~1 KB = 1 GB a day, partitioned by day and kept 30 days.</p>`,
+    he: `<p><strong>יום רגיל:</strong> Little's law, עם ה-p99 כחסם עליון בטוח לזמן במערכת: 2,000 בקשות לשנייה × 0.3 s = <strong>600 בקשות באוויר</strong>. ל-fleet יש 20 pods × 50 worker threads = 1,000 מקומות, כלומר הוא עסוק ב-60%, לפני הברך של העקומה.</p>
+<p><strong>סוף חודש:</strong> הדוחות עולים מ-20 ל-120 בקשות לשנייה, ועל warehouse עמוס כל אחד לוקח כ-10 שניות: 120 × 10 s = <strong>1,200 בקשות באוויר רק מדוחות</strong>, יותר מכל ה-fleet. כל השאר עומד מאחוריהם בתור, וה-p99 של כל route מגיע ל-20 שניות. עכשיו היה צריך 2,000 × 20 s = <strong>40,000 בקשות באוויר</strong>, ועם 1,000 מקומות ה-fleet מסיים לכל היותר 1,000 ÷ 20 s = <strong>50 בקשות לשנייה</strong>. ה-goodput ירד מ-2,000 ל-50 בלי ששורת קוד אחת השתנתה.</p>
+<p><strong>Retries:</strong> ה-clients מוותרים אחרי 30 שניות ומנסים עוד פעמיים: עד פי 3 בקשות נכנסות, בזמן שהשרת עדיין מחשב את הניסיונות שאף אחד כבר לא מחכה להם. עם retries גם ב-SDK וגם ב-gateway זה 3 × 3 = <strong>פי 9</strong> בתחתית.</p>
+<p><strong>Workers אסינכרוניים:</strong> ה-warehouse מחזיק כ-400 שאילתות דוח במקביל לפני שהוא מאט, אז 400 מקומות ÷ 10 s = <strong>40 jobs לשנייה</strong>. שיא של 30 דקות ב-120 לשנייה מגדיל את ה-backlog ב-80 לשנייה: 80 × 1,800 ≈ <strong>144k jobs</strong>. אחרי השיא (20 לשנייה נכנסים) הוא מתרוקן ב-20 לשנייה, בערך שעתיים. בגלל זה גם מאחדים דוחות זהים, מחשבים מראש את הדוחות הסטנדרטיים, מציגים ETA אמיתי, ושמים תקרה על הגיל של התור.</p>
+<p><strong>Polling:</strong> 1,200 jobs פעילים עם polling ו-backoff (מרווח ממוצע של כ-5 שניות) = כ-240 בקשות לשנייה של lookups זולים לפי מפתח. Polling כל שנייה בלי backoff היה 1,200 בקשות לשנייה.</p>
+<p><strong>אחסון:</strong> כ-12 דוחות לשנייה בממוצע ≈ מיליון ביום × כ-1 MB דחוס ≈ 1 TB ביום; עם TTL של 7 ימים זה <strong>כ-7 TB</strong> ב-S3 Standard, בערך $160 לחודש. שורות ה-jobs: מיליון ביום × כ-1 KB = 1 GB ביום, ב-partitions לפי יום ולמשך 30 יום.</p>`
+  },
+  api: `# Fast path stays synchronous, inside a budget
+GET  /v1/orders/{id}         -> 200 in < 300 ms
+                             -> 503 Service Unavailable, Retry-After: 2   (shed, answered in ~1 ms)
+
+# Long work: asynchronous request-reply
+POST /v1/reports   Idempotency-Key: 7c1e9a52-...   {type:"orders", from, to, format:"csv"}
+     -> 202 Accepted
+        Location: /v1/reports/jobs/rj_01J9X...
+        Retry-After: 2
+        {job_id, state:"queued", position:1840, eta_s:95}
+     -> 200 {state:"succeeded", url}         identical fresh report already exists
+     -> 409 Conflict                         same key, first request still being accepted
+     -> 422 Unprocessable Content            same key, different body
+     -> 429 Too Many Requests, Retry-After: 30   tenant already runs 5 jobs
+     -> 503 Service Unavailable, Retry-After: 60 queue age over limit (scheduled exports shed first)
+
+GET  /v1/reports/jobs/{id}
+     -> 200 {state:"running", progress:0.4}   Retry-After: 4    (client backs off 1,2,4,8..30 s)
+     -> 303 See Other, Location: /v1/reports/rj_01J9X.../file   when succeeded
+     -> 200 {state:"failed", error:{code:"WAREHOUSE_TIMEOUT", retryable:true}}
+GET    /v1/reports/{id}/file  -> 302 to a presigned S3 URL (valid 15 min)
+DELETE /v1/reports/jobs/{id}  -> 202 (cancel)
+
+# Push instead of poll
+POST /v1/webhook_endpoints {url, events:["report.succeeded","report.failed"]}
+GET  /v1/reports/jobs/{id}/events     (SSE: one event per state change)`,
+  dataModel: `report_jobs(job_id PK (UUIDv7), tenant_id, user_id, idempotency_key, request_hash,
+            params_json, params_hash, priority: interactive|scheduled,
+            state: queued|running|succeeded|failed|cancelled|expired,
+            attempts, lease_owner, lease_until, progress, deadline_at,
+            result_key, result_bytes, error_code,
+            created_at, started_at, finished_at, expires_at)
+  UNIQUE (tenant_id, idempotency_key)
+  INDEX  (state, priority, created_at)     -- dispatcher: SELECT ... FOR UPDATE SKIP LOCKED
+  PARTITION BY day, kept 30 days
+
+idempotency_keys(tenant_id, key, request_hash, job_id, status, created_at)   -- TTL 24h
+report_cache(params_hash PK, tenant_id, data_as_of, result_key, expires_at)  -- identical report = one run
+tenant_limits(tenant_id, tier, report_rpm=60, max_running_jobs=5)
+
+S3: reports/{tenant_id}/{job_id}.csv.gz    lifecycle rule: expire after 7 days`,
+  diagram: `  [Browser / mobile / partner SDK]
+     deadline 5s, Idempotency-Key, retry budget 10%, backoff + full jitter, honor Retry-After
+        |
+        v
+  +---------------------------+   per-tenant rate limit  -> 429 + Retry-After
+  | ALB / API gateway (Envoy) |   route timeouts per path (Envoy default 15s, ALB idle 60s)
+  +-------------+-------------+
+                |
+                v
+  +---------------------------------------------------+
+  | API pods: admission control                       |
+  |  adaptive concurrency limit, max queue wait 200ms |--> 503 + Retry-After (shed early)
+  |  priority: checkout > login > reads > reports     |
+  |  bulkheads: [interactive pool 40] [report pool 10]|
+  +-------+-----------------------------+-------------+
+          | sync, deadline 3s           | POST /reports: write job, 202 + Location
+          v                             v
+  +----------------+          +---------------------+       +------------------------+
+  | Postgres OLTP  |          | report_jobs + queue |------>| Report workers         |
+  | stmt timeout   |          | (outbox -> SQS /    |       | max 400 concurrent     |
+  | 1.5s           |          |  Kafka / SKIP LOCKED)|      | lease 60s + heartbeat  |
+  +----------------+          +----------+----------+       +-----+------------+-----+
+                                         ^ status                 |            |
+                                         |              circuit   v            v
+  GET /reports/jobs/{id}  (poll, Retry-After)          breaker [Warehouse]  [S3 results, TTL 7d]
+  or webhook / SSE when the job finishes   <-------------------------------- report_cache (dedup)`,
+  deepDives: [
+    {
+      h: { en: "First diagnose: how 300 ms became 20 s", he: "קודם מאבחנים: איך 300 ms הפכו ל-20 שניות" },
+      body: {
+        en: `<p>Before you redesign anything, explain the curve to the interviewer. Nobody changed the handler: the code that answered in 300 ms now takes 20 s. Three effects stack up.</p>
+<p><strong>Queueing near saturation.</strong> In the simplest queueing model the time in the system grows like 1/(1-ρ), where ρ is the utilization: twice the service time at 50%, 10× at 90%, 100× at 99%. Month-end reports push the warehouse and the DB connection pool past 90%, and every query waits behind the others.</p>
+<p><strong>Pools run out.</strong> Little's law says that requests in flight = arrival rate × time in the system. Look at what happens when only the time changes:</p>
+<pre>normal:    2,000 req/s × 0.3 s = 600 in flight     (fleet: 20 pods × 50 threads = 1,000)
+degraded:  2,000 req/s × 20 s  = 40,000 needed     -&gt; only 1,000 exist
+max throughput with full pools = 1,000 / 20 s = 50 req/s   (goodput fell 40×)</pre>
+<p>Once the 1,000 threads are busy, login and <code>GET /orders</code> wait in the same queue as the 20-second reports. That's why the whole API looks down when only one feature is slow: they share threads and DB connections.</p>
+<p><strong>The loop that keeps it down.</strong> Clients give up at 30 s and retry. The server doesn't know, so it keeps computing the abandoned request: zombie work. Each user now costs two or three requests' worth of work, and with retries both in the SDK and at the gateway the bottom layer sees up to 3 × 3 = 9×. This is a metastable failure: the trigger (month end) passes, and the retry loop keeps the system overloaded.</p>
+<blockquote>💡 In the interview, draw goodput against offered load. A healthy system rises and stays flat at capacity; ours rises and collapses. Everything in the rest of this design is about making that flat line real.</blockquote>`,
+        he: `<p>לפני שמתכננים משהו מחדש, מסבירים למראיין את העקומה. אף אחד לא שינה את ה-handler: אותו קוד שענה ב-300 ms לוקח עכשיו 20 שניות. שלוש תופעות נערמות אחת על השנייה.</p>
+<p><strong>תורים ליד הרוויה.</strong> במודל התורים הפשוט ביותר הזמן במערכת גדל כמו 1/(1-ρ), כש-ρ הוא הניצולת: פי 2 מזמן השירות ב-50%, פי 10 ב-90%, פי 100 ב-99%. הדוחות של סוף החודש דוחפים את ה-warehouse ואת ה-connection pool של ה-DB מעבר ל-90%, וכל שאילתה מחכה מאחורי האחרות.</p>
+<p><strong>ה-pools נגמרים.</strong> לפי Little's law, בקשות באוויר = קצב הגעה × זמן במערכת. תסתכל מה קורה כשרק הזמן משתנה:</p>
+<pre>normal:    2,000 req/s × 0.3 s = 600 in flight     (fleet: 20 pods × 50 threads = 1,000)
+degraded:  2,000 req/s × 20 s  = 40,000 needed     -&gt; only 1,000 exist
+max throughput with full pools = 1,000 / 20 s = 50 req/s   (goodput fell 40×)</pre>
+<p>ברגע שכל 1,000 ה-threads עסוקים, login ו-<code>GET /orders</code> מחכים באותו תור עם הדוחות של 20 שניות. בגלל זה כל ה-API נראה למטה כשרק פיצ'ר אחד איטי: כולם חולקים threads ו-connections ל-DB.</p>
+<p><strong>הלולאה שמשאירה אותו למטה.</strong> ה-clients מוותרים אחרי 30 שניות ועושים retry. השרת לא יודע על זה, אז הוא ממשיך לחשב את הבקשה הנטושה: עבודת זומבי. כל משתמש עולה עכשיו כמו שתיים או שלוש בקשות, ועם retries גם ב-SDK וגם ב-gateway השכבה התחתונה מקבלת עד 3 × 3 = פי 9. זה metastable failure: הטריגר (סוף החודש) עובר, ולולאת ה-retries ממשיכה להחזיק את המערכת בעומס יתר.</p>
+<blockquote>💡 בראיון, תצייר goodput מול העומס שמגיע. מערכת בריאה עולה ונשארת שטוחה ברמת הקיבולת; שלנו עולה וקורסת. כל מה שבהמשך התכנון נועד להפוך את הקו השטוח הזה למציאות.</blockquote>`
+      }
+    },
+    {
+      h: { en: "Deadline budgets end to end, and an honest status code", he: "תקציב deadline מקצה לקצה, ו-status code כן" },
+      body: {
+        en: `<p>A timeout says "I stop waiting". A deadline says "this request is worth nothing after 14:03:05.200", and it travels with the request. Give the user-facing call one budget and split it so that every inner layer gives up <em>before</em> its caller does. Then the inner layer returns a clear error, instead of the outer layer cutting the connection while the work goes on below it.</p>
+<pre>client SDK       5 s total; 1 retry, only if more than 2 s of budget is left
+ALB              idle timeout 60 s (default) -- idle time, not total time
+nginx            proxy_read_timeout 4s;        # default 60s
+Envoy route      timeout: 4s                   # default 15s
+app handler      context deadline 3 s; check it before each expensive step
+gRPC to pricing  deadline = what is left - 100 ms   (sent as grpc-timeout: 2400m)
+Postgres         SET statement_timeout = '1500ms';</pre>
+<p>Read it from the bottom up. The query dies at 1.5 s, the handler still has time to return a 503 with a reason, and nginx never needs its 4 s. Now look at the defaults you inherit: nginx waits 60 s between two reads from the upstream, Envoy gives a route 15 s, and the ALB's 60 s is an <em>idle</em> timeout, so a backend that sends a byte now and then can hold a connection much longer. AWS also recommends that your app's keep-alive timeout be longer than the ALB idle timeout; otherwise the app closes a connection that the ALB is about to reuse, and the user gets a 502.</p>
+<p><strong>Propagate the deadline.</strong> gRPC sets no deadline by default, so set one on every client. Java and Go pass the incoming deadline on to outgoing calls automatically (C++ needs it turned on), and the remaining time goes in the <code>grpc-timeout</code> header. Over plain HTTP, pass your own header (for example <code>X-Request-Deadline</code>) and let each service subtract what it used. A server that sees the deadline has passed drops the work instead of computing an answer nobody will read.</p>
+<p><strong>Then fail fast, with the right code.</strong> When you can't finish in time, say so at once:</p>
+<table>
+<tr><th>Status</th><th>What it tells the client</th><th>Send with</th></tr>
+<tr><td>202 Accepted</td><td>Taken, not done yet. Ask here later.</td><td><code>Location</code>, <code>Retry-After</code></td></tr>
+<tr><td>429 Too Many Requests</td><td>You (this tenant or key) are over your quota.</td><td><code>Retry-After</code></td></tr>
+<tr><td>503 Service Unavailable</td><td>We are overloaded and shedding. Try later.</td><td><code>Retry-After</code></td></tr>
+<tr><td>504 Gateway Timeout</td><td>A proxy gave up waiting for its upstream.</td><td>Nothing: it's a symptom, not a design</td></tr>
+</table>
+<p>A 503 after 20 ms is honest. A 504 after 30 s is the same "no", plus 30 s of capacity wasted on both sides. The goal of this design is to turn late 504s into early 503s and 202s.</p>`,
+        he: `<p>Timeout אומר "אני מפסיק לחכות". Deadline אומר "הבקשה הזאת לא שווה כלום אחרי 14:03:05.200", והוא עובר יחד עם הבקשה. נותנים לקריאה שהמשתמש רואה תקציב אחד, ומחלקים אותו כך שכל שכבה פנימית מוותרת <em>לפני</em> השכבה שקראה לה. ככה השכבה הפנימית מחזירה שגיאה ברורה, במקום שהשכבה החיצונית תחתוך את החיבור בזמן שהעבודה ממשיכה מתחתיה.</p>
+<pre>client SDK       5 s total; 1 retry, only if more than 2 s of budget is left
+ALB              idle timeout 60 s (default) -- idle time, not total time
+nginx            proxy_read_timeout 4s;        # default 60s
+Envoy route      timeout: 4s                   # default 15s
+app handler      context deadline 3 s; check it before each expensive step
+gRPC to pricing  deadline = what is left - 100 ms   (sent as grpc-timeout: 2400m)
+Postgres         SET statement_timeout = '1500ms';</pre>
+<p>קרא את זה מלמטה למעלה. השאילתה מתה אחרי 1.5 שניות, ל-handler עוד יש זמן להחזיר 503 עם סיבה, ו-nginx אף פעם לא צריך את 4 השניות שלו. עכשיו תסתכל על ברירות המחדל שאתה יורש: nginx מחכה 60 שניות בין שתי קריאות מה-upstream, Envoy נותן 15 שניות ל-route, וה-60 שניות של ה-ALB הם timeout של <em>חוסר פעילות</em>, כך ש-backend ששולח byte מדי פעם יכול להחזיק חיבור הרבה יותר זמן. AWS גם ממליצים שה-keep-alive timeout של האפליקציה יהיה ארוך מה-idle timeout של ה-ALB; אחרת האפליקציה סוגרת חיבור שה-ALB עומד להשתמש בו שוב, והמשתמש מקבל 502.</p>
+<p><strong>מעבירים את ה-deadline הלאה.</strong> ב-gRPC אין deadline כברירת מחדל, אז מגדירים אחד בכל client. ב-Java וב-Go ה-deadline של הבקשה הנכנסת עובר אוטומטית לקריאות היוצאות (ב-C++ צריך להפעיל את זה), והזמן שנשאר נשלח ב-header של <code>grpc-timeout</code>. ב-HTTP רגיל מעבירים header משלך (למשל <code>X-Request-Deadline</code>) וכל service מחסיר את מה שהוא השתמש. שרת שרואה שה-deadline כבר עבר זורק את העבודה, במקום לחשב תשובה שאף אחד לא יקרא.</p>
+<p><strong>ואז נכשלים מהר, עם הקוד הנכון.</strong> כשאי אפשר לסיים בזמן, אומרים את זה מיד:</p>
+<table>
+<tr><th>Status</th><th>מה הוא אומר ל-client</th><th>שולחים איתו</th></tr>
+<tr><td>202 Accepted</td><td>התקבל, עוד לא בוצע. תשאל כאן אחר כך.</td><td><code>Location</code>, <code>Retry-After</code></td></tr>
+<tr><td>429 Too Many Requests</td><td>אתה (ה-tenant או המפתח הזה) מעבר למכסה.</td><td><code>Retry-After</code></td></tr>
+<tr><td>503 Service Unavailable</td><td>אנחנו בעומס יתר ודוחים בקשות. נסה אחר כך.</td><td><code>Retry-After</code></td></tr>
+<tr><td>504 Gateway Timeout</td><td>ה-proxy הפסיק לחכות ל-upstream שלו.</td><td>כלום: זה סימפטום, לא תכנון</td></tr>
+</table>
+<p>503 אחרי 20 ms הוא תשובה כנה. 504 אחרי 30 שניות הוא אותו "לא", ועוד 30 שניות של קיבולת שהלכו לפח בשני הצדדים. המטרה של התכנון הזה היא להפוך 504 מאוחרים ל-503 ו-202 מוקדמים.</p>`
+      }
+    },
+    {
+      h: { en: "Asynchronous request-reply: 202, a job, and idempotency keys", he: "מעבר לאסינכרוני: עונים 202, פותחים job ושומרים idempotency key לכל בקשה" },
+      body: {
+        en: `<p>A report that takes 10 s at month end doesn't belong in a request that a phone, a proxy or a load balancer may cut at any moment. So change the contract: the POST only <em>accepts</em> the work.</p>
+<ol>
+<li>Validate the request, check the tenant's quota, and write a <code>report_jobs</code> row in state <code>queued</code> together with its queue message (an outbox, or a jobs table that workers read with <code>SELECT ... FOR UPDATE SKIP LOCKED</code>).</li>
+<li>Return <code>202 Accepted</code> with <code>Location: /v1/reports/jobs/{id}</code>, <code>Retry-After: 2</code> and an ETA. This takes ~20 ms, whatever the warehouse is doing.</li>
+<li>A worker claims the job with a lease (<code>lease_until = now + 60 s</code>, renewed every 20 s), runs it with its own budget (say 10 minutes), writes the file to S3 and marks it <code>succeeded</code>.</li>
+<li>The client polls the status URL and backs off (1, 2, 4, 8 s, up to 30 s, and <code>Retry-After</code> wins), or it receives a webhook, an SSE event or a WebSocket push. When the job is done, the status URL answers <code>303 See Other</code> pointing to a presigned download link.</li>
+</ol>
+<p>The states are <code>queued → running → succeeded | failed | cancelled</code>, plus <code>expired</code> when the file's 7-day TTL (an S3 lifecycle rule) passes. A worker that dies leaves an expired lease behind: the dispatcher returns the job to the queue and increments <code>attempts</code>, and after 3 attempts the job is <code>failed</code> with a reason a person can read.</p>
+<p><strong>Idempotency keys.</strong> The client creates one key (a UUID) per user action and sends it as <code>Idempotency-Key</code> on every retry. The server keeps <code>(tenant, key) → (request hash, job id)</code> for 24 hours behind a unique constraint:</p>
+<ul>
+<li>same key and same body: return the original 202 and the same job id, without new work;</li>
+<li>same key and a different body: reject it (the IETF draft suggests 422);</li>
+<li>same key while the first request is still being accepted: 409, try again shortly.</li>
+</ul>
+<p>Now the user who pressed "Generate" three times during the slowdown gets one report, not three. Go one step further and hash the report's parameters too: identical requests from different users (the month-end P&amp;L that 500 people open at 9:00) share one run and one file.</p>`,
+        he: `<p>דוח שלוקח 10 שניות בסוף החודש לא שייך לבקשה שטלפון, proxy או load balancer יכולים לחתוך בכל רגע. אז משנים את החוזה: ה-POST רק <em>מקבל</em> את העבודה.</p>
+<ol>
+<li>מאמתים את הבקשה, בודקים את המכסה של ה-tenant, וכותבים שורה ב-<code>report_jobs</code> במצב <code>queued</code> יחד עם ההודעה לתור (outbox, או טבלת jobs שה-workers קוראים ממנה עם <code>SELECT ... FOR UPDATE SKIP LOCKED</code>).</li>
+<li>מחזירים <code>202 Accepted</code> עם <code>Location: /v1/reports/jobs/{id}</code>, עם <code>Retry-After: 2</code> ועם ETA. זה לוקח כ-20 ms, לא משנה מה ה-warehouse עושה.</li>
+<li>Worker תופס את ה-job עם lease (<code>lease_until = now + 60 s</code>, שמתחדש כל 20 שניות), מריץ אותו עם תקציב משלו (נגיד 10 דקות), כותב את הקובץ ל-S3 ומסמן <code>succeeded</code>.</li>
+<li>ה-client עושה polling ל-URL של הסטטוס עם backoff (שנייה, 2, 4, 8, עד 30 שניות, ו-<code>Retry-After</code> קובע), או מקבל webhook, אירוע SSE או push ב-WebSocket. כשה-job מסתיים, ה-URL של הסטטוס עונה <code>303 See Other</code> עם קישור הורדה presigned.</li>
+</ol>
+<p>המצבים הם <code>queued → running → succeeded | failed | cancelled</code>, ועוד <code>expired</code> כשה-TTL של 7 ימים על הקובץ (lifecycle rule ב-S3) עובר. Worker שמת משאיר מאחוריו lease שפג: ה-dispatcher מחזיר את ה-job לתור ומעלה את <code>attempts</code>, ואחרי 3 ניסיונות ה-job עובר ל-<code>failed</code> עם סיבה שבן אדם יכול לקרוא.</p>
+<p><strong>Idempotency keys.</strong> ה-client מייצר מפתח אחד (UUID) לכל פעולה של המשתמש ושולח אותו כ-<code>Idempotency-Key</code> בכל retry. השרת שומר <code>(tenant, key) → (request hash, job id)</code> ל-24 שעות, מאחורי unique constraint:</p>
+<ul>
+<li>אותו מפתח ואותו body: מחזירים את ה-202 המקורי ואת אותו job id, בלי עבודה חדשה;</li>
+<li>אותו מפתח ו-body אחר: דוחים (ה-draft של IETF מציע 422);</li>
+<li>אותו מפתח כשהבקשה הראשונה עוד בתהליך קבלה: 409, נסה שוב עוד רגע.</li>
+</ul>
+<p>עכשיו המשתמש שלחץ שלוש פעמים על "הפק דוח" בזמן ההאטה מקבל דוח אחד, לא שלושה. אפשר ללכת צעד אחד הלאה ולעשות hash גם לפרמטרים של הדוח: בקשות זהות ממשתמשים שונים (דוח רווח והפסד של סוף החודש ש-500 אנשים פותחים ב-9:00) חולקות הרצה אחת וקובץ אחד.</p>`
+      }
+    },
+    {
+      h: { en: "Protect the server: admission control, priorities, bulkheads, breakers", he: "מגינים על השרת עם admission control, עדיפויות, bulkheads ו-breakers במקום הנכון" },
+      body: {
+        en: `<p>Async takes the long work out of the request path, but the API still needs a way to say "no" before it drowns. Build the defenses in layers, from the cheapest to the most specific:</p>
+<ul>
+<li><strong>Admission control in every pod:</strong> a concurrency limit (say 50 in flight) with a short queue: at most 100 waiting, and none of them for more than 200 ms. Everyone else gets a 503 with <code>Retry-After</code> in under a millisecond. Better still, let the limit adapt: Netflix's concurrency-limits library and Envoy's adaptive concurrency filter lower it when latency rises above the measured minimum, much like TCP congestion control.</li>
+<li><strong>Shed by priority and by age:</strong> tag requests (checkout and login are critical, interactive reads next, report creation after them, scheduled exports are sheddable) and shed from the bottom. In the waiting queue, drop requests whose deadline has already passed, and under overload serve the newest first (adaptive LIFO): the oldest requests are the ones whose users already left.</li>
+<li><strong>Bulkheads:</strong> give the slow work its own pools. Report creation gets 10 of the 50 threads and 40 of the 200 DB connections, or better, its own deployment and its own read replica. A full report pool can't touch checkout.</li>
+<li><strong>A circuit breaker on the warehouse:</strong> count slow calls as failures (in resilience4j, <code>slowCallDurationThreshold</code>). When it opens, workers stop sending queries, jobs stay <code>queued</code>, and the API keeps accepting with a longer ETA instead of piling on.</li>
+<li><strong>A retry budget on the clients:</strong> exponential backoff with full jitter, at most 10% extra traffic from retries, no retry after the deadline, and <code>Retry-After</code> always honored. Ship it in your SDK, because you can't fix every customer's code.</li>
+<li><strong>Per-tenant limits:</strong> 60 report requests a minute and 5 running jobs per tenant (429 above that), so one customer's script can't fill the queue for everyone.</li>
+</ul>
+<p>And autoscaling? It helps, but late: the HPA reacts in 1-3 minutes and new nodes take another 1-5. A 3× jump within seconds has to be absorbed by headroom and shedding. For a peak you know is coming, like month end, scale up the evening before.</p>`,
+        he: `<p>Async מוציא את העבודה הארוכה מנתיב הבקשה, אבל ה-API עדיין צריך דרך להגיד "לא" לפני שהוא טובע. בונים את ההגנות בשכבות, מהזולה ביותר ועד הספציפית ביותר:</p>
+<ul>
+<li><strong>Admission control בכל Pod:</strong> תקרת concurrency (נגיד 50 בקשות באוויר) עם תור קצר: לכל היותר 100 ממתינים, ואף אחד מהם לא יותר מ-200 ms. כל השאר מקבלים 503 עם <code>Retry-After</code> בפחות ממילישנייה. עדיף לתת לתקרה להתאים את עצמה: הספרייה concurrency-limits של Netflix וה-adaptive concurrency filter של Envoy מורידים אותה כשה-latency עולה מעל המינימום שנמדד, בדומה ל-congestion control של TCP.</li>
+<li><strong>דוחים לפי עדיפות ולפי גיל:</strong> מתייגים בקשות (checkout ו-login קריטיים, אחריהם קריאות אינטראקטיביות, אחריהן יצירת דוחות, ו-exports מתוזמנים הם הראשונים שנזרקים) ודוחים מלמטה. בתור ההמתנה זורקים בקשות שה-deadline שלהן כבר עבר, ובעומס יתר משרתים את החדשות קודם (adaptive LIFO): הבקשות הוותיקות הן אלה שהמשתמשים שלהן כבר הלכו.</li>
+<li><strong>Bulkheads:</strong> נותנים לעבודה האיטית pools משלה. יצירת דוחות מקבלת 10 מתוך 50 ה-threads ו-40 מתוך 200 ה-connections ל-DB, או עדיף, deployment משלה ו-read replica משלה. Pool מלא של דוחות לא יכול לגעת ב-checkout.</li>
+<li><strong>Circuit breaker על ה-warehouse:</strong> סופרים קריאות איטיות ככישלונות (ב-resilience4j זה <code>slowCallDurationThreshold</code>). כשהוא נפתח, ה-workers מפסיקים לשלוח שאילתות, ה-jobs נשארים <code>queued</code>, וה-API ממשיך לקבל בקשות עם ETA ארוך יותר, במקום להעמיס עוד.</li>
+<li><strong>תקציב retries ב-clients:</strong> exponential backoff עם full jitter, לכל היותר 10% תנועה נוספת מ-retries, בלי retry אחרי ה-deadline, ותמיד מכבדים את <code>Retry-After</code>. שמים את זה ב-SDK שלך, כי אי אפשר לתקן את הקוד של כל לקוח.</li>
+<li><strong>מגבלות לכל tenant:</strong> 60 בקשות דוח בדקה ו-5 jobs רצים לכל tenant (מעבר לזה 429), כדי שסקריפט של לקוח אחד לא ימלא את התור לכולם.</li>
+</ul>
+<p>ו-autoscaling? הוא עוזר, אבל מאוחר: ה-HPA מגיב תוך 1-3 דקות ו-nodes חדשים לוקחים עוד 1-5 דקות. קפיצה של פי 3 בתוך שניות חייבת להיספג ב-headroom וב-shedding. לשיא שאתה יודע שמגיע, כמו סוף החודש, מגדילים את הקיבולת ערב לפני.</p>`
+      }
+    },
+    {
+      h: { en: "Degrade gracefully, and watch the right signals", he: "מורידים איכות בהדרגה, ועוקבים אחרי האותות הנכונים" },
+      body: {
+        en: `<p>Between a full answer and a 503 there are useful answers in the middle:</p>
+<ul>
+<li><strong>Cached or stale:</strong> return this morning's report at once, labeled "data as of 09:00", with a button that requests a fresh one asynchronously.</li>
+<li><strong>Partial:</strong> the dashboard shows totals from a rollup table now and the full row-level export later. A page that calls six services renders without the one widget whose call timed out.</li>
+<li><strong>Feature switches:</strong> during the peak a flag turns off the expensive "real-time" mode, custom date ranges longer than 90 days, or PDF rendering.</li>
+<li><strong>Precompute:</strong> the standard month-end reports are built during the night of the 1st, so most requests become cache hits.</li>
+</ul>
+<p>Then watch the signals that show trouble before users call:</p>
+<pre>sync:   p99 latency per route, in-flight / limit (saturation), shed rate (503),
+        timeout rate (504 from ALB / Envoy), retry ratio, goodput
+async:  queue depth AND the age of the oldest queued job, time-to-result p95,
+        job failures by reason, breaker state, worker utilization</pre>
+<p>Queue age is the alert that matters: 5,000 jobs in the queue are fine if they arrived a minute ago, and 50 are a problem if the oldest has waited an hour. Write an SLO for each path, for example "99.9% of interactive requests under 300 ms" and "99% of reports ready within 5 minutes". Count the intentional 503s against availability, but show them on their own panel, so you can tell whether shedding protects users or hides a capacity problem. Alert on error-budget burn rate, not on a single spike.</p>`,
+        he: `<p>בין תשובה מלאה ל-503 יש תשובות שימושיות באמצע:</p>
+<ul>
+<li><strong>מ-cache או ישן:</strong> מחזירים מיד את הדוח של הבוקר, עם תווית "נכון ל-09:00", וכפתור שמבקש דוח טרי באופן אסינכרוני.</li>
+<li><strong>חלקי:</strong> ה-dashboard מציג עכשיו סכומים מטבלת rollup, ואת ה-export המלא ברמת השורה מאוחר יותר. דף שקורא לשישה services מוצג בלי ה-widget היחיד שהקריאה שלו עשתה timeout.</li>
+<li><strong>מתגי פיצ'רים:</strong> בזמן השיא flag מכבה את מצב "זמן אמת" היקר, טווחי תאריכים של יותר מ-90 יום, או הפקת PDF.</li>
+<li><strong>חישוב מראש:</strong> הדוחות הסטנדרטיים של סוף החודש נבנים בלילה של ה-1 בחודש, וכך רוב הבקשות הופכות ל-cache hits.</li>
+</ul>
+<p>אחר כך עוקבים אחרי האותות שמראים בעיה לפני שמשתמשים מתקשרים:</p>
+<pre>sync:   p99 latency per route, in-flight / limit (saturation), shed rate (503),
+        timeout rate (504 from ALB / Envoy), retry ratio, goodput
+async:  queue depth AND the age of the oldest queued job, time-to-result p95,
+        job failures by reason, breaker state, worker utilization</pre>
+<p>הגיל של התור הוא ההתראה שחשובה: 5,000 jobs בתור זה בסדר אם הם הגיעו לפני דקה, ו-50 הם בעיה אם הוותיק מביניהם מחכה שעה. כותבים SLO לכל נתיב, למשל "99.9% מהבקשות האינטראקטיביות מתחת ל-300 ms" ו"99% מהדוחות מוכנים תוך 5 דקות". סופרים את ה-503 המכוונים נגד ה-availability, אבל מציגים אותם בפאנל נפרד, כדי לדעת אם ה-shedding מגן על המשתמשים או מסתיר בעיית קיבולת. מתריעים על קצב שריפת ה-error budget, לא על spike בודד.</p>`
+      }
+    }
+  ],
+  tradeoffs: [
+    { en: "Sync vs async: async needs a queue, a jobs table, result storage, polling or webhooks, and the user waits for a notification instead of seeing a result. Move only work whose p99 can't fit the budget (more than ~2-5 s); keep fast reads synchronous.", he: "Sync מול async: async דורש תור, טבלת jobs, אחסון לתוצאות, polling או webhooks, והמשתמש מחכה להודעה במקום לראות תוצאה. מעבירים רק עבודה שה-p99 שלה לא נכנס בתקציב (יותר מכ-2-5 שניות); קריאות מהירות נשארות סינכרוניות." },
+    { en: "Polling vs push: polling is simple, works through any firewall and is easy to cache, but costs requests and adds up to one interval of delay. Webhooks and SSE/WebSocket are instant, but need reachable endpoints or long-lived connections. Offer push and keep polling as the fallback.", he: "Polling מול push: polling פשוט, עובר דרך כל firewall וקל לשים אותו ב-cache, אבל עולה בבקשות ומוסיף עיכוב של עד מרווח אחד. Webhooks ו-SSE או WebSocket מיידיים, אבל צריכים endpoint נגיש או חיבורים ארוכים. מציעים push ומשאירים polling כגיבוי." },
+    { en: "Reject early vs queue: a 503 now wastes nothing and tells the truth; a queue turns some of those failures into late successes. Queues help with short bursts only. Give them a maximum wait, or they just turn overload into latency.", he: "לדחות מוקדם מול לשים בתור: 503 עכשיו לא מבזבז כלום ואומר את האמת; תור הופך חלק מהכישלונות האלה להצלחות מאוחרות. תורים עוזרים רק בפרצים קצרים. נותנים להם זמן המתנה מקסימלי, אחרת הם רק הופכים עומס יתר ל-latency." },
+    { en: "FIFO vs LIFO under overload: FIFO is fair but serves the requests whose users already left; adaptive LIFO serves the fresh ones and lets the oldest time out. You give up fairness to keep goodput.", he: "FIFO מול LIFO בעומס יתר: FIFO הוגן, אבל משרת את הבקשות שהמשתמשים שלהן כבר הלכו; adaptive LIFO משרת את הטריות ונותן לוותיקות לעשות timeout. מוותרים על הוגנות כדי לשמור על goodput." },
+    { en: "Short timeouts vs false failures: a tight deadline protects the fleet but fails legitimate slow requests (a big tenant's query). Set budgets per route from measured p99.9, and move what doesn't fit to the async path instead of raising the timeout.", he: "Timeouts קצרים מול כישלונות שווא: deadline הדוק מגן על ה-fleet, אבל מכשיל בקשות איטיות לגיטימיות (שאילתה של tenant גדול). קובעים תקציב לכל route לפי ה-p99.9 שנמדד, ומה שלא נכנס עובר לנתיב האסינכרוני, במקום להגדיל את ה-timeout." }
+  ],
+  followUps: [
+    {
+      q: { en: "Why not just raise the ALB idle timeout to 300 s and the client timeout to 5 minutes?", he: "למה לא פשוט להעלות את ה-idle timeout של ה-ALB ל-300 שניות ואת ה-timeout של ה-client ל-5 דקות?" },
+      a: { en: "Because of Little's law: longer waits mean more requests in flight, so more threads, memory and connections, and the collapse comes sooner. Other hops cut the request anyway: Envoy's 15 s route default, nginx's 60 s, corporate proxies, NAT gateways and mobile networks. A deploy or a pod eviction kills a 5-minute request halfway, with no progress, no resume, and a retry that starts the work from zero. Long work needs a durable job, not a longer wire.", he: "בגלל Little's law: המתנה ארוכה יותר אומרת יותר בקשות באוויר, כלומר יותר threads, זיכרון ו-connections, והקריסה מגיעה מוקדם יותר. גם hops אחרים יחתכו את הבקשה בכל מקרה: ברירת המחדל של 15 שניות ל-route ב-Envoy, ה-60 שניות של nginx, proxies ארגוניים, NAT gateways ורשתות סלולריות. Deploy או eviction של Pod הורגים בקשה של 5 דקות באמצע, בלי התקדמות, בלי המשך, ועם retry שמתחיל את העבודה מאפס. עבודה ארוכה צריכה job עמיד, לא חוט ארוך יותר." }
+    },
+    {
+      q: { en: "Checkout calls a payment provider whose p99 went from 400 ms to 12 s. The user must know whether they paid. What do you do?", he: "ה-checkout קורא ל-payment provider שה-p99 שלו עלה מ-400 ms ל-12 שניות. המשתמש חייב לדעת אם הוא שילם. מה עושים?" },
+      a: { en: "Call it with a tight deadline (say 3 s) and the provider's idempotency key, behind a circuit breaker that counts slow calls. On timeout, don't tell the user 'failed': the charge may have gone through. Record the order as payment_pending and return 202 with an order page that polls. Resolve it from the provider's webhook, or by querying the charge with the same idempotency key; only that key makes a retry safe. While the breaker is open, route new payments to a second provider or show an honest 'payments are slow, your cart is saved' instead of spinning.", he: "קוראים לו עם deadline הדוק (נגיד 3 שניות) ועם ה-idempotency key של ה-provider, מאחורי circuit breaker שסופר קריאות איטיות. ב-timeout לא אומרים למשתמש 'נכשל': ייתכן שהחיוב עבר. רושמים את ההזמנה כ-payment_pending ומחזירים 202 עם דף הזמנה שעושה polling. סוגרים את זה לפי ה-webhook של ה-provider, או בשאילתה על החיוב עם אותו idempotency key; רק המפתח הזה הופך retry לבטוח. כשה-breaker פתוח, מנתבים תשלומים חדשים ל-provider שני, או מציגים הודעה כנה 'התשלומים איטיים, העגלה שלך שמורה' במקום ספינר." }
+    },
+    {
+      q: { en: "At month end you shed 20% of report requests and sales complains. Do you add capacity or keep shedding?", he: "בסוף החודש אתה דוחה 20% מבקשות הדוחות, והמכירות מתלוננים. מוסיפים קיבולת או ממשיכים לדחות?" },
+      a: { en: "Both, in order. Shedding is the safety net; it should be rare. First cut the work: merge identical reports, precompute the standard ones overnight, serve stale results with a timestamp. Then plan capacity for the known peak: with Little's law and a 60% utilization target, 120 jobs/s × 10 s = 1,200 concurrent ≈ 2,000 slots, scaled up the evening before, and a warehouse sized for it. Finally make the remaining shedding fair and visible: by tier and by priority, scheduled exports first, and report the shed rate as part of the SLO.", he: "שניהם, לפי הסדר. Shedding הוא רשת הביטחון; הוא אמור להיות נדיר. קודם מקטינים את העבודה: מאחדים דוחות זהים, מחשבים מראש בלילה את הסטנדרטיים, ומגישים תוצאות ישנות עם חותמת זמן. אחר כך מתכננים קיבולת לשיא הידוע: עם Little's law ויעד ניצולת של 60%, מקבלים 120 jobs לשנייה × 10 s = 1,200 במקביל ≈ 2,000 מקומות, שמגדילים ערב לפני, ו-warehouse בגודל שמתאים. בסוף הופכים את ה-shedding שנשאר להוגן ושקוף: לפי tier ולפי עדיפות, exports מתוזמנים ראשונים, ומדווחים על שיעור הדחייה כחלק מה-SLO." }
+    },
+    {
+      q: { en: "The client's POST timed out after 30 s. Did the report get created? What should the client do?", he: "ה-POST של ה-client עשה timeout אחרי 30 שניות. הדוח נוצר? מה ה-client צריך לעשות?" },
+      a: { en: "The client can't know, and that is exactly why it sent an Idempotency-Key. It retries the same POST with the same key after a jittered backoff. If the first attempt created the job, the server returns the same 202 and job id; if it never arrived, a new job is created; if the first attempt is still being accepted, a 409 tells it to wait a moment. In the new design the POST only writes a row and answers in ~20 ms, so a 30 s timeout on it points to a different problem (network, or admission control broken) and should alert.", he: "ה-client לא יכול לדעת, ובדיוק בשביל זה הוא שלח Idempotency-Key. הוא שולח שוב את אותו POST עם אותו מפתח אחרי backoff עם jitter. אם הניסיון הראשון יצר את ה-job, השרת מחזיר את אותו 202 ואותו job id; אם הוא אף פעם לא הגיע, נוצר job חדש; ואם הניסיון הראשון עוד בתהליך קבלה, 409 אומר לו לחכות רגע. בתכנון החדש ה-POST רק כותב שורה ועונה תוך כ-20 ms, אז timeout של 30 שניות עליו מצביע על בעיה אחרת (רשת, או admission control שבור) וצריך להתריע." }
+    }
+  ],
+  related: ["staff-overload-metastable", "staff-queueing-tail-latency", "arch-sync-vs-async", "arch-resilience", "arch-queues", "pr-idempotency", "pr-rate-limiters", "pr-third-party-deps", "rel-sli-slo-sla", "sd-patterns-catalog"]
+});

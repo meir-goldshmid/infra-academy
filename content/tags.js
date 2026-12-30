@@ -541,6 +541,7 @@ INFRA.lessonTags = {
   "net-policy-vs-firewalls": ["networking","isolation","security","kubernetes"],
   "obs-logs-push-pull": ["observability","logging","metrics","kubernetes"],
   "agents-mcp-skills-connectors-plugins": ["ai-llm","ai-agents"],
+  "cloud-audit-logs": ["azure","aws","gcp","logging","secops","incidents","windows"],
   "home-lab-first-evening": ["containers","kubernetes","deployments"],
   "yaml-for-infra": ["iac","kubernetes","cicd"],
   "dev-env-reproducible": ["containers","testing","git"],
