@@ -3,13 +3,15 @@
    Each file is cached under its content hash, so an update downloads only what changed, and the old version
    stays complete until the reader accepts the new one (js/pwa.js shows the "new version" bar). */
 /* generated:start */
-const VERSION = "83cbf90ef8c16e37";
+const VERSION = "b884092490377a1d";
 const FILES = {
  "content/agents-build.js": "2f0828a430f3ff51",
  "content/agents-llm.js": "bf5e64613078ee0b",
  "content/agents-personal.js": "ef9c5d5e4bf99d17",
  "content/ai-2026-b.js": "cccd1c9570e353d6",
  "content/ai-2026.js": "6584f9692ba23358",
+ "content/ai-attack-defense.js": "d900fe5b51dbf788",
+ "content/ai-basics-protect.js": "e12efe702ce6a12c",
  "content/ai-cloud-sre.js": "2950a7f82c87d67d",
  "content/ai-delivery.js": "dfaffb6a5f87b24b",
  "content/ai-interconnect.js": "24643e54aabfded7",
@@ -168,7 +170,7 @@ const FILES = {
  "content/lang-rust.js": "4e8b8672fa9abff8",
  "content/languages-2.js": "6f9116474e91eacc",
  "content/languages.js": "4bdf39819ae4c3a4",
- "content/lesson-dates.js": "37eb53b29dd6c899",
+ "content/lesson-dates.js": "db42027565824215",
  "content/libs-ai-ts.js": "4ab09775271f45e3",
  "content/linux-deep.js": "71311eec7dde6c30",
  "content/linux-more.js": "4b1c50c8242927f1",
@@ -224,7 +226,7 @@ const FILES = {
  "content/python-core.js": "36cd88b5bed9e003",
  "content/python-runtime.js": "f5a38c882c6f9391",
  "content/python-toolbox.js": "fac595797d599e78",
- "content/refs.js": "632bf618a3cbea9e",
+ "content/refs.js": "20ed3342d6ea0a6e",
  "content/reliability-more.js": "b7185a316a97228d",
  "content/reliability.js": "467c0dd1393e3132",
  "content/rightsizing-tools.js": "5e825be9bf8bebe8",
@@ -232,8 +234,8 @@ const FILES = {
  "content/roles-data.js": "a52450a7b84b3ba1",
  "content/roles-dba.js": "46a220b228e3d066",
  "content/roles-mobile.js": "a9623cbedeb4e8f5",
- "content/roles.js": "0f7f7333a8dd7078",
- "content/runnable.js": "863080dee027b616",
+ "content/roles.js": "f0dbf94e7cd786bc",
+ "content/runnable.js": "cd063d1ad1e0ddf8",
  "content/saas-private-connectivity.js": "22d87add118d044b",
  "content/scenarios-k8s.js": "044a9d8d38dd5c73",
  "content/scenarios-staff.js": "49befa028f284b5d",
@@ -257,7 +259,7 @@ const FILES = {
  "content/storage-web-serverless.js": "d59d6703b3bc2dff",
  "content/subdomains-wildcards.js": "d51d3d1ca405f56e",
  "content/system-design-core.js": "bbdff3065388f566",
- "content/tags.js": "3d0a8465a28a87c7",
+ "content/tags.js": "95fd08b58ad40cf8",
  "content/topics-b.js": "fe9ba69006c407f5",
  "content/topics-c.js": "998b69a5aef1e84e",
  "content/topics-d.js": "7b58a2b72791beec",
@@ -275,7 +277,7 @@ const FILES = {
  "icons/icon-192.png": "2c5b1a4e113bc275",
  "icons/icon-512.png": "2ef5cf209e0e49a8",
  "icons/maskable-512.png": "4c76686ec709c5e5",
- "index.html": "5ac9e6e5b0b96731",
+ "index.html": "a79ac65daadc8273",
  "js/app.js": "45f7d30cd67e16c8",
  "js/arch.js": "f4375f09a14fb88c",
  "js/bidi.js": "7667bc319d5796f2",

@@ -3542,5 +3542,37 @@ INFRA.refs = Object.assign(INFRA.refs || {}, {
     {"t":"Azure Monitor: Activity log","u":"https://learn.microsoft.com/en-us/azure/azure-monitor/platform/activity-log"},
     {"t":"AWS CloudTrail: Working with CloudTrail event history","u":"https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html"},
     {"t":"Google Cloud: Cloud Audit Logs overview","u":"https://cloud.google.com/logging/docs/audit"}
+  ],
+  "ai-nlp-llm-map": [
+    {"t":"Hugging Face LLM Course: Natural Language Processing and Large Language Models","u":"https://huggingface.co/learn/llm-course/chapter1/2"},
+    {"t":"Mikolov et al.: Efficient Estimation of Word Representations in Vector Space","u":"https://arxiv.org/abs/1301.3781"},
+    {"t":"pgvector: vector similarity search for Postgres","u":"https://github.com/pgvector/pgvector"}
+  ],
+  "ai-prompt-vs-training": [
+    {"t":"Lester et al.: The Power of Scale for Parameter-Efficient Prompt Tuning","u":"https://arxiv.org/abs/2104.08691"},
+    {"t":"Ouyang et al.: Training language models to follow instructions with human feedback","u":"https://arxiv.org/abs/2203.02155"},
+    {"t":"Hu et al.: LoRA, Low-Rank Adaptation of Large Language Models","u":"https://arxiv.org/abs/2106.09685"}
+  ],
+  "aisec-protect-the-model": [
+    {"t":"NIST AI 100-2 E2025: Adversarial Machine Learning, a Taxonomy","u":"https://csrc.nist.gov/pubs/ai/100/2/e2025/final"},
+    {"t":"RAND: Securing AI Model Weights","u":"https://www.rand.org/pubs/research_reports/RRA2849-1.html"},
+    {"t":"Carlini et al.: Stealing Part of a Production Language Model","u":"https://arxiv.org/abs/2403.06634"},
+    {"t":"Anthropic: Detecting and preventing distillation attacks","u":"https://www.anthropic.com/news/detecting-and-preventing-distillation-attacks"}
+  ],
+  "sec-ai-attackers": [
+    {"t":"Anthropic: Countering misuse of AI, September 2026","u":"https://www.anthropic.com/threat-intelligence-report-september-2026"},
+    {"t":"Anthropic: Disrupting an AI-orchestrated cyber espionage campaign","u":"https://www.anthropic.com/news/disrupting-AI-espionage"},
+    {"t":"Google Threat Intelligence Group: AI-powered threats, May 2026","u":"https://blog.google/innovation-and-ai/infrastructure-and-cloud/google-cloud/google-threat-intelligence-group-report/"}
+  ],
+  "sec-ai-vuln-research": [
+    {"t":"DARPA: AI Cyber Challenge results","u":"https://www.darpa.mil/news/2025/aixcc-results"},
+    {"t":"Anthropic: Project Glasswing, an initial update","u":"https://www.anthropic.com/news/glasswing-initial-update"},
+    {"t":"CERT Guide to Coordinated Vulnerability Disclosure","u":"https://certcc.github.io/CERT-Guide-to-CVD/"}
+  ],
+  "sec-ai-train-models": [
+    {"t":"Microsoft Learn: Advanced technologies at the core of Microsoft Defender Antivirus","u":"https://learn.microsoft.com/en-us/defender-endpoint/adv-tech-of-mdav"},
+    {"t":"Joyce et al.: EMBER2024, a Benchmark Dataset for Malware Classifiers","u":"https://arxiv.org/abs/2506.05074"},
+    {"t":"Zhuo et al.: Training Language Model Agents to Find Vulnerabilities with CTF-Dojo","u":"https://arxiv.org/abs/2508.18370"},
+    {"t":"Foundation-Sec-8B-Reasoning Technical Report","u":"https://arxiv.org/abs/2601.21051"}
   ]
 });
